@@ -37,3 +37,5 @@ One file per idea, `<topic>.md`:
 | [The viewer on F3: video, audio, documents and the rest](./viewer.md)             | 2026-12-04 | user | a player with every control and covers, office documents, images, text, hex             |
 | [A real terminal under the panels](./terminal-under-the-panels.md)                | 2026-12-04 | user | the user's own shell and configuration in a terminal under the panels, tied to them     |
 | [Android phones as folders](./android-devices.md)                                 | 2026-12-04 | user | the most important idea: connect Android phones and work with them as folders, over USB |
+| [Connecting places: drives, cards, servers](./connections.md)                     | 2026-12-04 | user | flash drives, cards, disks and FTP (then SFTP, WebDAV, SMB) as zones of the panels      |
+| [Secure storage for passwords](./secure-storage.md)                               | 2026-12-04 | user | passwords of connections in the macOS Keychain, never in plain text                     |
