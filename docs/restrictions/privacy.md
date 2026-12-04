@@ -6,8 +6,10 @@ A file manager sees every folder the user opens. These rules keep what it sees o
 
 - **Rule:** the app makes no network requests: no telemetry, no analytics, no crash upload, no update check.
 - **Why:** carried over from the reference project's setup (plan 001), to be confirmed by the user. **Open question:**
-  a file manager may one day want remote connections (a server, a share over the network). If the user wants them,
-  this rule changes by a decision of its own, with its own plan and its own limits; until then, nothing connects.
+  a file manager may one day want remote connections (a server, a share over the network). The user named FTP as a
+  future zone (2026-12-04, plan [002](../plans/002-base-architecture/00-design.md), "Zones"), so this rule will
+  change by a decision of its own, with its own plan and its own limits — likely: a connection only to a server the
+  user set up, never in the background, still no telemetry; until then, nothing connects.
 - **Enforced by:** no HTTP, TLS, websocket or socket crate in the macOS dependency tree (`deny.toml` `[bans]`, by
   name); the window's capability (`app/tauri/capabilities/default.json`) grants only the app's own commands — no
   network, no shell, no file system plugin; the Content Security Policy in `app/tauri/tauri.conf.json` allows no remote

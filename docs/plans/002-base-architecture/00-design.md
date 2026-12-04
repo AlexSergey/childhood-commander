@@ -76,17 +76,45 @@ app/tauri/       commander-app          the composition root: adapters, module r
 project keeps its single deletion point in one crate: a module never writes to the user's files; it describes an
 operation as data and the engine hands it to `operations`, the one place `clippy.toml` lets delete or overwrite.
 
+### Zones
+
+A **zone** is a place the user's files live in, shown as a tab at the top of each panel (the user, 2026-12-04): the
+Mac's own disk first, then whatever is connected — a phone, a memory card or a USB drive, an external disk, later a
+remote server. The list grows and shrinks by itself: plugging in a phone adds its zone, unplugging removes it.
+
+```rust
+pub struct ZoneId(u32);                    // session-scoped, assigned by the engine
+pub enum ZoneKind { StartupDisk, Volume, Phone, Remote }   // the icon and the order; more kinds later
+pub struct ZoneView { id: ZoneId, kind: ZoneKind, name: String,
+                      space: Option<Space> }               // None when the zone cannot say
+pub struct Space { free: ByteSize, total: ByteSize }
+```
+
+- **Each zone is one `FolderSource`** (below): the local disk and every mounted volume through `commander-system`, a
+  phone through its own source (idea [Android phones as folders](../../ideas/android-devices.md)), a server through a
+  remote source. A panel shows one zone at a time; the two panels may show the same zone or two different ones.
+- **The core keeps the list**: a `Zones` port in the core reports what is connected (the system's volume events in
+  `commander-system`, a phone watcher later), the engine turns it into `ZonesChanged { zones }` events; the UI only
+  draws the tabs. Opening a zone is a command (`open_zone { panel, zone }`), never a path from the UI.
+- **The free space of the panel's zone** ("59.87 GB free of 494.38 GB") is part of the panel's view, refreshed after an
+  operation and on the system's events.
+- **A zone that disappears** (a phone unplugged, a drive ejected) ends its operations in a defined state and moves any
+  panel showing it to the startup disk's home, with the core's text saying why.
+- Today's plan builds the contract and the startup disk's zone with the demo; plan
+  [003](../003-base-ui/readme.md) draws the tabs and lists the mounted volumes; phones and servers are their own plans.
+
 ### The panels' model lives in the core
 
-The core owns everything a command acts on: for each panel its folder, its listing, the sort, the selection and the
-**cursor** (the entry under it); which panel is active. The UI owns only what changes nothing for a command: the
-scroll offset, the focus ring, an animation. So "copy" means the same thing whatever the theme draws, and a test of
-the engine proves it without a browser (open question 1).
+The core owns everything a command acts on: for each panel its zone, its folder, its listing, the sort, the selection
+and the **cursor** (the entry under it); which panel is active. The UI owns only what changes nothing for a command: the
+scroll offset, the focus ring, an animation. So "copy" means the same thing whatever the theme draws, and a test of the
+engine proves it without a browser (open question 1).
 
 ```rust
 pub struct PanelId(u8);                    // Left, Right
 pub struct EntryId(u32);                   // listing-scoped, assigned by the engine; the UI's only handle
-pub struct PanelView { folder: PathView, entries: Vec<EntryView>, cursor: Option<EntryId>,
+pub struct PanelView { zone: ZoneId, space: Option<Space>, folder: PathView, entries: Vec<EntryView>,
+                       cursor: Option<EntryId>,
                        selected: Vec<EntryId>, sort: Sort, status: Text }
 ```
 
@@ -152,8 +180,8 @@ which ends its operations in a defined state and moves its panel to a known plac
 - **Commands** go down and return at once; long work reports through events. Every command returns
   `Result<T, CommandError>`; the shell passes input through and decides nothing.
 - **Events** go up through one channel: one enum, `#[serde(tag = "type")]`, a discriminated union in TypeScript:
-  `PanelChanged { panel, view }`, `OperationProgress { .. }`, `OperationFinished { .. }`, `ModuleShows { .. }`,
-  `SettingChanged { .. }`, `LocaleChanged { .. }`, `ThemeChanged { .. }`.
+  `PanelChanged { panel, view }`, `ZonesChanged { zones }`, `OperationProgress { .. }`, `OperationFinished { .. }`,
+  `ModuleShows { .. }`, `SettingChanged { .. }`, `LocaleChanged { .. }`, `ThemeChanged { .. }`.
 - The TypeScript types of both are generated from the Rust types (`ts-rs`, already in place since plan 001).
 - **One operation at a time** that changes files; browsing never waits for it. Every operation can be cancelled and
   ends in a defined state.
@@ -265,6 +293,9 @@ The user's answers of 2026-12-04 ("yes, take the recommended ones"):
 4. **The language follows the system**, with English as the fallback and a setting to override it.
 5. **File operations are a crate, `commander-operations`**, the one place that writes to the user's files; modules
    request operations as data.
+6. **Zones** (the user's addition after the approval): a zone is a place the user's files live in — the startup disk,
+   a mounted volume, a phone, later a remote server — shown as a tab at the top of each panel, appearing and
+   disappearing as devices connect, with the free space of the panel's zone beside the tabs. Design: "Zones".
 
 ## Agent's calls (to check)
 
