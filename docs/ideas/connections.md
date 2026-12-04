@@ -21,10 +21,10 @@ top of the panels, with its free space, and works like a folder.
   connection is set up once by the user (host, port, user name, the folder to open), saved with its password in the
   [secure storage](./secure-storage.md), and appears as a zone when it is connected; a list of saved connections to
   connect from.
-- **The network rule**: a server zone needs the network, which
-  [`../restrictions/privacy.md`](../restrictions/privacy.md) rules out today. Its plan changes the rule by a decision
-  of its own — likely a connection only to a server the user set up, never in the background, no telemetry — and
-  moves the enforcement (`deny.toml`'s bans, the capabilities) with it.
+- **The network rule** ([`../restrictions/privacy.md`](../restrictions/privacy.md), the user's decision of
+  2026-12-04): the app goes to the network only for a place the user set up, never on its own. The first server's
+  plan replaces today's ban of the network crates with a guard that allows them only in the crate of the remote
+  sources.
 - **Slow and unreliable places**: listings streamed and cancellable, a lost connection ends its operations in a
   defined state and offers to reconnect; what a server cannot do (rename, keep dates) follows the source's
   capabilities.

@@ -2,19 +2,22 @@
 
 A file manager sees every folder the user opens. These rules keep what it sees on the Mac.
 
-## No network
+## The network only for what the user set up
 
-- **Rule:** the app makes no network requests: no telemetry, no analytics, no crash upload, no update check.
-- **Why:** carried over from the reference project's setup (plan 001), to be confirmed by the user. **Open question:**
-  a file manager may one day want remote connections (a server, a share over the network). The user named FTP as a
-  future zone (2026-12-04, plan [002](../plans/002-base-architecture/00-design.md), "Zones"), so this rule will
-  change by a decision of its own, with its own plan and its own limits — likely: a connection only to a server the
-  user set up, never in the background, still no telemetry; until then, nothing connects.
-- **Enforced by:** no HTTP, TLS, websocket or socket crate in the macOS dependency tree (`deny.toml` `[bans]`, by
-  name); the window's capability (`app/tauri/capabilities/default.json`) grants only the app's own commands — no
-  network, no shell, no file system plugin; the Content Security Policy in `app/tauri/tauri.conf.json` allows no remote
-  origin (`default-src 'self'`, `connect-src` only the IPC) and no form target (plan 001). The webview's own network is
-  held by the CSP alone: no Rust check can see it.
+- **Rule:** the app never goes to the network on its own: no telemetry, no analytics, no crash upload, no update
+  check, no remote configuration, fonts or images. It connects only to a place the user set up and opened — a server
+  zone such as FTP (idea [Connecting places](../ideas/connections.md)) — only while the user works with it, never in
+  the background.
+- **Why:** the user's decision of 2026-12-04: "the app does not go to the network by itself, only if the user set it
+  up". A file manager sees every folder the user opens; nothing of it leaves the Mac unless the user sends it to a
+  place of the user's own.
+- **Enforced by:** until the first plan with a server zone, nothing connects at all: no HTTP, TLS, websocket or socket
+  crate in the macOS dependency tree (`deny.toml` `[bans]`, by name). That plan replaces the bans with a narrower
+  guard: the network crates allowed only in the crate of the remote sources, which connects only to a connection the
+  user saved. The window's capability (`app/tauri/capabilities/default.json`) grants only the app's own commands — no
+  network, no shell, no file system plugin — and the Content Security Policy in `app/tauri/tauri.conf.json` allows no
+  remote origin (`default-src 'self'`, `connect-src` only the IPC): the web view itself never connects, whatever the
+  core does. The webview's own network is held by the CSP alone: no Rust check can see it.
 
 ## No telemetry
 

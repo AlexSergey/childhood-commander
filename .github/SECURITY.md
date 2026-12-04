@@ -10,7 +10,7 @@ Anything that:
 
 - changes, moves or removes a file the user did not ask to;
 - follows a link out of the folder the user works in, or acts on another path than the one shown;
-- sends anything over the network;
+- connects to the network on its own, or sends anything anywhere but a place the user set up;
 - asks for more access than it needs.
 
 The rules are in [`deletion-safety.md`](../docs/restrictions/deletion-safety.md) and

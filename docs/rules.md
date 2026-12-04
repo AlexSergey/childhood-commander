@@ -31,7 +31,8 @@ is tested on fixture trees in temporary folders, never on the real home folder.
 
 ## 5. Private by default
 
-No network access, no telemetry, no crash upload. Settings and history stay on the Mac. Details:
+The app never goes to the network on its own: no telemetry, no crash upload, no update check; it connects only to a
+place the user set up, such as an FTP server (the user, 2026-12-04). Settings and history stay on the Mac. Details:
 [`restrictions/privacy.md`](./restrictions/privacy.md).
 
 ## 6. Tested to the bar

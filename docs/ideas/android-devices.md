@@ -29,8 +29,7 @@ delete, view — right in the panels (the user, 2026-12-04).
   never silently lost; a phone unplugged in the middle of an operation ends it in a defined state.
 - **Tested without a phone**: a fake MTP device in `commander-testing` (and a sandbox case file, plan
   [004](../plans/004-sandbox/readme.md)); a real-phone run by hand on both of the user's phones before it is done.
-- **Privacy**: USB only. Over Wi-Fi would need the network, which
-  [`../restrictions/privacy.md`](../restrictions/privacy.md) rules out today: a decision of its own if it is ever
-  wanted.
+- **USB first.** Over Wi-Fi is a network connection, allowed only as a connection the user sets up
+  ([`../restrictions/privacy.md`](../restrictions/privacy.md)); a later step if it is wanted.
 - Open: which protocol; the phones' models and Android versions (the user's two); whether photos get a special view;
   iPhones later by the same seam.
