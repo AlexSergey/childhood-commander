@@ -1,6 +1,6 @@
 {
   "name": "childhood-commander",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
   "description": "A two-panel file manager for macOS: a Rust core with a Tauri 2 shell and a React UI",
   "repository": {

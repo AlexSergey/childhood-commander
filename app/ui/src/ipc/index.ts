@@ -1,14 +1,66 @@
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 
-import type { AppInfo } from './bindings.generated';
+import type {
+  AppInfo,
+  CursorMove,
+  Dictionary,
+  EntryId,
+  Event,
+  Locale,
+  OperationId,
+  PanelId,
+  SettingsView,
+  SettingUpdate,
+  Snapshot,
+  ViewId,
+  ZoneId,
+} from './bindings.generated';
+
+import { type CommandKey, COMMANDS } from './commands';
+import { asRefusal, CommandRefused } from './refusal';
 
 // The only module that talks to the Rust core: every command is typed here, components never call `invoke`.
 
-// The Rust names of the commands (`#[tauri::command]` in app/tauri), the only place they are spelled.
-export const COMMANDS = {
-  appInfo: 'app_info',
-} as const;
+export { type CommandKey, COMMANDS } from './commands';
+export { asRefusal, CommandRefused } from './refusal';
 
-export type CommandKey = keyof typeof COMMANDS;
+const call = async <T>(command: CommandKey, args?: Record<string, unknown>): Promise<T> => {
+  try {
+    return await invoke<T>(COMMANDS[command], args);
+  } catch (rejection) {
+    throw new CommandRefused(asRefusal(rejection));
+  }
+};
 
-export const getAppInfo = (): Promise<AppInfo> => invoke<AppInfo>(COMMANDS.appInfo);
+export const getAppInfo = (): Promise<AppInfo> => call('appInfo');
+
+/** Starts the stream of the core's events; they arrive in the order the core sent them. */
+export const subscribe = (onEvent: (event: Event) => void): Promise<void> => {
+  const channel = new Channel<Event>(onEvent);
+
+  return call('subscribe', { channel });
+};
+
+export const hello = (languages: readonly string[]): Promise<Snapshot> => call('hello', { languages });
+
+export const getDictionary = (locale: Locale): Promise<Dictionary> => call('getDictionary', { locale });
+
+export const getSettings = (): Promise<SettingsView> => call('getSettings');
+
+export const updateSetting = (update: SettingUpdate): Promise<void> => call('updateSetting', { update });
+
+export const openZone = (panel: PanelId, zone: ZoneId): Promise<void> => call('openZone', { panel, zone });
+
+export const openEntry = (panel: PanelId, entry: EntryId): Promise<void> => call('openEntry', { entry, panel });
+
+export const moveCursor = (panel: PanelId, to: CursorMove): Promise<void> => call('moveCursor', { panel, to });
+
+export const toggleSelect = (panel: PanelId, entry: EntryId): Promise<void> => call('toggleSelect', { entry, panel });
+
+export const activatePanel = (panel: PanelId): Promise<void> => call('activatePanel', { panel });
+
+export const runAction = (action: string, panel: PanelId): Promise<void> => call('runAction', { action, panel });
+
+export const closeView = (view: ViewId): Promise<void> => call('closeView', { view });
+
+export const cancelOperation = (operation: OperationId): Promise<void> => call('cancelOperation', { operation });

@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+
+import type { Event, PanelId, Snapshot } from './bindings.generated';
+
+import {
+  activatePanel,
+  cancelOperation,
+  closeView,
+  CommandRefused,
+  COMMANDS,
+  getAppInfo,
+  getDictionary,
+  getSettings,
+  hello,
+  moveCursor,
+  openEntry,
+  openZone,
+  runAction,
+  subscribe,
+  toggleSelect,
+  updateSetting,
+} from '.';
+import { calls, mockCore, pushEvents, refuse } from './mock';
+
+const LEFT: PanelId = 'left';
+
+describe('ipc', () => {
+  describe('negative cases', () => {
+    it("turns a refusal into CommandRefused with the core's text", async () => {
+      const text = { args: {}, key: 'core.error.not-found' };
+      mockCore({ openEntry: () => refuse('not-found', text) });
+
+      const failure = await openEntry(LEFT, 1).catch((error: unknown) => error);
+
+      expect(failure).toBeInstanceOf(CommandRefused);
+      expect((failure as CommandRefused).refusal).toEqual({ code: 'not-found', text });
+    });
+
+    it('turns any other failure into an internal refusal', async () => {
+      mockCore({
+        activatePanel: () => {
+          throw new Error('boom');
+        },
+      });
+
+      const failure = await activatePanel(LEFT).catch((error: unknown) => error);
+
+      expect(failure).toBeInstanceOf(CommandRefused);
+      expect((failure as CommandRefused).refusal.code).toBe('internal');
+      expect((failure as CommandRefused).refusal.text.key).toBe('core.error.internal');
+    });
+
+    it('fails a command the mock has no answer for', async () => {
+      mockCore({});
+
+      await expect(getSettings()).rejects.toBeInstanceOf(CommandRefused);
+    });
+  });
+
+  describe('positive cases', () => {
+    it('sends each command under its Rust name with its arguments', async () => {
+      mockCore({
+        activatePanel: () => null,
+        appInfo: () => ({ name: 'n', version: 'v' }),
+        cancelOperation: () => null,
+        closeView: () => null,
+        getDictionary: () => ({}),
+        getSettings: () => ({ file: 'ok', settings: [] }),
+        moveCursor: () => null,
+        openEntry: () => null,
+        openZone: () => null,
+        runAction: () => null,
+        toggleSelect: () => null,
+        updateSetting: () => null,
+      });
+
+      await getAppInfo();
+      await getDictionary('ru');
+      await getSettings();
+      await updateSetting({ key: 'k', value: true });
+      await openZone(LEFT, 2);
+      await openEntry(LEFT, 3);
+      await moveCursor(LEFT, { kind: 'next' });
+      await toggleSelect(LEFT, 4);
+      await activatePanel('right');
+      await runAction('demo.peek', LEFT);
+      await closeView(5);
+      await cancelOperation(6);
+
+      expect(calls()).toEqual([
+        { args: {}, command: COMMANDS.appInfo },
+        { args: { locale: 'ru' }, command: COMMANDS.getDictionary },
+        { args: {}, command: COMMANDS.getSettings },
+        { args: { update: { key: 'k', value: true } }, command: COMMANDS.updateSetting },
+        { args: { panel: LEFT, zone: 2 }, command: COMMANDS.openZone },
+        { args: { entry: 3, panel: LEFT }, command: COMMANDS.openEntry },
+        { args: { panel: LEFT, to: { kind: 'next' } }, command: COMMANDS.moveCursor },
+        { args: { entry: 4, panel: LEFT }, command: COMMANDS.toggleSelect },
+        { args: { panel: 'right' }, command: COMMANDS.activatePanel },
+        { args: { action: 'demo.peek', panel: LEFT }, command: COMMANDS.runAction },
+        { args: { view: 5 }, command: COMMANDS.closeView },
+        { args: { operation: 6 }, command: COMMANDS.cancelOperation },
+      ]);
+    });
+
+    it('subscribe delivers pushed events in order', async () => {
+      mockCore({});
+      const received: Event[] = [];
+      const first: Event = { panel: 'left', type: 'active-panel-changed' };
+      const second: Event = { panel: 'right', type: 'active-panel-changed' };
+
+      await subscribe((event) => received.push(event));
+      pushEvents(first, second);
+
+      expect(received).toEqual([first, second]);
+      expect(calls().map(({ args, command }) => [command, Object.keys(args)])).toEqual([
+        [COMMANDS.subscribe, ['channel']],
+      ]);
+    });
+
+    it('hello passes the languages through', async () => {
+      const snapshot = { active: 'left' } as unknown as Snapshot;
+      mockCore({ hello: () => snapshot });
+
+      await expect(hello(['ru', 'en'])).resolves.toBe(snapshot);
+      expect(calls()).toEqual([{ args: { languages: ['ru', 'en'] }, command: COMMANDS.hello }]);
+    });
+  });
+});

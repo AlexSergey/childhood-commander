@@ -1,0 +1,664 @@
+//! The operation runner: one operation at a time, on its own thread, through the `Operations` port.
+
+use std::collections::BTreeSet;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
+
+use commander_core::{
+    ActionId, CancelToken, CommandError, Event, Location, OPERATION_ZONE_GONE, Operation, OperationError, OperationId,
+    OperationOutcome, OperationProgress, OperationReport, PanelId, ProgressSink, Timestamp, ZoneId, check_listed,
+    core_text,
+};
+
+use crate::engine::Inner;
+use crate::listing::{Arrival, prepare_listing, spawn_listing};
+use crate::state::State;
+
+/// The name of every operation thread.
+const THREAD_NAME: &str = "commander-operation";
+
+/// The running operation, as the state keeps it.
+#[derive(Debug)]
+pub(crate) struct RunningOperation {
+    id: OperationId,
+    cancel: CancelToken,
+    /// The zones the operation reads or changes.
+    zones: BTreeSet<ZoneId>,
+    /// One of `zones` went away during the run.
+    zone_gone: bool,
+}
+
+/// An operation accepted under the lock, to be started once it is released.
+pub(crate) struct Launch {
+    id: OperationId,
+    operation: Operation,
+    cancel: CancelToken,
+}
+
+/// Under the state lock: accepts `operation`, requested by an action of `panel`, or queues the refusal. It is
+/// checked now, against what `panel` lists now, not against what it listed when the action started.
+pub(crate) fn request(state: &mut State, action: &ActionId, panel: PanelId, operation: Operation) -> Option<Launch> {
+    let Ok(number) = state.operation_ids.next() else {
+        state.queue(Event::ActionFailed { action: action.clone(), reason: CommandError::Internal.text() });
+        return None;
+    };
+    let id = OperationId::new(number);
+    let target = state.panels.get(panel).target(panel);
+    let other = state.panels.get(panel.other()).location();
+    let refusal = match &state.operation {
+        Some(running) => Some(CommandError::Busy { running: running.id }),
+        None => check_listed(&operation, &target, other).err(),
+    };
+    if let Some(error) = refusal {
+        state.queue(Event::OperationFinished {
+            operation: id,
+            outcome: OperationOutcome::Refused { reason: error.text() },
+        });
+        return None;
+    }
+    let cancel = CancelToken::new();
+    let zones = operation.locations().iter().map(|location| location.zone).collect();
+    state.operation = Some(RunningOperation { id, cancel: cancel.clone(), zones, zone_gone: false });
+    Some(Launch { id, operation, cancel })
+}
+
+/// Starts an accepted operation on a thread; when the thread cannot start, the operation ends failed.
+pub(crate) fn launch(inner: &Arc<Inner>, launch: Launch) {
+    let Launch { id, operation, cancel } = launch;
+    let worker = Arc::clone(inner);
+    let kept = operation.clone();
+    let spawned = inner.workers.spawn(THREAD_NAME, move || run(&worker, id, &operation, &cancel));
+    if spawned.is_err() {
+        end(inner, id, &kept, None, Err(failed(0)));
+    }
+}
+
+/// Cancels the running operation `operation`; `NotRunning` when it is not the one running.
+pub(crate) fn cancel(inner: &Inner, operation: OperationId) -> Result<(), CommandError> {
+    let state = inner.state.lock()?;
+    match &state.operation {
+        Some(running) if running.id == operation => {
+            running.cancel.cancel();
+            Ok(())
+        }
+        _ => Err(CommandError::NotRunning { operation }),
+    }
+}
+
+/// Under the state lock: cancels the running operation when it touches a zone that is gone; it ends failed.
+pub(crate) fn zones_gone(state: &mut State, gone: &[ZoneId]) {
+    if let Some(running) = &mut state.operation
+        && gone.iter().any(|zone| running.zones.contains(zone))
+    {
+        running.zone_gone = true;
+        running.cancel.cancel();
+    }
+}
+
+/// Under the state lock, at shutdown: cancels the running operation; it ends without a word.
+pub(crate) fn shut_down(state: &mut State) {
+    if let Some(running) = state.operation.take() {
+        running.cancel.cancel();
+    }
+}
+
+/// A failure of the engine's own, after `items_done` items.
+fn failed(items_done: u64) -> OperationError {
+    OperationError::Failed {
+        reason: CommandError::Internal.text(),
+        report: OperationReport { items_done, failures: Vec::new() },
+    }
+}
+
+/// The thread's work: runs the port, a panic of which ends the operation as failed.
+fn run(inner: &Arc<Inner>, id: OperationId, operation: &Operation, cancel: &CancelToken) {
+    let mut throttle = Throttle { inner, id, last_sent: None, unsent: None, items_done: 0 };
+    let ran = catch_unwind(AssertUnwindSafe(|| inner.ports.operations.run(operation, cancel, &mut throttle)));
+    let result = ran.unwrap_or_else(|_| Err(failed(throttle.items_done)));
+    end(inner, id, operation, throttle.unsent, result);
+}
+
+/// Frees the slot and turns the end into events; the panels showing a folder the operation touched are listed again.
+fn end(
+    inner: &Arc<Inner>,
+    id: OperationId,
+    operation: &Operation,
+    unsent: Option<OperationProgress>,
+    result: Result<OperationReport, OperationError>,
+) {
+    let mut guard = inner.state.lock_lenient();
+    let state = &mut *guard;
+    let zone_gone = match state.operation.take_if(|running| running.id == id) {
+        Some(running) => running.zone_gone,
+        // `shutdown` took it: no one is told.
+        None => return,
+    };
+    if state.shut_down {
+        return;
+    }
+    if let Some(progress) = unsent {
+        state.queue(Event::OperationProgress { operation: id, progress });
+    }
+    let outcome = match result {
+        Err(OperationError::Cancelled { report } | OperationError::Failed { report, .. }) if zone_gone => {
+            OperationOutcome::Failed { reason: core_text(OPERATION_ZONE_GONE), report }
+        }
+        other => OperationOutcome::from(other),
+    };
+    state.queue(Event::OperationFinished { operation: id, outcome });
+    let touched = touched_folders(operation);
+    let mut listings = Vec::new();
+    for panel in [PanelId::Left, PanelId::Right] {
+        let shown = state.panels.get(panel).location().clone();
+        if !touched.contains(&shown) {
+            continue;
+        }
+        // A panel whose zone is gone was moved home already: there is nothing to list again.
+        if let Ok((key, cancel)) = prepare_listing(state, panel, &shown, Arrival::Opened) {
+            listings.push((panel, shown.path, key, cancel));
+        }
+    }
+    drop(guard);
+    inner.send_events();
+    for (panel, path, key, cancel) in listings {
+        // A listing that cannot start shows its panel failed.
+        let _ = spawn_listing(inner, panel, path, &key, &cancel);
+    }
+}
+
+/// The folders whose content the operation changes or reads: the parents of its items and its destination.
+fn touched_folders(operation: &Operation) -> Vec<Location> {
+    let parent = |item: &Location| item.path.parent().map(|path| Location { zone: item.zone, path: path.to_owned() });
+    match operation {
+        Operation::MakeFolder { parent, .. } => vec![parent.clone()],
+        Operation::Copy { items, to } | Operation::Move { items, to } => {
+            items.iter().filter_map(parent).chain(std::iter::once(to.clone())).collect()
+        }
+        Operation::Delete { items, .. } => items.iter().filter_map(parent).collect(),
+    }
+}
+
+/// Sends the first progress at once and then at most one per clock second; the last one is kept for the end.
+struct Throttle<'a> {
+    inner: &'a Inner,
+    id: OperationId,
+    /// The clock second of the last progress sent.
+    last_sent: Option<Timestamp>,
+    /// The newest progress not sent yet.
+    unsent: Option<OperationProgress>,
+    items_done: u64,
+}
+
+impl ProgressSink for Throttle<'_> {
+    fn progress(&mut self, progress: OperationProgress) {
+        self.items_done = progress.items_done;
+        let now = self.inner.ports.clock.now();
+        if self.last_sent.is_some_and(|sent| now.secs() <= sent.secs()) {
+            self.unsent = Some(progress);
+            return;
+        }
+        self.last_sent = Some(now);
+        self.unsent = None;
+        let mut state = self.inner.state.lock_lenient();
+        if state.shut_down {
+            return;
+        }
+        state.queue(Event::OperationProgress { operation: self.id, progress });
+        drop(state);
+        self.inner.send_events();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::Receiver;
+    use std::time::Duration;
+
+    use commander_core::{
+        ByteSize, Clock, CursorMove, DeleteMode, ERROR_INTERNAL, ListingState, Module, Operations, Target, ZoneInfo,
+        ZoneKey, ZoneKind,
+    };
+    use commander_testing::{FakeClock, FakeFolderSource, Gate, Node, RecordingOperations};
+
+    use super::*;
+    use crate::testing::{Setup, TestModule, descriptor, engine_with_ports, next_event};
+
+    const GUARD: Duration = Duration::from_secs(10);
+
+    const TREE: &[Node<'_>] =
+        &[Node::Folder("home/docs"), Node::File("home/docs/inner.txt", 3), Node::File("home/a.txt", 5)];
+
+    fn go() -> ActionId {
+        ActionId::parse("demo.go").unwrap()
+    }
+
+    fn step(items_done: u64) -> OperationProgress {
+        OperationProgress { items_done, items_total: Some(9), bytes_done: ByteSize::new(0), bytes_total: None }
+    }
+
+    fn at(path: &str) -> Location {
+        Location { zone: ZoneId::new(1), path: path.into() }
+    }
+
+    /// A module whose action `demo.go` requests what `build` makes of its target.
+    fn requesting(build: impl Fn(&Target) -> Operation + Send + Sync + 'static) -> Vec<Box<dyn Module>> {
+        let module = TestModule::with_run(descriptor("demo", &[("demo.go", None)]), move |_, target, _, out| {
+            out.request(build(target));
+            Ok(())
+        });
+        vec![Box::new(module)]
+    }
+
+    /// Deletes what the cursor is on (the first entry: `home/docs`).
+    fn delete_cursor() -> Vec<Box<dyn Module>> {
+        requesting(|target| delete(target.cursor.iter().map(|entry| entry.location.clone()).collect()))
+    }
+
+    fn delete(items: Vec<Location>) -> Operation {
+        Operation::Delete { items, mode: DeleteMode::Trash }
+    }
+
+    fn is_ready(event: &Event) -> bool {
+        matches!(event, Event::PanelChanged { view, .. } if view.listing == ListingState::Ready)
+    }
+
+    /// An engine over `modules` and `operations` with both panels listed.
+    fn ready(modules: Vec<Box<dyn Module>>, operations: Arc<impl Operations + 'static>) -> Setup {
+        ready_on(modules, Arc::new(FakeClock::at(0)), operations)
+    }
+
+    fn ready_on(modules: Vec<Box<dyn Module>>, clock: Arc<dyn Clock>, operations: Arc<dyn Operations>) -> Setup {
+        let setup = engine_with_ports(TREE, modules, clock, operations);
+        for _ in 0..2 {
+            next_event(&setup.events, is_ready);
+        }
+        assert!(setup.engine.wait_idle(GUARD));
+        setup
+    }
+
+    fn next_finished(events: &Receiver<Event>) -> (OperationId, OperationOutcome) {
+        let Event::OperationFinished { operation, outcome } =
+            next_event(events, |event| matches!(event, Event::OperationFinished { .. }))
+        else {
+            unreachable!("only finished operations are awaited")
+        };
+        (operation, outcome)
+    }
+
+    fn next_progress(events: &Receiver<Event>) -> (OperationId, OperationProgress) {
+        let Event::OperationProgress { operation, progress } =
+            next_event(events, |event| matches!(event, Event::OperationProgress { .. }))
+        else {
+            unreachable!("only progress is awaited")
+        };
+        (operation, progress)
+    }
+
+    /// The `items_done` of every progress event up to the operation's end.
+    fn progress_before_finish(events: &Receiver<Event>) -> Vec<u64> {
+        let mut sent = Vec::new();
+        loop {
+            match next_event(events, |event| {
+                matches!(event, Event::OperationProgress { .. } | Event::OperationFinished { .. })
+            }) {
+                Event::OperationProgress { progress, .. } => sent.push(progress.items_done),
+                _ => return sent,
+            }
+        }
+    }
+
+    fn refused(error: &CommandError) -> OperationOutcome {
+        OperationOutcome::Refused { reason: error.text() }
+    }
+
+    fn report(items_done: u64) -> OperationReport {
+        OperationReport { items_done, failures: Vec::new() }
+    }
+
+    /// An operations port that moves the clock after each of its steps.
+    struct Ticking {
+        clock: Arc<FakeClock>,
+        steps: Vec<(u64, u64)>,
+    }
+
+    impl Operations for Ticking {
+        fn run(
+            &self,
+            _: &Operation,
+            _: &CancelToken,
+            progress: &mut dyn ProgressSink,
+        ) -> Result<OperationReport, OperationError> {
+            for (items_done, advance) in &self.steps {
+                progress.progress(step(*items_done));
+                self.clock.advance(*advance);
+            }
+            Ok(report(0))
+        }
+    }
+
+    /// A port that fails, instead of cancelling, once cancelled.
+    struct FailsOnCancel;
+
+    impl Operations for FailsOnCancel {
+        fn run(
+            &self,
+            _: &Operation,
+            cancel: &CancelToken,
+            progress: &mut dyn ProgressSink,
+        ) -> Result<OperationReport, OperationError> {
+            progress.progress(step(2));
+            Gate::new().wait_or_cancel(cancel);
+            Err(OperationError::Failed { reason: CommandError::Internal.text(), report: report(2) })
+        }
+    }
+
+    /// Runs `operations` on a volume shown in the left panel, removes the volume while it runs, and returns how the
+    /// operation ended.
+    fn vanish_during(operations: Arc<impl Operations + 'static>) -> (OperationId, OperationOutcome) {
+        let setup = ready(delete_cursor(), operations);
+        let key = ZoneKey::new("/Volumes/Stick");
+        let info = ZoneInfo {
+            key: key.clone(),
+            kind: ZoneKind::Volume,
+            name: "Stick".to_owned(),
+            root: "/Volumes/Stick".into(),
+            space: None,
+        };
+        let stick = FakeFolderSource::new(std::path::Path::new("/Volumes/Stick"), &[Node::File("a.txt", 1)]).unwrap();
+        setup.zones.add(info, Arc::new(stick));
+        let Event::ZonesChanged { zones } = next_event(&setup.events, |e| matches!(e, Event::ZonesChanged { .. }))
+        else {
+            unreachable!("only zones are awaited")
+        };
+        let volume = zones.iter().find(|zone| zone.kind == ZoneKind::Volume).unwrap().id;
+        setup.engine.open_zone(PanelId::Left, volume).unwrap();
+        next_event(&setup.events, is_ready);
+        setup.engine.run_action(&go(), PanelId::Left).unwrap();
+        next_progress(&setup.events);
+
+        setup.zones.remove(&key);
+        let ended = next_finished(&setup.events);
+        assert_eq!(setup.engine.cancel_operation(ended.0), Err(CommandError::NotRunning { operation: ended.0 }));
+        ended
+    }
+
+    mod negative {
+        use super::*;
+
+        #[test]
+        fn a_request_outside_the_listing_is_refused_as_not_listed() {
+            let operations = Arc::new(RecordingOperations::new());
+            let modules = requesting(|_| delete(vec![at("/disk/home/ghost.txt")]));
+            let setup = ready(modules, Arc::clone(&operations));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            assert_eq!(next_finished(&setup.events).1, refused(&CommandError::NotListed));
+            assert_eq!(operations.recorded(), Vec::<Operation>::new());
+        }
+
+        #[test]
+        fn a_request_naming_another_folder_is_refused() {
+            let operations = Arc::new(RecordingOperations::new());
+            let modules = requesting(|target| Operation::Copy {
+                items: target.cursor.iter().map(|entry| entry.location.clone()).collect(),
+                to: at("/disk/elsewhere"),
+            });
+            let setup = ready(modules, Arc::clone(&operations));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            assert_eq!(next_finished(&setup.events).1, refused(&CommandError::NotListed));
+            assert_eq!(operations.recorded(), Vec::<Operation>::new());
+        }
+
+        #[test]
+        fn a_request_for_an_entry_the_panel_left_before_the_run_ended_is_refused() {
+            let operations = Arc::new(RecordingOperations::new());
+            let gate = Arc::new(Gate::new());
+            let held = Arc::clone(&gate);
+            let module = TestModule::with_run(descriptor("demo", &[("demo.go", None)]), move |_, target, cx, out| {
+                // The target is the one of the action's start: the cursor is on `docs`.
+                held.wait_or_cancel(cx.cancel);
+                out.request(delete(target.cursor.iter().map(|entry| entry.location.clone()).collect()));
+                Ok(())
+            });
+            let setup = ready(vec![Box::new(module)], Arc::clone(&operations));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            let docs = setup.engine.snapshot().unwrap().left.entries[0].id;
+            setup.engine.open_entry(PanelId::Left, docs).unwrap();
+            next_event(&setup.events, is_ready);
+
+            gate.open();
+            assert_eq!(next_finished(&setup.events).1, refused(&CommandError::NotListed));
+            assert_eq!(operations.recorded(), Vec::<Operation>::new());
+        }
+
+        #[test]
+        fn a_second_operation_while_one_runs_is_refused_busy() {
+            let (held, gate) = RecordingOperations::new().with_progress(vec![step(1)]).held();
+            let setup = ready(delete_cursor(), Arc::new(held));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            let (running, _) = next_progress(&setup.events);
+
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            let (second, outcome) = next_finished(&setup.events);
+            assert_ne!(second, running);
+            assert_eq!(outcome, refused(&CommandError::Busy { running }));
+            gate.open();
+            assert_eq!(next_finished(&setup.events).0, running);
+        }
+
+        #[test]
+        fn cancelling_when_idle_is_not_running() {
+            let setup = ready(delete_cursor(), Arc::new(RecordingOperations::new()));
+            let operation = OperationId::new(1);
+            assert_eq!(setup.engine.cancel_operation(operation), Err(CommandError::NotRunning { operation }));
+        }
+
+        #[test]
+        fn cancelling_another_id_is_not_running() {
+            let (held, gate) = RecordingOperations::new().with_progress(vec![step(1)]).held();
+            let setup = ready(delete_cursor(), Arc::new(held));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            let (running, _) = next_progress(&setup.events);
+
+            let other = OperationId::new(running.get() + 1);
+            assert_eq!(setup.engine.cancel_operation(other), Err(CommandError::NotRunning { operation: other }));
+            gate.open();
+            assert_eq!(next_finished(&setup.events), (running, OperationOutcome::Done { report: report(0) }));
+        }
+
+        #[test]
+        fn a_cancelled_operation_ends_cancelled_with_its_report() {
+            let (held, _gate) = RecordingOperations::new().with_progress(vec![step(2)]).held();
+            let setup = ready(delete_cursor(), Arc::new(held));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            let (running, _) = next_progress(&setup.events);
+
+            assert_eq!(setup.engine.cancel_operation(running), Ok(()));
+            assert_eq!(next_finished(&setup.events), (running, OperationOutcome::Cancelled { report: report(2) }));
+            assert_eq!(setup.engine.cancel_operation(running), Err(CommandError::NotRunning { operation: running }));
+        }
+
+        #[test]
+        fn an_unavailable_operation_ends_refused() {
+            let operations = RecordingOperations::new().answering(Err(OperationError::Unavailable));
+            let setup = ready(delete_cursor(), Arc::new(operations));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            let expected = OperationOutcome::from(Err(OperationError::Unavailable));
+            assert_eq!(next_finished(&setup.events).1, expected);
+            assert!(matches!(expected, OperationOutcome::Refused { .. }));
+        }
+
+        #[test]
+        fn a_failing_port_ends_the_operation_failed_with_its_report() {
+            let failure = OperationError::Failed { reason: core_text(ERROR_INTERNAL), report: report(1) };
+            let operations = RecordingOperations::new().answering(Err(failure));
+            let setup = ready(delete_cursor(), Arc::new(operations));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            let outcome = OperationOutcome::Failed { reason: core_text(ERROR_INTERNAL), report: report(1) };
+            assert_eq!(next_finished(&setup.events).1, outcome);
+        }
+
+        #[test]
+        fn a_panicking_port_ends_the_operation_failed_and_the_engine_goes_on() {
+            struct Boom;
+            impl Operations for Boom {
+                fn run(
+                    &self,
+                    _: &Operation,
+                    _: &CancelToken,
+                    progress: &mut dyn ProgressSink,
+                ) -> Result<OperationReport, OperationError> {
+                    progress.progress(step(3));
+                    std::panic::resume_unwind(Box::new("an adapter fails"))
+                }
+            }
+            let setup = ready(delete_cursor(), Arc::new(Boom));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            let outcome = OperationOutcome::Failed { reason: CommandError::Internal.text(), report: report(3) };
+            assert_eq!(next_finished(&setup.events).1, outcome);
+            // Both panels show the folder the operation touched, so both are listed again; only a listed entry may be
+            // acted on, so the next run waits for both.
+            for _ in 0..2 {
+                next_event(&setup.events, is_ready);
+            }
+            assert!(setup.engine.wait_idle(GUARD));
+
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            assert_eq!(next_finished(&setup.events).1, outcome);
+        }
+
+        #[test]
+        fn a_vanished_zone_fails_its_operation() {
+            let (held, _gate) = RecordingOperations::new().with_progress(vec![step(2)]).held();
+            let (_, outcome) = vanish_during(Arc::new(held));
+            assert_eq!(outcome, OperationOutcome::Failed { reason: core_text(OPERATION_ZONE_GONE), report: report(2) });
+        }
+
+        #[test]
+        fn a_port_failing_after_its_zone_vanished_still_names_the_zone() {
+            let (_, outcome) = vanish_during(Arc::new(FailsOnCancel));
+            assert_eq!(outcome, OperationOutcome::Failed { reason: core_text(OPERATION_ZONE_GONE), report: report(2) });
+        }
+
+        #[test]
+        fn browsing_does_not_wait_for_a_running_operation() {
+            let (held, gate) = RecordingOperations::new().with_progress(vec![step(1)]).held();
+            let setup = ready(delete_cursor(), Arc::new(held));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            let (running, _) = next_progress(&setup.events);
+
+            assert_eq!(setup.engine.move_cursor(PanelId::Right, CursorMove::Last), Ok(()));
+            next_event(&setup.events, |event| matches!(event, Event::PanelChanged { panel: PanelId::Right, .. }));
+            assert_eq!(setup.engine.cancel_operation(running), Ok(()));
+            gate.open();
+            next_finished(&setup.events);
+        }
+    }
+
+    mod positive {
+        use super::*;
+
+        #[test]
+        fn a_requested_operation_is_handed_to_the_port_as_built() {
+            let operations = Arc::new(RecordingOperations::new().answering(Ok(report(1))));
+            let modules = requesting(|target| Operation::Copy {
+                items: target.cursor.iter().map(|entry| entry.location.clone()).collect(),
+                to: target.folder.clone(),
+            });
+            let setup = ready(modules, Arc::clone(&operations));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+
+            let (_, outcome) = next_finished(&setup.events);
+            assert_eq!(outcome, OperationOutcome::Done { report: report(1) });
+            let zone = setup.engine.snapshot().unwrap().left.zone;
+            let docs = Location { zone, path: crate::testing::home().join("docs") };
+            let home = Location { zone, path: crate::testing::home() };
+            assert_eq!(operations.recorded(), [Operation::Copy { items: vec![docs], to: home }]);
+        }
+
+        #[test]
+        fn progress_is_throttled_by_the_clock() {
+            let clock = Arc::new(FakeClock::at(0));
+            let steps = vec![(1, 0), (2, 1), (3, 0), (4, 0)];
+            let ticking = Ticking { clock: Arc::clone(&clock), steps };
+            let setup = ready_on(delete_cursor(), clock, Arc::new(ticking));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+
+            // Second 0: 1 at once, 2 held back; second 1: 3 sent, 4 held back and sent as the last.
+            assert_eq!(progress_before_finish(&setup.events), [1, 3, 4]);
+        }
+
+        #[test]
+        fn the_last_progress_is_always_sent() {
+            let steps = vec![step(1), step(2), step(3)];
+            let operations = RecordingOperations::new().with_progress(steps);
+            let setup = ready(delete_cursor(), Arc::new(operations));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            // The clock stands still: the first at once, the last at the end, the one between held back.
+            assert_eq!(progress_before_finish(&setup.events), [1, 3]);
+        }
+
+        #[test]
+        fn a_finished_operation_lists_the_touched_panels_again() {
+            let operations = Arc::new(RecordingOperations::new());
+            let setup = ready(delete_cursor(), operations);
+            let docs = setup.engine.snapshot().unwrap().right.entries[0].id;
+            setup.engine.open_entry(PanelId::Right, docs).unwrap();
+            next_event(&setup.events, is_ready);
+            assert!(setup.engine.wait_idle(GUARD));
+            let before = setup.source.listings();
+
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            next_finished(&setup.events);
+            next_event(
+                &setup.events,
+                |event| matches!(event, Event::PanelChanged { panel: PanelId::Left, view } if view.listing == ListingState::Loading),
+            );
+            next_event(
+                &setup.events,
+                |event| matches!(event, Event::PanelChanged { panel: PanelId::Left, view } if view.listing == ListingState::Ready),
+            );
+            assert!(setup.engine.wait_idle(GUARD));
+            assert_eq!(setup.source.listings(), before + 1);
+        }
+
+        #[test]
+        fn a_copy_to_the_other_panel_lists_both_panels_again() {
+            let setup = ready(
+                requesting(|target| Operation::Copy {
+                    items: target.cursor.iter().map(|entry| entry.location.clone()).collect(),
+                    to: Location { zone: target.folder.zone, path: crate::testing::home().join("docs") },
+                }),
+                Arc::new(RecordingOperations::new()),
+            );
+            let docs = setup.engine.snapshot().unwrap().right.entries[0].id;
+            setup.engine.open_entry(PanelId::Right, docs).unwrap();
+            next_event(&setup.events, is_ready);
+            assert!(setup.engine.wait_idle(GUARD));
+            let before = setup.source.listings();
+
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            next_finished(&setup.events);
+            for _ in 0..2 {
+                next_event(&setup.events, is_ready);
+            }
+            assert!(setup.engine.wait_idle(GUARD));
+            assert_eq!(setup.source.listings(), before + 2);
+        }
+
+        #[test]
+        fn shutdown_cancels_the_running_operation() {
+            let (held, _gate) = RecordingOperations::new().with_progress(vec![step(1)]).held();
+            let setup = ready(delete_cursor(), Arc::new(held));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            next_progress(&setup.events);
+
+            setup.engine.shutdown();
+            assert!(setup.engine.wait_idle(Duration::ZERO));
+            assert!(!setup.events.try_iter().any(|event| matches!(event, Event::OperationFinished { .. })));
+            assert_eq!(
+                setup.engine.cancel_operation(OperationId::new(1)),
+                Err(CommandError::NotRunning { operation: OperationId::new(1) })
+            );
+        }
+    }
+}

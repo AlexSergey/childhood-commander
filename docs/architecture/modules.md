@@ -1,0 +1,220 @@
+# Modules
+
+How to add a feature: the files of a new module, what each holds, the one line that registers it and the checklist it
+must pass. The template below is the demo module (`modules/demo`) reduced to its bones, and was proven by building a
+module from this page alone. The design, "The module kit":
+[`00-design.md`](../plans/002-base-architecture/00-design.md).
+
+## The contract in short
+
+A module is a crate `commander-module-<id>` in `modules/<id>/` that implements `Module` of `commander-core`: a
+descriptor (id, actions, settings, texts, locales) and `run`.
+
+A module may:
+
+- **read** through the ports it is handed in `ModuleContext` (folders, the clock, its own settings, the cancel token);
+- **show** a typed view (`out.show(ModuleView { .. })`: text, list, progress, confirm), made of texts, never of
+  strings;
+- **request an operation as data** (`Outcome::Request`); the engine runs it, the module never does;
+- **navigate** a panel (`Outcome::Navigate`), inside the root of the panel's zone.
+
+A module never:
+
+- writes a file, starts a process, reads the environment or the network, or knows another module;
+- emits a core key: every text it shows or fails with lies in its own namespace (`<id>.*`); a port failure is passed
+  through as `ModuleError::Source(SourceError)` and the engine words it with its `core.source.*` texts;
+- depends on a crate other than `commander-core` (and, outside tests, serde, serde_json, thiserror, toml, tracing).
+
+The crate guard (`npm run check:crate-deps`, [`README.md`](./README.md)) fails on a module that depends on anything
+else, reaches `std::process` or `std::env`, has a build script, or lacks `#![forbid(unsafe_code)]`. The engine and the
+harness apply the same contract checks at run time.
+
+## The template
+
+Replace `<id>` (kebab-case, not `core`, such as `viewer`) and `<action>` (such as `open`), and `<Module>` with the
+type's name (such as `ViewerModule`).
+
+### `modules/<id>/Cargo.toml`
+
+```toml
+[package]
+name = "commander-module-<id>"
+description = "One sentence: what the module does."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+commander-core = { path = "../../crates/core" }
+
+[dev-dependencies]
+commander-testing = { path = "../../crates/testing" }
+```
+
+`modules/*` is a workspace member by glob; nothing else lists the crate.
+
+### `modules/<id>/src/lib.rs`
+
+```rust
+//! One sentence: what the module does.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+use commander_core::{
+    ActionDescriptor, ActionId, Applies, DescriptorError, ERROR_INTERNAL, Locales, Module, ModuleContext,
+    ModuleDescriptor, ModuleError, ModuleId, ModuleView, Outcomes, Target, Text, TextKey, ViewBody, core_text,
+};
+
+const TEXTS: [&str; 2] = ["<id>.<action>.title", "<id>.<action>.body"];
+
+/// What the module does, in a few words.
+#[derive(Debug)]
+pub struct <Module> {
+    descriptor: ModuleDescriptor,
+}
+
+impl <Module> {
+    /// The id `<id>`, one action `<id>.<action>`, no settings, its texts.
+    pub fn new() -> Result<Self, DescriptorError> {
+        let outside = |id: &str| DescriptorError::OutsideNamespace { id: id.to_owned() };
+        let id = ModuleId::new("<id>").map_err(|_| outside("<id>"))?;
+        let action = ActionDescriptor {
+            id: ActionId::new(&id, "<action>").map_err(|_| outside("<id>.<action>"))?,
+            applies: Applies::Anywhere,
+            default_key: None,
+        };
+        let locales = Locales::new(include_str!("../locales/en.json"));
+        Ok(Self { descriptor: ModuleDescriptor::new(id, vec![action], Vec::new(), &TEXTS, locales)? })
+    }
+}
+
+impl Module for <Module> {
+    fn descriptor(&self) -> &ModuleDescriptor {
+        &self.descriptor
+    }
+
+    fn run(
+        &self,
+        _action: &ActionId,
+        _target: &Target,
+        _cx: &ModuleContext<'_>,
+        out: &mut dyn Outcomes,
+    ) -> Result<(), ModuleError> {
+        out.show(ModuleView {
+            title: text("<id>.<action>.title")?,
+            body: ViewBody::Text { text: text("<id>.<action>.body")? },
+        });
+        Ok(())
+    }
+}
+
+/// One of the module's own texts; the keys are constants, so a malformed one is an internal failure.
+fn text(key: &str) -> Result<Text, ModuleError> {
+    TextKey::new(key).map(Text::new).map_err(|_| ModuleError::Failed { reason: core_text(ERROR_INTERNAL) })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use commander_testing::{FakeFolderSource, ModuleHarness, Node, check_module};
+
+    use super::*;
+
+    fn root() -> PathBuf {
+        PathBuf::from("/fixture")
+    }
+
+    fn source(nodes: &[Node<'_>]) -> FakeFolderSource {
+        FakeFolderSource::new(&root(), nodes).unwrap()
+    }
+
+    mod negative {
+        use super::*;
+
+        // Failures first: an unreadable folder, a cancelled run, a missing cursor, an operation never requested.
+        // `ModuleHarness` options: `.cursor(name)`, `.select(&[names])`, `.setting(key, value)`, `.clock(secs)`,
+        // `.cancelled()` and `.listing_fails(SourceError)`. A listing that fails is passed through, not worded:
+        // `run(..)` is still `Ok(HarnessRun)`, and its `run.result` is `Err(ModuleError::Source(SourceError::Gone))`.
+        #[test]
+        fn an_unknown_action_is_refused() {
+            let module = <Module>::new().unwrap();
+            let harness = ModuleHarness::new(&module, source(&[]), &root());
+            assert!(harness.run("nothing").is_err());
+        }
+    }
+
+    mod positive {
+        use super::*;
+
+        #[test]
+        fn the_module_keeps_its_contract() {
+            assert_eq!(check_module(&<Module>::new().unwrap()), []);
+        }
+
+        #[test]
+        fn the_action_shows_its_text() {
+            let module = <Module>::new().unwrap();
+            let run = ModuleHarness::new(&module, source(&[]), &root()).run("<action>").unwrap();
+            assert!(run.result.is_ok());
+            assert_eq!(run.outcomes.len(), 1);
+        }
+    }
+}
+```
+
+Every test goes through `ModuleHarness::run()`: it builds the `Target` the engine would, runs the action and applies
+the contract checks of the engine (every text in the module's own namespace, core keys refused; every navigated
+location inside the zone root), and returns `HarnessError` for a run that breaks them. Use `run_unchecked` only to look
+at a module that is meant to break the contract. `HarnessRun::report()` is a stable plain-text report for golden
+tests. Negative tests go first, in `mod negative`; positive ones in `mod positive`.
+
+### `modules/<id>/locales/en.json`
+
+```json
+{
+  "<id>.action.<action>.name": "Name of the action",
+  "<id>.action.<action>.description": "One sentence for the list of actions.",
+  "<id>.<action>.title": "A title",
+  "<id>.<action>.body": "A line of text with {placeholders}."
+}
+```
+
+The action's name and description keys follow the convention `<id>.action.<action>.name` and `.description`; a
+setting's label is `<id>.<setting>.label`; every other key the module shows is listed in `TEXTS`. A translation is
+added with `Locales::new(..).with(Locale::parse("ru")?, include_str!("../locales/ru.json"))` and must hold the same
+keys and placeholders as English. Every key of `en.json` must be shown somewhere: `check_module` reports a key that
+is neither a declared action's or setting's key nor listed in `TEXTS` as `ContractProblem::UnusedText`.
+
+## Registering
+
+Two lines, nothing else:
+
+- `app/tauri/Cargo.toml`: `commander-module-<id> = { path = "../../modules/<id>" }`
+- `app/tauri/src/compose.rs`, in `registry()`: `registry.register(Box::new(commander_module_<id>::<Module>::new()?))?;`
+
+The registry refuses a module whose id is taken, whose default key is taken by another action, or whose texts fail the
+check. A module for development only (such as `demo`) is registered under `#[cfg(debug_assertions)]`, so a release
+build does not carry it; a shipped module is registered unconditionally. The first shipped module also removes the
+`#[cfg_attr(not(debug_assertions), expect(unused_mut, ..))]` on `registry()`: with a module registered in every build
+the expectation is no longer fulfilled, and a release build warns `unfulfilled_lint_expectations`.
+
+## The checklist
+
+- [ ] the id is kebab-case and is not `core`; the crate is `commander-module-<id>` in `modules/<id>/`;
+- [ ] every key the module shows, fails with or declares lies in the namespace `<id>.*`; no `core.*` key;
+- [ ] `check_module(&module)` is empty, in a test;
+- [ ] the default key of an action is not taken by the core or another module (the registry refuses it);
+- [ ] the tests go through `ModuleHarness::run()`, the negative ones first, in separate blocks;
+- [ ] a failing port is passed through as `ModuleError::Source`, and `Cancelled` as `ModuleError::Cancelled`;
+- [ ] no third-party crate outside the guard's list (serde, serde_json, thiserror, toml, tracing);
+- [ ] the dictionary of every shipped locale passes `check_translation` (`check_module` runs it);
+- [ ] `[lints] workspace = true`, `#![forbid(unsafe_code)]`, public items documented;
+- [ ] the architecture's crate table gets no row: modules share the row `commander-module-<id>`;
+- [ ] `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` and `npm run check:crate-deps` pass.

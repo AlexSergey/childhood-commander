@@ -1,0 +1,314 @@
+//! The schema: every declared setting, and the stored values resolved against it.
+
+use std::collections::BTreeMap;
+
+use super::{ModuleSettings, SettingDescriptor, SettingProblem, SettingValue, StoredSettings, core_settings};
+use crate::command::SettingView;
+use crate::ids::ModuleId;
+use crate::text::Text;
+
+/// Why the schema could not be built.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum SchemaError {
+    /// Two settings declare the same key.
+    #[error("the setting `{key}` is declared twice")]
+    Duplicate {
+        /// The repeated key.
+        key: String,
+    },
+}
+
+/// Every setting the app knows: the core's, then each module's, in declaration order.
+#[derive(Clone, Debug)]
+pub struct SettingsSchema {
+    descriptors: Vec<SettingDescriptor>,
+}
+
+impl SettingsSchema {
+    /// The core's settings, then each module's; refuses a key declared twice.
+    pub fn new(modules: &[&[SettingDescriptor]]) -> Result<Self, SchemaError> {
+        let mut descriptors: Vec<SettingDescriptor> = core_settings();
+        for descriptor in modules.iter().flat_map(|module| module.iter()) {
+            descriptors.push(descriptor.clone());
+        }
+        for (at, descriptor) in descriptors.iter().enumerate() {
+            if descriptors[..at].iter().any(|earlier| earlier.key() == descriptor.key()) {
+                return Err(SchemaError::Duplicate { key: descriptor.key().as_str().to_owned() });
+            }
+        }
+        Ok(Self { descriptors })
+    }
+
+    /// The descriptor of `key`, if any setting has it.
+    pub fn descriptor(&self, key: &str) -> Option<&SettingDescriptor> {
+        self.descriptors.iter().find(|descriptor| descriptor.key().as_str() == key)
+    }
+
+    /// Every known key gets its stored value when it fits, its default otherwise (with a problem); unknown stored
+    /// keys are kept for the next save.
+    pub fn resolve(&self, stored: &StoredSettings) -> ResolvedSettings {
+        let mut resolved = ResolvedSettings::default();
+        for descriptor in &self.descriptors {
+            let key = descriptor.key().as_str();
+            let value = match stored.values.get(key) {
+                Some(value) => match descriptor.check(value) {
+                    Ok(()) => value.clone(),
+                    Err(problem) => {
+                        resolved.problems.insert(key.to_owned(), problem);
+                        descriptor.default().clone()
+                    }
+                },
+                None => descriptor.default().clone(),
+            };
+            resolved.values.insert(key.to_owned(), value);
+        }
+        for (key, value) in &stored.values {
+            if self.descriptor(key).is_none() {
+                resolved.unknown.insert(key.clone(), value.clone());
+            }
+        }
+        resolved
+    }
+
+    /// Checks an update: `UnknownKey`, `WrongType`, `NotAnOption`.
+    pub fn check(&self, key: &str, value: &SettingValue) -> Result<(), SettingProblem> {
+        match self.descriptor(key) {
+            Some(descriptor) => descriptor.check(value),
+            None => Err(SettingProblem::UnknownKey { key: key.to_owned() }),
+        }
+    }
+}
+
+/// The settings after resolving: a value for every known key, the problems found, the unknown keys kept.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ResolvedSettings {
+    values: BTreeMap<String, SettingValue>,
+    problems: BTreeMap<String, SettingProblem>,
+    unknown: BTreeMap<String, SettingValue>,
+}
+
+impl ResolvedSettings {
+    /// The value of `key`; `None` for a key the schema does not know.
+    pub fn value(&self, key: &str) -> Option<&SettingValue> {
+        self.values.get(key)
+    }
+
+    /// What was wrong with the stored value of `key`, if anything.
+    pub fn problem(&self, key: &str) -> Option<&SettingProblem> {
+        self.problems.get(key)
+    }
+
+    /// Sets a value the schema has already checked; the key's problem, if any, is cleared.
+    pub fn set(&mut self, key: &str, value: SettingValue) {
+        self.problems.remove(key);
+        self.values.insert(key.to_owned(), value);
+    }
+
+    /// The values under `<module>.`.
+    pub fn for_module(&self, module: &ModuleId) -> ModuleSettings {
+        let prefix = format!("{}.", module.as_str());
+        ModuleSettings::new(
+            self.values
+                .iter()
+                .filter(|(key, _)| key.starts_with(&prefix))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+        )
+    }
+
+    /// What to store: the known and the unknown values.
+    pub fn to_stored(&self) -> StoredSettings {
+        let values = self.values.iter().chain(&self.unknown).map(|(k, v)| (k.clone(), v.clone())).collect();
+        StoredSettings { values }
+    }
+
+    /// The settings page rows, in schema order.
+    pub fn views(&self, schema: &SettingsSchema) -> Vec<SettingView> {
+        schema
+            .descriptors
+            .iter()
+            .filter_map(|descriptor| {
+                let key = descriptor.key().as_str();
+                Some(SettingView {
+                    key: key.to_owned(),
+                    kind: descriptor.kind().clone(),
+                    value: self.values.get(key)?.clone(),
+                    label: Text::new(descriptor.label_key()),
+                    problem: self.problems.get(key).cloned(),
+                })
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::{DEFAULT_THEME, LOCALE_SETTING, SYSTEM_LOCALE, SettingKey, SettingKind, THEME_SETTING};
+
+    fn toggle(key: &str, default: bool) -> SettingDescriptor {
+        let key = SettingKey::new(key).unwrap();
+        SettingDescriptor::new(key, SettingKind::Toggle, SettingValue::Toggle(default)).unwrap()
+    }
+
+    fn stored(entries: &[(&str, SettingValue)]) -> StoredSettings {
+        StoredSettings { values: entries.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect() }
+    }
+
+    fn text(value: &str) -> SettingValue {
+        SettingValue::Text(value.to_owned())
+    }
+
+    mod negative {
+        use super::*;
+
+        #[test]
+        fn a_value_of_the_wrong_type_falls_back_and_is_reported() {
+            let module = [toggle("demo.flag", true)];
+            let schema = SettingsSchema::new(&[&module]).unwrap();
+            let resolved = schema.resolve(&stored(&[("demo.flag", text("yes"))]));
+            assert_eq!(resolved.value("demo.flag"), Some(&SettingValue::Toggle(true)));
+            assert_eq!(resolved.problem("demo.flag"), Some(&SettingProblem::WrongType { key: "demo.flag".to_owned() }));
+        }
+
+        #[test]
+        fn a_choice_outside_its_options_falls_back() {
+            let schema = SettingsSchema::new(&[]).unwrap();
+            let resolved = schema.resolve(&stored(&[(THEME_SETTING, text("neon"))]));
+            assert_eq!(resolved.value(THEME_SETTING), Some(&text(DEFAULT_THEME)));
+            assert_eq!(
+                resolved.problem(THEME_SETTING),
+                Some(&SettingProblem::NotAnOption { key: THEME_SETTING.to_owned(), value: "neon".to_owned() })
+            );
+        }
+
+        #[test]
+        fn refuses_a_key_declared_twice() {
+            let module = [toggle("demo.flag", true), toggle("demo.flag", false)];
+            assert_eq!(
+                SettingsSchema::new(&[&module]).unwrap_err(),
+                SchemaError::Duplicate { key: "demo.flag".to_owned() }
+            );
+        }
+
+        #[test]
+        fn refuses_a_module_key_that_repeats_a_core_key() {
+            let module = [toggle(THEME_SETTING, true)];
+            assert_eq!(
+                SettingsSchema::new(&[&module]).unwrap_err(),
+                SchemaError::Duplicate { key: THEME_SETTING.to_owned() }
+            );
+        }
+
+        #[test]
+        fn check_refuses_an_unknown_key() {
+            let schema = SettingsSchema::new(&[]).unwrap();
+            assert_eq!(
+                schema.check("demo.missing", &SettingValue::Toggle(true)),
+                Err(SettingProblem::UnknownKey { key: "demo.missing".to_owned() })
+            );
+        }
+
+        #[test]
+        fn an_unknown_stored_key_is_kept_not_applied() {
+            let schema = SettingsSchema::new(&[]).unwrap();
+            let resolved = schema.resolve(&stored(&[("later.flag", SettingValue::Toggle(true))]));
+            assert_eq!(resolved.value("later.flag"), None);
+            assert_eq!(resolved.problem("later.flag"), None);
+            assert_eq!(resolved.to_stored().values.get("later.flag"), Some(&SettingValue::Toggle(true)));
+        }
+
+        #[test]
+        fn a_wrong_value_is_replaced_by_the_default_when_stored_again() {
+            let schema = SettingsSchema::new(&[]).unwrap();
+            let resolved = schema.resolve(&stored(&[(THEME_SETTING, SettingValue::Toggle(true))]));
+            assert_eq!(resolved.to_stored().values.get(THEME_SETTING), Some(&text(DEFAULT_THEME)));
+        }
+    }
+
+    mod positive {
+        use super::*;
+
+        #[test]
+        fn missing_values_take_their_defaults() {
+            let module = [toggle("demo.flag", true)];
+            let schema = SettingsSchema::new(&[&module]).unwrap();
+            let resolved = schema.resolve(&StoredSettings::default());
+            assert_eq!(resolved.value("demo.flag"), Some(&SettingValue::Toggle(true)));
+            assert_eq!(resolved.problem("demo.flag"), None);
+        }
+
+        #[test]
+        fn the_theme_defaults_to_modern() {
+            let resolved = SettingsSchema::new(&[]).unwrap().resolve(&StoredSettings::default());
+            assert_eq!(resolved.value(THEME_SETTING), Some(&text("modern")));
+        }
+
+        #[test]
+        fn the_locale_defaults_to_system() {
+            let resolved = SettingsSchema::new(&[]).unwrap().resolve(&StoredSettings::default());
+            assert_eq!(resolved.value(LOCALE_SETTING), Some(&text(SYSTEM_LOCALE)));
+        }
+
+        #[test]
+        fn the_locale_choices_are_system_and_the_shipped_locales() {
+            let schema = SettingsSchema::new(&[]).unwrap();
+            let kind = schema.descriptor(LOCALE_SETTING).map(SettingDescriptor::kind);
+            assert_eq!(kind, Some(&SettingKind::Choice { options: vec!["system".to_owned(), "en".to_owned()] }));
+        }
+
+        #[test]
+        fn a_fitting_stored_value_is_taken() {
+            let module = [toggle("demo.flag", true)];
+            let schema = SettingsSchema::new(&[&module]).unwrap();
+            let resolved = schema.resolve(&stored(&[("demo.flag", SettingValue::Toggle(false))]));
+            assert_eq!(resolved.value("demo.flag"), Some(&SettingValue::Toggle(false)));
+            assert_eq!(schema.check("demo.flag", &SettingValue::Toggle(false)), Ok(()));
+        }
+
+        #[test]
+        fn set_replaces_a_value_and_clears_its_problem() {
+            let schema = SettingsSchema::new(&[]).unwrap();
+            let mut resolved = schema.resolve(&stored(&[(THEME_SETTING, text("neon"))]));
+            resolved.set(THEME_SETTING, text("modern"));
+            assert_eq!(resolved.problem(THEME_SETTING), None);
+            assert_eq!(resolved.value(THEME_SETTING), Some(&text("modern")));
+        }
+
+        #[test]
+        fn module_settings_hold_only_their_namespace() {
+            let demo = [toggle("demo.flag", true)];
+            let other = [toggle("demo-two.flag", false)];
+            let schema = SettingsSchema::new(&[&demo, &other]).unwrap();
+            let resolved = schema.resolve(&StoredSettings::default());
+            let settings = resolved.for_module(&ModuleId::new("demo").unwrap());
+            assert_eq!(settings.toggle("demo.flag"), Some(true));
+            assert_eq!(settings.toggle("demo-two.flag"), None);
+            assert_eq!(settings.text(THEME_SETTING), None);
+        }
+
+        #[test]
+        fn to_stored_round_trips_known_and_unknown_values() {
+            let module = [toggle("demo.flag", true)];
+            let schema = SettingsSchema::new(&[&module]).unwrap();
+            let input = stored(&[("demo.flag", SettingValue::Toggle(false)), ("later.mode", text("x"))]);
+            let output = schema.resolve(&input).to_stored();
+            assert_eq!(output.values.get("demo.flag"), Some(&SettingValue::Toggle(false)));
+            assert_eq!(output.values.get("later.mode"), Some(&text("x")));
+            assert_eq!(schema.resolve(&output).to_stored(), output);
+        }
+
+        #[test]
+        fn views_follow_the_schema_order_and_carry_problems() {
+            let module = [toggle("demo.flag", true)];
+            let schema = SettingsSchema::new(&[&module]).unwrap();
+            let views = schema.resolve(&stored(&[("demo.flag", text("yes"))])).views(&schema);
+            let keys: Vec<&str> = views.iter().map(|view| view.key.as_str()).collect();
+            assert_eq!(keys, [THEME_SETTING, LOCALE_SETTING, "demo.flag"]);
+            assert_eq!(views[2].value, SettingValue::Toggle(true));
+            assert_eq!(views[2].label.key().as_str(), "demo.flag.label");
+            assert_eq!(views[2].problem, Some(SettingProblem::WrongType { key: "demo.flag".to_owned() }));
+            assert_eq!(views[0].problem, None);
+        }
+    }
+}

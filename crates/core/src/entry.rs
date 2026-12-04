@@ -2,10 +2,16 @@
 
 use std::cmp::Ordering;
 
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
 /// What an entry of a folder is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
 pub enum EntryKind {
+    /// A folder.
     Folder,
+    /// A regular file.
     File,
     /// A symbolic link; it is listed as itself and never followed.
     Link,
@@ -14,12 +20,16 @@ pub enum EntryKind {
 /// One entry of a folder: its name, what it is and its size in bytes (0 for a folder).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Entry {
+    /// The name within its folder.
     pub name: String,
+    /// What it is.
     pub kind: EntryKind,
+    /// The size in bytes; 0 for a folder.
     pub size: u64,
 }
 
 impl Entry {
+    /// An entry with the given name, kind and size.
     pub fn new(name: impl Into<String>, kind: EntryKind, size: u64) -> Self {
         Self { name: name.into(), kind, size }
     }
@@ -94,6 +104,12 @@ mod tests {
             sort_for_panel(&mut entries);
 
             assert_eq!(names(&entries), ["Alpha.txt", "beta.txt", "gamma.txt"]);
+        }
+
+        #[test]
+        fn entry_kind_serializes_as_kebab_case() {
+            assert_eq!(serde_json::to_string(&EntryKind::Folder).unwrap(), "\"folder\"");
+            assert_eq!(serde_json::from_str::<EntryKind>("\"link\"").unwrap(), EntryKind::Link);
         }
 
         #[test]

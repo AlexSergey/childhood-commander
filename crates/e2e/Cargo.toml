@@ -13,4 +13,9 @@ workspace = true
 [dependencies]
 
 [dev-dependencies]
+commander-core = { path = "../core" }
+commander-engine = { path = "../engine" }
+commander-module-demo = { path = "../../modules/demo" }
+commander-store = { path = "../store" }
+commander-system = { path = "../system" }
 commander-testing = { path = "../testing" }

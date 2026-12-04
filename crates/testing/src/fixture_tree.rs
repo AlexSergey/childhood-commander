@@ -62,7 +62,7 @@ fn build_node(root: &Path, node: Node<'_>) -> Result<(), FixtureError> {
 }
 
 /// `path` joined to `root`, refused unless it is relative and made of plain names only.
-fn inside(root: &Path, path: &str) -> Result<PathBuf, FixtureError> {
+pub(crate) fn inside(root: &Path, path: &str) -> Result<PathBuf, FixtureError> {
     let relative = Path::new(path);
     let plain = !path.is_empty() && relative.components().all(|component| matches!(component, Component::Normal(_)));
     if plain { Ok(root.join(relative)) } else { Err(FixtureError::PathOutsideRoot { path: relative.to_path_buf() }) }

@@ -1,0 +1,190 @@
+//! The port every place of files is read through.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use crate::cancel::CancelToken;
+use crate::entry::Entry;
+use crate::text::TextKey;
+use crate::texts;
+
+/// Something a source can do; operations and dialogs follow it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Capability {
+    /// Renames an item in place.
+    Rename,
+    /// Leaves no half-written file behind a failed write.
+    PartialWrites,
+    /// Keeps the dates of an item it copies.
+    KeepsDates,
+    /// Moves an item to the Trash.
+    Trash,
+}
+
+/// The set of what a source can do.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Capabilities(BTreeSet<Capability>);
+
+impl Capabilities {
+    /// A set holding exactly `held`.
+    pub fn new(held: &[Capability]) -> Self {
+        Self(held.iter().copied().collect())
+    }
+
+    /// A source that can do nothing extra.
+    pub fn none() -> Self {
+        Self::default()
+    }
+
+    /// A source that can do everything.
+    pub fn all() -> Self {
+        Self::new(&[Capability::Rename, Capability::PartialWrites, Capability::KeepsDates, Capability::Trash])
+    }
+
+    /// Whether the source can do `capability`.
+    pub fn has(&self, capability: Capability) -> bool {
+        self.0.contains(&capability)
+    }
+}
+
+/// Receives a listing in pages; a slow source sends many small ones.
+pub trait ListingSink {
+    /// Takes the next page of entries.
+    fn page(&mut self, entries: Vec<Entry>);
+}
+
+impl ListingSink for Vec<Entry> {
+    fn page(&mut self, entries: Vec<Entry>) {
+        self.extend(entries);
+    }
+}
+
+/// A place shown as a folder: the local disk, a volume, later an archive, a phone, a server.
+pub trait FolderSource: Send + Sync {
+    /// What this source can do.
+    fn capabilities(&self) -> Capabilities;
+
+    /// Lists `folder` into `sink`, checking `cancel` between pages; links are listed as links, never followed.
+    fn list(&self, folder: &Path, cancel: &CancelToken, sink: &mut dyn ListingSink) -> Result<(), SourceError>;
+}
+
+/// Why a source could not list; `code()` is kebab-case, `text()` is `core.source.<code>`.
+#[derive(Debug, thiserror::Error, Clone, Copy, PartialEq, Eq)]
+pub enum SourceError {
+    /// The folder does not exist.
+    #[error("the folder does not exist")]
+    NotFound,
+    /// The path is not a folder.
+    #[error("the path is not a folder")]
+    NotAFolder,
+    /// The user may not read the folder.
+    #[error("permission denied")]
+    PermissionDenied,
+    /// The source disappeared (an unplugged disk, a lost connection).
+    #[error("the source is gone")]
+    Gone,
+    /// The listing was cancelled.
+    #[error("the listing was cancelled")]
+    Cancelled,
+    /// Any other failure.
+    #[error("the listing failed")]
+    Failed,
+}
+
+impl SourceError {
+    /// The kebab-case code of the error.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::NotFound => "not-found",
+            Self::NotAFolder => "not-a-folder",
+            Self::PermissionDenied => "permission-denied",
+            Self::Gone => "gone",
+            Self::Cancelled => "cancelled",
+            Self::Failed => "failed",
+        }
+    }
+
+    /// The text key the UI translates: `core.source.<code>`.
+    pub fn text(self) -> TextKey {
+        TextKey::core(match self {
+            Self::NotFound => texts::SOURCE_NOT_FOUND.as_str(),
+            Self::NotAFolder => texts::SOURCE_NOT_A_FOLDER.as_str(),
+            Self::PermissionDenied => texts::SOURCE_PERMISSION_DENIED.as_str(),
+            Self::Gone => texts::SOURCE_GONE.as_str(),
+            Self::Cancelled => texts::SOURCE_CANCELLED.as_str(),
+            Self::Failed => texts::SOURCE_FAILED.as_str(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    mod negative {
+        use super::super::*;
+
+        #[test]
+        fn no_capabilities_has_none() {
+            let none = Capabilities::none();
+            for capability in [Capability::Rename, Capability::PartialWrites, Capability::KeepsDates, Capability::Trash]
+            {
+                assert!(!none.has(capability));
+            }
+        }
+    }
+
+    mod positive {
+        use std::sync::Arc;
+
+        use super::super::*;
+        use crate::EntryKind;
+
+        struct TwoPages;
+
+        impl FolderSource for TwoPages {
+            fn capabilities(&self) -> Capabilities {
+                Capabilities::new(&[Capability::Trash])
+            }
+
+            fn list(&self, _: &Path, _: &CancelToken, sink: &mut dyn ListingSink) -> Result<(), SourceError> {
+                sink.page(vec![Entry::new("b", EntryKind::File, 1)]);
+                sink.page(vec![Entry::new("a", EntryKind::File, 2)]);
+                Ok(())
+            }
+        }
+
+        #[test]
+        fn a_vec_sink_keeps_pages_in_order() {
+            let source: Arc<dyn FolderSource> = Arc::new(TwoPages);
+            let mut sink: Vec<Entry> = Vec::new();
+            source.list(Path::new("/"), &CancelToken::new(), &mut sink).unwrap();
+            let names: Vec<&str> = sink.iter().map(|entry| entry.name.as_str()).collect();
+            assert_eq!(names, ["b", "a"]);
+            assert!(source.capabilities().has(Capability::Trash));
+        }
+
+        #[test]
+        fn capabilities_answer_what_they_hold() {
+            let held = Capabilities::new(&[Capability::Rename, Capability::Trash]);
+            assert!(held.has(Capability::Rename));
+            assert!(held.has(Capability::Trash));
+            assert!(!held.has(Capability::KeepsDates));
+            assert!(Capabilities::all().has(Capability::PartialWrites));
+        }
+
+        #[test]
+        fn source_errors_have_their_text_keys() {
+            assert_eq!(SourceError::NotFound.text().as_str(), "core.source.not-found");
+            assert_eq!(SourceError::PermissionDenied.text().as_str(), "core.source.permission-denied");
+            for error in [
+                SourceError::NotFound,
+                SourceError::NotAFolder,
+                SourceError::PermissionDenied,
+                SourceError::Gone,
+                SourceError::Cancelled,
+                SourceError::Failed,
+            ] {
+                assert_eq!(error.text().as_str(), format!("core.source.{}", error.code()));
+            }
+        }
+    }
+}

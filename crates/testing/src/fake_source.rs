@@ -1,0 +1,287 @@
+//! A folder tree in memory that lists like a real source, slow or vanishing on demand.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+use commander_core::{CancelToken, Capabilities, Entry, EntryKind, FolderSource, ListingSink, SourceError};
+
+use crate::fixture_tree::{FixtureError, Node, inside};
+use crate::gate::Gate;
+
+/// A folder tree in memory, built from the fixture tree's vocabulary; implements `FolderSource`.
+#[derive(Debug)]
+pub struct FakeFolderSource {
+    root: PathBuf,
+    /// Every path under the root, absolute, with what it is and its size.
+    nodes: BTreeMap<PathBuf, (EntryKind, u64)>,
+    page_size: usize,
+    capabilities: Capabilities,
+    gate: Option<Arc<Gate>>,
+    gone: AtomicBool,
+    listings: AtomicUsize,
+}
+
+impl FakeFolderSource {
+    /// Builds the nodes, in order, under `root` in memory; a path is relative to `root`, and one that
+    /// `FixtureTree::build` refuses is refused here too. The parents of a node are folders.
+    pub fn new(root: &Path, nodes: &[Node<'_>]) -> Result<Self, FixtureError> {
+        let mut tree = BTreeMap::new();
+        for node in nodes {
+            let (path, kind, size) = match *node {
+                Node::Folder(path) => (path, EntryKind::Folder, 0),
+                Node::File(path, size) => (path, EntryKind::File, size),
+            };
+            let full = inside(root, path)?;
+            for parent in
+                full.ancestors().skip(1).take_while(|ancestor| ancestor.starts_with(root) && *ancestor != root)
+            {
+                tree.entry(parent.to_path_buf()).or_insert((EntryKind::Folder, 0));
+            }
+            tree.insert(full, (kind, size));
+        }
+        Ok(Self {
+            root: root.to_path_buf(),
+            nodes: tree,
+            page_size: usize::MAX,
+            capabilities: Capabilities::none(),
+            gate: None,
+            gone: AtomicBool::new(false),
+            listings: AtomicUsize::new(0),
+        })
+    }
+
+    /// Lists the given paths (relative to the root) as `EntryKind::Link`; a path that is not in the tree is added as
+    /// a link, one that is not a plain relative path is ignored.
+    #[must_use]
+    pub fn with_links(mut self, links: &[&str]) -> Self {
+        for link in links {
+            if let Ok(full) = inside(&self.root, link) {
+                let size = self.nodes.get(&full).map_or(0, |(_, size)| *size);
+                self.nodes.insert(full, (EntryKind::Link, size));
+            }
+        }
+        self
+    }
+
+    /// Lists in pages of `entries` entries (at least one); the default is one page.
+    #[must_use]
+    pub fn with_page_size(mut self, entries: usize) -> Self {
+        self.page_size = entries.max(1);
+        self
+    }
+
+    /// Sets what the source can do (the default is nothing).
+    #[must_use]
+    pub fn with_capabilities(mut self, capabilities: Capabilities) -> Self {
+        self.capabilities = capabilities;
+        self
+    }
+
+    /// The listing waits on the gate (or a cancel) before its first page: a slow source.
+    pub fn held(mut self) -> (Self, Arc<Gate>) {
+        let gate = Arc::new(Gate::new());
+        self.gate = Some(Arc::clone(&gate));
+        (self, gate)
+    }
+
+    /// From now on every listing answers `SourceError::Gone`.
+    pub fn disappear(&self) {
+        self.gone.store(true, Ordering::SeqCst);
+    }
+
+    /// The root the source was built on.
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// How many listings were started (to prove a cancelled one is not repeated).
+    pub fn listings(&self) -> usize {
+        self.listings.load(Ordering::SeqCst)
+    }
+
+    fn children(&self, folder: &Path) -> Vec<Entry> {
+        self.nodes
+            .iter()
+            .filter(|(path, _)| path.parent() == Some(folder))
+            .filter_map(|(path, (kind, size))| {
+                let name = path.file_name()?.to_string_lossy().into_owned();
+                Some(Entry::new(name, *kind, *size))
+            })
+            .collect()
+    }
+}
+
+impl FolderSource for FakeFolderSource {
+    fn capabilities(&self) -> Capabilities {
+        self.capabilities.clone()
+    }
+
+    fn list(&self, folder: &Path, cancel: &CancelToken, sink: &mut dyn ListingSink) -> Result<(), SourceError> {
+        self.listings.fetch_add(1, Ordering::SeqCst);
+        if self.gone.load(Ordering::SeqCst) {
+            return Err(SourceError::Gone);
+        }
+        if let Some(gate) = &self.gate
+            && !gate.wait_or_cancel(cancel)
+        {
+            return Err(SourceError::Cancelled);
+        }
+        if folder != self.root {
+            match self.nodes.get(folder) {
+                None => return Err(SourceError::NotFound),
+                Some((EntryKind::Folder, _)) => {}
+                Some(_) => return Err(SourceError::NotAFolder),
+            }
+        }
+        let entries = self.children(folder);
+        for page in entries.chunks(self.page_size) {
+            if cancel.is_cancelled() {
+                return Err(SourceError::Cancelled);
+            }
+            sink.page(page.to_vec());
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    mod negative {
+        use std::path::Path;
+
+        use commander_core::{CancelToken, Entry, FolderSource, SourceError};
+
+        use crate::{FakeFolderSource, FixtureError, Node};
+
+        fn root() -> &'static Path {
+            Path::new("/fake")
+        }
+
+        #[test]
+        fn a_fake_source_refuses_a_path_outside_its_root() {
+            for path in ["/etc/hosts", "a/../../outside", ""] {
+                let result = FakeFolderSource::new(root(), &[Node::File(path, 1)]);
+                assert!(matches!(result, Err(FixtureError::PathOutsideRoot { .. })), "{path}");
+            }
+        }
+
+        #[test]
+        fn listing_a_missing_folder_is_not_found() {
+            let source = FakeFolderSource::new(root(), &[Node::File("a.txt", 1)]).unwrap();
+            let mut sink: Vec<Entry> = Vec::new();
+
+            let result = source.list(&root().join("missing"), &CancelToken::new(), &mut sink);
+
+            assert_eq!(result, Err(SourceError::NotFound));
+            assert_eq!(sink, []);
+        }
+
+        #[test]
+        fn listing_a_file_is_not_a_folder() {
+            let source = FakeFolderSource::new(root(), &[Node::File("a.txt", 1)]).unwrap();
+            let mut sink: Vec<Entry> = Vec::new();
+
+            let result = source.list(&root().join("a.txt"), &CancelToken::new(), &mut sink);
+
+            assert_eq!(result, Err(SourceError::NotAFolder));
+        }
+
+        #[test]
+        fn a_held_listing_ends_cancelled_when_cancelled() {
+            let (source, _gate) = FakeFolderSource::new(root(), &[Node::File("a.txt", 1)]).unwrap().held();
+            let cancel = CancelToken::new();
+            cancel.cancel();
+            let mut sink: Vec<Entry> = Vec::new();
+
+            let result = source.list(root(), &cancel, &mut sink);
+
+            assert_eq!(result, Err(SourceError::Cancelled));
+            assert_eq!(sink, []);
+            assert_eq!(source.listings(), 1);
+        }
+
+        #[test]
+        fn a_vanished_source_answers_gone() {
+            let source = FakeFolderSource::new(root(), &[Node::File("a.txt", 1)]).unwrap();
+            source.disappear();
+            let mut sink: Vec<Entry> = Vec::new();
+
+            let result = source.list(root(), &CancelToken::new(), &mut sink);
+
+            assert_eq!(result, Err(SourceError::Gone));
+            assert_eq!(source.listings(), 1);
+        }
+    }
+
+    mod positive {
+        use std::path::Path;
+
+        use commander_core::{CancelToken, Capabilities, Capability, Entry, EntryKind, FolderSource, ListingSink};
+
+        use crate::{FakeFolderSource, Node};
+
+        fn root() -> &'static Path {
+            Path::new("/fake")
+        }
+
+        struct Pages(Vec<usize>);
+
+        impl ListingSink for Pages {
+            fn page(&mut self, entries: Vec<Entry>) {
+                self.0.push(entries.len());
+            }
+        }
+
+        #[test]
+        fn lists_a_folder_in_pages_of_the_given_size() {
+            let nodes = [Node::File("a", 1), Node::File("b", 2), Node::File("c", 3), Node::Folder("d")];
+            let source = FakeFolderSource::new(root(), &nodes).unwrap().with_page_size(3);
+            let mut pages = Pages(Vec::new());
+
+            source.list(root(), &CancelToken::new(), &mut pages).unwrap();
+
+            assert_eq!(pages.0, [3, 1]);
+        }
+
+        #[test]
+        fn lists_one_page_by_default_and_the_parents_as_folders() {
+            let source = FakeFolderSource::new(root(), &[Node::File("docs/notes/a.txt", 5)]).unwrap();
+            let mut pages = Pages(Vec::new());
+            source.list(root(), &CancelToken::new(), &mut pages).unwrap();
+            let mut inner: Vec<Entry> = Vec::new();
+            source.list(&root().join("docs/notes"), &CancelToken::new(), &mut inner).unwrap();
+
+            assert_eq!(pages.0, [1]);
+            assert_eq!(inner, [Entry::new("a.txt", EntryKind::File, 5)]);
+        }
+
+        #[test]
+        fn lists_links_as_links() {
+            let source = FakeFolderSource::new(root(), &[Node::File("a", 1), Node::File("b", 2)])
+                .unwrap()
+                .with_links(&["b", "c"])
+                .with_capabilities(Capabilities::new(&[Capability::Trash]));
+            let mut sink: Vec<Entry> = Vec::new();
+
+            source.list(root(), &CancelToken::new(), &mut sink).unwrap();
+
+            let kinds: Vec<(&str, EntryKind)> = sink.iter().map(|entry| (entry.name.as_str(), entry.kind)).collect();
+            assert_eq!(kinds, [("a", EntryKind::File), ("b", EntryKind::Link), ("c", EntryKind::Link)]);
+            assert!(source.capabilities().has(Capability::Trash));
+        }
+
+        #[test]
+        fn a_held_listing_runs_when_the_gate_opens() {
+            let (source, gate) = FakeFolderSource::new(root(), &[Node::File("a", 1)]).unwrap().held();
+            gate.open();
+            let mut sink: Vec<Entry> = Vec::new();
+
+            let result = source.list(root(), &CancelToken::new(), &mut sink);
+
+            assert_eq!(result, Ok(()));
+            assert_eq!(sink.len(), 1);
+        }
+    }
+}

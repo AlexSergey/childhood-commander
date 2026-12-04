@@ -13,6 +13,7 @@ pub struct AppInfo {
 }
 
 impl AppInfo {
+    /// An `AppInfo` with the given name and version.
     pub fn new(name: impl Into<String>, version: impl Into<String>) -> Self {
         Self { name: name.into(), version: version.into() }
     }

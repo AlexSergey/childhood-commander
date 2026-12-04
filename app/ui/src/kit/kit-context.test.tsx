@@ -1,0 +1,46 @@
+import type { ReactElement, ReactNode } from 'react';
+
+import { renderHook } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import type { ThemeKit } from './contract';
+
+import { KitProvider, useKit } from './kit-context';
+
+const nothing = (): null => null;
+
+const kit = {
+  ActionBar: nothing,
+  Confirm: nothing,
+  Dialog: nothing,
+  EntryRow: nothing,
+  Frame: nothing,
+  ModuleView: nothing,
+  name: 'modern',
+  Panel: nothing,
+  Progress: nothing,
+  StatusBar: nothing,
+  ZoneTabs: nothing,
+} satisfies ThemeKit;
+
+describe('useKit', () => {
+  describe('negative cases', () => {
+    it('throws outside a KitProvider', () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      expect(() => renderHook(() => useKit())).toThrow('KitProvider');
+      error.mockRestore();
+    });
+  });
+
+  describe('positive cases', () => {
+    it('gives the provided kit', () => {
+      const wrapper = ({ children }: { readonly children: ReactNode }): ReactElement => (
+        <KitProvider kit={kit}>{children}</KitProvider>
+      );
+      const { result } = renderHook(() => useKit(), { wrapper });
+
+      expect(result.current).toBe(kit);
+    });
+  });
+});

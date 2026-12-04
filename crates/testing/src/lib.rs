@@ -1,10 +1,28 @@
 //! Test helpers of Childhood Commander (dev only): fixture trees built in temporary folders, never in the real home
-//! folder, and a report of a tree to compare with a golden file.
+//! folder, a report of a tree to compare with a golden file, and fakes of the core's ports that need no disk and no
+//! wall clock: `FakeClock`, `FakeFolderSource`, `FakeZones`, `MemorySettingsStore` and `RecordingOperations`, with
+//! the `Gate` that holds a slow one. `ModuleHarness` runs a module's action on a fake folder and `check_module`
+//! asserts the contract every module keeps.
 
 #![forbid(unsafe_code)]
 
+mod fake_clock;
+mod fake_source;
+mod fake_zones;
 mod fixture_tree;
+mod gate;
+mod harness;
+mod lock;
+mod memory_settings;
+mod recording_operations;
 mod tree_report;
 
+pub use fake_clock::FakeClock;
+pub use fake_source::FakeFolderSource;
+pub use fake_zones::{FakeZones, startup_disk};
 pub use fixture_tree::{FixtureError, FixtureTree, Node};
+pub use gate::Gate;
+pub use harness::{ContractProblem, HarnessError, HarnessRun, ModuleHarness, check_module, check_outcome_texts};
+pub use memory_settings::MemorySettingsStore;
+pub use recording_operations::RecordingOperations;
 pub use tree_report::{ReportError, tree_report};

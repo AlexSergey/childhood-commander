@@ -1,0 +1,245 @@
+//! Helpers of the unit tests of this crate; `tests/support/mod.rs` holds the same engine helpers for the
+//! integration tests.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant};
+
+use commander_core::{
+    ActionDescriptor, ActionId, Applies, Clock, Event, KeyChord, Locales, Module, ModuleContext, ModuleDescriptor,
+    ModuleError, ModuleId, Operations, Outcome, Outcomes, SettingsStore, Target,
+};
+use commander_testing::{
+    FakeClock, FakeFolderSource, FakeZones, Gate, MemorySettingsStore, Node, RecordingOperations, startup_disk,
+};
+
+use crate::engine::SHUTDOWN_LIMIT;
+use crate::{Engine, EngineConfig, Ports, Registry};
+
+/// How long `next_event` waits before the test fails: a guard, never a timing assumption.
+const EVENT_GUARD: Duration = Duration::from_secs(10);
+
+/// The startup disk's root in the fakes.
+pub(crate) fn root() -> PathBuf {
+    PathBuf::from("/disk")
+}
+
+/// The home folder both panels start in: `home` under the root.
+pub(crate) fn home() -> PathBuf {
+    root().join("home")
+}
+
+/// An engine and the fakes it runs on.
+pub(crate) struct Setup {
+    pub(crate) engine: Engine,
+    /// Subscribed before the first listings could end, so their `PanelChanged` are in it.
+    pub(crate) events: Receiver<Event>,
+    pub(crate) zones: Arc<FakeZones>,
+    /// The startup disk's source.
+    pub(crate) source: Arc<FakeFolderSource>,
+    /// The settings file the engine runs on.
+    pub(crate) store: Arc<MemorySettingsStore>,
+}
+
+/// An engine over `FakeZones` with one startup disk at `root()` holding `tree` (paths relative to the root),
+/// a `FakeClock`, `RecordingOperations` and `modules` registered.
+pub(crate) fn engine_on(tree: &[Node<'_>], modules: Vec<Box<dyn Module>>) -> Setup {
+    build(tree, modules, SHUTDOWN_LIMIT, Arc::new(FakeClock::at(0)), Arc::new(RecordingOperations::new()))
+}
+
+/// `engine_on` over the given settings store.
+pub(crate) fn engine_with_settings(
+    tree: &[Node<'_>],
+    modules: Vec<Box<dyn Module>>,
+    store: MemorySettingsStore,
+) -> Setup {
+    let ports = (Arc::new(FakeClock::at(0)), Arc::new(RecordingOperations::new()));
+    assemble(tree, modules, SHUTDOWN_LIMIT, ports.0, ports.1, Arc::new(store))
+}
+
+/// `engine_on` over the given clock and operations port.
+pub(crate) fn engine_with_ports(
+    tree: &[Node<'_>],
+    modules: Vec<Box<dyn Module>>,
+    clock: Arc<dyn Clock>,
+    operations: Arc<dyn Operations>,
+) -> Setup {
+    build(tree, modules, SHUTDOWN_LIMIT, clock, operations)
+}
+
+/// `engine_on` with no modules and another limit on how long `shutdown` waits.
+pub(crate) fn engine_with_shutdown_limit(tree: &[Node<'_>], limit: Duration) -> Setup {
+    build(tree, Vec::new(), limit, Arc::new(FakeClock::at(0)), Arc::new(RecordingOperations::new()))
+}
+
+fn build(
+    tree: &[Node<'_>],
+    modules: Vec<Box<dyn Module>>,
+    limit: Duration,
+    clock: Arc<dyn Clock>,
+    operations: Arc<dyn Operations>,
+) -> Setup {
+    assemble(tree, modules, limit, clock, operations, Arc::new(MemorySettingsStore::new()))
+}
+
+fn assemble(
+    tree: &[Node<'_>],
+    modules: Vec<Box<dyn Module>>,
+    limit: Duration,
+    clock: Arc<dyn Clock>,
+    operations: Arc<dyn Operations>,
+    store: Arc<MemorySettingsStore>,
+) -> Setup {
+    let (source, gate) = FakeFolderSource::new(&root(), tree).expect("a fake tree").held();
+    let source = Arc::new(source);
+    let zones = Arc::new(FakeZones::new().with(startup_disk(&root(), "Disk"), Arc::clone(&source) as _));
+    let ports = Ports {
+        zones: Arc::clone(&zones) as Arc<dyn commander_core::Zones>,
+        clock,
+        operations,
+        settings: Arc::clone(&store) as Arc<dyn SettingsStore>,
+    };
+    let mut registry = Registry::new().expect("a registry");
+    for module in modules {
+        registry.register(module).expect("a registrable test module");
+    }
+    let engine = Engine::with_shutdown_limit(registry, ports, EngineConfig { home: home() }, limit).expect("an engine");
+    let events = engine.subscribe();
+    gate.open();
+    Setup { engine, events, zones, source, store }
+}
+
+/// Waits for the first event that `wanted` accepts, skipping the others; fails the test after 10 s.
+pub(crate) fn next_event(events: &Receiver<Event>, wanted: impl Fn(&Event) -> bool) -> Event {
+    let deadline = Instant::now() + EVENT_GUARD;
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let event = events.recv_timeout(left).expect("the awaited event within the guard");
+        if wanted(&event) {
+            return event;
+        }
+    }
+}
+
+type Run =
+    Box<dyn Fn(&ActionId, &Target, &ModuleContext<'_>, &mut dyn Outcomes) -> Result<(), ModuleError> + Send + Sync>;
+
+/// A module a test builds from a descriptor and a closure run for every action.
+pub(crate) struct TestModule {
+    descriptor: ModuleDescriptor,
+    run: Run,
+}
+
+impl TestModule {
+    /// A module whose actions all succeed and produce nothing.
+    pub(crate) fn new(descriptor: ModuleDescriptor) -> Self {
+        Self::scripted(descriptor, Vec::new())
+    }
+
+    /// A module that answers every action with `run`.
+    pub(crate) fn with_run(
+        descriptor: ModuleDescriptor,
+        run: impl Fn(&ActionId, &Target, &ModuleContext<'_>, &mut dyn Outcomes) -> Result<(), ModuleError>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        Self { descriptor, run: Box::new(run) }
+    }
+
+    /// A module whose every run produces `outcomes`, in order.
+    pub(crate) fn scripted(descriptor: ModuleDescriptor, outcomes: Vec<Outcome>) -> Self {
+        Self::with_run(descriptor, move |_, _, _, out| {
+            for outcome in outcomes.clone() {
+                match outcome {
+                    Outcome::Show(view) => out.show(view),
+                    Outcome::Request(operation) => out.request(operation),
+                    Outcome::Navigate { panel, to } => out.navigate(panel, to),
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// A module whose every run waits for the returned gate, or for the run's cancel, and then succeeds.
+    pub(crate) fn held(descriptor: ModuleDescriptor) -> (Self, Arc<Gate>) {
+        let gate = Arc::new(Gate::new());
+        let held = Arc::clone(&gate);
+        let module = Self::with_run(descriptor, move |_, _, cx, _| {
+            held.wait_or_cancel(cx.cancel);
+            Ok(())
+        });
+        (module, gate)
+    }
+
+    /// A module whose every run panics (unwinds without the panic hook's report).
+    pub(crate) fn panicking(descriptor: ModuleDescriptor) -> Self {
+        Self::with_run(descriptor, |_, _, _, _| std::panic::resume_unwind(Box::new("a module fails")))
+    }
+}
+
+impl Module for TestModule {
+    fn descriptor(&self) -> &ModuleDescriptor {
+        &self.descriptor
+    }
+
+    fn run(
+        &self,
+        action: &ActionId,
+        target: &Target,
+        cx: &ModuleContext<'_>,
+        out: &mut dyn Outcomes,
+    ) -> Result<(), ModuleError> {
+        (self.run)(action, target, cx, out)
+    }
+}
+
+/// A descriptor of module `id` with the given actions (`<module>.<name>`, default key) and a complete English
+/// dictionary.
+pub(crate) fn descriptor(id: &str, actions: &[(&str, Option<&str>)]) -> ModuleDescriptor {
+    let module = ModuleId::new(id).expect("a test module id");
+    let declared: Vec<ActionDescriptor> = actions
+        .iter()
+        .map(|(action, key)| ActionDescriptor {
+            id: ActionId::parse(action).expect("a test action id"),
+            applies: Applies::Anywhere,
+            default_key: key.map(|key| KeyChord::new(key, &[]).expect("a test key")),
+        })
+        .collect();
+    let entries: Vec<String> = declared
+        .iter()
+        .flat_map(|action| {
+            ["name", "description"].map(|part| format!("\"{id}.action.{}.{part}\": \"text\"", action.id.name()))
+        })
+        .collect();
+    let json = format!("{{{}}}", entries.join(","));
+    // The dictionary lives as long as the test process: `Locales` holds `&'static str`.
+    let english: &'static str = Box::leak(json.into_boxed_str());
+    ModuleDescriptor::new(module, declared, vec![], &[], Locales::new(english)).expect("a test descriptor")
+}
+
+/// `descriptor` with another English dictionary.
+pub(crate) fn with_english(descriptor: &ModuleDescriptor, english: &'static str) -> ModuleDescriptor {
+    ModuleDescriptor::new(
+        descriptor.id().clone(),
+        descriptor.actions().to_vec(),
+        descriptor.settings().to_vec(),
+        &[],
+        Locales::new(english),
+    )
+    .expect("a test descriptor")
+}
+
+/// `descriptor` with every action applying `applies`.
+pub(crate) fn applying(descriptor: &ModuleDescriptor, applies: Applies) -> ModuleDescriptor {
+    let actions = descriptor.actions().iter().map(|action| ActionDescriptor { applies, ..action.clone() }).collect();
+    ModuleDescriptor::new(
+        descriptor.id().clone(),
+        actions,
+        descriptor.settings().to_vec(),
+        &[],
+        descriptor.locales().clone(),
+    )
+    .expect("a test descriptor")
+}

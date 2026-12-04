@@ -1,49 +1,59 @@
 # Architecture
 
-The crates, the layers and the data. The architecture follows the reference project's (the user's decision of
-2026-12-04): a core with no IO, everything outside it behind ports, adapters injected by a thin shell, a typed IPC to
-the interface. Plan [001](../plans/001-repository-setup/readme.md) built the skeleton; the base architecture plan
-designs the rest and updates this page.
+The crates, the layers and the data, as built by plan [002](../plans/002-base-architecture/readme.md) on the
+skeleton of plan [001](../plans/001-repository-setup/readme.md): a core with no IO, everything outside it behind
+ports, adapters injected by a thin shell, a typed IPC to an interface that only draws. The design and its decisions:
+[`../plans/002-base-architecture/00-design.md`](../plans/002-base-architecture/00-design.md).
 
 ## Layers
 
 ```
-app/ui (React)  ──typed IPC (generated types)──▶  app/tauri: commands, the composition root
-      ▲                                                  │
-      └───────────── events (one channel) ───────────────┤
-                                                         ▼
-                                           commander-engine: one operation at a time,
-                                           the operations' queue, settings in memory
-                                                         │
-                    ┌────────────────────────────────────┼──────────────────────────────┐
-                    ▼                                    ▼                              ▼
-          ports of the core (traits)            modules/* (one crate per        commander-store: the app's
-          in commander-core                     feature)                        own files (settings, history)
-                    │
-                    ▼
-          OS adapters: commander-macos (the only unsafe code), commander-system
+app/ui (React): ipc → state → logic → kit ← themes/<name>; app/ composes them
+      │  ▲
+      │  └──────── events (one channel, one `Event` union) ─────────┐
+      ▼  typed commands (generated types), `Result<_, Refusal>`     │
+app/tauri (commander-app): fourteen one-line commands, the composition root, the event forwarder
+      │
+      ▼
+commander-engine: the module registry, the event bus, the zones and the panels' model, settings in memory,
+                  the merged dictionary, one operation at a time
+      │  ports (traits of commander-core), injected as `Ports`
+      ├────────────────────┬──────────────────┬─────────────────────┬──────────────────────┐
+      ▼                    ▼                  ▼                     ▼                      ▼
+  Zones, FolderSource    Clock              SettingsStore         Operations             modules/*
+  commander-system       commander-system   commander-store       a stand-in that        one crate each,
+  (the startup disk,     (SystemClock)      (settings.json in     refuses every          behind `Module`
+  local folders)                            the data folder)      operation (below)
 ```
 
 - **The engine depends on the core alone**: everything it needs from outside is a port (a trait) in `commander-core`,
-  implemented in another crate and injected by the app.
-- **Events, not polling**: the engine streams typed events to the UI through one channel.
+  implemented in another crate and injected by the app: `Engine::new(registry, Ports { zones, clock, operations,
+  settings }, EngineConfig { home })`. Tests inject the fakes of `commander-testing`.
+- **Events, not polling**: the engine streams typed events to the UI through one channel; a command returns at once.
 - **No async runtime in the core**: `std::thread` and `std::sync::mpsc`; Tauri's runtime stays in the shell.
-- Only the crates marked "built" exist today; the others keep their row so the dependency guard and the plans agree on
-  where code goes.
+- **The app composes from injected paths**: `compose::engine(Paths { data_folder, home, volumes, startup_root })`.
+  The binary builds the real ones once in its setup (`Paths::macos`); the shell's tests pass fixture folders only, so
+  no test reaches the real home or the real data folder.
+- **No file operations yet**: `commander-operations` is not built. The app plugs a stand-in (`NoOperations`,
+  `app/tauri/src/adapters.rs`) into the operations port, which answers every operation `Unavailable`
+  ([`../hacks/README.md`](../hacks/README.md), "No file operations until plan 005").
 
 ## Crates
 
-| Crate                   | Folder           | Status  | Responsibility                                                             | May depend on |
-| ----------------------- | ---------------- | ------- | -------------------------------------------------------------------------- | ------------- |
-| `commander-core`        | `crates/core`    | built   | domain types (`AppInfo`, `Entry`, the panel's order), ports, events; no IO | —             |
-| `commander-macos`       | `crates/macos`   | planned | the only crate with `unsafe` (in `mod ffi`): the macOS calls               | core          |
-| `commander-system`      | `crates/system`  | planned | the safe adapters of the system: folders, volumes, the clock, commands     | core, macos   |
-| `commander-store`       | `crates/store`   | planned | the only crate that touches the app's data folder: settings, history       | core          |
-| `commander-engine`      | `crates/engine`  | planned | one operation at a time, the event bus, settings in memory                 | core          |
-| `commander-module-<id>` | `modules/<id>`   | planned | one feature; never knows another module                                    | core          |
-| `commander-testing`     | `crates/testing` | built   | fixture trees in temporary folders and their reports (dev only)            | core          |
-| `commander-e2e`         | `crates/e2e`     | built   | end-to-end and golden tests of the core (tests only)                       | anything      |
-| `commander-app`         | `app/tauri`      | built   | the composition root: adapters, commands, the event channel                | anything      |
+How to add a module (a feature crate): [`modules.md`](./modules.md).
+
+| Crate                   | Folder              | Status  | Responsibility and API                                                                                                                                                                      | May depend on |
+| ----------------------- | ------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `commander-core`        | `crates/core`       | built   | types, ports and contracts, no IO: ids, `Text` and the core's text catalog, `Locale`, `Dictionary`, zones, `FolderSource`, `PanelView`, `Module`, `Operation`, settings, `Event`, `Refusal` | —             |
+| `commander-macos`       | `crates/macos`      | planned | the only crate with `unsafe` (in `mod ffi`): the macOS calls                                                                                                                                | core          |
+| `commander-operations`  | `crates/operations` | planned | the only code that writes to the user's files: copy, move, rename, delete                                                                                                                   | core, macos   |
+| `commander-system`      | `crates/system`     | built   | the safe adapters of the system: `StartupDiskZones`, `LocalFolderSource`, `SystemClock`                                                                                                     | core, macos   |
+| `commander-store`       | `crates/store`      | built   | the only crate that touches the app's data folder: `DataFolder`, `FileSettingsStore`                                                                                                        | core          |
+| `commander-engine`      | `crates/engine`     | built   | `Engine` (one method per command, `subscribe`, `shutdown`), `Registry`, `EventBus`, `Ports`                                                                                                 | core          |
+| `commander-module-<id>` | `modules/<id>`      | built   | one feature behind `Module`; never knows another module (`demo`: development only)                                                                                                          | core          |
+| `commander-testing`     | `crates/testing`    | built   | fixture trees, the fakes of every port, `ModuleHarness` and `check_module` (dev only)                                                                                                       | core          |
+| `commander-e2e`         | `crates/e2e`        | built   | end-to-end and golden tests of the core (tests only)                                                                                                                                        | anything      |
+| `commander-app`         | `app/tauri`         | built   | the composition root: `Paths`, the adapters, the modules, the commands, the event forwarder                                                                                                 | anything      |
 
 The "May depend on" column lists normal dependencies; `commander-testing` is allowed as a dev-dependency of any crate,
 and a module never depends on another module. The column is the constant `TABLE` (and `MODULE_ALLOWED`) of
@@ -62,19 +72,115 @@ Rules of the layout:
 - The home folder is looked up once, in the app's setup (`clippy.toml`); everything else gets its roots injected, so a
   test never reaches the real home.
 
-## IPC
+## The core's model
 
-- Every command is a `#[tauri::command]` in `app/tauri/src/` and is listed in `app/tauri/build.rs` (`COMMANDS`) and
-  granted in `app/tauri/capabilities/default.json`; nothing else is granted: no network, no shell, no file system.
+### Zones
+
+A zone is a place the user's files live in, shown as a tab at the top of each panel: the startup disk first, then the
+mounted volumes, later phones and servers. The `Zones` port lists them (`ZoneInfo`), gives the `FolderSource` of each
+and calls a watcher when the list may have changed; the engine numbers them (`ZoneId`, for the session) and sends
+`ZonesChanged` with a `ZoneView` per zone (its kind, its name, its free and total space when it can say). Opening a
+zone is a command (`open_zone { panel, zone }`), never a path from the UI. A zone that disappears moves the panels
+that show it to the startup disk's home, with the core's text saying why. Today `StartupDiskZones`
+(`commander-system`) reports the startup disk alone; the volumes, phones and servers are plans of their own.
+
+### The panels
+
+The engine owns everything a command acts on: for each panel (`PanelId`: left, right) its zone, its folder, its
+listing, the sort, the selection and the cursor; and which panel is active. A listing is read on a worker thread
+through the zone's `FolderSource` (cancellable; a source may be slow or disappear) and sent as `PanelChanged` with
+the panel's `PanelView`. Entries carry listing-scoped `EntryId`s, the UI's only handle: commands take ids, never
+paths. The UI keeps only what changes nothing for a command (the scroll offset, the focus ring).
+
+### Modules and operations
+
+A module (`Module`: a `ModuleDescriptor` and `run`) reads through the ports of its `ModuleContext` and returns
+outcomes: a typed view (`ModuleView`: text, list, progress, confirm), an operation as data (`Operation`) or a
+navigation. The engine checks every outcome before it reaches the UI or the operations port:
+
+- **Texts**: a module shows and fails only with keys of its own namespace (`<id>.*`), never a core key. A failing port
+  is passed through as `ModuleError::Source(SourceError)`, and the engine words it with its `core.source.*` texts.
+  The engine and the harness share one check, `crates/core/src/module_texts.rs` (`is_own_text`, `foreign_texts`,
+  `is_inside`).
+- **Navigation** stays inside the root of the panel's zone.
+- **Operations**: one at a time, cancellable, each ending in a defined state (`OperationFinished`). An operation acts
+  on the panel's selection when it is not empty, otherwise exactly on the cursor's entry; it is checked again against
+  the panel's current listing when it starts (`check_listed`, `crates/core/src/listed.rs`, which the module harness
+  applies too), and anything the panel does not list now is refused `not-listed`. The harness also refuses to run an
+  action whose `Applies` the cursor and selection given do not meet, as the engine does.
+
+### Texts
+
+The core never produces prose: it emits `Text { key, args }` with typed args (count, size, date, path, text). The
+core's own keys are a typed catalog (`CoreKey`, declared once by the `catalog!` macro in `crates/core/src/texts.rs`):
+only a catalog key can be emitted, and the catalog and `crates/core/locales/en.json` are checked against each other.
+
+## Events and commands
+
+- **Commands**: fourteen, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine:
+  `app_info`, `subscribe`, `hello`, `get_dictionary`, `get_settings`, `update_setting`, `open_zone`, `open_entry`,
+  `move_cursor`, `toggle_select`, `activate_panel`, `run_action`, `close_view`, `cancel_operation`. Each returns
+  `Result<_, Refusal>` (`app_info` and `subscribe` cannot be refused).
+- **`Refusal { code, text }`**: every `CommandError` becomes one shape at the edge, a kebab-case code for tests and
+  logic (`CommandError::CODES`) and the core's text to show; the UI shows the text, never an error's message.
+- **Events**: one `Event` enum (`#[serde(tag = "type")]`, a discriminated union in TypeScript) through the one channel
+  `subscribe` opens: `PanelChanged`, `ActivePanelChanged`, `ZonesChanged`, `ModuleShows`, `ViewClosed`,
+  `ActionFailed`, `OperationProgress`, `OperationFinished`, `SettingChanged`, `LocaleChanged`, `ThemeChanged`.
+- Every command is listed in `app/tauri/build.rs` (`COMMANDS`) and granted in `app/tauri/capabilities/default.json`;
+  nothing else is granted: no network, no shell, no file system. `app/tauri/tests/config.rs` fails when the handler,
+  the manifest, the capability and the UI's `COMMANDS` differ.
 - The types the IPC carries are generated from the core's Rust types with `ts-rs` into
-  `app/ui/src/ipc/bindings.generated.ts` by `app/tauri/tests/bindings.rs` (`UPDATE_BINDINGS=1` rewrites it).
-- Today: one command, `app_info`, returning `AppInfo`.
+  `app/ui/src/ipc/bindings.generated.ts` by `app/tauri/tests/bindings.rs` (`UPDATE_BINDINGS=1` rewrites it). The
+  file lists every IPC type of the core, and a test refuses a listed type that names an unlisted one.
+
+## Dictionaries
+
+- **One `locales/<locale>.json` per crate with texts**, embedded with `include_str!`: `crates/core/locales/en.json`
+  (the core's catalog) and `modules/<id>/locales/en.json` (each module's own namespace).
+- **The merged dictionary**: `get_dictionary(locale)` returns the core's texts and every module's for the locale,
+  each key missing in it filled from English. A translation holds only known keys, with English's placeholders
+  (`check_translation`).
+- **The UI's own texts** live in `app/ui/src/locales/en.json`; their keys are a TypeScript type (`UiKey`), so a
+  missing key is a compile error. The UI's `t()` resolves both kinds: `{name}` placeholders, plural forms by
+  `Intl.PluralRules`, sizes and dates formatted by `Intl` in the locale. No i18n library.
+- **The locale** follows the system's languages (sent by `hello`) when a dictionary exists for one, English
+  otherwise; the setting `core.ui.locale` overrides it.
+
+## The app's data folder and settings
+
+- The app's own files live in `~/Library/Application Support/io.github.alexsergey.childhood-commander/`, opened once
+  as a `DataFolder`: an absolute path, never a symbolic link, created with mode `0700`. Only `commander-store` touches
+  it.
+- `settings.json` holds `{ "format": "settings", "version": 1, "values": { <key>: <value> } }` and is written
+  atomically. The schema is typed in the core (`SettingKey`, `SettingKind`, `SettingValue`, `SettingDescriptor`); the
+  core's settings are `core.ui.theme` (default `modern`) and `core.ui.locale` (default `system`), and a module declares
+  its own as `<id>.<name>`.
+- **One bad value never costs the others**: it falls back to its default and is reported (`SettingProblem`). A file
+  that fails the full decode, or holds a value that was skipped, is kept aside as `settings.broken.json` before
+  anything overwrites it. An older file is migrated in memory; a file from a newer version is never written.
 
 ## UI
 
-- `app/ui/src/ipc/` is the only module that calls the Tauri API (ESLint `no-restricted-imports`); it spells every
-  command's Rust name once (`COMMANDS`) and types every call; `ipc/mock.ts` replaces the core in unit tests,
-  `e2e/core-mock.ts` in the browser.
-- Components are small and presentational; the core does the work, the UI renders it.
-- The window's Content Security Policy (`app/tauri/tauri.conf.json`) allows no remote origin; `vite preview` serves
-  the built page with the same policy, so a breach fails the e2e tests.
+`app/ui/src/`, one folder per layer, the boundaries enforced by ESLint (`no-restricted-imports`, tested by
+`scripts/eslint-boundaries.test.ts`; [`../quality.md`](../quality.md), "Layer 2"):
+
+| Folder    | What                                                                                                   | Never imports                                                  |
+| --------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
+| `ipc/`    | the only module that calls the Tauri API: `COMMANDS`, one typed function per command, `CommandRefused` | —                                                              |
+| `i18n/`   | `t()`, plural forms, formats, the dictionary's context                                                 | any other layer (the generated types excepted)                 |
+| `state/`  | the client's copy of the core: a store fed by the events, `send` for commands (records a refusal)      | a theme, `app/`                                                |
+| `logic/`  | theme-free hooks (`usePanel`, `useKeymap`, `useActionBar`, `useOperation`, …): models and callbacks    | a theme, `app/`                                                |
+| `kit/`    | the contract: `ThemeKit`, the props of every component a theme draws, `KitProvider`, `useKit()`        | `ipc/`, `state/`, `app/`, `themes/`; `logic/` but as types     |
+| `themes/` | one folder per kit (`modern/`): its components and tokens; a theme only draws                          | `ipc/`, `state/`, `app/`, another theme; `logic/` but as types |
+| `app/`    | the composition: picks the kit by the theme setting, lays out the screen through it                    | —                                                              |
+
+- Only `ipc/` talks to the Tauri API; the generated IPC types may be imported as types everywhere, never as values.
+- **Theme loaders are injected**: `THEME_LOADERS` holds one lazy chunk per theme, and `App` takes its loaders as a
+  prop, so a test adds a kit. A theme that fails to load falls back to `modern` and the screen shows a notice
+  (`ui.app.theme-failed`); when no kit loads at all, the app shows only the failure.
+- **The swap is proven by a test kit**: `app/ui/src/test/plain-kit/` is a kit of plain markup and another layout,
+  never registered as a theme; `app/ui/src/app/kit-swap.test.tsx` mounts it and the modern kit over the same state
+  and compares the commands they send.
+- `ipc/mock.ts` replaces the core in unit tests, `e2e/core-mock.ts` in the browser. The window's Content Security
+  Policy (`app/tauri/tauri.conf.json`) allows no remote origin; `vite preview` serves the built page with the same
+  policy, so a breach fails the e2e tests.

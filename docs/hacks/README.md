@@ -48,3 +48,28 @@ Every place where the code takes a shortcut or makes a non-obvious decision, and
 - **Where:** `scripts/check-staged.test.ts`, `eslint.config.ts` (`scriptTestOverrides`).
 - **Why:** the scripts run on Node's own TypeScript support with no build; `node --test` needs no dependency.
 - **If cleaned up:** applying the Vitest rules to them reports every `node:test` import and `describe` call.
+
+## No file operations until plan 005
+
+- **What:** the app plugs `NoOperations` into the engine's operations port; every operation is answered `Unavailable`.
+- **Where:** `app/tauri/src/adapters.rs`, `app/tauri/src/compose.rs`.
+- **Why:** plan 002 creates no operations crate; the real adapter arrives with the file operations in plan 005.
+- **If cleaned up:** removing the stand-in leaves the engine without an operations port and the app does not build;
+  replacing it earlier needs the single deletion point first.
+
+## The demo module is linked into release builds
+
+- **What:** the demo module is a dependency of the app in every build, but it is registered in debug builds only
+  (`#[cfg(debug_assertions)]` in `registry()`, with a matching `#[cfg_attr(..., expect(unused_mut))]`).
+- **Where:** `app/tauri/Cargo.toml`, `app/tauri/src/compose.rs`.
+- **Why:** a made-up module must not reach users, and a cargo feature for one development-only module is more than
+  it is worth.
+- **If cleaned up:** registering it unconditionally ships the demo action in release builds; dropping the dependency
+  breaks the debug build and the dictionary test.
+
+## Commands take state and inputs by value
+
+- **What:** `commands.rs` carries `#![expect(clippy::needless_pass_by_value, ...)]`.
+- **Where:** `app/tauri/src/commands.rs`.
+- **Why:** Tauri's command macro passes `State`, `Channel` and the inputs by value.
+- **If cleaned up:** taking references does not compile against the macro.

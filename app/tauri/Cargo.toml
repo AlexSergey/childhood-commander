@@ -15,7 +15,14 @@ tauri-build = { version = "=2.7.4", features = [] }
 
 [dependencies]
 commander-core = { path = "../../crates/core" }
+commander-engine = { path = "../../crates/engine" }
+commander-module-demo = { path = "../../modules/demo" }
+commander-store = { path = "../../crates/store" }
+commander-system = { path = "../../crates/system" }
 tauri = { version = "=2.12.5", features = [] }
+thiserror.workspace = true
 
 [dev-dependencies]
+commander-testing = { path = "../../crates/testing" }
+tauri = { version = "=2.12.5", features = ["test"] }
 ts-rs.workspace = true

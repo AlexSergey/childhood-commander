@@ -18,6 +18,8 @@ import sonar from 'eslint-plugin-sonarjs';
 import testingLibrary from 'eslint-plugin-testing-library';
 import unicorn from 'eslint-plugin-unicorn';
 import globals from 'globals';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import tseslint from 'typescript-eslint';
 
 // Strict TypeScript, React and Vitest rules; what each plugin is for is listed in docs/quality.md, "Layer 2".
@@ -166,19 +168,84 @@ const uiConfigs: Linter.Config[] = [
   },
 ];
 
-// The UI's import boundaries: only src/ipc/ talks to the Tauri API. A later config with the same rule replaces an
-// earlier one, so each folder that gets its own boundaries gets one config with its whole list.
-const tauriApiBoundary: Linter.Config = {
-  files: uiFiles,
-  // The unit tests' setup clears the Tauri mocks after each test.
-  ignores: ['app/ui/src/ipc/**', 'app/ui/src/test/setup.ts'],
-  rules: {
-    '@typescript-eslint/no-restricted-imports': [
-      'error',
-      { patterns: [{ message: 'Only src/ipc/ talks to the Tauri API.', regex: '^@tauri-apps/api(?:/|$)' }] },
-    ],
-  },
+// The UI's import boundaries. A later config with the same rule replaces an earlier one, so each folder that gets its
+// own boundaries gets one config with its whole list (the Tauri API pattern included). Imports are relative, so a
+// folder is matched by its name after the `../` steps.
+type Pattern = { allowTypeImports?: true; message: string; regex: string };
+
+const folder = (name: string): string => `^(?:\\.\\./)+${name}(?:/|$)`;
+// The generated IPC types are importable everywhere as types; the command functions of ipc/ are not.
+const GENERATED = 'ipc/bindings\\.generated';
+
+const tauriApi: Pattern = {
+  message: 'Only src/ipc/ talks to the Tauri API.',
+  regex: '^@tauri-apps/api(?:/|$)',
 };
+const generatedTypes: Pattern = {
+  allowTypeImports: true,
+  message: 'The generated IPC types may be imported as types only.',
+  regex: `^(?:\\.\\./)+${GENERATED}$`,
+};
+const forbid = (name: string, message: string): Pattern => ({
+  message,
+  regex: name === 'ipc' ? `^(?:\\.\\./)+ipc(?:/(?!bindings\\.generated$)|$)` : folder(name),
+});
+const logicTypesOnly: Pattern = {
+  allowTypeImports: true,
+  message: 'Here logic/ is imported as types only: the data comes through props.',
+  regex: folder('logic'),
+};
+
+const boundaryConfig = (files: string[], patterns: Pattern[]): Linter.Config => ({
+  files,
+  rules: {
+    '@typescript-eslint/no-restricted-imports': ['error', { patterns: [tauriApi, generatedTypes, ...patterns] }],
+  },
+});
+
+const src = 'app/ui/src';
+const drawing = [
+  forbid('ipc', 'Drawing code does not call the core.'),
+  forbid('state', 'Drawing code does not read the state.'),
+  forbid('app', 'Drawing code does not import the app.'),
+  logicTypesOnly,
+];
+const themeNames = readdirSync(join(rootDir, src, 'themes'), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name);
+
+const boundaries: Linter.Config[] = [
+  // Everywhere but ipc/; the unit tests' setup clears the Tauri mocks after each test.
+  { ...boundaryConfig([`${src}/**/*.{ts,tsx}`], []), ignores: [`${src}/ipc/**`, `${src}/test/setup.ts`] },
+  // A theme only draws: the kit, the i18n, the logic's types. Another theme is a sibling folder (`../<other>`).
+  ...themeNames.map((theme) =>
+    boundaryConfig(
+      [`${src}/themes/${theme}/**/*.{ts,tsx}`],
+      [
+        ...drawing,
+        {
+          message: 'A theme does not import another theme.',
+          regex: `^\\.\\./(?!\\.\\./)(?!${theme}(?:/|$))`,
+        },
+        forbid('themes', 'A theme does not import another theme.'),
+      ],
+    ),
+  ),
+  boundaryConfig([`${src}/kit/**/*.{ts,tsx}`], [...drawing, forbid('themes', 'The kit does not know the themes.')]),
+  boundaryConfig(
+    [`${src}/logic/**/*.{ts,tsx}`, `${src}/state/**/*.{ts,tsx}`],
+    [
+      forbid('themes', 'The logic and the state never depend on a theme.'),
+      forbid('app', 'Only the app wires the layers.'),
+    ],
+  ),
+  boundaryConfig(
+    [`${src}/i18n/**/*.{ts,tsx}`],
+    ['ipc', 'state', 'logic', 'kit', 'themes', 'app'].map((name) =>
+      forbid(name, 'i18n depends on nothing but the generated types.'),
+    ),
+  ),
+];
 
 // Tooling: configs and repository scripts run on Node.
 const nodeConfig: Linter.Config = {
@@ -273,7 +340,7 @@ export default [
   regexpConfig,
   typescriptConfig,
   ...uiConfigs,
-  tauriApiBoundary,
+  ...boundaries,
   nodeConfig,
   jsonCustomConfig,
   jsoncConfig,

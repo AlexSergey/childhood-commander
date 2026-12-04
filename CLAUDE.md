@@ -36,8 +36,10 @@ Before planning or implementing anything, read:
 | `docs/`      | ALL documentation: goal, rules, architecture, plans                 | Markdown                |
 | `NO_COMMIT/` | local experiments and scratch work; ignored by git, never committed | anything                |
 
-The layout is created by plan [001](./docs/plans/001-repository-setup/readme.md); `modules/` and the planned crates
-do not exist yet ([`docs/architecture/`](./docs/architecture/README.md)).
+The layout is created by plan [001](./docs/plans/001-repository-setup/readme.md) and filled by plan
+[002](./docs/plans/002-base-architecture/readme.md): `crates/` holds core, engine, store, system, testing and e2e,
+`modules/` the demo module; `commander-macos` and `commander-operations` are still planned
+([`docs/architecture/`](./docs/architecture/README.md)).
 
 ## Language
 

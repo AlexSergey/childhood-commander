@@ -59,6 +59,7 @@ const TABLE: ReadonlyMap<string, Allowed> = new Map<string, Allowed>([
   ['commander-e2e', 'anything'],
   ['commander-engine', ['commander-core']],
   ['commander-macos', ['commander-core']],
+  ['commander-operations', ['commander-core', 'commander-macos']],
   ['commander-store', ['commander-core']],
   ['commander-system', ['commander-core', 'commander-macos']],
   ['commander-testing', ['commander-core']],

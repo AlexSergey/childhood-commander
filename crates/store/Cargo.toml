@@ -1,0 +1,21 @@
+[package]
+name = "commander-store"
+description = "The only crate that touches the app's own data folder: settings and other versioned files."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+commander-core = { path = "../core" }
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+commander-testing = { path = "../testing" }

@@ -6,7 +6,7 @@ and the tools a machine needs. The rules they must follow are in
 
 A change that adds, removes or updates a dependency updates this page in the same change. Versions are exact
 (`Cargo.toml`, `package.json`); the lock files hold the full trees. Checked against `Cargo.lock`, `package-lock.json`,
-`node_modules` and `cargo metadata --locked` on 2026-12-04 (plan [001](./plans/001-repository-setup/readme.md)).
+`node_modules` and `cargo metadata --locked` on 2026-12-04 (plan [002](./plans/002-base-architecture/readme.md)).
 
 ## Shipped with the app
 
@@ -15,13 +15,16 @@ A change that adds, removes or updates a dependency updates this page in the sam
 Direct dependencies of the workspace. All are taken from `[workspace.dependencies]` except the Tauri crates, which only
 `commander-app` uses. "Used by" names our crates without the `commander-` prefix.
 
-| Crate     | Version | Licence           | Used by                                                    |
-| --------- | ------- | ----------------- | ---------------------------------------------------------- |
-| `serde`   | 1.0.229 | MIT OR Apache-2.0 | core                                                       |
-| `tauri`   | 2.12.5  | Apache-2.0 OR MIT | app                                                        |
-| `ts-rs`   | 12.0.1  | MIT               | core; app (its bindings test)                              |
+| Crate        | Version | Licence           | Used by                                                    |
+| ------------ | ------- | ----------------- | ---------------------------------------------------------- |
+| `serde`      | 1.0.229 | MIT OR Apache-2.0 | core, store                                                |
+| `serde_json` | 1.0.154 | MIT OR Apache-2.0 | core, store                                                |
+| `tauri`      | 2.12.5  | Apache-2.0 OR MIT | app                                                        |
+| `tempfile`   | 3.27.0  | MIT OR Apache-2.0 | store; testing                                             |
+| `thiserror`  | 2.0.21  | MIT OR Apache-2.0 | core, engine, store, testing, app                          |
+| `ts-rs`      | 12.0.1  | MIT               | core; app (its bindings test); feature `no-serde-warnings` |
 
-The full tree is `Cargo.lock`: 458 packages for every platform, our own crates included. Every licence in it is on the
+The full tree is `Cargo.lock`: 462 packages for every platform, our own crates included. Every licence in it is on the
 allowlist of `deny.toml`, or is a choice (`A OR B`) that includes an allowed one, except the MPL-2.0 crates that Tauri
 needs: `cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext` and `selectors`, each an exception in `deny.toml`.
 `cargo deny check` checks the whole tree, for the two macOS targets, on every push.
@@ -47,13 +50,10 @@ dev dependencies only.
 
 ### Rust crates
 
-| Crate         | Version | Licence           | Used by                                     |
-| ------------- | ------- | ----------------- | ------------------------------------------- |
-| `proptest`    | 1.12.0  | MIT OR Apache-2.0 | the tests of `core`                         |
-| `serde_json`  | 1.0.154 | MIT OR Apache-2.0 | the tests of `core`                         |
-| `tauri-build` | 2.7.4   | Apache-2.0 OR MIT | the build script of `commander-app`         |
-| `tempfile`    | 3.27.0  | MIT OR Apache-2.0 | `testing` (the fixture trees' temp folders) |
-| `thiserror`   | 2.0.21  | MIT OR Apache-2.0 | `testing` (its error types)                 |
+| Crate         | Version | Licence           | Used by                             |
+| ------------- | ------- | ----------------- | ----------------------------------- |
+| `proptest`    | 1.12.0  | MIT OR Apache-2.0 | the tests of `core`                 |
+| `tauri-build` | 2.7.4   | Apache-2.0 OR MIT | the build script of `commander-app` |
 
 ### npm packages: the UI (`app/ui`)
 

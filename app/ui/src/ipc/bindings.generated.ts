@@ -12,3 +12,647 @@ name: string,
  * The version of the workspace the app was built from.
  */
 version: string, };
+
+/**
+ * One of the two panels.
+ */
+export type PanelId = "left" | "right";
+
+/**
+ * An entry of a listing; never reused within a session.
+ */
+export type EntryId = number;
+
+/**
+ * A zone: a place shown in a panel.
+ */
+export type ZoneId = number;
+
+/**
+ * A module view shown to the user.
+ */
+export type ViewId = number;
+
+/**
+ * A running operation.
+ */
+export type OperationId = number;
+
+/**
+ * A module's id: kebab-case ASCII (`demo`, `file-operations`); `core` is reserved for the core's own namespace.
+ */
+export type ModuleId = string;
+
+/**
+ * An action: `<module>.<name>`, the name kebab-case (`demo.peek`).
+ */
+export type ActionId = string;
+
+/**
+ * A size in bytes.
+ */
+export type ByteSize = number;
+
+/**
+ * Whole seconds since the Unix epoch, as the `Clock` port gives them.
+ */
+export type Timestamp = number;
+
+/**
+ * A text key `<namespace>.<group>.<name>[.<more>]`: at least three dot-separated kebab-case segments.
+ */
+export type TextKey = string;
+
+/**
+ * A typed argument of a `Text`.
+ */
+export type TextArg = { "kind": "count", "value": number } | { "kind": "size", "value": ByteSize } | { "kind": "date", "value": Timestamp } | { "kind": "path", "value": string } | { "kind": "text", "value": string };
+
+/**
+ * What the core says instead of prose: a key and its typed arguments, in key order.
+ */
+export type Text = { key: TextKey, args: { [key in string]: TextArg }, };
+
+/**
+ * A BCP 47 language tag of the simple form `ll` or `ll-RR` (`en`, `ru`, `pt-BR`).
+ */
+export type Locale = string;
+
+/**
+ * What a zone is: its icon and its place in the tabs' order. More kinds come with their plans.
+ */
+export type ZoneKind = "startup-disk" | "volume" | "phone" | "remote";
+
+/**
+ * The free and the total space of a zone.
+ */
+export type Space = { 
+/**
+ * Bytes still free.
+ */
+free: ByteSize, 
+/**
+ * Bytes in all.
+ */
+total: ByteSize, };
+
+/**
+ * A zone as the UI draws it; `name` is the system's name of the place (user data, not a text key).
+ */
+export type ZoneView = { 
+/**
+ * The zone's session id.
+ */
+id: ZoneId, 
+/**
+ * What the zone is.
+ */
+kind: ZoneKind, 
+/**
+ * The system's name of the place.
+ */
+name: string, 
+/**
+ * Free and total space, when the zone knows them.
+ */
+space: Space | null, };
+
+/**
+ * A folder as the UI shows it: the names from the zone's root down to it; empty at the root.
+ */
+export type PathView = { 
+/**
+ * The folder names from the zone's root down.
+ */
+segments: Array<string>, };
+
+/**
+ * What an entry of a folder is.
+ */
+export type EntryKind = "folder" | "file" | "link";
+
+/**
+ * One row of a panel; `size` is `None` for a folder.
+ */
+export type EntryView = { 
+/**
+ * The entry's session id.
+ */
+id: EntryId, 
+/**
+ * The entry's name.
+ */
+name: string, 
+/**
+ * What the entry is.
+ */
+kind: EntryKind, 
+/**
+ * The size, `None` for a folder.
+ */
+size: ByteSize | null, };
+
+/**
+ * What a panel is ordered by. Only the name exists until plan 007 adds the others.
+ */
+export type SortKey = "name";
+
+/**
+ * Which way a panel is ordered.
+ */
+export type SortDirection = "ascending" | "descending";
+
+/**
+ * The panel's order; by name, ascending, unless the user chose otherwise.
+ */
+export type Sort = { 
+/**
+ * What the panel is ordered by.
+ */
+key: SortKey, 
+/**
+ * Which way.
+ */
+direction: SortDirection, };
+
+/**
+ * How far the panel's listing has come.
+ */
+export type ListingState = "loading" | "ready" | "failed";
+
+/**
+ * Everything a theme needs to draw a panel; the core owns all of it.
+ */
+export type PanelView = { 
+/**
+ * The zone the panel shows.
+ */
+zone: ZoneId, 
+/**
+ * The zone's free and total space, when known.
+ */
+space: Space | null, 
+/**
+ * The folder the panel shows.
+ */
+folder: PathView, 
+/**
+ * The rows, in the panel's order.
+ */
+entries: Array<EntryView>, 
+/**
+ * The entry under the cursor.
+ */
+cursor: EntryId | null, 
+/**
+ * The selected entries, in listing order.
+ */
+selected: Array<EntryId>, 
+/**
+ * The panel's order.
+ */
+sort: Sort, 
+/**
+ * How far the listing has come.
+ */
+listing: ListingState, 
+/**
+ * The status line: the counts, "Loading…", or why a listing failed.
+ */
+status: Text, };
+
+/**
+ * Where the cursor goes.
+ */
+export type CursorMove = { "kind": "to", 
+/**
+ * The entry to go to.
+ */
+entry: EntryId, } | { "kind": "next" } | { "kind": "previous" } | { "kind": "first" } | { "kind": "last" };
+
+/**
+ * A modifier key, in the order macOS writes them.
+ */
+export type Modifier = "control" | "option" | "shift" | "command";
+
+/**
+ * A key as `KeyboardEvent.key` names it (`ArrowDown`, `Enter`, `F2`, `a`) with its modifiers, sorted and unique.
+ */
+export type KeyChord = { key: string, modifiers: Array<Modifier>, };
+
+/**
+ * What a key does. The UI turns it into the matching command on the active panel.
+ */
+export type KeyCommand = { "kind": "move-cursor", 
+/**
+ * Where it goes.
+ */
+to: CursorMove, } | { "kind": "toggle-select" } | { "kind": "open" } | { "kind": "switch-panel" } | { "kind": "run-action", 
+/**
+ * The action to run.
+ */
+action: ActionId, };
+
+/**
+ * A key chord and what it does.
+ */
+export type KeyBinding = { 
+/**
+ * The keys.
+ */
+chord: KeyChord, 
+/**
+ * What they do.
+ */
+command: KeyCommand, };
+
+/**
+ * Where an action applies: anywhere in a panel, on the entry under the cursor, or on the selection (the cursor's
+ * entry when nothing is selected).
+ */
+export type Applies = "anywhere" | "entry" | "selection";
+
+/**
+ * How a confirmation is drawn.
+ */
+export type Tone = "normal" | "danger";
+
+/**
+ * One line of a list view.
+ */
+export type ListItem = { 
+/**
+ * The line.
+ */
+text: Text, };
+
+/**
+ * A progress bar with a label.
+ */
+export type ProgressView = { 
+/**
+ * What is in progress.
+ */
+label: Text, 
+/**
+ * How much is done.
+ */
+done: number, 
+/**
+ * How much there is in all, when known.
+ */
+total: number | null, };
+
+/**
+ * Drawn by every kit; its answers are plan 006's questions, until then both buttons close the view.
+ */
+export type ConfirmView = { 
+/**
+ * The question.
+ */
+question: Text, 
+/**
+ * The items the question is about, by name.
+ */
+items: Array<Text>, 
+/**
+ * The label of the confirming button.
+ */
+confirm: Text, 
+/**
+ * How the confirmation is drawn.
+ */
+tone: Tone, };
+
+/**
+ * What a view shows.
+ */
+export type ViewBody = { "kind": "text", 
+/**
+ * The text.
+ */
+text: Text, } | { "kind": "list", 
+/**
+ * The lines, in order.
+ */
+items: Array<ListItem>, } | { "kind": "progress" } & ProgressView | { "kind": "confirm" } & ConfirmView;
+
+/**
+ * A typed view from a closed set: every theme draws every one.
+ */
+export type ModuleView = { 
+/**
+ * The view's title.
+ */
+title: Text, 
+/**
+ * What the view shows.
+ */
+body: ViewBody, };
+
+/**
+ * How far a running operation is; a total is `None` while it is not known.
+ */
+export type OperationProgress = { 
+/**
+ * Items finished so far.
+ */
+itemsDone: number, 
+/**
+ * Items to do, when known.
+ */
+itemsTotal: number | null, 
+/**
+ * Bytes handled so far.
+ */
+bytesDone: ByteSize, 
+/**
+ * Bytes to handle, when known.
+ */
+bytesTotal: ByteSize | null, };
+
+/**
+ * What was done; `failures` holds the core's text for each item that failed, in order.
+ */
+export type OperationReport = { 
+/**
+ * Items finished without a failure.
+ */
+itemsDone: number, 
+/**
+ * One text per failed item, in order.
+ */
+failures: Array<Text>, };
+
+/**
+ * How an operation ended, as the UI is told.
+ */
+export type OperationOutcome = { "kind": "done", 
+/**
+ * What was done.
+ */
+report: OperationReport, } | { "kind": "cancelled", 
+/**
+ * What was done before it stopped.
+ */
+report: OperationReport, } | { "kind": "failed", 
+/**
+ * Why it stopped.
+ */
+reason: Text, 
+/**
+ * What was done before it stopped.
+ */
+report: OperationReport, } | { "kind": "refused", 
+/**
+ * Why it did not start.
+ */
+reason: Text, };
+
+/**
+ * What a setting holds.
+ */
+export type SettingKind = { "kind": "toggle" } | { "kind": "choice", 
+/**
+ * The allowed values.
+ */
+options: Array<string>, };
+
+/**
+ * A setting's value: `boolean | string` in TypeScript.
+ */
+export type SettingValue = boolean | string;
+
+/**
+ * Why a value was not taken; crosses the IPC.
+ */
+export type SettingProblem = { "kind": "unknown-key", 
+/**
+ * The key.
+ */
+key: string, } | { "kind": "wrong-type", 
+/**
+ * The setting.
+ */
+key: string, } | { "kind": "not-an-option", 
+/**
+ * The setting.
+ */
+key: string, 
+/**
+ * The refused text.
+ */
+value: string, };
+
+/**
+ * What became of the settings file at start; a missing file is `Loaded` (empty).
+ */
+export type SettingsFile = "loaded" | "broken" | "newer-version" | "unreadable";
+
+/**
+ * A setting as the settings page shows it.
+ */
+export type SettingView = { 
+/**
+ * The setting's key.
+ */
+key: string, 
+/**
+ * What it holds.
+ */
+kind: SettingKind, 
+/**
+ * Its current value.
+ */
+value: SettingValue, 
+/**
+ * Its label.
+ */
+label: Text, 
+/**
+ * What is wrong with the stored value, if anything.
+ */
+problem: SettingProblem | null, };
+
+/**
+ * The settings page.
+ */
+export type SettingsView = { 
+/**
+ * What became of the file.
+ */
+file: SettingsFile, 
+/**
+ * Every setting.
+ */
+settings: Array<SettingView>, };
+
+/**
+ * What the UI sends to change a setting.
+ */
+export type SettingUpdate = { 
+/**
+ * The setting's key.
+ */
+key: string, 
+/**
+ * The new value.
+ */
+value: SettingValue, };
+
+/**
+ * An action as the action bar shows it.
+ */
+export type ActionView = { 
+/**
+ * The action's id.
+ */
+id: ActionId, 
+/**
+ * Where it applies.
+ */
+applies: Applies, 
+/**
+ * The key bound to it, if any.
+ */
+key: KeyChord | null, 
+/**
+ * Its name.
+ */
+name: Text, 
+/**
+ * Its description.
+ */
+description: Text, };
+
+/**
+ * The UI's first answer: the whole state it draws, after which events keep it current.
+ */
+export type Snapshot = { 
+/**
+ * The left panel.
+ */
+left: PanelView, 
+/**
+ * The right panel.
+ */
+right: PanelView, 
+/**
+ * The active panel.
+ */
+active: PanelId, 
+/**
+ * The places.
+ */
+zones: Array<ZoneView>, 
+/**
+ * The keymap.
+ */
+keymap: Array<KeyBinding>, 
+/**
+ * Every action.
+ */
+actions: Array<ActionView>, 
+/**
+ * The current locale.
+ */
+locale: Locale, 
+/**
+ * The current theme.
+ */
+theme: string, };
+
+/**
+ * Everything that goes up, through one channel.
+ */
+export type Event = { "type": "panel-changed", 
+/**
+ * The panel.
+ */
+panel: PanelId, 
+/**
+ * What it shows now.
+ */
+view: PanelView, } | { "type": "active-panel-changed", 
+/**
+ * The panel now active.
+ */
+panel: PanelId, } | { "type": "zones-changed", 
+/**
+ * All places now.
+ */
+zones: Array<ZoneView>, } | { "type": "module-shows", 
+/**
+ * The view's session number.
+ */
+view: ViewId, 
+/**
+ * The module showing it.
+ */
+module: ModuleId, 
+/**
+ * What it shows.
+ */
+content: ModuleView, } | { "type": "view-closed", 
+/**
+ * The view.
+ */
+view: ViewId, } | { "type": "action-failed", 
+/**
+ * The action.
+ */
+action: ActionId, 
+/**
+ * Why, in the core's words.
+ */
+reason: Text, } | { "type": "operation-progress", 
+/**
+ * The operation.
+ */
+operation: OperationId, 
+/**
+ * How far it is.
+ */
+progress: OperationProgress, } | { "type": "operation-finished", 
+/**
+ * The operation.
+ */
+operation: OperationId, 
+/**
+ * How it ended.
+ */
+outcome: OperationOutcome, } | { "type": "setting-changed", 
+/**
+ * The setting's key.
+ */
+key: string, 
+/**
+ * Its new value.
+ */
+value: SettingValue, } | { "type": "locale-changed", 
+/**
+ * The new locale.
+ */
+locale: Locale, } | { "type": "theme-changed", 
+/**
+ * The new theme.
+ */
+theme: string, };
+
+/**
+ * What the UI gets when a command is refused: the code for tests and logic, the core's text to show.
+ */
+export type Refusal = { 
+/**
+ * The kebab-case code.
+ */
+code: string, 
+/**
+ * The core's text to show.
+ */
+text: Text, };
+
+/**
+ * Text keys to strings, sorted.
+ */
+export type Dictionary = Record<string, string>;

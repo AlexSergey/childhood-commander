@@ -1,0 +1,18 @@
+[package]
+name = "commander-engine"
+description = "The engine of Childhood Commander: modules, the event bus, the panels' model, one operation at a time."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+commander-core = { path = "../core" }
+thiserror.workspace = true
+
+[dev-dependencies]
+commander-testing = { path = "../testing" }

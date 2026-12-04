@@ -1,0 +1,18 @@
+{
+  "ui.app.connecting": "Connecting to the core…",
+  "ui.app.kit-failed": "The screen could not be loaded.",
+  "ui.app.start-failed": "The app could not start.",
+  "ui.app.theme-failed": "The theme could not be loaded; the default one is shown.",
+  "ui.app.title": "{name} · Version {version}",
+  "ui.kit.actions": "Actions",
+  "ui.kit.cancel": "Cancel",
+  "ui.kit.close": "Close",
+  "ui.kit.entries": "Files",
+  "ui.kit.panel-left": "Left panel",
+  "ui.kit.panel-right": "Right panel",
+  "ui.kit.path": "Path",
+  "ui.kit.zones": "Places",
+  "ui.operation.running": "{done} of {total} done",
+  "ui.operation.total-unknown": "?",
+  "ui.panel.free-space": "{free} free of {total}"
+}

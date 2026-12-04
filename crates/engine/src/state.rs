@@ -1,0 +1,183 @@
+//! Everything a command reads or changes, behind one lock.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use commander_core::{CancelToken, CommandError, Event, PanelId, PanelView, ViewId};
+
+use crate::ids::IdCounter;
+use crate::operations::RunningOperation;
+use crate::panels::Panels;
+use crate::settings::SettingsState;
+use crate::zones::ZoneTable;
+
+/// The zones, the panels, the settings, the session ids, the running listings, action and operation, the open views and the
+/// events not yet sent.
+#[derive(Debug)]
+pub(crate) struct State {
+    pub(crate) zones: ZoneTable,
+    pub(crate) zone_ids: IdCounter,
+    pub(crate) entry_ids: IdCounter,
+    pub(crate) panels: Panels,
+    pub(crate) settings: SettingsState,
+    /// The cancel token of each panel's running listing.
+    pub(crate) listings: BTreeMap<PanelId, CancelToken>,
+    /// The cancel token of the running action, if one runs.
+    pub(crate) action: Option<CancelToken>,
+    pub(crate) view_ids: IdCounter,
+    /// The running operation, if one runs.
+    pub(crate) operation: Option<RunningOperation>,
+    pub(crate) operation_ids: IdCounter,
+    /// The module views shown and not yet closed.
+    pub(crate) views: BTreeSet<ViewId>,
+    /// Set by `shutdown`: no new work starts.
+    pub(crate) shut_down: bool,
+    /// Events in the order the state changed; sent outside the lock by one sender at a time.
+    outbox: Vec<Event>,
+    sending: bool,
+}
+
+impl State {
+    /// A state with the given zones, panels and settings, nothing running.
+    pub(crate) fn new(zones: ZoneTable, zone_ids: IdCounter, panels: Panels, settings: SettingsState) -> Self {
+        Self {
+            zones,
+            zone_ids,
+            entry_ids: IdCounter::new(),
+            panels,
+            settings,
+            listings: BTreeMap::new(),
+            action: None,
+            view_ids: IdCounter::new(),
+            operation: None,
+            operation_ids: IdCounter::new(),
+            views: BTreeSet::new(),
+            shut_down: false,
+            outbox: Vec::new(),
+            sending: false,
+        }
+    }
+
+    /// What the panel shows now, with its zone's space.
+    pub(crate) fn panel_view(&self, panel: PanelId) -> PanelView {
+        let shown = self.panels.get(panel);
+        let space = self.zones.info(shown.location().zone).and_then(|info| info.space);
+        shown.view(space)
+    }
+
+    /// Queues a `PanelChanged` with the panel's current view.
+    pub(crate) fn queue_panel(&mut self, panel: PanelId) {
+        let view = self.panel_view(panel);
+        self.queue(Event::PanelChanged { panel, view });
+    }
+
+    /// Queues `event`; it is sent after the lock is released, in the order of queueing.
+    pub(crate) fn queue(&mut self, event: Event) {
+        self.outbox.push(event);
+    }
+
+    /// The events to send now, or `None` when another thread is sending: it sends these too.
+    pub(crate) fn take_outbox(&mut self) -> Option<Vec<Event>> {
+        if self.sending {
+            return None;
+        }
+        self.sending = !self.outbox.is_empty();
+        self.sending.then(|| std::mem::take(&mut self.outbox))
+    }
+
+    /// The sender is done with its batch; returns the next batch it must send, if any.
+    pub(crate) fn next_outbox(&mut self) -> Option<Vec<Event>> {
+        self.sending = !self.outbox.is_empty();
+        self.sending.then(|| std::mem::take(&mut self.outbox))
+    }
+}
+
+/// `State` behind its lock.
+#[derive(Debug)]
+pub(crate) struct SharedState(Mutex<State>);
+
+impl SharedState {
+    /// Puts `state` behind the lock.
+    pub(crate) fn new(state: State) -> Self {
+        Self(Mutex::new(state))
+    }
+
+    /// The state for a command: a poisoned lock (a thread panicked mid-change) refuses with `Internal`.
+    pub(crate) fn lock(&self) -> Result<MutexGuard<'_, State>, CommandError> {
+        self.0.lock().map_err(|_| CommandError::Internal)
+    }
+
+    /// The state for work that must finish (a listing's end, shutdown, sending events): taken as it was left.
+    pub(crate) fn lock_lenient(&self) -> MutexGuard<'_, State> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::panels::Panel;
+    use commander_core::{Location, ZoneId};
+
+    fn shared() -> SharedState {
+        let loading = || Panel::loading(Location { zone: ZoneId::new(1), path: "/".into() }, "/".into());
+        let schema = commander_core::SettingsSchema::new(&[]).unwrap();
+        let settings = SettingsState::load(&schema, &commander_testing::MemorySettingsStore::new());
+        SharedState::new(State::new(
+            ZoneTable::default(),
+            IdCounter::new(),
+            Panels::new(loading(), loading()),
+            settings,
+        ))
+    }
+
+    fn event() -> Event {
+        Event::ActivePanelChanged { panel: PanelId::Right }
+    }
+
+    mod negative {
+        use super::*;
+
+        #[test]
+        fn a_poisoned_state_is_an_internal_error() {
+            let state = shared();
+            std::thread::scope(|scope| {
+                let poisoner = scope.spawn(|| {
+                    let _held = state.lock_lenient();
+                    std::panic::resume_unwind(Box::new("a thread fails while it holds the state"));
+                });
+                assert!(poisoner.join().is_err());
+            });
+            assert_eq!(state.lock().err(), Some(CommandError::Internal));
+            assert!(!state.lock_lenient().shut_down);
+        }
+
+        #[test]
+        fn a_second_sender_leaves_the_events_to_the_first() {
+            let state = shared();
+            let mut held = state.lock_lenient();
+            held.queue(event());
+            assert_eq!(held.take_outbox(), Some(vec![event()]));
+            held.queue(event());
+            assert_eq!(held.take_outbox(), None);
+            assert_eq!(held.next_outbox(), Some(vec![event()]));
+            assert_eq!(held.next_outbox(), None);
+            assert_eq!(held.take_outbox(), None);
+        }
+    }
+
+    mod positive {
+        use super::*;
+
+        #[test]
+        fn queued_events_come_out_in_order() {
+            let state = shared();
+            let mut held = state.lock_lenient();
+            let left = Event::ActivePanelChanged { panel: PanelId::Left };
+            held.queue(left.clone());
+            held.queue(event());
+            assert_eq!(held.take_outbox(), Some(vec![left, event()]));
+            assert_eq!(held.next_outbox(), None);
+        }
+    }
+}

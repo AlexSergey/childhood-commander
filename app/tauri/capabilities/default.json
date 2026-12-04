@@ -3,5 +3,20 @@
   "identifier": "default",
   "description": "The main window's permissions: the app's own commands only; no other core or plugin permission, no network, no shell, no file system.",
   "windows": ["main"],
-  "permissions": ["allow-app-info"]
+  "permissions": [
+    "allow-app-info",
+    "allow-subscribe",
+    "allow-hello",
+    "allow-get-dictionary",
+    "allow-get-settings",
+    "allow-update-setting",
+    "allow-open-zone",
+    "allow-open-entry",
+    "allow-move-cursor",
+    "allow-toggle-select",
+    "allow-activate-panel",
+    "allow-run-action",
+    "allow-close-view",
+    "allow-cancel-operation"
+  ]
 }

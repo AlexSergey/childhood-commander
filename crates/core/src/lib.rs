@@ -4,9 +4,65 @@
 //! crate and injected by the app, so every crate can be tested with the fakes of `commander-testing`.
 
 #![forbid(unsafe_code)]
+#![warn(missing_docs)]
 
 mod app_info;
+mod cancel;
+mod clock;
+mod command;
+mod dictionary;
 mod entry;
+mod error;
+mod event;
+mod ids;
+mod keymap;
+mod listed;
+mod locale;
+mod location;
+mod module;
+mod module_texts;
+mod operation;
+mod panel;
+mod settings;
+mod size;
+mod source;
+mod target;
+mod text;
+mod texts;
+mod view;
+mod zone;
 
 pub use app_info::AppInfo;
+pub use cancel::CancelToken;
+pub use clock::Clock;
+pub use command::{ActionView, SettingUpdate, SettingView, SettingsFile, SettingsView, Snapshot};
+pub use dictionary::{Dictionary, DictionaryError, PLURAL_FORMS};
 pub use entry::{Entry, EntryKind, sort_for_panel};
+pub use error::{CommandError, Refusal};
+pub use event::Event;
+pub use ids::{ActionId, EntryId, IdError, ModuleId, OperationId, PanelId, ViewId, ZoneId};
+pub use keymap::{KeyBinding, KeyChord, KeyChordError, KeyCommand, Modifier, default_keymap};
+pub use listed::check_listed;
+pub use locale::{Locale, LocaleError, shipped_locales};
+pub use location::{Location, PathView};
+pub use module::{
+    ActionDescriptor, Applies, DescriptorError, Locales, Module, ModuleContext, ModuleDescriptor, ModuleError,
+};
+pub use module_texts::{TextProblem, foreign_texts, is_inside, is_own_text};
+pub use operation::{
+    DeleteMode, Operation, OperationError, OperationOutcome, OperationProgress, OperationReport, Operations,
+    ProgressSink,
+};
+pub use panel::{CursorMove, EntryView, ListingState, PanelView, Sort, SortDirection, SortKey};
+pub use settings::{
+    DEFAULT_THEME, LOCALE_SETTING, ModuleSettings, ResolvedSettings, SYSTEM_LOCALE, SchemaError, SettingDescriptor,
+    SettingError, SettingKey, SettingKind, SettingProblem, SettingValue, SettingsSchema, SettingsStore, StoreError,
+    StoredSettings, THEME_SETTING, THEMES, core_settings,
+};
+pub use size::{ByteSize, Timestamp};
+pub use source::{Capabilities, Capability, FolderSource, ListingSink, SourceError};
+pub use target::{EntryRef, Target};
+pub use text::{Text, TextArg, TextKey, TextKeyError};
+pub use texts::*;
+pub use view::{ConfirmView, ListItem, ModuleView, Outcome, Outcomes, ProgressView, Tone, ViewBody};
+pub use zone::{Space, ZoneInfo, ZoneKey, ZoneKind, ZoneView, Zones, ZonesWatcher};

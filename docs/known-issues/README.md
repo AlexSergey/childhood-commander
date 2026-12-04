@@ -29,9 +29,9 @@ moves to the table of fixed issues below. Links to it are updated in the same ch
 
 ## Open
 
-| Issue    | Part | Status | What |
-| -------- | ---- | ------ | ---- |
-| None yet |      |        |      |
+| Issue                                                                                  | Part   | Status | What                                                                    |
+| -------------------------------------------------------------------------------------- | ------ | ------ | ----------------------------------------------------------------------- |
+| [A name that is not valid UTF-8 gets a lossy name and a wrong path](./system-non-utf8-names.md) | system | open   | the entry's path is built from a lossy name; fix before plan 005 |
 
 ## Fixed
 

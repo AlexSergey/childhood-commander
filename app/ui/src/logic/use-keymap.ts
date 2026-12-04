@@ -1,0 +1,87 @@
+import { useEffect } from 'react';
+
+import type { KeyBinding, KeyChord, KeyCommand, Modifier, PanelId, Snapshot } from '../ipc/bindings.generated';
+
+import { activatePanel, moveCursor, openEntry, runAction, toggleSelect } from '../ipc';
+import { send } from '../state/connect';
+import { useCoreStore } from './use-send';
+
+const HELD: Readonly<Record<Modifier, (event: KeyboardEvent) => boolean>> = {
+  command: (event) => event.metaKey,
+  control: (event) => event.ctrlKey,
+  option: (event) => event.altKey,
+  shift: (event) => event.shiftKey,
+};
+
+/** Whether the key press is exactly the chord: its key (`Space` is the space bar) and its modifiers, no more. */
+export const matches = (event: KeyboardEvent, chord: KeyChord): boolean =>
+  event.key === (chord.key === 'Space' ? ' ' : chord.key) &&
+  (Object.keys(HELD) as Modifier[]).every((modifier) => HELD[modifier](event) === chord.modifiers.includes(modifier));
+
+const isTextField = (target: EventTarget | null): boolean =>
+  target instanceof HTMLInputElement ||
+  target instanceof HTMLTextAreaElement ||
+  target instanceof HTMLSelectElement ||
+  (target instanceof HTMLElement && target.isContentEditable);
+
+const other = (panel: PanelId): PanelId => (panel === 'left' ? 'right' : 'left');
+
+// The command to send for a bound key, or null when it has nothing to act on (no cursor).
+const commandFor = (command: KeyCommand, snapshot: Snapshot): (() => Promise<void>) | null => {
+  const { active } = snapshot;
+  const cursor = snapshot[active].cursor;
+
+  switch (command.kind) {
+    case 'move-cursor': {
+      return (): Promise<void> => moveCursor(active, command.to);
+    }
+    case 'open': {
+      return cursor === null ? null : (): Promise<void> => openEntry(active, cursor);
+    }
+    case 'run-action': {
+      return (): Promise<void> => runAction(command.action, active);
+    }
+    case 'switch-panel': {
+      return (): Promise<void> => activatePanel(other(active));
+    }
+    case 'toggle-select': {
+      return cursor === null ? null : (): Promise<void> => toggleSelect(active, cursor);
+    }
+  }
+};
+
+/** Binds a `keydown` listener on `window`; a matched chord sends its command on the active panel. */
+export const useKeymap = (): void => {
+  const store = useCoreStore();
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const state = store.getState();
+
+      // A modal view does not stop `keydown` from reaching `window`, so nothing is matched while one is open.
+      if (state.snapshot === null || state.views.length > 0 || isTextField(event.target)) {
+        return;
+      }
+
+      const binding = state.snapshot.keymap.find((candidate: KeyBinding) => matches(event, candidate.chord));
+
+      if (binding === undefined) {
+        return;
+      }
+
+      event.preventDefault();
+
+      const command = commandFor(binding.command, state.snapshot);
+
+      if (command !== null) {
+        void send(store, command);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+
+    return (): void => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [store]);
+};

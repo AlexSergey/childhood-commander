@@ -1,0 +1,3 @@
+panel-changed panel=Left folder=/ listing=Ready entries=[photos, notes.txt] cursor=photos selected=[] status=core.panel.summary(count=2, selected=0)
+module-shows view=1 module=demo title=demo.peek.title(name=photos) body=list [demo.peek.item-with-size(name=a.jpg, size=2048B) | demo.peek.item-with-size(name=b.jpg, size=4096B)]
+view-closed view=1

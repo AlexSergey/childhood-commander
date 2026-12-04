@@ -1,0 +1,497 @@
+//! `Engine`: the ports, the state behind one lock, the listings, the zones' watch and the browsing commands.
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::time::Duration;
+
+use commander_core::{
+    ActionId, ActionView, CancelToken, Clock, CommandError, CursorMove, Dictionary, EntryId, Event, KeyBinding, Locale,
+    Location, OperationId, Operations, PanelId, SettingUpdate, SettingsSchema, SettingsStore, SettingsView, Snapshot,
+    SourceError, ViewId, ZoneId, Zones, core_dictionary, shipped_locales,
+};
+
+use crate::actions::start_action;
+use crate::bus::EventBus;
+use crate::dictionary::merged;
+use crate::error::EngineError;
+use crate::ids::IdCounter;
+use crate::listing::{Arrival, prepare_listing, spawn_listing, start_listing};
+use crate::operations;
+use crate::panels::{Panel, Panels};
+use crate::registry::Registry;
+use crate::settings::{self, SettingsState};
+use crate::state::{SharedState, State};
+use crate::workers::Workers;
+use crate::zones::ZoneTable;
+
+/// How long `shutdown` waits for the engine's threads before leaving them to the app's exit.
+pub(crate) const SHUTDOWN_LIMIT: Duration = Duration::from_secs(5);
+
+const PANELS: [PanelId; 2] = [PanelId::Left, PanelId::Right];
+
+/// The adapters the engine runs on, injected by the app (or the tests).
+pub struct Ports {
+    /// What is connected, and the source of each zone.
+    pub zones: Arc<dyn Zones>,
+    /// The current time.
+    pub clock: Arc<dyn Clock>,
+    /// The file operations.
+    pub operations: Arc<dyn Operations>,
+    /// The settings file.
+    pub settings: Arc<dyn SettingsStore>,
+}
+
+impl fmt::Debug for Ports {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Ports").finish_non_exhaustive()
+    }
+}
+
+/// What the app looks up once: the home folder both panels start in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EngineConfig {
+    /// The user's home folder, on the startup disk.
+    pub home: PathBuf,
+}
+
+/// What the engine's threads share with it.
+pub(crate) struct Inner {
+    pub(crate) registry: Registry,
+    pub(crate) ports: Ports,
+    pub(crate) home: PathBuf,
+    pub(crate) state: SharedState,
+    pub(crate) bus: EventBus,
+    /// Every declared setting: the core's and the modules'.
+    pub(crate) schema: SettingsSchema,
+    /// Held by an update of a setting from the check to the publication: updates run and save one at a time.
+    pub(crate) settings_updates: Mutex<()>,
+    pub(crate) workers: Workers,
+    /// Held by the zones' watcher from `list()` to the table's refresh: calls one at a time, the newest list last.
+    watching: Mutex<()>,
+    shutdown_limit: Duration,
+}
+
+impl Inner {
+    /// Sends the queued events in the order they were queued; when another thread is sending, it sends them.
+    pub(crate) fn send_events(&self) {
+        let mut batch = self.state.lock_lenient().take_outbox();
+        while let Some(events) = batch {
+            for event in &events {
+                self.bus.publish(event);
+            }
+            batch = self.state.lock_lenient().next_outbox();
+        }
+    }
+}
+
+/// The engine: every command returns at once; long work reports through the events. Dropping it shuts it down.
+pub struct Engine {
+    inner: Arc<Inner>,
+}
+
+impl fmt::Debug for Engine {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Engine").finish_non_exhaustive()
+    }
+}
+
+impl Engine {
+    /// Reads the zones, watches them, starts both panels' listings at the home folder of the startup disk.
+    pub fn new(registry: Registry, ports: Ports, config: EngineConfig) -> Result<Self, EngineError> {
+        Self::start(registry, ports, config, SHUTDOWN_LIMIT)
+    }
+
+    /// `new` with another limit on how long `shutdown` waits.
+    #[cfg(test)]
+    pub(crate) fn with_shutdown_limit(
+        registry: Registry,
+        ports: Ports,
+        config: EngineConfig,
+        shutdown_limit: Duration,
+    ) -> Result<Self, EngineError> {
+        Self::start(registry, ports, config, shutdown_limit)
+    }
+
+    fn start(
+        registry: Registry,
+        ports: Ports,
+        config: EngineConfig,
+        shutdown_limit: Duration,
+    ) -> Result<Self, EngineError> {
+        let schema = SettingsSchema::new(&registry.settings()).map_err(EngineError::Settings)?;
+        let loaded = SettingsState::load(&schema, &*ports.settings);
+        let mut zones = ZoneTable::default();
+        let mut zone_ids = IdCounter::new();
+        zones.refresh(ports.zones.list(), &mut zone_ids).map_err(|_| EngineError::IdsExhausted)?;
+        let startup = zones.startup_disk().ok_or(EngineError::NoStartupDisk)?;
+        let disk = zones.info(startup).ok_or(EngineError::NoStartupDisk)?;
+        let (key, root) = (disk.key.clone(), disk.root.clone());
+        let home = Location { zone: startup, path: config.home.clone() };
+        let panels = Panels::new(Panel::loading(home.clone(), root.clone()), Panel::loading(home.clone(), root));
+        let mut state = State::new(zones, zone_ids, panels, loaded);
+        let tokens: BTreeMap<PanelId, CancelToken> = PANELS.map(|panel| (panel, CancelToken::new())).into();
+        state.listings.clone_from(&tokens);
+
+        let inner = Arc::new(Inner {
+            registry,
+            ports,
+            home: config.home,
+            state: SharedState::new(state),
+            bus: EventBus::new(),
+            schema,
+            settings_updates: Mutex::new(()),
+            workers: Workers::default(),
+            watching: Mutex::new(()),
+            shutdown_limit,
+        });
+        let watched = Arc::downgrade(&inner);
+        inner.ports.zones.watch(Box::new(move || zones_changed(&watched)));
+        let engine = Self { inner };
+        for (panel, cancel) in tokens {
+            spawn_listing(&engine.inner, panel, home.path.clone(), &key, &cancel)
+                .map_err(|error| EngineError::Spawn { message: error.to_string() })?;
+        }
+        Ok(engine)
+    }
+
+    /// A receiver of every event published from now on.
+    pub fn subscribe(&self) -> Receiver<Event> {
+        self.inner.bus.subscribe()
+    }
+
+    /// The whole state the UI draws, with the locale and the theme in use.
+    pub fn snapshot(&self) -> Result<Snapshot, CommandError> {
+        let (keymap, actions) = (self.inner.registry.keymap(), self.inner.registry.actions());
+        let state = self.inner.state.lock()?;
+        Ok(snapshot_of(&state, keymap, actions))
+    }
+
+    /// The UI's first call: takes the system's languages (`navigator.languages`), resolves the locale and returns
+    /// the snapshot. A later call replaces the languages and publishes `LocaleChanged` when the locale changes.
+    pub fn hello(&self, system_languages: &[String]) -> Result<Snapshot, CommandError> {
+        let (keymap, actions) = (self.inner.registry.keymap(), self.inner.registry.actions());
+        let mut state = self.inner.state.lock()?;
+        if let Some(locale) = state.settings.set_languages(system_languages, &shipped_locales()) {
+            state.queue(Event::LocaleChanged { locale });
+        }
+        let snapshot = snapshot_of(&state, keymap, actions);
+        drop(state);
+        self.inner.send_events();
+        Ok(snapshot)
+    }
+
+    /// The texts for `locale`: the core's and every module's, each key missing in the locale filled from English.
+    /// `UnknownLocale` for a tag that does not parse or is not shipped.
+    pub fn dictionary(&self, locale: &str) -> Result<Dictionary, CommandError> {
+        let unknown = || CommandError::UnknownLocale { locale: locale.to_owned() };
+        let parsed = Locale::parse(locale).map_err(|_| unknown())?;
+        let registry = &self.inner.registry;
+        if !registry.shipped().contains(&parsed) {
+            return Err(unknown());
+        }
+        let core = core_dictionary(&parsed).map_err(|_| CommandError::Internal)?;
+        merged(core, registry.translation(&parsed), registry.english()).map_err(|_| CommandError::Internal)
+    }
+
+    /// The settings page: every setting with its value, and what became of the file.
+    pub fn settings(&self) -> Result<SettingsView, CommandError> {
+        settings::view(&self.inner)
+    }
+
+    /// `Setting(problem)` for a value the schema refuses; `SettingsReadOnly` when the file is newer or unreadable;
+    /// saves, then publishes `SettingChanged`, and `ThemeChanged` or `LocaleChanged` when the theme or the resolved
+    /// locale changed. A failed save keeps the old value and is `Internal`.
+    pub fn update_setting(&self, update: SettingUpdate) -> Result<(), CommandError> {
+        settings::update(&self.inner, update)
+    }
+
+    /// Lists the root of `zone` in `panel`.
+    pub fn open_zone(&self, panel: PanelId, zone: ZoneId) -> Result<(), CommandError> {
+        let root = {
+            let state = self.inner.state.lock()?;
+            state.zones.info(zone).ok_or(CommandError::UnknownZone { zone })?.root.clone()
+        };
+        start_listing(&self.inner, panel, Location { zone, path: root }, Arrival::Opened)
+    }
+
+    /// Lists the folder `entry` of `panel`: `NotAFolder` for a file or a link, `UnknownEntry` for an id it does
+    /// not list.
+    pub fn open_entry(&self, panel: PanelId, entry: EntryId) -> Result<(), CommandError> {
+        let location = self.inner.state.lock()?.panels.get(panel).folder_of(entry)?;
+        start_listing(&self.inner, panel, location, Arrival::Opened)
+    }
+
+    /// Moves the cursor of `panel` and publishes the panel.
+    #[expect(clippy::needless_pass_by_value, reason = "a command takes its arguments as the IPC delivers them: owned")]
+    pub fn move_cursor(&self, panel: PanelId, to: CursorMove) -> Result<(), CommandError> {
+        self.change_panel(panel, |shown| shown.move_cursor(&to))
+    }
+
+    /// Selects `entry` of `panel`, or unselects it, and publishes the panel.
+    pub fn toggle_select(&self, panel: PanelId, entry: EntryId) -> Result<(), CommandError> {
+        self.change_panel(panel, |shown| shown.toggle_select(entry))
+    }
+
+    /// Gives the focus to `panel` and publishes `ActivePanelChanged`.
+    pub fn activate_panel(&self, panel: PanelId) -> Result<(), CommandError> {
+        let mut state = self.inner.state.lock()?;
+        state.panels.set_active(panel);
+        state.queue(Event::ActivePanelChanged { panel });
+        drop(state);
+        self.inner.send_events();
+        Ok(())
+    }
+
+    /// Runs `action` on what `panel` shows and returns once the run has started; the module's views, failures and
+    /// navigations arrive as events. `UnknownAction` for an id no module offers, `NotApplicable` when the cursor or
+    /// selection does not meet the action's `Applies`, `ActionRunning` while another action runs.
+    pub fn run_action(&self, action: &ActionId, panel: PanelId) -> Result<(), CommandError> {
+        start_action(&self.inner, action, panel)
+    }
+
+    /// Closes a module view the UI shows and publishes `ViewClosed`; `UnknownView` for an id never shown or
+    /// already closed.
+    pub fn close_view(&self, view: ViewId) -> Result<(), CommandError> {
+        let mut state = self.inner.state.lock()?;
+        if !state.views.remove(&view) {
+            return Err(CommandError::UnknownView { view });
+        }
+        state.queue(Event::ViewClosed { view });
+        drop(state);
+        self.inner.send_events();
+        Ok(())
+    }
+
+    /// Cancels the running operation `operation`: `NotRunning` when it is not the one running (or none is). It ends
+    /// with `OperationFinished` and what it did so far.
+    pub fn cancel_operation(&self, operation: OperationId) -> Result<(), CommandError> {
+        operations::cancel(&self.inner, operation)
+    }
+
+    /// Waits until no thread of the engine runs, at most `limit`.
+    #[cfg(test)]
+    pub(crate) fn wait_idle(&self, limit: Duration) -> bool {
+        self.inner.workers.wait(limit)
+    }
+
+    /// Cancels every running piece of work and waits for it at most 5 s; a second call does nothing.
+    pub fn shutdown(&self) {
+        {
+            let mut state = self.inner.state.lock_lenient();
+            if state.shut_down {
+                return;
+            }
+            state.shut_down = true;
+            for running in std::mem::take(&mut state.listings).into_values() {
+                running.cancel();
+            }
+            operations::shut_down(&mut state);
+            if let Some(running) = state.action.take() {
+                running.cancel();
+            }
+        }
+        self.inner.workers.close();
+        self.inner.workers.wait(self.inner.shutdown_limit);
+    }
+
+    fn change_panel(
+        &self,
+        panel: PanelId,
+        change: impl FnOnce(&mut Panel) -> Result<(), CommandError>,
+    ) -> Result<(), CommandError> {
+        let mut state = self.inner.state.lock()?;
+        change(state.panels.get_mut(panel))?;
+        state.queue_panel(panel);
+        drop(state);
+        self.inner.send_events();
+        Ok(())
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+fn snapshot_of(state: &State, keymap: Vec<KeyBinding>, actions: Vec<ActionView>) -> Snapshot {
+    Snapshot {
+        left: state.panel_view(PanelId::Left),
+        right: state.panel_view(PanelId::Right),
+        active: state.panels.active(),
+        zones: state.zones.views(),
+        keymap,
+        actions,
+        locale: state.settings.locale(&shipped_locales()),
+        theme: state.settings.theme(),
+    }
+}
+
+/// The zones' watcher: refreshes the table, publishes the zones and, in the same change of the state, moves every
+/// panel showing a zone gone to the home folder; the listings start once the lock is released.
+fn zones_changed(watched: &Weak<Inner>) {
+    let Some(inner) = watched.upgrade() else {
+        return;
+    };
+    let watching = inner.watching.lock().unwrap_or_else(PoisonError::into_inner);
+    let listed = inner.ports.zones.list();
+    let Ok(mut guard) = inner.state.lock() else {
+        return;
+    };
+    let state = &mut *guard;
+    if state.shut_down {
+        return;
+    }
+    let Ok(gone) = state.zones.refresh(listed, &mut state.zone_ids) else {
+        return;
+    };
+    drop(watching);
+    operations::zones_gone(state, &gone);
+    state.queue(Event::ZonesChanged { zones: state.zones.views() });
+    let startup = state.zones.startup_disk();
+    let mut listings = Vec::new();
+    for panel in PANELS {
+        if !gone.contains(&state.panels.get(panel).location().zone) {
+            continue;
+        }
+        let home = startup.map(|zone| Location { zone, path: inner.home.clone() });
+        if let Some(Ok((key, cancel))) = home.map(|home| prepare_listing(state, panel, &home, Arrival::ZoneGone)) {
+            listings.push((panel, key, cancel));
+        } else {
+            // No startup disk is left to go home to: the panel says its zone is gone.
+            if let Some(running) = state.listings.remove(&panel) {
+                running.cancel();
+            }
+            state.panels.get_mut(panel).failed(SourceError::Gone);
+            state.queue_panel(panel);
+        }
+    }
+    drop(guard);
+    inner.send_events();
+    for (panel, key, cancel) in listings {
+        // The watcher has no one to refuse to; a listing that cannot start shows the panel failed.
+        let _ = spawn_listing(&inner, panel, inner.home.clone(), &key, &cancel);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+    use std::sync::Mutex;
+    use std::sync::mpsc::{Sender, channel};
+
+    use commander_core::{
+        Capabilities, FolderSource, ListingSink, ListingState, ZoneInfo, ZoneKey, ZoneKind, ZoneView,
+    };
+    use commander_testing::{FakeFolderSource, Gate, Node};
+
+    use super::*;
+    use crate::testing::{Setup, TestModule, descriptor, engine_on, engine_with_shutdown_limit, next_event};
+
+    const GUARD: Duration = Duration::from_secs(10);
+
+    fn volume() -> ZoneInfo {
+        ZoneInfo {
+            key: ZoneKey::new("/Volumes/Stick"),
+            kind: ZoneKind::Volume,
+            name: "Stick".to_owned(),
+            root: "/Volumes/Stick".into(),
+            space: None,
+        }
+    }
+
+    /// Adds `volume()` read through `source`, and returns its id once the zones are published.
+    fn add_volume(setup: &Setup, source: Arc<dyn FolderSource>) -> ZoneId {
+        setup.zones.add(volume(), source);
+        let Event::ZonesChanged { zones } = next_event(&setup.events, |e| matches!(e, Event::ZonesChanged { .. }))
+        else {
+            unreachable!("only zones are awaited")
+        };
+        zones.into_iter().find(|zone: &ZoneView| zone.kind == ZoneKind::Volume).unwrap().id
+    }
+
+    fn both_ready(setup: &Setup) {
+        for _ in PANELS {
+            next_event(
+                &setup.events,
+                |e| matches!(e, Event::PanelChanged { view, .. } if view.listing == ListingState::Ready),
+            );
+        }
+        assert!(setup.engine.inner.workers.wait(GUARD));
+    }
+
+    /// Tells when a listing has begun, then waits on its gate whatever the cancel says.
+    struct Stubborn {
+        entered: Mutex<Sender<()>>,
+        gate: Gate,
+    }
+
+    impl FolderSource for Stubborn {
+        fn capabilities(&self) -> Capabilities {
+            Capabilities::none()
+        }
+
+        fn list(&self, _: &Path, _: &CancelToken, _: &mut dyn ListingSink) -> Result<(), SourceError> {
+            self.entered.lock().unwrap().send(()).unwrap();
+            self.gate.wait_or_cancel(&CancelToken::new());
+            Ok(())
+        }
+    }
+
+    mod negative {
+        use super::*;
+
+        #[test]
+        fn shutdown_gives_up_on_a_listing_that_does_not_stop() {
+            let setup = engine_with_shutdown_limit(&[Node::Folder("home")], Duration::from_millis(10));
+            both_ready(&setup);
+            let (entered, began) = channel();
+            let stubborn = Arc::new(Stubborn { entered: Mutex::new(entered), gate: Gate::new() });
+            let zone = add_volume(&setup, Arc::clone(&stubborn) as Arc<dyn FolderSource>);
+            setup.engine.open_zone(PanelId::Left, zone).unwrap();
+            began.recv_timeout(GUARD).unwrap();
+
+            setup.engine.shutdown();
+            assert_eq!(setup.engine.inner.workers.running(), 1);
+
+            stubborn.gate.open();
+            assert!(setup.engine.inner.workers.wait(GUARD));
+        }
+    }
+
+    mod positive {
+        use super::*;
+
+        #[test]
+        fn shutdown_cancels_a_running_action_and_reports_nothing() {
+            let (module, _gate) = TestModule::held(descriptor("demo", &[("demo.peek", None)]));
+            let setup = engine_on(&[Node::Folder("home")], vec![Box::new(module)]);
+            both_ready(&setup);
+            setup.engine.run_action(&ActionId::parse("demo.peek").unwrap(), PanelId::Left).unwrap();
+
+            setup.engine.shutdown();
+            assert_eq!(setup.engine.inner.workers.running(), 0);
+            assert!(!setup.events.try_iter().any(|event| matches!(event, Event::ActionFailed { .. })));
+            assert_eq!(setup.engine.run_action(&ActionId::parse("demo.peek").unwrap(), PanelId::Left), Ok(()));
+            assert_eq!(setup.engine.inner.workers.running(), 0);
+        }
+
+        #[test]
+        fn shutdown_joins_every_listing() {
+            let setup = engine_on(&[Node::Folder("home")], Vec::new());
+            both_ready(&setup);
+            let (held, _gate) = FakeFolderSource::new(Path::new("/Volumes/Stick"), &[]).unwrap().held();
+            let held = Arc::new(held);
+            let zone = add_volume(&setup, Arc::clone(&held) as Arc<dyn FolderSource>);
+            setup.engine.open_zone(PanelId::Left, zone).unwrap();
+
+            setup.engine.shutdown();
+            assert_eq!(setup.engine.inner.workers.running(), 0);
+            assert_eq!(setup.engine.open_zone(PanelId::Right, zone), Ok(()));
+            assert_eq!(setup.engine.inner.workers.running(), 0);
+        }
+    }
+}

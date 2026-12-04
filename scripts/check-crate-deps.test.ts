@@ -79,6 +79,22 @@ describe('findViolations', () => {
       assert.match(violations[0]?.reason ?? '', /normal dependency on commander-store/);
     });
 
+    it('refuses operations depending on engine', () => {
+      assert.equal(check(crate('commander-operations', [normal('commander-engine')])).length, 1);
+    });
+
+    it('refuses operations depending on store', () => {
+      assert.equal(check(crate('commander-operations', [normal('commander-store')])).length, 1);
+    });
+
+    it('refuses engine depending on system', () => {
+      assert.equal(check(crate('commander-engine', [normal('commander-system')])).length, 1);
+    });
+
+    it('refuses a module depending on engine', () => {
+      assert.equal(check(crate('commander-module-demo', [normal('commander-engine')])).length, 1);
+    });
+
     it('fails on the core depending on anything in the workspace', () => {
       const violations = findViolations({
         packages: [
@@ -165,6 +181,10 @@ describe('findViolations', () => {
         ),
         [],
       );
+    });
+
+    it('allows operations on core and macos', () => {
+      assert.deepEqual(check(crate('commander-operations', [normal('commander-core'), normal('commander-macos')])), []);
     });
 
     it('allows commander-testing as a dev-dependency anywhere', () => {

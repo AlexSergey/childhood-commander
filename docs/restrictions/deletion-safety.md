@@ -14,7 +14,13 @@ to be confirmed by the user.
   automatic destructive operation. An operation the user started never widens its set on its own: an item that
   appears in the folder after the confirmation is not part of it.
 - **Why:** a file manager acts on the user's word; one that acts on more than it showed cannot be trusted.
-- **Enforced by:** review, until the file-operations plan.
+- **Enforced by (now):** the core's listed check (`commander-core`, used by the engine and the module harness): an
+  operation a module requests names only the selection, else the cursor's entry, and only the two shown folders as a
+  destination; anything else is refused before the `Operations` port.
+  **Not covered yet:** nothing asks the user between a module's request and the port until plan 006's confirmation
+  dialogs exist, so real operations must not be wired before plan 006 (the build order is 006, then 005). A name that
+  is not valid UTF-8 gets a wrong path ([known issue](../known-issues/system-non-utf8-names.md)); it must be fixed
+  before plan 005 wires real operations.
 
 ## Trash first
 

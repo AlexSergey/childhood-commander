@@ -1,6 +1,16 @@
 //! The commands the UI calls. Each is thin: it asks the core and returns its answer.
 
-use commander_core::AppInfo;
+#![expect(clippy::needless_pass_by_value, reason = "Tauri passes state and inputs by value")]
+
+use commander_core::{
+    ActionId, AppInfo, CommandError, CursorMove, Dictionary, EntryId, Event, OperationId, PanelId, Refusal,
+    SettingUpdate, SettingsView, Snapshot, ViewId, ZoneId,
+};
+use commander_engine::Engine;
+use tauri::State;
+use tauri::ipc::Channel;
+
+use crate::events::EventForwarder;
 
 /// The product's name, as the window and the About screen show it.
 const PRODUCT_NAME: &str = "Childhood Commander";
@@ -11,17 +21,310 @@ pub(crate) fn app_info() -> AppInfo {
     AppInfo::new(PRODUCT_NAME, env!("CARGO_PKG_VERSION"))
 }
 
+/// Sends every event the engine publishes from now on to `channel`, instead of the channel given before.
+#[tauri::command(async)]
+pub(crate) fn subscribe(forwarder: State<'_, EventForwarder>, channel: Channel<Event>) {
+    forwarder.replace(channel);
+}
+
+/// The UI's first call: the snapshot of both panels, for the system's `languages`.
+#[tauri::command(async)]
+pub(crate) fn hello(engine: State<'_, Engine>, languages: Vec<String>) -> Result<Snapshot, Refusal> {
+    engine.hello(&languages).map_err(|error| error.refusal())
+}
+
+/// The texts for `locale`.
+#[tauri::command(async)]
+pub(crate) fn get_dictionary(engine: State<'_, Engine>, locale: String) -> Result<Dictionary, Refusal> {
+    engine.dictionary(&locale).map_err(|error| error.refusal())
+}
+
+/// The settings page: every setting with its value.
+#[tauri::command(async)]
+pub(crate) fn get_settings(engine: State<'_, Engine>) -> Result<SettingsView, Refusal> {
+    engine.settings().map_err(|error| error.refusal())
+}
+
+/// Changes one setting; the new value arrives as an event.
+#[tauri::command(async)]
+pub(crate) fn update_setting(engine: State<'_, Engine>, update: SettingUpdate) -> Result<(), Refusal> {
+    engine.update_setting(update).map_err(|error| error.refusal())
+}
+
+/// Lists the root of `zone` in `panel`.
+#[tauri::command(async)]
+pub(crate) fn open_zone(engine: State<'_, Engine>, panel: PanelId, zone: ZoneId) -> Result<(), Refusal> {
+    engine.open_zone(panel, zone).map_err(|error| error.refusal())
+}
+
+/// Lists the folder `entry` of `panel`.
+#[tauri::command(async)]
+pub(crate) fn open_entry(engine: State<'_, Engine>, panel: PanelId, entry: EntryId) -> Result<(), Refusal> {
+    engine.open_entry(panel, entry).map_err(|error| error.refusal())
+}
+
+/// Moves the cursor of `panel`.
+#[tauri::command(async)]
+pub(crate) fn move_cursor(engine: State<'_, Engine>, panel: PanelId, to: CursorMove) -> Result<(), Refusal> {
+    engine.move_cursor(panel, to).map_err(|error| error.refusal())
+}
+
+/// Selects or unselects `entry` of `panel`.
+#[tauri::command(async)]
+pub(crate) fn toggle_select(engine: State<'_, Engine>, panel: PanelId, entry: EntryId) -> Result<(), Refusal> {
+    engine.toggle_select(panel, entry).map_err(|error| error.refusal())
+}
+
+/// Gives the focus to `panel`.
+#[tauri::command(async)]
+pub(crate) fn activate_panel(engine: State<'_, Engine>, panel: PanelId) -> Result<(), Refusal> {
+    engine.activate_panel(panel).map_err(|error| error.refusal())
+}
+
+/// Runs the action `action` (`<module>.<name>`) on what `panel` shows.
+#[tauri::command(async)]
+pub(crate) fn run_action(engine: State<'_, Engine>, action: String, panel: PanelId) -> Result<(), Refusal> {
+    let id = ActionId::parse(&action).map_err(|_| CommandError::UnknownAction { action }.refusal())?;
+    engine.run_action(&id, panel).map_err(|error| error.refusal())
+}
+
+/// Closes a module view.
+#[tauri::command(async)]
+pub(crate) fn close_view(engine: State<'_, Engine>, view: ViewId) -> Result<(), Refusal> {
+    engine.close_view(view).map_err(|error| error.refusal())
+}
+
+/// Cancels the running operation.
+#[tauri::command(async)]
+pub(crate) fn cancel_operation(engine: State<'_, Engine>, operation: OperationId) -> Result<(), Refusal> {
+    engine.cancel_operation(operation).map_err(|error| error.refusal())
+}
+
 #[cfg(test)]
 mod tests {
-    mod positive {
-        use crate::commands::app_info;
+    use std::time::Duration;
+
+    use commander_core::{Event, ListingState, PanelView, Snapshot};
+    use commander_engine::Engine;
+    use commander_store::DataFolder;
+    use commander_testing::{FixtureTree, Node};
+    use tauri::Manager;
+    use tauri::test::{MockRuntime, mock_app};
+
+    use crate::commands::hello;
+    use crate::compose::{Paths, engine};
+
+    /// A mocked app that manages an engine over a temporary data folder and a fixture home.
+    struct Setup {
+        app: tauri::App<MockRuntime>,
+        _data: FixtureTree,
+        _disk: FixtureTree,
+        _home: FixtureTree,
+    }
+
+    fn setup() -> Setup {
+        let data = FixtureTree::build(&[]).unwrap();
+        let home = FixtureTree::build(&[Node::Folder("projects"), Node::File("notes.txt", 3)]).unwrap();
+        let disk = FixtureTree::build(&[Node::Folder("Volumes")]).unwrap();
+        let paths = Paths {
+            data_folder: DataFolder::open(data.root().join("data")).unwrap(),
+            home: home.root().to_path_buf(),
+            volumes: disk.root().join("Volumes"),
+            startup_root: disk.root().to_path_buf(),
+        };
+        let app = mock_app();
+        app.manage(engine(paths).unwrap());
+        Setup { app, _data: data, _disk: disk, _home: home }
+    }
+
+    fn english() -> Vec<String> {
+        vec!["en".to_owned()]
+    }
+
+    /// The snapshot once both panels have listed the home folder.
+    fn ready_snapshot(setup: &Setup) -> Snapshot {
+        let events = setup.app.state::<Engine>().subscribe();
+        loop {
+            let snapshot = hello(setup.app.state::<Engine>(), english()).unwrap();
+            if snapshot.left.listing == ListingState::Ready && snapshot.right.listing == ListingState::Ready {
+                return snapshot;
+            }
+            events.recv_timeout(Duration::from_secs(5)).unwrap();
+        }
+    }
+
+    mod negative {
+        use commander_core::{CursorMove, EntryId, OperationId, PanelId, SettingUpdate, SettingValue, ViewId};
+
+        use super::*;
+        use crate::commands::{
+            cancel_operation, close_view, get_dictionary, move_cursor, open_entry, run_action, toggle_select,
+            update_setting,
+        };
 
         #[test]
-        fn answers_with_the_product_name_and_the_workspace_version() {
-            let info = app_info();
+        fn a_bad_action_id_is_refused_as_unknown() {
+            let setup = setup();
 
-            assert_eq!(info.name, "Childhood Commander");
-            assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
+            let refusal = run_action(setup.app.state::<Engine>(), "nodot".to_owned(), PanelId::Left).unwrap_err();
+
+            assert_eq!(refusal.code, "unknown-action");
+        }
+
+        #[test]
+        fn an_action_no_module_offers_is_refused_as_unknown() {
+            let setup = setup();
+
+            let refusal = run_action(setup.app.state::<Engine>(), "x.y".to_owned(), PanelId::Left).unwrap_err();
+
+            assert_eq!(refusal.code, "unknown-action");
+        }
+
+        #[test]
+        fn a_stale_entry_is_refused() {
+            let setup = setup();
+            ready_snapshot(&setup);
+            let stale = EntryId::new(u32::MAX);
+
+            let opened = open_entry(setup.app.state::<Engine>(), PanelId::Left, stale).unwrap_err();
+            let toggled = toggle_select(setup.app.state::<Engine>(), PanelId::Left, stale).unwrap_err();
+            let moved =
+                move_cursor(setup.app.state::<Engine>(), PanelId::Left, CursorMove::To { entry: stale }).unwrap_err();
+
+            assert_eq!(opened.code, "unknown-entry");
+            assert_eq!(toggled.code, "unknown-entry");
+            assert_eq!(moved.code, "unknown-entry");
+        }
+
+        #[test]
+        fn update_setting_with_a_wrong_type_is_refused() {
+            let setup = setup();
+            let update = SettingUpdate { key: "core.ui.theme".to_owned(), value: SettingValue::Toggle(true) };
+
+            let refusal = update_setting(setup.app.state::<Engine>(), update).unwrap_err();
+
+            assert_eq!(refusal.code, "setting");
+        }
+
+        #[test]
+        fn cancelling_with_nothing_running_is_refused() {
+            let setup = setup();
+
+            let refusal = cancel_operation(setup.app.state::<Engine>(), OperationId::new(1)).unwrap_err();
+
+            assert_eq!(refusal.code, "not-running");
+        }
+
+        #[test]
+        fn closing_a_view_never_shown_is_refused() {
+            let setup = setup();
+
+            let refusal = close_view(setup.app.state::<Engine>(), ViewId::new(1)).unwrap_err();
+
+            assert_eq!(refusal.code, "unknown-view");
+        }
+
+        #[test]
+        fn get_dictionary_for_an_unknown_locale_is_refused() {
+            let setup = setup();
+
+            let refusal = get_dictionary(setup.app.state::<Engine>(), "xx".to_owned()).unwrap_err();
+
+            assert_eq!(refusal.code, "unknown-locale");
+        }
+    }
+
+    mod positive {
+        use commander_core::{CursorMove, PanelId, SettingUpdate, SettingValue};
+
+        use super::*;
+        use crate::commands::{get_dictionary, get_settings, move_cursor, update_setting};
+
+        #[test]
+        fn hello_answers_the_snapshot_of_the_home_folder() {
+            let setup = setup();
+            let events = setup.app.state::<Engine>().subscribe();
+
+            let snapshot = loop {
+                let snapshot = hello(setup.app.state::<Engine>(), english()).unwrap();
+                if snapshot.left.listing == ListingState::Ready && snapshot.right.listing == ListingState::Ready {
+                    break snapshot;
+                }
+                events.recv_timeout(Duration::from_secs(5)).unwrap();
+            };
+
+            let names = |panel: &PanelView| panel.entries.iter().map(|entry| entry.name.clone()).collect::<Vec<_>>();
+            assert_eq!(names(&snapshot.left), ["projects", "notes.txt"]);
+            assert_eq!(names(&snapshot.right), ["projects", "notes.txt"]);
+        }
+
+        #[cfg(debug_assertions)]
+        #[test]
+        fn the_dictionary_has_core_and_demo_keys() {
+            let setup = setup();
+
+            let dictionary = get_dictionary(setup.app.state::<Engine>(), "en".to_owned()).unwrap();
+
+            assert!(dictionary.get("demo.peek.title").is_some());
+            assert!(dictionary.text_keys().iter().any(|key| key.starts_with("core.")));
+        }
+
+        #[test]
+        fn move_cursor_publishes_the_panel() {
+            let setup = setup();
+            ready_snapshot(&setup);
+            let events = setup.app.state::<Engine>().subscribe();
+
+            move_cursor(setup.app.state::<Engine>(), PanelId::Left, CursorMove::Last).unwrap();
+
+            let event = events.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert!(matches!(event, Event::PanelChanged { panel: PanelId::Left, .. }), "{event:?}");
+        }
+
+        #[test]
+        fn update_setting_changes_the_locale() {
+            let setup = setup();
+            let update = SettingUpdate { key: "core.ui.locale".to_owned(), value: SettingValue::Text("en".to_owned()) };
+
+            update_setting(setup.app.state::<Engine>(), update).unwrap();
+
+            let settings = get_settings(setup.app.state::<Engine>()).unwrap();
+            let locale = settings.settings.iter().find(|setting| setting.key == "core.ui.locale").unwrap();
+            assert_eq!(locale.value, SettingValue::Text("en".to_owned()));
+            let theme = settings.settings.iter().find(|setting| setting.key == "core.ui.theme").unwrap();
+            assert_eq!(theme.value, SettingValue::Text("modern".to_owned()));
+        }
+
+        #[cfg(debug_assertions)]
+        #[test]
+        fn run_action_shows_the_demo_view() {
+            use std::sync::mpsc::channel;
+
+            use tauri::ipc::{Channel, InvokeResponseBody};
+
+            use crate::commands::run_action;
+            use crate::events::EventForwarder;
+
+            let setup = setup();
+            ready_snapshot(&setup);
+            let forwarder = EventForwarder::start(setup.app.state::<Engine>().subscribe()).unwrap();
+            let (received, seen) = channel();
+            forwarder.replace(Channel::new(move |body| {
+                if let InvokeResponseBody::Json(json) = body {
+                    let _ = received.send(json);
+                }
+                Ok(())
+            }));
+
+            run_action(setup.app.state::<Engine>(), "demo.peek".to_owned(), PanelId::Left).unwrap();
+
+            let shown = loop {
+                let json = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+                if json.contains("module-shows") {
+                    break json;
+                }
+            };
+            assert!(shown.contains("demo.peek.title"), "{shown}");
         }
     }
 }

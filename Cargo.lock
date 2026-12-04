@@ -403,34 +403,83 @@ dependencies = [
 
 [[package]]
 name = "commander-app"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "commander-core",
+ "commander-engine",
+ "commander-module-demo",
+ "commander-store",
+ "commander-system",
+ "commander-testing",
  "tauri",
  "tauri-build",
+ "thiserror 2.0.21",
  "ts-rs",
 ]
 
 [[package]]
 name = "commander-core"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
  "ts-rs",
 ]
 
 [[package]]
 name = "commander-e2e"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
+ "commander-core",
+ "commander-engine",
+ "commander-module-demo",
+ "commander-store",
+ "commander-system",
+ "commander-testing",
+]
+
+[[package]]
+name = "commander-engine"
+version = "0.1.0"
+dependencies = [
+ "commander-core",
+ "commander-testing",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "commander-module-demo"
+version = "0.1.0"
+dependencies = [
+ "commander-core",
+ "commander-testing",
+]
+
+[[package]]
+name = "commander-store"
+version = "0.1.0"
+dependencies = [
+ "commander-core",
+ "commander-testing",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "commander-system"
+version = "0.1.0"
+dependencies = [
+ "commander-core",
  "commander-testing",
 ]
 
 [[package]]
 name = "commander-testing"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "commander-core",
  "tempfile",

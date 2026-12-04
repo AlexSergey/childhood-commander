@@ -1,0 +1,9 @@
+{
+  "demo.action.peek.name": "Peek",
+  "demo.action.peek.description": "Shows the entries of the folder under the cursor.",
+  "demo.peek.title": "Inside {name}",
+  "demo.peek.item": "{name}",
+  "demo.peek.item-with-size": "{name} ({size})",
+  "demo.peek.empty": "The folder is empty.",
+  "demo.peek.not-a-folder": "Nothing to peek into: that is not a folder."
+}

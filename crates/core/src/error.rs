@@ -1,0 +1,278 @@
+//! `CommandError`: the one error shape the UI sees when a command is refused.
+
+use serde::Serialize;
+use ts_rs::TS;
+
+use crate::ids::{ActionId, EntryId, OperationId, ViewId, ZoneId};
+use crate::settings::SettingProblem;
+use crate::source::SourceError;
+use crate::text::{Text, TextArg};
+use crate::texts;
+
+/// Every refusal a command can give. `code()` is kebab-case, `CODES` lists every code, `text()` is
+/// `core.error.<code>` with the variant's fields as arguments, except the two that delegate: `Source(e)` gives
+/// `core.source.<code>` and `Setting(p)` gives `core.setting.problem.<code>`, so `core.error.source` and
+/// `core.error.setting` are never emitted.
+#[derive(Debug, thiserror::Error, Clone, PartialEq)]
+pub enum CommandError {
+    /// No entry with this id in the panel.
+    #[error("unknown entry {entry:?}")]
+    UnknownEntry {
+        /// The entry.
+        entry: EntryId,
+    },
+    /// No zone with this id.
+    #[error("unknown zone {zone:?}")]
+    UnknownZone {
+        /// The zone.
+        zone: ZoneId,
+    },
+    /// No action with this id.
+    #[error("unknown action `{action}`")]
+    UnknownAction {
+        /// The action as sent.
+        action: String,
+    },
+    /// No open view with this id.
+    #[error("unknown view {view:?}")]
+    UnknownView {
+        /// The view.
+        view: ViewId,
+    },
+    /// The locale is not one the app ships.
+    #[error("unknown locale `{locale}`")]
+    UnknownLocale {
+        /// The locale as sent.
+        locale: String,
+    },
+    /// The action does not apply to what is under the cursor or selected.
+    #[error("the action {action:?} does not apply here")]
+    NotApplicable {
+        /// The action.
+        action: ActionId,
+    },
+    /// The entry is not a folder.
+    #[error("the entry is not a folder")]
+    NotAFolder,
+    /// A source could not list.
+    #[error("the source failed: {0}")]
+    Source(SourceError),
+    /// An action is already running.
+    #[error("an action is already running")]
+    ActionRunning,
+    /// An operation is running and the command needs the engine free.
+    #[error("operation {running:?} is running")]
+    Busy {
+        /// The running operation.
+        running: OperationId,
+    },
+    /// No such operation is running.
+    #[error("operation {operation:?} is not running")]
+    NotRunning {
+        /// The operation.
+        operation: OperationId,
+    },
+    /// The panel does not list that entry.
+    #[error("the entry is not listed")]
+    NotListed,
+    /// A setting was refused.
+    #[error("the setting was refused: {0:?}")]
+    Setting(SettingProblem),
+    /// The settings file is read-only.
+    #[error("the settings file is read-only")]
+    SettingsReadOnly,
+    /// Anything the core did not expect.
+    #[error("internal error")]
+    Internal,
+}
+
+/// What the UI gets when a command is refused: the code for tests and logic, the core's text to show.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct Refusal {
+    /// The kebab-case code.
+    pub code: String,
+    /// The core's text to show.
+    pub text: Text,
+}
+
+impl CommandError {
+    /// Every code a refusal can carry, `Source` and `Setting` among them.
+    pub const CODES: &'static [&'static str] = &[
+        "unknown-entry",
+        "unknown-zone",
+        "unknown-action",
+        "unknown-view",
+        "unknown-locale",
+        "not-applicable",
+        "not-a-folder",
+        "source",
+        "action-running",
+        "busy",
+        "not-running",
+        "not-listed",
+        "setting",
+        "settings-read-only",
+        "internal",
+    ];
+
+    /// The kebab-case code of the refusal.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::UnknownEntry { .. } => "unknown-entry",
+            Self::UnknownZone { .. } => "unknown-zone",
+            Self::UnknownAction { .. } => "unknown-action",
+            Self::UnknownView { .. } => "unknown-view",
+            Self::UnknownLocale { .. } => "unknown-locale",
+            Self::NotApplicable { .. } => "not-applicable",
+            Self::NotAFolder => "not-a-folder",
+            Self::Source(_) => "source",
+            Self::ActionRunning => "action-running",
+            Self::Busy { .. } => "busy",
+            Self::NotRunning { .. } => "not-running",
+            Self::NotListed => "not-listed",
+            Self::Setting(_) => "setting",
+            Self::SettingsReadOnly => "settings-read-only",
+            Self::Internal => "internal",
+        }
+    }
+
+    /// The text the UI translates.
+    pub fn text(&self) -> Text {
+        let count = |id: u32| TextArg::Count(u64::from(id));
+        match self {
+            Self::UnknownEntry { entry } => {
+                texts::core_text(texts::ERROR_UNKNOWN_ENTRY).with("entry", count(entry.get()))
+            }
+            Self::UnknownZone { zone } => texts::core_text(texts::ERROR_UNKNOWN_ZONE).with("zone", count(zone.get())),
+            Self::UnknownAction { action } => {
+                texts::core_text(texts::ERROR_UNKNOWN_ACTION).with("action", TextArg::Text(action.clone()))
+            }
+            Self::UnknownView { view } => texts::core_text(texts::ERROR_UNKNOWN_VIEW).with("view", count(view.get())),
+            Self::UnknownLocale { locale } => {
+                texts::core_text(texts::ERROR_UNKNOWN_LOCALE).with("locale", TextArg::Text(locale.clone()))
+            }
+            Self::NotApplicable { action } => texts::core_text(texts::ERROR_NOT_APPLICABLE)
+                .with("action", TextArg::Text(String::from(action.clone()))),
+            Self::NotAFolder => texts::core_text(texts::ERROR_NOT_A_FOLDER),
+            Self::Source(error) => Text::new(error.text()),
+            Self::ActionRunning => texts::core_text(texts::ERROR_ACTION_RUNNING),
+            Self::Busy { running } => texts::core_text(texts::ERROR_BUSY).with("operation", count(running.get())),
+            Self::NotRunning { operation } => {
+                texts::core_text(texts::ERROR_NOT_RUNNING).with("operation", count(operation.get()))
+            }
+            Self::NotListed => texts::core_text(texts::ERROR_NOT_LISTED),
+            Self::Setting(problem) => Text::new(problem.text()),
+            Self::SettingsReadOnly => texts::core_text(texts::ERROR_SETTINGS_READ_ONLY),
+            Self::Internal => texts::core_text(texts::ERROR_INTERNAL),
+        }
+    }
+
+    /// The refusal the UI receives: the code and the text.
+    pub fn refusal(&self) -> Refusal {
+        Refusal { code: self.code().to_owned(), text: self.text() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ids::ModuleId;
+    use crate::text::TextKey;
+
+    fn every_error() -> Vec<CommandError> {
+        let module = ModuleId::new("demo").unwrap();
+        vec![
+            CommandError::UnknownEntry { entry: EntryId::new(1) },
+            CommandError::UnknownZone { zone: ZoneId::new(2) },
+            CommandError::UnknownAction { action: "x".to_owned() },
+            CommandError::UnknownView { view: ViewId::new(3) },
+            CommandError::UnknownLocale { locale: "xx".to_owned() },
+            CommandError::NotApplicable { action: ActionId::new(&module, "peek").unwrap() },
+            CommandError::NotAFolder,
+            CommandError::Source(SourceError::Gone),
+            CommandError::ActionRunning,
+            CommandError::Busy { running: OperationId::new(4) },
+            CommandError::NotRunning { operation: OperationId::new(5) },
+            CommandError::NotListed,
+            CommandError::Setting(SettingProblem::WrongType { key: "a.b".to_owned() }),
+            CommandError::SettingsReadOnly,
+            CommandError::Internal,
+        ]
+    }
+
+    mod negative {
+        use super::*;
+
+        #[test]
+        fn every_error_has_a_code_listed_in_codes() {
+            let errors = every_error();
+            assert_eq!(errors.len(), CommandError::CODES.len());
+            for error in errors {
+                assert!(CommandError::CODES.contains(&error.code()), "{} is not listed", error.code());
+            }
+        }
+
+        #[test]
+        fn no_two_errors_share_a_code() {
+            let mut codes: Vec<&str> = every_error().iter().map(CommandError::code).collect();
+            codes.sort_unstable();
+            codes.dedup();
+            assert_eq!(codes.len(), CommandError::CODES.len());
+        }
+
+        #[test]
+        fn every_text_key_is_well_formed_and_never_a_delegating_key() {
+            for error in every_error() {
+                let key = error.text().key().as_str().to_owned();
+                assert_eq!(TextKey::new(&key).unwrap().as_str(), key);
+                assert!(key != "core.error.source" && key != "core.error.setting");
+            }
+        }
+    }
+
+    mod positive {
+        use super::*;
+
+        #[test]
+        fn a_source_error_speaks_with_the_source_text() {
+            let text = CommandError::Source(SourceError::Gone).text();
+            assert_eq!(text.key().as_str(), "core.source.gone");
+        }
+
+        #[test]
+        fn every_source_error_text_matches_the_source_key() {
+            for source in [
+                SourceError::NotFound,
+                SourceError::NotAFolder,
+                SourceError::PermissionDenied,
+                SourceError::Gone,
+                SourceError::Cancelled,
+                SourceError::Failed,
+            ] {
+                assert_eq!(CommandError::Source(source).text().key().as_str(), source.text().as_str());
+            }
+        }
+
+        #[test]
+        fn a_setting_error_speaks_with_the_problem_text() {
+            let problem = SettingProblem::WrongType { key: "a.b".to_owned() };
+            let text = CommandError::Setting(problem).text();
+            assert_eq!(text.key().as_str(), "core.setting.problem.wrong-type");
+        }
+
+        #[test]
+        fn busy_names_the_running_operation() {
+            let text = CommandError::Busy { running: OperationId::new(7) }.text();
+            assert_eq!(text.key().as_str(), "core.error.busy");
+            assert_eq!(text.args().get("operation"), Some(&TextArg::Count(7)));
+        }
+
+        #[test]
+        fn refusal_carries_code_and_text() {
+            let refusal = CommandError::NotListed.refusal();
+            assert_eq!(refusal.code, "not-listed");
+            assert_eq!(refusal.text.key().as_str(), "core.error.not-listed");
+        }
+    }
+}

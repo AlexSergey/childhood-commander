@@ -5,5 +5,8 @@
       "entry": ["scripts/*.ts"],
       "ignoreBinaries": ["gitleaks", "rustfmt", "shellcheck", "taplo", "typos"]
     }
+  },
+  "ignoreIssues": {
+    "app/ui/src/ipc/bindings.generated.ts": ["types"]
   }
 }

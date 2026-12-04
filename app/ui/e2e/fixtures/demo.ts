@@ -1,0 +1,119 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+import type {
+  Dictionary,
+  EntryView,
+  Event,
+  KeyBinding,
+  PanelView,
+  Refusal,
+  Snapshot,
+  Text,
+} from '../../src/ipc/bindings.generated';
+
+import { appInfo, ZONE_STARTUP, ZONES } from '../../src/test/fixtures';
+
+// The demo flow's data: two panels with a folder `photos` under the cursor, and what the demo module and the core say.
+
+export { appInfo };
+
+const readLocale = (path: string): Dictionary =>
+  JSON.parse(readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')) as Dictionary;
+
+/** The English words of the core and of the demo module, read from their files so the mock never drifts from them. */
+export const demoDictionary = (): Dictionary => ({
+  ...readLocale('../../../../crates/core/locales/en.json'),
+  ...readLocale('../../../../modules/demo/locales/en.json'),
+});
+
+const text = (key: string, args: Text['args'] = {}): Text => ({ args, key });
+
+const entry = (id: number, kind: EntryView['kind'], name: string, size: null | number): EntryView => ({
+  id,
+  kind,
+  name,
+  size,
+});
+
+const PHOTOS = entry(1, 'folder', 'photos', null);
+export const NOTES = entry(2, 'file', 'notes.txt', 120);
+
+const sort: PanelView['sort'] = { direction: 'ascending', key: 'name' };
+
+const panel = (zone: number, entries: EntryView[], cursor: null | number, segments: string[]): PanelView => ({
+  cursor,
+  entries,
+  folder: { segments },
+  listing: 'ready',
+  selected: [],
+  sort,
+  space: ZONE_STARTUP.space,
+  status: text('core.panel.summary', {
+    count: { kind: 'count', value: entries.length },
+    selected: { kind: 'count', value: 0 },
+  }),
+  zone,
+});
+
+const chord = (key: string): KeyBinding['chord'] => ({ key, modifiers: [] });
+
+const KEYMAP: KeyBinding[] = [
+  { chord: chord('F2'), command: { action: 'demo.peek', kind: 'run-action' } },
+  { chord: chord('ArrowDown'), command: { kind: 'move-cursor', to: { kind: 'next' } } },
+  { chord: chord('Tab'), command: { kind: 'switch-panel' } },
+];
+
+/** Two panels; the left one lists `photos` and `notes.txt`, with the cursor on the entry given. */
+export const demoSnapshot = (cursor: number = PHOTOS.id): Snapshot => ({
+  actions: [
+    {
+      applies: 'entry',
+      description: text('demo.action.peek.description'),
+      id: 'demo.peek',
+      key: chord('F2'),
+      name: text('demo.action.peek.name'),
+    },
+  ],
+  active: 'left',
+  keymap: KEYMAP,
+  left: panel(1, [PHOTOS, NOTES], cursor, ['Users', 'me']),
+  locale: 'en',
+  right: panel(2, [], null, ['Volumes', 'Backup']),
+  theme: 'modern',
+  zones: [...ZONES],
+});
+
+const isTexts = (body: readonly Text[] | Text): body is readonly Text[] => Array.isArray(body);
+
+const peek = (name: string, body: readonly Text[] | Text): Event => ({
+  content: {
+    body: isTexts(body) ? { items: body.map((item) => ({ text: item })), kind: 'list' } : { kind: 'text', text: body },
+    title: text('demo.peek.title', { name: { kind: 'text', value: name } }),
+  },
+  module: 'demo',
+  type: 'module-shows',
+  view: 7,
+});
+
+const named = (key: string, name: string): Text => text(key, { name: { kind: 'text', value: name } });
+
+/** What the demo module shows for the folder `photos`: its entries as a list. */
+export const photosView: Event = peek('photos', [
+  named('demo.peek.item', 'summer'),
+  {
+    args: { name: { kind: 'text', value: 'cover.png' }, size: { kind: 'size', value: 2048 } },
+    key: 'demo.peek.item-with-size',
+  },
+]);
+
+/** What the demo module shows for a file: its text, not a list. */
+export const notAFolderView: Event = peek('notes.txt', text('demo.peek.not-a-folder'));
+
+export const viewClosed: Event = { type: 'view-closed', view: 7 };
+
+/** The core's refusal of an action that does not apply. */
+export const notApplicable: Refusal = {
+  code: 'not-applicable',
+  text: text('core.error.not-applicable', { action: { kind: 'text', value: 'demo.peek' } }),
+};
