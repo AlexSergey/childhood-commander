@@ -1,0 +1,68 @@
+# Deletion safety
+
+The app deletes, moves, renames and overwrites files on a real person's disk. These rules hold in every version.
+
+Each rule says whether it is **enforced now** or held by **review** until the file-operations plan builds its
+enforcement. The rules are carried over from the reference project's setup (plan 001) and adapted to a file manager,
+to be confirmed by the user.
+
+## Only on an explicit action, on exactly the shown selection
+
+- **Rule:** a destructive operation — a delete, a copy or move that overwrites an existing item, a rename onto an
+  existing name — runs only on an explicit action of the user, on exactly the items selected and shown at that
+  moment, after a confirmation that names them (or their count) and the destination. No background, scheduled or
+  automatic destructive operation. An operation the user started never widens its set on its own: an item that
+  appears in the folder after the confirmation is not part of it.
+- **Why:** a file manager acts on the user's word; one that acts on more than it showed cannot be trusted.
+- **Enforced by:** review, until the file-operations plan.
+
+## Trash first
+
+- **Rule:** a delete moves the items to the Trash by default. A permanent delete is a separate, explicit command with
+  its own confirmation that says it cannot be undone; it is never a setting that turns the default into it. A volume
+  with no Trash is reported, and the item is never deleted permanently instead.
+- **Why:** a mistake must be recoverable.
+- **Enforced by:** review, until the file-operations plan.
+
+## Overwrite is asked, never assumed
+
+- **Rule:** a copy or a move that meets an existing item of the same name asks the user what to do (replace, skip,
+  keep both, for this item or the rest); it never replaces by default. A rename onto an existing name is refused or
+  asked the same way.
+- **Why:** an overwrite is a delete of the item replaced.
+- **Enforced by:** review, until the file-operations plan.
+
+## Never follow a link out
+
+- **Rule:** an operation acts on a symbolic link or a Finder alias as on itself — it copies, moves or deletes the link,
+  never what it points to — unless the user asked for the target. A recursive operation never descends through a link,
+  so it never reaches outside the folder the user chose.
+- **Why:** a link can point anywhere, and a delete that follows it removes files the user never selected.
+- **Enforced by:** review, until the file-operations plan.
+
+## One single deletion point
+
+- **Rule:** nothing in the code removes a file or a folder except one single deletion point, in the crate of the file
+  operations; every delete, permanent or as part of an overwrite, goes through it.
+- **Why:** one place to check, test and audit; a stray removal elsewhere could delete the user's files.
+- **Enforced by (now):** Clippy `disallowed-methods` in `clippy.toml` forbids `std::fs::remove_file`,
+  `std::fs::remove_dir` and `std::fs::remove_dir_all` everywhere; until the deletion point exists, no code may delete.
+  **Not covered yet:** other ways to remove or replace an entry (`std::fs::rename` onto an existing name, a system
+  call through the `ffi` of `commander-macos`, an async file system crate) are held by review; the file-operations
+  plan widens the lint and adds a test that only the deletion point deletes.
+
+## Tests never touch the real home folder
+
+- **Rule:** a test works on fixture trees it builds in a temporary folder and never on the developer's real home. The
+  home folder is looked up once, in the app's setup; everything else is given its roots.
+- **Why:** a test of a destructive operation that reaches the real home can delete the developer's own files.
+- **Enforced by (now):** Clippy `disallowed-methods` in `clippy.toml` forbids `std::env::home_dir` and Tauri's
+  `PathResolver::home_dir`; the fixture trees are built by `commander-testing`. That a test never builds a path to the
+  home by other means is held by review.
+
+## No administrator rights
+
+- **Rule:** the app never elevates: no privileged helper, no launch daemon, no password prompt, no `sudo`. An item the
+  user may not change is reported with the reason, never forced.
+- **Why:** a file manager with administrator rights could break macOS or another user's data with one wrong selection.
+- **Enforced by:** review, until the file-operations plan.

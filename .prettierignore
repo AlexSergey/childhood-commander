@@ -1,0 +1,13 @@
+package-lock.json
+Cargo.lock
+target
+dist
+coverage
+node_modules
+app/tauri/gen
+*.generated.ts
+playwright-report
+test-results
+.idea
+docs
+NO_COMMIT

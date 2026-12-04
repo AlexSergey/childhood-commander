@@ -1,0 +1,166 @@
+# Dependencies
+
+Every dependency of the repository, its version and its licence: what the app ships, what only builds and checks it,
+and the tools a machine needs. The rules they must follow are in
+[`restrictions/dependencies.md`](./restrictions/dependencies.md); this page is the inventory.
+
+A change that adds, removes or updates a dependency updates this page in the same change. Versions are exact
+(`Cargo.toml`, `package.json`); the lock files hold the full trees. Checked against `Cargo.lock`, `package-lock.json`,
+`node_modules` and `cargo metadata --locked` on 2026-12-04 (plan [001](./plans/001-repository-setup/readme.md)).
+
+## Shipped with the app
+
+### Rust crates
+
+Direct dependencies of the workspace. All are taken from `[workspace.dependencies]` except the Tauri crates, which only
+`commander-app` uses. "Used by" names our crates without the `commander-` prefix.
+
+| Crate     | Version | Licence           | Used by                                                    |
+| --------- | ------- | ----------------- | ---------------------------------------------------------- |
+| `serde`   | 1.0.229 | MIT OR Apache-2.0 | core                                                       |
+| `tauri`   | 2.12.5  | Apache-2.0 OR MIT | app                                                        |
+| `ts-rs`   | 12.0.1  | MIT               | core; app (its bindings test)                              |
+
+The full tree is `Cargo.lock`: 458 packages for every platform, our own crates included. Every licence in it is on the
+allowlist of `deny.toml`, or is a choice (`A OR B`) that includes an allowed one, except the MPL-2.0 crates that Tauri
+needs: `cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext` and `selectors`, each an exception in `deny.toml`.
+`cargo deny check` checks the whole tree, for the two macOS targets, on every push.
+
+### npm packages
+
+The production dependencies of `app/ui`, bundled into the UI.
+
+| Package           | Version | Licence           |
+| ----------------- | ------- | ----------------- |
+| `@tauri-apps/api` | 2.12.4  | Apache-2.0 OR MIT |
+| `react`           | 19.3.1  | MIT               |
+| `react-dom`       | 19.3.1  | MIT               |
+
+Their only transitive package is `scheduler` 0.28.0 (MIT).
+
+Not set up yet: the licence notices shipped with the app and their check ([`deferred/`](./deferred/)).
+
+## Build and checks only
+
+Never shipped: they build, test and check the code. `commander-e2e` and `commander-testing` are our own test crates,
+dev dependencies only.
+
+### Rust crates
+
+| Crate         | Version | Licence           | Used by                                     |
+| ------------- | ------- | ----------------- | ------------------------------------------- |
+| `proptest`    | 1.12.0  | MIT OR Apache-2.0 | the tests of `core`                         |
+| `serde_json`  | 1.0.154 | MIT OR Apache-2.0 | the tests of `core`                         |
+| `tauri-build` | 2.7.4   | Apache-2.0 OR MIT | the build script of `commander-app`         |
+| `tempfile`    | 3.27.0  | MIT OR Apache-2.0 | `testing` (the fixture trees' temp folders) |
+| `thiserror`   | 2.0.21  | MIT OR Apache-2.0 | `testing` (its error types)                 |
+
+### npm packages: the UI (`app/ui`)
+
+| Package                     | Version | Licence    |
+| --------------------------- | ------- | ---------- |
+| `@playwright/test`          | 1.65.1  | Apache-2.0 |
+| `@testing-library/dom`      | 10.4.2  | MIT        |
+| `@testing-library/jest-dom` | 7.0.1   | MIT        |
+| `@testing-library/react`    | 16.3.3  | MIT        |
+| `@types/react`              | 19.3.0  | MIT        |
+| `@types/react-dom`          | 19.3.0  | MIT        |
+| `@vitejs/plugin-react`      | 6.3.0   | MIT        |
+| `@vitest/coverage-v8`       | 5.1.0   | MIT        |
+| `happy-dom`                 | 21.0.4  | MIT        |
+| `typescript`                | 6.0.3   | Apache-2.0 |
+| `vite`                      | 8.3.8   | MIT        |
+| `vitest`                    | 5.1.0   | MIT        |
+
+### npm packages: the repository (root)
+
+| Package                           | Version | Licence           |
+| --------------------------------- | ------- | ----------------- |
+| `@commitlint/cli`                 | 21.2.4  | MIT               |
+| `@commitlint/config-conventional` | 21.2.4  | MIT               |
+| `@eslint-react/eslint-plugin`     | 5.30.2  | MIT               |
+| `@eslint/js`                      | 10.0.1  | MIT               |
+| `@eslint/json`                    | 2.1.1   | Apache-2.0        |
+| `@tauri-apps/cli`                 | 2.12.4  | Apache-2.0 OR MIT |
+| `@types/node`                     | 26.6.6  | MIT               |
+| `@vitest/eslint-plugin`           | 1.6.28  | MIT               |
+| `eslint`                          | 10.15.0 | MIT               |
+| `eslint-config-flat-gitignore`    | 2.4.0   | MIT               |
+| `eslint-config-prettier`          | 10.1.8  | MIT               |
+| `eslint-plugin-check-file`        | 3.3.2   | Apache-2.0        |
+| `eslint-plugin-import-lite`       | 0.6.0   | MIT               |
+| `eslint-plugin-jsx-a11y-x`        | 0.2.0   | MIT               |
+| `eslint-plugin-no-only-tests`     | 3.4.0   | MIT               |
+| `eslint-plugin-package-json`      | 1.14.0  | MIT               |
+| `eslint-plugin-perfectionist`     | 5.13.0  | MIT               |
+| `eslint-plugin-playwright`        | 2.12.2  | MIT               |
+| `eslint-plugin-prettier`          | 5.5.7   | MIT               |
+| `eslint-plugin-regexp`            | 3.3.3   | MIT               |
+| `eslint-plugin-sonarjs`           | 4.2.2   | LGPL-3.0-only     |
+| `eslint-plugin-testing-library`   | 7.16.2  | MIT               |
+| `eslint-plugin-unicorn`           | 79.0.0  | MIT               |
+| `globals`                         | 17.14.0 | MIT               |
+| `husky`                           | 9.1.7   | MIT               |
+| `knip`                            | 6.45.1  | ISC               |
+| `lint-staged`                     | 17.6.0  | MIT               |
+| `prettier`                        | 3.10.1  | MIT               |
+| `typescript`                      | 6.0.3   | Apache-2.0        |
+| `typescript-eslint`               | 8.72.2  | MIT               |
+
+The root `package.json` has an `overrides` entry that gives `@typescript-eslint/typescript-estree`,
+`eslint-plugin-jsx-a11y-x` and `eslint-plugin-sonarjs` `minimatch` `^11.0.8`, the major `eslint` uses, because their own
+range holds an advisory. Remove it when those plugins raise their `minimatch` range (checked with each dependency
+update).
+
+### Licences outside the allowlist, in development packages
+
+`package-lock.json` holds 519 packages (the optional builds for other platforms included), mostly MIT, Apache-2.0, ISC
+and BSD. These are not on the allowlist; none of them ships in the app, so they are allowed as development tools:
+
+| Package                                                     | Licence       | Pulled in by                                |
+| ----------------------------------------------------------- | ------------- | ------------------------------------------- |
+| `eslint-plugin-sonarjs`                                     | LGPL-3.0-only | direct                                      |
+| `@sonarsource/analyzer-commons-configurations`              | LGPL-3.0-only | `eslint-plugin-sonarjs`                     |
+| `axe-core`                                                  | MPL-2.0       | `eslint-plugin-jsx-a11y-x`                  |
+| `lightningcss` and its platform builds                      | MPL-2.0       | `vite` (CSS transforms at build)            |
+| `minimatch`, `@isaacs/nonrecursive-glob-match`, `lru-cache` | BlueOak-1.0.0 | the lint tooling                            |
+| `argparse`                                                  | Python-2.0    | `@commitlint/cli` (through `js-yaml`)       |
+| `caniuse-lite`                                              | CC-BY-4.0     | the lint and build tooling (browser data)   |
+| `spdx-exceptions`                                           | CC-BY-3.0     | `eslint-plugin-package-json` (licence data) |
+
+## Tools on the machine
+
+Installed once per machine ([`quality.md`](./quality.md), "Setting up a machine"); not part of any lock file. CI
+installs the cargo tools, typos and actionlint at the same versions.
+
+| Tool             | Version | Licence           | What for                                                    |
+| ---------------- | ------- | ----------------- | ----------------------------------------------------------- |
+| Rust toolchain   | 1.99.1  | MIT OR Apache-2.0 | `rust-toolchain.toml`, with `rustfmt`, `clippy`, llvm tools |
+| Node             | 24.15.0 | MIT               | the UI and the repository scripts (`.nvmrc`)                |
+| `cargo-deny`     | 0.20.2  | MIT OR Apache-2.0 | licences, advisories, bans, sources                         |
+| `cargo-machete`  | 0.9.2   | MIT               | unused Rust dependencies                                    |
+| `cargo-nextest`  | 0.9.149 | Apache-2.0 OR MIT | the Rust test runner                                        |
+| `cargo-llvm-cov` | 0.9.1   | Apache-2.0 OR MIT | Rust coverage                                               |
+| `gitleaks`       | 8.30.1  | MIT               | secrets in staged changes                                   |
+| `typos-cli`      | 1.51.1  | Apache-2.0 OR MIT | spelling                                                    |
+| `taplo`          | 0.10.0  | MIT               | TOML formatting                                             |
+| `actionlint`     | 1.7.12  | MIT               | GitHub Actions workflows                                    |
+| `shellcheck`     | 0.11.0  | GPL-3.0-or-later  | lint for shell scripts (`*.sh`); a tool, not linked         |
+
+`gitleaks`, `taplo` and `shellcheck` run only in the git hooks, so CI does not pin them; the versions above are the ones
+checked on 2026-12-04. The Playwright browsers (WebKit, Chromium) are installed by `playwright install` at the builds
+`@playwright/test` 1.65.1 names.
+
+## GitHub Actions
+
+The actions the workflows run (`.github/workflows/`, `.github/actions/setup`), each pinned to a full commit SHA with
+its version in a comment ([`quality.md`](./quality.md), "Layer 5"). They run on GitHub's runners; none is shipped.
+
+| Action                    | Version | Licence           | What for                                       |
+| ------------------------- | ------- | ----------------- | ---------------------------------------------- |
+| `actions/checkout`        | 7.0.1   | MIT               | every job                                      |
+| `actions/setup-node`      | 7.1.0   | MIT               | Node from `.nvmrc`, the npm cache              |
+| `Swatinem/rust-cache`     | 2.9.3   | LGPL-3.0          | the cargo cache                                |
+| `taiki-e/install-action`  | 2.90.5  | Apache-2.0 OR MIT | the cargo tools and typos, checked by checksum |
+| `actions/upload-artifact` | 7.0.2   | MIT               | the coverage, JUnit and Playwright reports     |
+| `github/codeql-action`    | 4.39.3  | MIT               | CodeQL                                         |

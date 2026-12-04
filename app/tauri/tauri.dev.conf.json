@@ -1,0 +1,15 @@
+{
+  "identifier": "io.github.alexsergey.childhood-commander.dev",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Childhood Commander (development)",
+        "width": 1200,
+        "height": 760,
+        "minWidth": 900,
+        "minHeight": 600
+      }
+    ]
+  }
+}

@@ -1,0 +1,33 @@
+# Ideas
+
+The user's ideas and the agent's proposals that are not planned yet: no design, no date, often only a sentence or
+two. Unlike [`../deferred/`](../deferred/README.md), which holds agreed work postponed to a known stage, an idea may
+still be dropped or reshaped. When one is taken up it gets a design and a plan in `../plans/`, and its file here links
+there.
+
+The **From** column tells the user's ideas from the agent's proposals. An agent's proposal becomes the user's idea when
+the user accepts it (its **From** turns to `user`), or is removed.
+
+## Format
+
+One file per idea, `<topic>.md`:
+
+```markdown
+# <Idea>
+
+**Since:** YYYY-MM-DD · **Proposed by:** the agent (only on the agent's proposals)
+
+## Problem
+
+<What is missing or painful.>
+
+## Direction
+
+<A rough approach, open questions.>
+```
+
+## Ideas
+
+| Idea     | Since | From | What |
+| -------- | ----- | ---- | ---- |
+| None yet |       |      |      |

@@ -1,0 +1,14 @@
+allow-expect-in-tests = true
+allow-print-in-tests = true
+allow-unwrap-in-tests = true
+avoid-breaking-exported-api = false
+
+# Nothing deletes a file but the single deletion point of the file operations (docs/restrictions/deletion-safety.md);
+# until that crate exists, no code may delete. The home folder is looked up once, in the app's setup.
+disallowed-methods = [
+  { path = "std::fs::remove_file", reason = "only the single deletion point deletes (docs/restrictions/deletion-safety.md)" },
+  { path = "std::fs::remove_dir", reason = "only the single deletion point deletes (docs/restrictions/deletion-safety.md)" },
+  { path = "std::fs::remove_dir_all", reason = "only the single deletion point deletes (docs/restrictions/deletion-safety.md)" },
+  { path = "std::env::home_dir", reason = "the home folder is looked up once, in the app's setup; everything else gets its roots injected" },
+  { path = "tauri::path::PathResolver::home_dir", reason = "the home folder is looked up once, in the app's setup; everything else gets its roots injected" },
+]

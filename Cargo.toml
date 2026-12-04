@@ -1,0 +1,78 @@
+[workspace]
+resolver = "3"
+members = ["app/tauri", "crates/*"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+proptest = "=1.12.0"
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+tempfile = "=3.27.0"
+thiserror = "=2.0.21"
+ts-rs = "=12.0.1"
+
+# Every crate opts in with `[lints] workspace = true` (docs/quality.md, "Layer 2").
+[workspace.lints.rust]
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unreachable_pub = "warn"
+# `deny`, not `forbid`: every crate root but commander-macos adds `#![forbid(unsafe_code)]`, checked by the crate guard;
+# commander-macos, when it exists, allows it in its `ffi` module only.
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Pedantic lints that are noise for this codebase.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+# Restriction lints picked one by one (CLAUDE.md, "Rust Rules").
+allow_attributes_without_reason = "warn"
+clone_on_ref_ptr = "warn"
+dbg_macro = "warn"
+exit = "warn"
+expect_used = "warn"
+float_cmp_const = "warn"
+fn_to_numeric_cast_any = "warn"
+large_include_file = "warn"
+lossy_float_literal = "warn"
+mem_forget = "warn"
+multiple_unsafe_ops_per_block = "warn"
+panic = "warn"
+print_stderr = "warn"
+print_stdout = "warn"
+rc_mutex = "warn"
+rest_pat_in_fully_bound_structs = "warn"
+semicolon_outside_block = "warn"
+string_slice = "warn"
+todo = "warn"
+undocumented_unsafe_blocks = "warn"
+unimplemented = "warn"
+unwrap_used = "warn"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = "symbols"
+
+# Line tables only: panics and backtraces keep file and line, while `target/` stays a fraction of its size with full
+# debug info (set `debug = true` locally for a debugging session).
+[profile.dev]
+debug = "line-tables-only"
+
+# Fast file operations in debug builds: dependencies are optimized, the workspace's own code is not. Dependencies carry
+# no debug info at all.
+[profile.dev.package."*"]
+opt-level = 2
+debug = false

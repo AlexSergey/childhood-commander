@@ -1,0 +1,97 @@
+{
+  "name": "childhood-commander",
+  "version": "0.0.1",
+  "private": true,
+  "description": "A two-panel file manager for macOS: a Rust core with a Tauri 2 shell and a React UI",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AlexSergey/childhood-commander.git"
+  },
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "workspaces": [
+    "app/ui"
+  ],
+  "scripts": {
+    "build": "RUSTFLAGS=\"--remap-path-prefix=$HOME=~\" tauri build -- --locked",
+    "check:crate-deps": "node scripts/check-crate-deps.ts",
+    "check:deny": "cargo deny check",
+    "check:locks": "node scripts/check-locks.ts",
+    "check:machete": "cargo machete",
+    "check:repo": "npm run check:staged && npm run check:secrets && npm run check:typos",
+    "check:secrets": "gitleaks git --pre-commit --staged --redact --no-banner",
+    "check:staged": "node scripts/check-staged.ts",
+    "check:typos": "typos",
+    "dev": "tauri dev --config app/tauri/tauri.dev.conf.json",
+    "format": "npm run format:prettier && npm run format:code && cargo fmt --all && taplo fmt",
+    "format:code": "eslint . --fix",
+    "format:prettier": "prettier --write .",
+    "knip": "knip",
+    "lint": "npm run lint:rust && npm run lint:ts && npm run lint:code",
+    "lint:code": "eslint . --cache --cache-location node_modules/.cache/eslint/",
+    "lint:commit": "commitlint --config .commitlintrc.cjs --edit",
+    "lint:rust": "cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings",
+    "lint:ts": "tsc --noEmit -p . && tsc --noEmit -p app/ui",
+    "pre-commit": "lint-staged --config .lintstagedrc.cjs",
+    "pre-push": "npm run lint && npm run check:crate-deps && npm run check:locks && npm run knip && npm run check:machete && npm run check:deny && npm run test:scripts && npm run test:cov",
+    "prepare": "husky",
+    "tauri": "tauri",
+    "test": "npm run test:rust && npm run test:ui && npm run test:scripts",
+    "test:cov": "npm run test:cov:rust && npm run test:cov:ui",
+    "test:cov:rust": "node -e \"fs.mkdirSync('coverage/rust', { recursive: true })\" && cargo llvm-cov nextest --workspace --locked --fail-under-lines 90 --ignore-filename-regex 'app/tauri/src/main.rs' --lcov --output-path coverage/rust/lcov.info",
+    "test:cov:ui": "npm run test:cov --workspace app/ui",
+    "test:e2e": "npm run test:e2e:core && npm run test:e2e:ui",
+    "test:e2e:core": "cargo nextest run -p commander-e2e --locked",
+    "test:e2e:ui": "npm run test:e2e --workspace app/ui",
+    "test:rust": "cargo nextest run --workspace --locked",
+    "test:scripts": "node --test scripts/*.test.ts",
+    "test:ui": "npm run test --workspace app/ui"
+  },
+  "overrides": {
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "^11.0.8"
+    },
+    "eslint-plugin-jsx-a11y-x": {
+      "minimatch": "^11.0.8"
+    },
+    "eslint-plugin-sonarjs": {
+      "minimatch": "^11.0.8"
+    }
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.2.4",
+    "@commitlint/config-conventional": "21.2.4",
+    "@eslint-react/eslint-plugin": "5.30.2",
+    "@eslint/js": "10.0.1",
+    "@eslint/json": "2.1.1",
+    "@tauri-apps/cli": "2.12.4",
+    "@types/node": "26.6.6",
+    "@vitest/eslint-plugin": "1.6.28",
+    "eslint": "10.15.0",
+    "eslint-config-flat-gitignore": "2.4.0",
+    "eslint-config-prettier": "10.1.8",
+    "eslint-plugin-check-file": "3.3.2",
+    "eslint-plugin-import-lite": "0.6.0",
+    "eslint-plugin-jsx-a11y-x": "0.2.0",
+    "eslint-plugin-no-only-tests": "3.4.0",
+    "eslint-plugin-package-json": "1.14.0",
+    "eslint-plugin-perfectionist": "5.13.0",
+    "eslint-plugin-playwright": "2.12.2",
+    "eslint-plugin-prettier": "5.5.7",
+    "eslint-plugin-regexp": "3.3.3",
+    "eslint-plugin-sonarjs": "4.2.2",
+    "eslint-plugin-testing-library": "7.16.2",
+    "eslint-plugin-unicorn": "79.0.0",
+    "globals": "17.14.0",
+    "husky": "9.1.7",
+    "knip": "6.45.1",
+    "lint-staged": "17.6.0",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.2"
+  },
+  "engines": {
+    "node": ">=24.15.0",
+    "npm": ">=11.0.0"
+  }
+}

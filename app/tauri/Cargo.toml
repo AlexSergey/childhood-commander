@@ -1,0 +1,21 @@
+[package]
+name = "commander-app"
+description = "The Tauri 2 shell of Childhood Commander: thin commands over the core crates."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[build-dependencies]
+tauri-build = { version = "=2.7.4", features = [] }
+
+[dependencies]
+commander-core = { path = "../../crates/core" }
+tauri = { version = "=2.12.5", features = [] }
+
+[dev-dependencies]
+ts-rs.workspace = true

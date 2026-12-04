@@ -1,0 +1,16 @@
+[package]
+name = "commander-e2e"
+description = "End-to-end and golden tests of the Childhood Commander core; the tests live in tests/."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+commander-testing = { path = "../testing" }

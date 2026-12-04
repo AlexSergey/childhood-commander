@@ -1,0 +1,32 @@
+# Signing, notarization and the disk image
+
+**Agreed:** 2026-12-04, by the user (the product-specific parts of the reference project's setup are deferred until
+needed) · **Due at:** when the first release is prepared
+
+## What is postponed
+
+Signing the app with a Developer ID and the hardened runtime, notarizing it with Apple, building it universal (Apple
+silicon and Intel in one bundle) and packing it in a disk image; and a bundle check that fails a build whose bundle
+lacks the hardened runtime, carries entitlements it should not, imports a networking call, or does not pass a strict
+signature verification.
+
+## Why
+
+A local development build needs none of it. A downloaded copy without a valid signature and notarization is refused or
+warned about by macOS, and users must never be told to turn the system's checks off; so it is needed before the first
+copy leaves the developer's Mac.
+
+## What doing it needs
+
+1. A Developer ID certificate and the notarization credentials, kept only in the repository's secrets, never in a file
+   (`scripts/check-staged.ts` already refuses signing keys and certificates).
+2. `bundle.macOS` in `app/tauri/tauri.conf.json`: the signing identity, the hardened runtime, no entitlements unless a
+   plan needs one; a test of that configuration.
+3. A release build command for the universal target and the disk image, used by the
+   [release workflow](./release-workflow.md).
+4. A bundle check script run after every build: the runtime flag, the entitlements, the imported symbols (no socket,
+   resolver or system networking call, see [`../restrictions/privacy.md`](../restrictions/privacy.md)), `codesign
+   --verify --deep --strict` on the app and on the app inside the disk image.
+
+How the reference project solved it, in general terms: an ad hoc signature for local builds, the Developer ID and
+notarization for releases, and one check script run by the build itself, so CI fails on a bundle that would not pass.

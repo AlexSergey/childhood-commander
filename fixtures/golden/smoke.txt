@@ -1,0 +1,9 @@
+folder Applications/
+folder Documents/
+folder Documents/Projects/
+file Documents/Projects/readme.md 12
+file Documents/notes.txt 1024
+folder Downloads/
+file Downloads/installer.dmg 734003200
+file .hidden 1
+file Zebra.png 2048

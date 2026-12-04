@@ -1,0 +1,16 @@
+[package]
+name = "commander-testing"
+description = "Test helpers of Childhood Commander: fixture trees built in temporary folders, and their reports."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+commander-core = { path = "../core" }
+tempfile.workspace = true
+thiserror.workspace = true
