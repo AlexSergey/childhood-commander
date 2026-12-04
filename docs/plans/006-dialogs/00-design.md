@@ -1,6 +1,6 @@
 # 006 — Dialogs: confirmations and conflicts: design
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** core, engine, ui, testing, docs
+**Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** core, engine, ui, testing, docs
 
 ## Intent
 
@@ -45,14 +45,15 @@ dialog in every state, keyboard only; screenshots.
 
 ## Open questions
 
-1. **Ask before a delete to the Trash too, or only before a permanent one?** Recommended: ask before both — the
-   classic layout always asks — with a setting to skip the question for the Trash only, never for a permanent delete.
-2. **A sheet attached to the window or a centred dialog?** Recommended: a centred dialog drawn by the theme (a
-   text-mode theme cannot draw a native sheet).
+None left.
 
 ## Decisions
 
-None yet: the draft waits for the user's answers.
+The user's answers of 2026-12-04 (the recommended ones, and one addition on plan 004):
+
+1. **Ask before every delete**, to the Trash too, as the classic layout does; a setting may skip the question for the
+   Trash only, never for a permanent delete.
+2. **A centred dialog drawn by the theme**, not a native sheet.
 
 ## Agent's calls (to check)
 

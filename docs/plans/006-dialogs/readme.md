@@ -1,6 +1,6 @@
 # 006 — Dialogs: confirmations and conflicts
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** core, engine, ui, testing, docs
+**Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** core, engine, ui, testing, docs
 
 ## Goal
 

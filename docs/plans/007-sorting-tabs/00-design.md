@@ -1,6 +1,6 @@
 # 007 — Sorting by the column tabs: design
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** core, engine, ui, store, docs
+**Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** core, engine, ui, store, docs
 
 ## Intent
 
@@ -32,14 +32,14 @@ The user's task (translated): "Draft plan 007: sorting through tabs in the panel
 
 ## Open questions
 
-1. **"Tabs" — the column headers, or tabs of folders in a panel?** This draft reads it as the column headers sorting
-   the panel. If the user means several folders open as tabs in one panel, that is a plan of its own (and a likely
-   idea). Recommended: confirm.
-2. **Natural order of numbers in names** (`file 2` before `file 10`): recommended yes, as Finder.
+None left.
 
 ## Decisions
 
-None yet: the draft waits for the user's answers.
+The user's answers of 2026-12-04 (the recommended ones, and one addition on plan 004):
+
+1. **"Tabs" are the column headers** that sort the panel; tabs of folders in a panel would be a plan of their own.
+2. **Numbers in names sort by value** (`file 2` before `file 10`), as Finder.
 
 ## Agent's calls (to check)
 

@@ -1,6 +1,6 @@
 # 003 — The modern theme and the two-panel window: design
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** ui, app, core, engine, system, docs
+**Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** ui, app, core, engine, system, docs
 
 ## Intent
 
@@ -76,17 +76,15 @@ long names and paths (ellipsis in the middle for paths), the loading state.
 
 ## Open questions
 
-1. **Real folders read only, or made-up data?** Recommended: real folders, read only — the look is judged on real
-   names and sizes, and nothing is written, so no sandbox is needed yet (plan 004 adds it before plan 005 writes).
-2. **The bar of actions under the panels**: drawn in the modern theme too (the classic layout), or only in the
-   classic themes, with a toolbar in the modern one? Recommended: drawn in the modern theme, styled as a quiet row of
-   key captions and names.
-3. **Settings as a screen or a window?** Recommended: a screen over the panels (a sheet), as the reference project
-   shows its settings in the window.
+None left.
 
 ## Decisions
 
-None yet: the draft waits for the user's answers.
+The user's answers of 2026-12-04 (the recommended ones, and one addition on plan 004):
+
+1. **Real folders, read only**: the look is judged on real names and sizes; nothing is written.
+2. **The action bar is drawn in the modern theme too**, as a quiet row of key captions and names.
+3. **Settings are a screen over the panels** (a sheet), as the reference project shows its settings.
 
 ## Agent's calls (to check)
 

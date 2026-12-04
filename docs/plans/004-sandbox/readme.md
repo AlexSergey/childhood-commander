@@ -1,7 +1,7 @@
 # 004 — Sandbox mode
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** testing, sandbox, operations, core, app,
-ui, scripts, e2e, docs
+**Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** testing, sandbox, operations,
+core, app, ui, scripts, e2e, docs
 
 ## Goal
 

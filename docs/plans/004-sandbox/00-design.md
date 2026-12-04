@@ -1,6 +1,6 @@
 # 004 — Sandbox mode: design
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** testing, sandbox, operations, core,
+**Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** testing, sandbox, operations, core,
 app, ui, scripts, e2e, docs
 
 ## Intent
@@ -96,11 +96,11 @@ app's setup in a debug build only:
 | Home, start folder | the real home                           | `<sandbox>/home`                     |
 | Data folder        | the development build's own             | `<sandbox>/.commander-data`          |
 | Trash              | a Trash that refuses every call         | a fake Trash into `home/.Trash`      |
-| Operations' reach  | **none: every write refused** (dry run) | only inside the sandbox folder       |
+| Operations' reach  | **dry run: checked, logged, not done**  | only inside the sandbox folder       |
 
 - **Reach** is a token of `commander-operations`: `Sandbox(<folder>)` admits a path only strictly inside a folder that
-  still holds a valid marker, checked right before each act; `DryRun` checks everything and acts on nothing; the real
-  disk's token is made only in a release build's composition.
+  still holds a valid marker, checked right before each act; `DryRun` checks everything, acts on nothing and writes
+  each would-be act to the run's log; the real disk's token is made only in a release build's composition.
 - **A banner** in every development build: "Sandbox · <path>", or "Development build · nothing is written outside a
   sandbox".
 - A separate identity for development builds (already `tauri.dev.conf.json` since plan 001); a debug build with the
@@ -120,14 +120,18 @@ The commit scope `sandbox` is added to `.commitlintrc.cjs` and `docs/quality.md`
 
 ## Open questions
 
-1. **A development build outside a sandbox: dry run or refuse to start?** Recommended: dry run (it browses the real
-   disk read only, every write is checked and refused with a visible reason), as the reference project does.
-2. **The e2e on the case files too?** Recommended: yes, the mock answers built from a case file, so the UI and the core
-   test the same cases; the full app stays checked by hand in the window.
+None left.
 
 ## Decisions
 
-None yet: the draft waits for the user's answers.
+The user's answers of 2026-12-04 (the recommended ones, and one addition on plan 004):
+
+1. **A development build outside a sandbox works on the real disk, read only, and logs its actions**, as the reference
+   project does: every operation is planned and checked on the real disk, never executed (a dry run), and each would-be
+   act — the operation, its items, what would have happened and why it stopped — is written to the development run's
+   log (`NO_COMMIT/dev-runs/<run>.jsonl`, ignored by git), and the report in the window ends "a dry run". This takes
+   the logging part of the deferred [development run record](../../deferred/dev-run-record.md).
+2. **The UI e2e mocks are built from the case files too**, so the UI and the core test the same cases.
 
 ## Agent's calls (to check)
 

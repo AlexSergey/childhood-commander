@@ -1,6 +1,6 @@
 # 005 — The first operations: new folder, copy, move, delete
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** operations, core, engine, system,
+**Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** operations, core, engine, system,
 modules, testing, sandbox, app, ui, docs
 
 ## Goal

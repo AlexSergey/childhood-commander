@@ -1,6 +1,6 @@
 # 007 — Sorting by the column tabs
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** core, engine, ui, store, docs
+**Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** core, engine, ui, store, docs
 
 ## Goal
 

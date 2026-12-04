@@ -1,6 +1,6 @@
 # 005 — The first operations: new folder, copy, move, delete: design
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** operations, core, engine, system,
+**Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** operations, core, engine, system,
 modules, testing, sandbox, app, ui, docs
 
 ## Intent
@@ -66,15 +66,15 @@ The commit scope `operations` is added to `.commitlintrc.cjs` and `docs/quality.
 
 ## Open questions
 
-1. **One module or one per operation?** Recommended: one module `file-operations` with four actions — they share the
-   planning, the progress and the report; a module per action would repeat them.
-2. **Build plan 006 first?** Plan 005 cannot ship a delete or an overwrite without the confirmation and the conflict
-   question. Recommended: build 006 before 005 (or the two in one branch), so 005 never has a temporary dialog.
-3. **Instant copies on APFS** (`clonefile`, the copy shares blocks until changed): recommended yes, as Finder does.
+None left.
 
 ## Decisions
 
-None yet: the draft waits for the user's answers.
+The user's answers of 2026-12-04 (the recommended ones, and one addition on plan 004):
+
+1. **One module, `file-operations`**, with four actions sharing the planning, the progress and the report.
+2. **Plan 006 is built before plan 005**, so 005 never ships a temporary dialog; the priority list orders them so.
+3. **Instant copies on APFS** (`clonefile`), as Finder does.
 
 ## Agent's calls (to check)
 

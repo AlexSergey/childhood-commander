@@ -1,7 +1,8 @@
 # Development run record
 
 **Agreed:** 2026-12-04, by the user (the product-specific parts of the reference project's setup are deferred until
-needed) · **Due at:** when needed
+needed) · **Due at:** when needed · **Partly taken by:** plan
+[004](../plans/004-sandbox/readme.md): the log of a development build's would-be operations (2026-12-04)
 
 ## What is postponed
 
