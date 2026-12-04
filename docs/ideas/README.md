@@ -28,7 +28,8 @@ One file per idea, `<topic>.md`:
 
 ## Ideas
 
-| Idea                                                            | Since      | From | What                                                                      |
-| --------------------------------------------------------------- | ---------- | ---- | ------------------------------------------------------------------------- |
-| [Themes in the style of the classic file managers](./themes.md) | 2026-12-04 | user | text-mode, classic desktop and modern themes; the kit is laid by plan 002 |
-| [More languages](./more-languages.md)                           | 2026-12-04 | user | languages beyond English; the dictionaries are laid by plan 002           |
+| Idea                                                                              | Since      | From | What                                                                              |
+| --------------------------------------------------------------------------------- | ---------- | ---- | --------------------------------------------------------------------------------- |
+| [Themes in the style of the classic file managers](./themes.md)                   | 2026-12-04 | user | text-mode, classic desktop and modern themes; the kit is laid by plan 002         |
+| [More languages](./more-languages.md)                                             | 2026-12-04 | user | languages beyond English; the dictionaries are laid by plan 002                   |
+| [Drag and drop with other apps, as in Finder](./drag-and-drop-with-other-apps.md) | 2026-12-04 | user | drag entries out to any app (a browser, a mail) and drop files in, with no limits |
