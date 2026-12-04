@@ -39,6 +39,7 @@ measured, decided, learned) and the user has looked at its result.
 Rows are in priority order: the order they are implemented in. The 📝 drafts below them are listed by number; their
 order is set when they are approved.
 
-| #   | Global plan                                          | Status                                               | Version | Modules                                     |
-| --- | ---------------------------------------------------- | ---------------------------------------------------- | ------- | ------------------------------------------- |
-| 001 | [Repository setup](./001-repository-setup/readme.md) | ✔️ done                                              | 0.0.1   | repo, ci, core, testing, e2e, app, ui, docs |
+| #   | Global plan                                            | Status  | Version | Modules                                                               |
+| --- | ------------------------------------------------------ | ------- | ------- | --------------------------------------------------------------------- |
+| 001 | [Repository setup](./001-repository-setup/readme.md)   | ✔️ done | 0.0.1   | repo, ci, core, testing, e2e, app, ui, docs                           |
+| 002 | [Base architecture](./002-base-architecture/readme.md) | 📝 draft | 0.1.0   | core, engine, store, operations, modules, testing, e2e, app, ui, docs |
