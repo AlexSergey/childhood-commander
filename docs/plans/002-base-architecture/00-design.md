@@ -140,8 +140,12 @@ pub struct ModuleContext<'a> { clock: &'a dyn Clock, folders: &'a dyn FolderSour
 | `SettingsStore`| `commander-store`                              | in memory                       |
 | `Operations`   | `commander-operations`                         | a recording fake                |
 
-`FolderSource` is the seam later plans use for an archive or another place shown as a folder: one more
-implementation, no change to the panels.
+`FolderSource` is the seam later plans use for an archive, an Android phone (idea
+[Android phones as folders](../../ideas/android-devices.md), the user's most important one) or another place shown as a
+folder: one more implementation, no change to the panels. So the port is shaped for them from the start: a source
+states its **capabilities** (rename, partial writes, keeps dates, has a Trash) and the operations and dialogs follow
+them; a listing may be **slow** (streamed in pages, cancellable) and a source may **disappear** (a phone unplugged),
+which ends its operations in a defined state and moves its panel to a known place.
 
 ### Events and commands
 
@@ -243,7 +247,7 @@ app/ui/src/
 ## Ideas this touches
 
 [Themes](../../ideas/themes.md) (this plan lays the kit), [More languages](../../ideas/more-languages.md) (this plan
-lays the dictionaries).
+lays the dictionaries), [Android phones as folders](../../ideas/android-devices.md) (the shape of `FolderSource`).
 
 ## Open questions
 
