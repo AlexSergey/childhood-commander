@@ -28,10 +28,11 @@ One file per idea, `<topic>.md`:
 
 ## Ideas
 
-| Idea                                                                              | Since      | From | What                                                                              |
-| --------------------------------------------------------------------------------- | ---------- | ---- | --------------------------------------------------------------------------------- |
-| [Themes in the style of the classic file managers](./themes.md)                   | 2026-12-04 | user | text-mode, classic desktop and modern themes; the kit is laid by plan 002         |
-| [More languages](./more-languages.md)                                             | 2026-12-04 | user | languages beyond English; the dictionaries are laid by plan 002                   |
-| [Drag and drop with other apps, as in Finder](./drag-and-drop-with-other-apps.md) | 2026-12-04 | user | drag entries out to any app (a browser, a mail) and drop files in, with no limits |
-| [Hotkeys: the classic two-panel key layout, as a module](./hotkeys.md)            | 2026-12-04 | user | a hotkeys module owning the keymap; the classic layout by default, ⌘ keys too     |
-| [The viewer on F3: video, audio, documents and the rest](./viewer.md)             | 2026-12-04 | user | a player with every control and covers, office documents, images, text, hex       |
+| Idea                                                                              | Since      | From | What                                                                                |
+| --------------------------------------------------------------------------------- | ---------- | ---- | ----------------------------------------------------------------------------------- |
+| [Themes in the style of the classic file managers](./themes.md)                   | 2026-12-04 | user | text-mode, classic desktop and modern themes; the kit is laid by plan 002           |
+| [More languages](./more-languages.md)                                             | 2026-12-04 | user | languages beyond English; the dictionaries are laid by plan 002                     |
+| [Drag and drop with other apps, as in Finder](./drag-and-drop-with-other-apps.md) | 2026-12-04 | user | drag entries out to any app (a browser, a mail) and drop files in, with no limits   |
+| [Hotkeys: the classic two-panel key layout, as a module](./hotkeys.md)            | 2026-12-04 | user | a hotkeys module owning the keymap; the classic layout by default, ⌘ keys too       |
+| [The viewer on F3: video, audio, documents and the rest](./viewer.md)             | 2026-12-04 | user | a player with every control and covers, office documents, images, text, hex         |
+| [A real terminal under the panels](./terminal-under-the-panels.md)                | 2026-12-04 | user | the user's own shell and configuration in a terminal under the panels, tied to them |

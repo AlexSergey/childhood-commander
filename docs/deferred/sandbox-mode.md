@@ -1,7 +1,8 @@
 # Sandbox mode for safe development of destructive operations
 
 **Agreed:** 2026-12-04, by the user (the product-specific parts of the reference project's setup are deferred until
-needed) · **Due at:** before the first plan that deletes, moves or overwrites files
+needed) · **Due at:** before the first plan that deletes, moves or overwrites files · **Taken by:** plan
+[004](../plans/004-sandbox/readme.md) (draft, 2026-12-04)
 
 ## What is postponed
 
