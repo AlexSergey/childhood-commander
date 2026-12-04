@@ -39,3 +39,7 @@ One file per idea, `<topic>.md`:
 | [Android phones as folders](./android-devices.md)                                 | 2026-12-04 | user | the most important idea: connect Android phones and work with them as folders, over USB |
 | [Connecting places: drives, cards, servers](./connections.md)                     | 2026-12-04 | user | flash drives, cards, disks and FTP (then SFTP, WebDAV, SMB) as zones of the panels      |
 | [Secure storage for passwords](./secure-storage.md)                               | 2026-12-04 | user | passwords of connections in the macOS Keychain, never in plain text                     |
+| [View modes: list, tree, tiles](./view-modes.md)                                  | 2026-12-04 | user | a tree and tiles with thumbnails beside the first list view, per panel                  |
+| [Colour schemes for the file list](./file-list-colour-schemes.md)                 | 2026-12-04 | user | editor-like colour schemes for the panels' lists, apart from the window's theme         |
+| [Quick view in the other panel](./quick-view-in-the-other-panel.md)               | 2026-12-04 | user | the other panel shows the content of the file under the cursor and follows it           |
+| [Editing files: code and text](./editor.md)                                       | 2026-12-04 | user | an editor on F4 with highlighting for popular languages, search, keys and navigation    |
