@@ -1,6 +1,6 @@
 # 002 — Base architecture
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** core, engine, store, operations,
+**Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** core, engine, store, operations,
 modules, testing, e2e, app, ui, docs
 
 ## Goal

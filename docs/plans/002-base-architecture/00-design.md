@@ -1,6 +1,6 @@
 # 002 — Base architecture: design
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** core, engine, store, operations,
+**Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** core, engine, store, operations,
 modules, testing, e2e, app, ui, docs
 
 ## Intent
@@ -247,21 +247,20 @@ lays the dictionaries).
 
 ## Open questions
 
-1. **Where the cursor and the selection live.** Recommended: in the core, with the folder and the listing, so every
-   command means the same in every theme and is tested without a browser; the cost is one IPC call per cursor move
-   (tiny, local). The alternative keeps them in the UI and sends them with each command.
-2. **Switching themes at runtime or on restart.** Recommended: at runtime, one lazy chunk per kit; the state does not
-   move because it lives in the core.
-3. **May a theme change the layout, not only the drawing?** Recommended: yes, the kit owns the frame and places every
-   element the contract lists, but may not drop one; a feature is then reachable in every theme.
-4. **The language**: recommended the system's language with English as the fallback, and a setting to override it.
-5. **File operations as a crate, not a module.** Recommended: `commander-operations`, the one place that writes to
-   the user's files, as the reference project keeps its single deletion point; features (modules) request operations
-   as data.
+None left: the user took every recommended answer (2026-12-04).
 
 ## Decisions
 
-None yet: the draft waits for the user's answers.
+The user's answers of 2026-12-04 ("yes, take the recommended ones"):
+
+1. **The cursor and the selection live in the core**, with the folder and the listing: every command means the same in
+   every theme and is tested without a browser.
+2. **Themes switch at runtime**, one lazy chunk per kit; the state does not move because it lives in the core.
+3. **A theme may change the layout**: the kit owns the frame and places every element the contract lists, but may not
+   drop one.
+4. **The language follows the system**, with English as the fallback and a setting to override it.
+5. **File operations are a crate, `commander-operations`**, the one place that writes to the user's files; modules
+   request operations as data.
 
 ## Agent's calls (to check)
 
