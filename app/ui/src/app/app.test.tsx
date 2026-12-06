@@ -171,11 +171,11 @@ describe('App', () => {
         getDictionary: (args) => (args.locale === 'ru' ? { 'ui.app.title': '{name} · Версия {version}' } : dictionary),
       });
       renderApp();
-      await screen.findByRole('heading', { name: 'Childhood Commander · Version 1.0.0' });
+      await screen.findByRole('heading', { name: 'Childhood Commander · Version 0.1.0' });
 
       pushEvents(events.localeChanged);
 
-      expect(await screen.findByRole('heading', { name: 'Childhood Commander · Версия 1.0.0' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Childhood Commander · Версия 0.1.0' })).toBeInTheDocument();
     });
 
     it('choosing a language sends update_setting core.ui.locale and the screen follows the new dictionary', async () => {
@@ -213,7 +213,7 @@ describe('App', () => {
       fireEvent.click(within(await screen.findByRole('region', { name: 'Settings' })).getByLabelText('Russian'));
 
       expect(await screen.findByText('Язык')).toBeInTheDocument();
-      expect(await screen.findByRole('heading', { name: 'Childhood Commander · Версия 1.0.0' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Childhood Commander · Версия 0.1.0' })).toBeInTheDocument();
       expect(
         within(screen.getByRole('region', { hidden: true, name: 'Left panel' })).getByText('Файлы'),
       ).toBeInTheDocument();

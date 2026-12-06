@@ -109,7 +109,7 @@ export const demoDictionary: Dictionary = {
   'demo.view.title': 'Demo',
 };
 
-export const appInfo: AppInfo = { name: 'Childhood Commander', version: '1.0.0' };
+export const appInfo: AppInfo = { name: 'Childhood Commander', version: '0.1.0' };
 
 /** The settings the core reports at start: theme, locale, the hidden divider and a toggle with a problem. */
 export const settingsView: SettingsView = {

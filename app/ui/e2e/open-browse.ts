@@ -7,7 +7,7 @@ import { appInfo, browseSnapshot, dictionary, settingsWithDivider } from './fixt
 
 type Answers = Parameters<typeof mockCore>[1];
 
-const TITLE = 'Childhood Commander · Version 1.0.0';
+const TITLE = 'Childhood Commander · Version 0.1.0';
 
 type Options = {
   /** Where the divider is, per mille of the width; the middle by default. */

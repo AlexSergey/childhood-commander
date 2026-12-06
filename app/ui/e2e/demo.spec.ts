@@ -15,7 +15,7 @@ import {
 
 // The demo flow: F2 → `run_action` → the core's `module-shows` → a dialog drawn by the modern kit → Escape →
 // `close_view` → `view-closed`. The page is used only once the connected screen (the full title) is up.
-const TITLE = 'Childhood Commander · Version 1.0.0';
+const TITLE = 'Childhood Commander · Version 0.1.0';
 
 const open = async (page: Page, answers: Parameters<typeof mockCore>[1], cursor?: number): Promise<void> => {
   await mockCore(page, {

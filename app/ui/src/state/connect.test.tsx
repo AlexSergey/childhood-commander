@@ -11,7 +11,7 @@ import { connectCore, send } from './connect';
 import { CoreContext, type CoreStore, createCoreStore } from './store';
 
 const answers = {
-  appInfo: (): AppInfo => ({ name: 'Childhood Commander', version: '1.0.0' }),
+  appInfo: (): AppInfo => ({ name: 'Childhood Commander', version: '0.1.0' }),
   getDictionary: (): Dictionary => dictionary,
   getSettings: (): SettingsView => settingsView,
   hello: (): Snapshot => snapshot,

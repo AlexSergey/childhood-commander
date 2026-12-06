@@ -88,7 +88,7 @@ const show = async (kit: ThemeKit, over: Partial<CoreAnswers> = {}): Promise<() 
   );
   await screen.findByRole('region', { name: 'Left panel' });
   // The dictionary and the app info load after the snapshot: the screen is ready once its title is drawn.
-  await screen.findByRole('heading', { name: 'Childhood Commander · Version 1.0.0' });
+  await screen.findByRole('heading', { name: 'Childhood Commander · Version 0.1.0' });
 
   return unmount;
 };
@@ -129,7 +129,7 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
     it('draws every element of the contract', async () => {
       await show(kit, { runAction: () => refuse('action-gone', text('demo.error.failed')) });
 
-      expect(screen.getByRole('heading', { name: 'Childhood Commander · Version 1.0.0' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Childhood Commander · Version 0.1.0' })).toBeInTheDocument();
       expect(screen.getByRole('region', { name: 'Left panel' })).toHaveTextContent('Documents');
       expect(screen.getByRole('region', { name: 'Right panel' })).toBeInTheDocument();
       expect(screen.getAllByRole('tablist', { name: 'Places' })).toHaveLength(2);

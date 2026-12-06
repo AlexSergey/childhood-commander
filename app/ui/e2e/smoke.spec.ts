@@ -25,7 +25,7 @@ test.describe('positive cases', () => {
     await mockCore(page, ANSWERS);
     await page.goto('/');
 
-    await expect(page.getByRole('heading', { name: 'Childhood Commander · Version 1.0.0' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Childhood Commander · Version 0.1.0' })).toBeVisible();
     await expect(page.getByText('notes.txt')).toBeVisible();
   });
 
