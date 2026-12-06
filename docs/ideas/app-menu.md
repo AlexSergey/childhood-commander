@@ -40,7 +40,7 @@ own menu and File; the user thinks this may need to come before the search and s
     server…, Disconnect [[connections](./connections.md)]; Eject.
   - **View**: As list, tree, tiles [[view modes](./view-modes.md)]; Quick view in the other panel
     [[quick view](./quick-view-in-the-other-panel.md)]; Sort by name, extension, size, date, Reverse [007]; Folders
-    before files [007]; Show hidden files (⌘⇧.); Filter… [[search](./search.md)]; Refresh; Show the path bar, the
+    before files [007]; Show hidden files (⌘⇧.) [[hidden-files](./hidden-files.md)]; Filter… [[search](./search.md)]; Refresh; Show the path bar, the
     action bar, the status line; Theme [[themes](./themes.md)], Colour scheme
     [[colours](./file-list-colour-schemes.md)]; Enter full screen.
   - **Go**: Back, Forward; Up (enclosing folder); Into; Home, Desktop, Documents, Downloads, Applications; Go to

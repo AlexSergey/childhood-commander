@@ -18,5 +18,15 @@ extracting an archive in place (the user, 2026-12-06, from the survey of the men
   plan [006](../plans/006-dialogs/readme.md); a path in the archive that leaves the target folder (`../`, absolute,
   a symlink out) is refused.
 - **Test archive**: reads every entry and reports the broken ones.
-- Open: which formats by our own code and which by a dependency, and its licence
+- **Many at once** (the user, 2026-12-06): one archive or several selected, Extract… from the context menu (right
+  click) or the menu bar; each goes to its own folder, in one operation with one progress and one report.
+- **Compress the selection** (the user, 2026-12-06): one file or many, from the context menu too.
+- **Volumes** (the user, 2026-12-06): a volume size when compressing, where the format supports it (zip, 7z), and
+  reading a multi-volume archive from its first part.
+- **Formats** (the user, 2026-12-06): from 7z to RAR. Reading is wanted for all of them; creating RAR needs RAR's
+  own proprietary tool, so most likely RAR is read-only, and the free unpacker's licence must be checked against
+  rule 7 of [`../rules.md`](../rules.md).
+- **A password** (the user, 2026-12-06): set when compressing (AES where the format has it, never zip's weak legacy
+  cipher by default), and asked for when an encrypted archive is opened or extracted.
+- Open: a context menu does not exist yet, it needs its own design; which formats by our own code and which by a dependency, and its licence
   ([`../dependencies.md`](../dependencies.md)); whether it is a module.

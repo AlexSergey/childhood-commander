@@ -22,6 +22,15 @@ user, 2026-12-04).
   more. The candidates, to compare in the module's plan: macOS's own previews (Quick Look renders most office formats
   with no extra software), or our own renderers per format; probably both — the system's preview as the broad
   fallback, our own where we want more (a spreadsheet's sheets, a presentation's slides one by one).
+- **A browser-side preview library was surveyed** (2026-12-06; the notes are in `NO_COMMIT/`). It renders office
+  documents, Apple iWork, PDF, mail, diagrams, archives' listings, 3D, code and media in the web view, offline, under
+  Apache-2.0. Taking all of it is not possible: its CAD part is AGPL, one office engine ships as a compiled binary
+  with private source, another part is MPL-2.0, and its sub-dependencies' licences are not checked yet. It wants a
+  newer WebKit than the app's minimum, macOS 13, provides; it draws its own interface, which no theme reaches; and it
+  reads the file in the web view, where the core should be the one that opens it. It may be taken in part, a format
+  at a time, or used as a source of ideas for our own renderers; decided by the module's plan.
+- **Images** are browsed through the folder and zoomed: [image viewer](./image-viewer.md). **HTML** runs as a site:
+  [HTML as live sites](./html-viewer.md).
 - **Formats WebKit cannot play** (MKV, AVI, FLAC…): through the system's media frameworks or a bundled decoder under
   a permissive licence; decided by the plan, with rule 7 of [`../rules.md`](../rules.md) on licences.
 - **The architecture holds** (plan [002](../plans/002-base-architecture/00-design.md)): the core opens and reads the

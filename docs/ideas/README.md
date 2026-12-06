@@ -49,8 +49,11 @@ One file per idea, `<topic>.md`:
 | [Sorting: folders mixed with files](./sorting-options.md)                         | 2026-12-06 | user | taken up by plan 007: a setting to sort folders and files together                         |
 | [Synchronise folders](./synchronise-folders.md) | 2026-12-06 | user | compare two folder trees and copy the differences, after the user checks the list |
 | [Multi-rename](./multi-rename.md) | 2026-12-06 | user | rename many files by a mask, a counter, find and replace, with a preview |
-| [Archives: open as folders, compress, extract](./archives.md) | 2026-12-06 | user | an archive as a folder, zip and others, safe extraction, test |
+| [Archives: open as folders, compress, extract](./archives.md) | 2026-12-06 | user | an archive as a folder, many extracted at once, 7z to RAR, volumes, passwords, test |
 | [File tools: checksums, split and combine, compare](./file-tools.md) | 2026-12-06 | user | checksums made and verified, files split and joined, compared by content |
 | [Folder tabs in the panels](./folder-tabs.md) | 2026-12-06 | user | tabs of folders over each panel, locked tabs, kept between launches |
 | [Favourite folders and history](./favourites-and-history.md) | 2026-12-06 | user | favourites, back and forward, recent folders, go to folder |
 | [Undo of file operations](./undo.md) | 2026-12-06 | user | a journal of operations; undo checked against the disk, never overwriting |
+| [HTML files as live sites on F3](./html-viewer.md) | 2026-12-06 | user | an HTML file runs as a site in an isolated frame, offline by default |
+| [Viewing images: browse the folder, zoom](./image-viewer.md) | 2026-12-06 | user | the folder's pictures one after another, fit, 1:1, zoom and pan |
+| [Hidden files and folders](./hidden-files.md) | 2026-12-06 | user | a setting, on by default: hidden entries shown; the core filters |
