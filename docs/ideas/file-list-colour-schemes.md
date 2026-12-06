@@ -20,7 +20,8 @@ scheme of purples and pinks, and others (the user, 2026-12-04).
   ([`../restrictions/repository.md`](../restrictions/repository.md), "Clean room").
 - **The tokens a scheme sets** are the modern kit's `--list-*` group (plan
   [008](../plans/008-depth-and-settings/readme.md)): the surfaces (`--list-surface`, `--list-surface-inactive`), the
-  texts, the row hover (`--list-row-hover`, an alpha over the list), the cursor (`--list-cursor-fill`, `-edge`,
+  texts, the row hover (`--list-row-hover`, an alpha over the list), the table look (`--list-row-line`, the faint
+  line under every row, and `--list-row-stripe`, every other row's fill), the cursor (`--list-cursor-fill`, `-edge`,
   `-inactive-edge` and its glow `--list-cursor-glow`, `none` under increased contrast) and the selection
   (`--list-selected-text`, `--list-selected-mark`). A scheme sets the group and leaves the window's depth to the theme.
 - **Checked like the themes**: every scheme passes the contrast test for its text pairs; colour is never the only

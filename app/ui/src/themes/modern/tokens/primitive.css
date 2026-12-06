@@ -37,6 +37,7 @@
 
   /* Precomputed alphas. */
   --p-white-a0: rgba(255, 255, 255, 0);
+  --p-white-a2: rgba(255, 255, 255, 0.02);
   --p-white-a3: rgba(255, 255, 255, 0.03);
   --p-white-a3-5: rgba(255, 255, 255, 0.035);
   --p-white-a4: rgba(255, 255, 255, 0.04);

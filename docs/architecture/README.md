@@ -249,13 +249,14 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   the core's window, shifted into place. `kit/virtual-range.ts` (pure arithmetic every kit may share) turns the scroll
   offset into the range of rows to ask for, and the kit sends `show_rows` on every change of it.
 - **The modern kit's tokens in two layers**: `tokens/primitive.css` holds every colour value, `tokens/semantic.css` the
-  tokens the components read (surfaces, text, lines, the `--list-*` group of the file list, sizes) and the depth: the
-  sheen laid over raised fills, the elevation triplets (`--elevation-N-surface`, `-border`, `-shadow`), the sidebar and
-  tile surfaces, the fading separators and the glows (all `none` under `prefers-contrast: more`; a glow is always the
-  only shadow of a pseudo-element faded by `opacity`), with `motion.css` (the durations, easings, press scale and
-  distances, all at rest under reduced motion) and `base/typography.css` (the type scale: `--type-<step>-size`,
-  `-line`, `-weight`, `-tracking`, label to title-2) beside them. Tests check every text pair at WCAG AA, that no
-  component writes a colour or a raw length, and that every CSS file stays within the Safari 16 baseline.
+  tokens the components read (surfaces, text, lines, the `--list-*` group of the file list with its row lines and every
+  other row's stripe, sizes) and the depth: the sheen laid over raised fills, the elevation triplets
+  (`--elevation-N-surface`, `-border`, `-shadow`), the sidebar and tile surfaces, the fading separators and the glows
+  (all `none` under `prefers-contrast: more`; a glow is always the only shadow of a pseudo-element faded by `opacity`),
+  with `motion.css` (the durations, easings, press scale and distances, all at rest under reduced motion) and
+  `base/typography.css` (the type scale: `--type-<step>-size`, `-line`, `-weight`, `-tracking`, label to title-2) beside
+  them. Tests check every text pair at WCAG AA, that no component writes a colour or a raw length, and that every CSS
+  file stays within the Safari 16 baseline.
 - `ipc/mock.ts` replaces the core in unit tests, `e2e/core-mock.ts` in the browser. The window's Content Security
   Policy (`app/tauri/tauri.conf.json`) allows no remote origin; `vite preview` serves the built page with the same
   policy, so a breach fails the e2e tests.

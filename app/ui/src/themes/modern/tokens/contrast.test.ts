@@ -48,6 +48,8 @@ const textPairs: readonly Pair[] = [
   ...pairs(['--text-primary', '--text-secondary'], ['--notice-warning-surface'], 4.5),
   ...pairs(listTexts, listSurfaces, 4.5),
   ...pairs(listTexts, ['--list-row-hover'], 4.5, '--list-surface'),
+  ...pairs(listTexts, ['--list-row-stripe'], 4.5, '--list-surface'),
+  ...pairs(listTexts, ['--list-row-stripe'], 4.5, '--list-surface-inactive'),
   ...pairs(listTexts, ['--list-cursor-fill'], 4.5, '--list-surface'),
 ];
 const markPairs: readonly Pair[] = [

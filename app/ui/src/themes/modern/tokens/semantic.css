@@ -123,6 +123,8 @@
   --list-text-hidden: var(--text-tertiary);
   --list-header-text: var(--text-tertiary);
   --list-row-hover: var(--surface-row-hover);
+  --list-row-stripe: var(--p-white-a2);
+  --list-row-line: var(--p-white-a4);
   --list-cursor-fill: var(--p-iris-500-a14);
   --list-cursor-edge: var(--p-iris-400);
   --list-cursor-inactive-edge: var(--p-graphite-500);
@@ -154,5 +156,6 @@
     --notice-warning-border: var(--p-amber-400);
 
     --list-cursor-fill: var(--p-iris-500-a24);
+    --list-row-line: var(--p-white-a10);
   }
 }

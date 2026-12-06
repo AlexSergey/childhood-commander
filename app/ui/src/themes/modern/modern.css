@@ -284,6 +284,27 @@
   overflow-y: auto;
 }
 
+/* The rows' table lines and every other row's stripe: drawn on the sizer, so they scroll with the rows and keep their
+   parity whatever row the virtual list starts at. */
+[data-theme='modern'] .mk-list-sizer {
+  margin-inline: var(--space-1);
+
+  /* One tile of two rows, repeated: a gradient as tall as a huge folder is drawn as one flat colour. */
+  background-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--size-row) - 1px),
+    var(--list-row-line) calc(var(--size-row) - 1px),
+    var(--list-row-line) var(--size-row),
+    var(--list-row-stripe) var(--size-row),
+    var(--list-row-stripe) calc(var(--size-row) * 2 - 1px),
+    var(--list-row-line) calc(var(--size-row) * 2 - 1px),
+    var(--list-row-line) calc(var(--size-row) * 2)
+  );
+  background-size: 100% calc(var(--size-row) * 2);
+  background-repeat: repeat-y;
+}
+
 [data-theme='modern'] .mk-entries {
   position: absolute;
   inset-block-start: 0;
