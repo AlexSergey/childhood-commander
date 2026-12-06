@@ -28,7 +28,9 @@ user, 2026-12-04).
   with private source, another part is MPL-2.0, and its sub-dependencies' licences are not checked yet. It wants a
   newer WebKit than the app's minimum, macOS 13, provides; it draws its own interface, which no theme reaches; and it
   reads the file in the web view, where the core should be the one that opens it. It may be taken in part, a format
-  at a time, or used as a source of ideas for our own renderers; decided by the module's plan.
+  at a time, or used as a source of ideas for our own renderers; decided by the module's plan. The user is open to raising the app's minimum macOS if
+  that helps (2026-12-06); the plan checks which WebKit features the chosen formats really need, since a library's
+  stated minimum may be only the oldest version it was tested on.
 - **Images** are browsed through the folder and zoomed: [image viewer](./image-viewer.md). **HTML** runs as a site:
   [HTML as live sites](./html-viewer.md).
 - **Formats WebKit cannot play** (MKV, AVI, FLAC…): through the system's media frameworks or a bundled decoder under
