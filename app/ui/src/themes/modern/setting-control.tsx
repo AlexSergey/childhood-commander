@@ -1,6 +1,8 @@
-import { type KeyboardEvent, type ReactElement, useRef } from 'react';
+import { type CSSProperties, type KeyboardEvent, type ReactElement, useRef } from 'react';
 
 import type { ChoiceControl, ToggleControl } from '../../logic/models';
+
+import { Icon } from './icons';
 
 /** Up to this many options a choice is a segmented control; above it, a select. */
 const SEGMENTED_MAX = 3;
@@ -46,6 +48,11 @@ function Segmented({ control, describedBy, labelId }: ControlProps<ChoiceControl
     }
 
     event.preventDefault();
+
+    if (control.disabled) {
+      return;
+    }
+
     const next = options[(index + step + options.length) % options.length];
 
     if (next !== undefined) {
@@ -54,12 +61,24 @@ function Segmented({ control, describedBy, labelId }: ControlProps<ChoiceControl
     }
   };
 
+  const chosen = options.findIndex((option) => option.value === control.value);
+  const style = { '--segment-count': options.length, '--segment-index': chosen } as CSSProperties;
+
   return (
-    <div aria-describedby={describedBy} aria-labelledby={labelId} className="mk-segmented" role="radiogroup">
+    <div
+      aria-describedby={describedBy}
+      aria-disabled={control.disabled ? true : undefined}
+      aria-labelledby={labelId}
+      className="mk-track mk-segmented"
+      role="radiogroup"
+      style={style}
+    >
+      {chosen < 0 ? null : <span aria-hidden="true" className="mk-track-segment mk-segment-indicator" />}
       {options.map((option, index) => (
         <button
           aria-checked={option.value === control.value}
           className="mk-segment"
+          disabled={control.disabled}
           key={option.value}
           onClick={() => {
             control.choose(option.value);
@@ -83,21 +102,27 @@ function Segmented({ control, describedBy, labelId }: ControlProps<ChoiceControl
 
 function Select({ control, describedBy, labelId }: ControlProps<ChoiceControl>): ReactElement {
   return (
-    <select
-      aria-describedby={describedBy}
-      aria-labelledby={labelId}
-      className="mk-select"
-      onChange={(event) => {
-        control.choose(event.target.value);
-      }}
-      value={control.value}
-    >
-      {control.options.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </select>
+    <span className="mk-select-box">
+      <select
+        aria-describedby={describedBy}
+        aria-labelledby={labelId}
+        className="mk-select"
+        disabled={control.disabled}
+        onChange={(event) => {
+          control.choose(event.target.value);
+        }}
+        value={control.value}
+      >
+        {control.options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <span aria-hidden="true" className="mk-select-chevron">
+        <Icon name="chevron-down" />
+      </span>
+    </span>
   );
 }
 
@@ -108,13 +133,14 @@ function Switch({ control, describedBy, labelId }: ControlProps<ToggleControl>):
       aria-describedby={describedBy}
       aria-labelledby={labelId}
       className="mk-switch"
+      disabled={control.disabled}
       onClick={() => {
         control.set(!control.value);
       }}
       role="switch"
       type="button"
     >
-      <span aria-hidden="true" className="mk-switch-knob" />
+      <span aria-hidden="true" className="mk-switch-thumb" />
     </button>
   );
 }

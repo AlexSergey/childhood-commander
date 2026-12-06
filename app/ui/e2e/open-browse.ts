@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
-import type { Snapshot } from '../src/ipc/bindings.generated';
+import type { SettingsView, Snapshot } from '../src/ipc/bindings.generated';
 
 import { coreCalls, mockCore } from './core-mock';
 import { appInfo, browseSnapshot, dictionary, settingsWithDivider } from './fixtures/browse';
@@ -12,6 +12,8 @@ const TITLE = 'Childhood Commander · Version 1.0.0';
 type Options = {
   /** Where the divider is, per mille of the width; the middle by default. */
   readonly divider?: number;
+  /** The settings `get_settings` answers; the divider's at the middle by default. */
+  readonly settings?: SettingsView;
   readonly snapshot?: Snapshot;
 };
 
@@ -20,7 +22,7 @@ export const openBrowse = async (page: Page, answers: Answers = {}, options: Opt
   await mockCore(page, {
     appInfo,
     getDictionary: dictionary(),
-    getSettings: settingsWithDivider(options.divider ?? 500),
+    getSettings: options.settings ?? settingsWithDivider(options.divider ?? 500),
     hello: options.snapshot ?? browseSnapshot(),
     ...answers,
   });
@@ -35,3 +37,16 @@ export const commandNames = async (page: Page): Promise<readonly string[]> =>
 /** The arguments of the commands named `command`, in order. */
 export const argsOf = async (page: Page, command: string): Promise<readonly unknown[]> =>
   (await coreCalls(page)).filter((call) => call.command === command).map((call) => call.args);
+
+/** A frame drawn after the page was told: what the page was going to do on its own has been done. */
+export const settled = (page: Page): Promise<void> =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      }),
+  );

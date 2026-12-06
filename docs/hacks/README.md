@@ -99,3 +99,19 @@ Every place where the code takes a shortcut or makes a non-obvious decision, and
 - **Why:** the mock runs inside the page (`addInitScript`) and cannot import a module of the test.
 - **If cleaned up:** importing `hugeRow` into the mock breaks the init script; changing one copy alone makes the
   huge-folder spec fail.
+
+## A selected row's accent bar is a pseudo-element
+
+- **What:** the accent bar at the start of a selected entry is drawn by the row's `::before`; the row's own start
+  border stays transparent and only keeps the layout.
+- **Where:** `app/ui/src/themes/modern/modern.css` (`.mk-entry[data-selected]::before`), named by
+  `app/ui/src/themes/modern/window.test.ts`.
+- **Why:** WebKit painted stray specks of a coloured start border on a rounded row (plan 008, step 06/02).
+- **If cleaned up:** colouring the border again brings the specks back in the app, which runs in WebKit.
+
+## The operation's padding is on the progress, not its row
+
+- **What:** the frame's operation row has no padding; the progress inside it has the notice line's padding.
+- **Where:** `app/ui/src/themes/modern/dialogs.css` (`.mk-frame-operation > .mk-progress`).
+- **Why:** with no operation running the row is empty and must take no height.
+- **If cleaned up:** padding on the row leaves an empty band under the panels whenever nothing runs.

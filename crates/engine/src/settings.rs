@@ -57,7 +57,13 @@ impl SettingsState {
 
     /// The settings page.
     pub(crate) fn view(&self, schema: &SettingsSchema) -> SettingsView {
-        SettingsView { file: self.file, settings: self.resolved.views(schema) }
+        SettingsView {
+            file: self.file,
+            read_only: self.file.is_read_only(),
+            notice: self.file.notice(),
+            sections: schema.sections(),
+            settings: self.resolved.views(schema),
+        }
     }
 
     /// What the file holds once `key` takes `value`; nothing changes yet.
@@ -129,7 +135,7 @@ mod tests {
 
     use commander_core::{
         ActionDescriptor, ActionId, Applies, DIVIDER_SETTING, Locales, ModuleDescriptor, PanelId, SettingDescriptor,
-        SettingKey, SettingKind, SettingProblem,
+        SettingKey, SettingKind, SettingProblem, SettingSectionKind,
     };
     use commander_testing::{MemorySettingsStore, Node};
 
@@ -160,6 +166,24 @@ mod tests {
             file: SettingsFile::Loaded,
             languages: vec![],
         }
+    }
+
+    /// The `demo` module with one toggle, `demo.flag`, and one action, `demo.peek`.
+    fn flag_descriptor() -> ModuleDescriptor {
+        let flag = SettingDescriptor::new(
+            SettingKey::new("demo.flag").unwrap(),
+            SettingKind::Toggle,
+            SettingValue::Toggle(false),
+        )
+        .unwrap();
+        let english: &'static str = r#"{"demo.action.peek.name":"a","demo.action.peek.description":"b","demo.flag.label":"c","demo.flag.description":"d","demo.module.name":"e","demo.module.description":"f"}"#;
+        let actions = vec![ActionDescriptor {
+            id: ActionId::parse("demo.peek").unwrap(),
+            applies: Applies::Anywhere,
+            default_key: None,
+        }];
+        let module_id = ModuleId::new("demo").unwrap();
+        ModuleDescriptor::new(module_id, actions, vec![flag], &[], Locales::new(english)).unwrap()
     }
 
     mod negative {
@@ -231,6 +255,16 @@ mod tests {
             // The fake keeps failing its load, but a save is a separate act and goes through.
             assert_eq!(setup.engine.update_setting(update(THEME_SETTING, text(DEFAULT_THEME))), Ok(()));
             assert_eq!(setup.store.saved().len(), 1);
+        }
+
+        #[test]
+        fn a_read_only_file_is_sent_read_only_with_its_notice() {
+            let store = MemorySettingsStore::failing_load(StoreError::NewerVersion { found: 9 });
+            let setup = engine_with_settings(&[Node::Folder("home")], Vec::new(), store);
+            let view = setup.engine.settings().unwrap();
+            assert!(view.read_only);
+            let title = view.notice.map(|notice| notice.title.key().as_str().to_owned());
+            assert_eq!(title.as_deref(), Some("core.setting.file.newer-version.title"));
         }
 
         #[test]
@@ -315,21 +349,7 @@ mod tests {
 
         #[test]
         fn a_module_sees_its_own_settings() {
-            let flag = SettingDescriptor::new(
-                SettingKey::new("demo.flag").unwrap(),
-                SettingKind::Toggle,
-                SettingValue::Toggle(false),
-            )
-            .unwrap();
-            let english: &'static str =
-                r#"{"demo.action.peek.name":"a","demo.action.peek.description":"b","demo.flag.label":"c"}"#;
-            let actions = vec![ActionDescriptor {
-                id: ActionId::parse("demo.peek").unwrap(),
-                applies: Applies::Anywhere,
-                default_key: None,
-            }];
-            let module_id = ModuleId::new("demo").unwrap();
-            let described = ModuleDescriptor::new(module_id, actions, vec![flag], &[], Locales::new(english)).unwrap();
+            let described = flag_descriptor();
             let (seen, heard) = channel();
             let seen = Mutex::new(seen);
             let module = TestModule::with_run(described, move |_, _, cx, _| {
@@ -347,6 +367,27 @@ mod tests {
             setup.engine.run_action(&ActionId::parse("demo.peek").unwrap(), PanelId::Left).unwrap();
             assert_eq!(heard.recv_timeout(Duration::from_secs(10)).unwrap(), (Some(true), None));
             assert_eq!(setting(&setup, "demo.flag"), SettingValue::Toggle(true));
+        }
+
+        #[test]
+        fn the_view_lists_general_and_not_the_empty_panels() {
+            let setup = engine_on(&[Node::Folder("home")], Vec::new());
+            let view = setup.engine.settings().unwrap();
+            let ids: Vec<String> = view.sections.into_iter().map(|section| section.id).collect();
+            assert_eq!(ids, ["general"]);
+            assert!(!view.read_only);
+            assert_eq!(view.notice, None);
+        }
+
+        #[test]
+        fn a_module_setting_brings_its_section_after_the_core() {
+            let module = TestModule::new(flag_descriptor());
+            let setup = engine_on(&[Node::Folder("home")], vec![Box::new(module)]);
+            let sections = setup.engine.settings().unwrap().sections;
+            let ids: Vec<&str> = sections.iter().map(|section| section.id.as_str()).collect();
+            assert_eq!(ids, ["general", "module.demo"]);
+            assert_eq!(sections[1].kind, SettingSectionKind::Module);
+            assert_eq!(sections[1].title.key().as_str(), "demo.module.name");
         }
 
         #[test]

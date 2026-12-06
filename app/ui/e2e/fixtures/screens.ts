@@ -1,6 +1,6 @@
-import type { PanelView, Snapshot } from '../../src/ipc/bindings.generated';
+import type { Event, PanelView, Snapshot, Text } from '../../src/ipc/bindings.generated';
 
-import { browseSnapshot, entry, HOME, panelView, text } from './browse';
+import { browseSnapshot, DOCUMENTS, entry, HOME, NOTES, panelView, PHOTOS, README, text } from './browse';
 import { HUGE, hugeRow } from './huge-folder';
 
 // The states of the screens of the design, each as the snapshot the core would send at start. A failed panel and a
@@ -56,3 +56,43 @@ export const hugeView = (at: number): PanelView => {
 };
 
 export const hugeFolder = (at: number): Snapshot => browseSnapshot({ left: hugeView(at) });
+
+/** Two folders and a file selected in the active left panel; the cursor on a folder, and one in the inactive right panel. */
+export const selection = (): Snapshot => {
+  const chosen = [DOCUMENTS, { ...PHOTOS, selected: true }, { ...NOTES, selected: true }, README];
+  const status = text('core.panel.summary', {
+    count: { kind: 'count', value: chosen.length },
+    selected: { kind: 'count', value: 2 },
+  });
+
+  return browseSnapshot({
+    left: panelView({ cursor: DOCUMENTS.id, entries: chosen, status }),
+    right: panelView({ cursor: NOTES.id, entries: [DOCUMENTS, PHOTOS, NOTES, README], zone: 2 }),
+  });
+};
+
+const named = (value: string): Text => text('demo.peek.item', { name: { kind: 'text', value } });
+
+/** A confirmation the core asks, naming the items; a plain one has a primary button, a dangerous one a red one. */
+export const confirmation = (tone: 'danger' | 'normal'): Event => ({
+  content: {
+    body: {
+      confirm: text('demo.confirm.confirm'),
+      items: [named('Photos'), named('notes.txt')],
+      kind: 'confirm',
+      question: text('demo.confirm.question'),
+      tone,
+    },
+    title: text('demo.confirm.title'),
+  },
+  module: 'demo',
+  type: 'module-shows',
+  view: 8,
+});
+
+/** An operation three items into eight. */
+export const operationRunning: Event = {
+  operation: 3,
+  progress: { bytesDone: 3000, bytesTotal: 8000, itemsDone: 3, itemsTotal: 8 },
+  type: 'operation-progress',
+};

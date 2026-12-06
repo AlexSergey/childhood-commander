@@ -1,6 +1,7 @@
-import type { ReactElement } from 'react';
+import { Fragment, type ReactElement } from 'react';
 
 import type { ThemeKit } from '../../kit';
+import type { SettingRowModel, TextPart } from '../../logic/models';
 
 import { useI18n } from '../../i18n';
 
@@ -68,21 +69,25 @@ export const plainKit = {
       <span>{entry.size}</span>
     </li>
   ),
-  Frame: ({ actionBar, left, notice, operation, right, settings, settingsButton, title, views }): ReactElement => (
-    <div data-testid="kit-plain">
-      {actionBar}
-      <h1>{title}</h1>
-      <button onClick={settingsButton.open} type="button">
-        {settingsButton.label}
-      </button>
-      {notice === null ? null : <p role="status">{notice}</p>}
-      {operation}
-      <div>{left}</div>
-      <div>{right}</div>
-      {views}
-      {settings}
-    </div>
-  ),
+  Frame: ({ actionBar, left, notice, operation, right, settings, settingsButton, title, views }): ReactElement => {
+    const covered = settings !== null;
+
+    return (
+      <div data-testid="kit-plain">
+        <div hidden={covered}>{actionBar}</div>
+        <h1>{title}</h1>
+        <button aria-pressed={settingsButton.pressed} onClick={settingsButton.press} type="button">
+          {settingsButton.label}
+        </button>
+        {notice === null ? null : <p role="status">{notice}</p>}
+        {operation}
+        {settings}
+        <div hidden={covered}>{left}</div>
+        <div hidden={covered}>{right}</div>
+        {views}
+      </div>
+    );
+  },
   ModuleView: ({ view }): ReactElement => {
     const { t } = useI18n();
     const { body } = view;
@@ -173,49 +178,62 @@ export const plainKit = {
       {label}
     </progress>
   ),
-  SettingsSheet: ({ onClose, rows, title }): ReactElement => {
+  SettingsScreen: ({ model }): ReactElement => {
     const { t } = useI18n();
+    const { page, search } = model;
 
     return (
-      <dialog aria-label={title} open>
-        <button onClick={onClose} type="button">
-          {t('ui.kit.close')}
+      <section aria-label={model.title}>
+        <button onClick={model.close} type="button">
+          {t('ui.settings.back')}
         </button>
-        {rows.map((row) => (
-          <div aria-label={row.label} key={row.key} role="group">
-            <span>{row.label}</span>
-            {row.control.kind === 'toggle' ? (
-              <input
-                aria-label={row.label}
-                checked={row.control.value}
-                onChange={(event) => {
-                  if (row.control.kind === 'toggle') {
-                    row.control.set(event.target.checked);
-                  }
-                }}
-                type="checkbox"
-              />
-            ) : (
-              row.control.options.map((option) => (
-                <label key={option.value}>
-                  <input
-                    checked={option.value === row.control.value}
-                    name={row.key}
-                    onChange={() => {
-                      if (row.control.kind === 'choice') {
-                        row.control.choose(option.value);
-                      }
-                    }}
-                    type="radio"
-                  />
-                  {option.label}
-                </label>
-              ))
+        <input
+          aria-label={t('ui.settings.search.label')}
+          onChange={(event) => {
+            search.change(event.target.value);
+          }}
+          type="search"
+          value={search.query}
+        />
+        <nav aria-label={t('ui.settings.sections')}>
+          {model.sections.map((section) => (
+            <button
+              aria-current={section.current ? 'page' : undefined}
+              key={section.id}
+              onClick={section.open}
+              type="button"
+            >
+              {section.title}
+              {section.matches === null || section.matches === 0 ? null : (
+                <span
+                  aria-label={t('ui.settings.search.matches', { count: { kind: 'count', value: section.matches } })}
+                >
+                  {section.matches}
+                </span>
+              )}
+            </button>
+          ))}
+        </nav>
+        {page === null ? (
+          <h1>{search.nothing}</h1>
+        ) : (
+          <div>
+            <h1>
+              <PlainMarked parts={page.title} />
+            </h1>
+            <p>{page.description}</p>
+            {model.notice === null ? null : (
+              <p role="status">
+                <span>{model.notice.title}</span>
+                <span>{model.notice.text}</span>
+              </p>
             )}
-            {row.problem === null ? null : <p>{row.problem}</p>}
+            {page.rows.map((row) => (
+              <PlainRow key={row.key} row={row} />
+            ))}
           </div>
-        ))}
-      </dialog>
+        )}
+      </section>
     );
   },
   StatusBar: ({ text }): ReactElement => <p>{text}</p>,
@@ -234,3 +252,57 @@ export const plainKit = {
     );
   },
 } satisfies ThemeKit;
+
+function PlainMarked({ parts }: { readonly parts: readonly TextPart[] }): ReactElement {
+  return (
+    <>
+      {parts.map((part, index) =>
+        // eslint-disable-next-line @eslint-react/no-array-index-key -- the parts of one text have no identity but their place
+        part.mark ? <mark key={index}>{part.text}</mark> : <Fragment key={index}>{part.text}</Fragment>,
+      )}
+    </>
+  );
+}
+
+function PlainRow({ row }: { readonly row: SettingRowModel }): ReactElement {
+  const label = row.label.map((part) => part.text).join('');
+  const { control } = row;
+
+  return (
+    <div aria-label={label} role="group">
+      <span>
+        <PlainMarked parts={row.label} />
+      </span>
+      <p>
+        <PlainMarked parts={row.description} />
+      </p>
+      {control.kind === 'toggle' ? (
+        <input
+          aria-label={label}
+          checked={control.value}
+          disabled={control.disabled}
+          onChange={(event) => {
+            control.set(event.target.checked);
+          }}
+          type="checkbox"
+        />
+      ) : (
+        control.options.map((option) => (
+          <label key={option.value}>
+            <input
+              checked={option.value === control.value}
+              disabled={control.disabled}
+              name={row.key}
+              onChange={() => {
+                control.choose(option.value);
+              }}
+              type="radio"
+            />
+            {option.label}
+          </label>
+        ))
+      )}
+      {row.problem === null ? null : <p>{row.problem}</p>}
+    </div>
+  );
+}

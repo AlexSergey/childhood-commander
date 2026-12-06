@@ -12,7 +12,7 @@ import {
   useNotice,
   useOperation,
   usePanel,
-  useSettings,
+  useSettingsModel,
   useZoneTabs,
 } from '../logic';
 import { useCore } from '../state/store';
@@ -28,10 +28,11 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
   const notice = useNotice() ?? themeNotice;
   const operation = useOperation();
   const views = useModuleViews();
-  const rows = useSettings();
-  const sheet = useSettingsScreen();
+  const loaded = useCore((state) => state.settings !== null);
+  // With the settings not loaded the gear opens nothing: no empty screen hides the panels, and the keys stay theirs.
+  const settings = useSettingsScreen(loaded);
 
-  useKeymap({ onOpenSettings: sheet.show, paused: sheet.open });
+  useKeymap({ onOpenSettings: settings.show, paused: settings.open });
 
   return (
     <kit.Frame
@@ -50,10 +51,8 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
         )
       }
       right={<PanelSlot id="right" />}
-      settings={
-        sheet.open ? <kit.SettingsSheet onClose={sheet.close} rows={rows ?? []} title={t('ui.settings.title')} /> : null
-      }
-      settingsButton={{ label: t('ui.kit.settings'), open: sheet.show }}
+      settings={settings.open ? <SettingsSlot close={settings.close} /> : null}
+      settingsButton={{ label: t('ui.kit.settings'), press: settings.toggle, pressed: settings.open }}
       title={
         info === null
           ? ''
@@ -79,4 +78,12 @@ function PanelSlot({ id }: { readonly id: PanelId }): null | ReactElement {
   }
 
   return <kit.Panel panel={panel} zoneTabs={<kit.ZoneTabs freeSpace={panel.freeSpace} tabs={tabs} />} />;
+}
+
+// Mounted on each opening, so the screen starts on the first section with an empty query.
+function SettingsSlot({ close }: { readonly close: () => void }): null | ReactElement {
+  const kit = useKit();
+  const model = useSettingsModel({ close });
+
+  return model === null ? null : <kit.SettingsScreen model={model} />;
 }

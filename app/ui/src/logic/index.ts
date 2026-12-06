@@ -5,5 +5,5 @@ export { useModuleViews } from './use-module-views';
 export { useNotice } from './use-notice';
 export { useOperation } from './use-operation';
 export { usePanel } from './use-panel';
-export { useSettings } from './use-settings';
+export { useSettingsModel } from './use-settings';
 export { useZoneTabs } from './use-zone-tabs';

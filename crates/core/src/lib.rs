@@ -36,7 +36,8 @@ pub use app_info::AppInfo;
 pub use cancel::CancelToken;
 pub use clock::Clock;
 pub use command::{
-    ActionView, SettingOption, SettingProblemView, SettingUpdate, SettingView, SettingsFile, SettingsView, Snapshot,
+    ActionView, SettingOption, SettingProblemView, SettingSectionKind, SettingSectionView, SettingUpdate, SettingView,
+    SettingsFile, SettingsNotice, SettingsView, Snapshot,
 };
 pub use dictionary::{Dictionary, DictionaryError, PLURAL_FORMS};
 pub use entry::{Entry, EntryKind, extension_of, sort_for_panel};
@@ -57,9 +58,9 @@ pub use operation::{
 };
 pub use panel::{CursorAt, CursorMove, EntryView, ListingState, PanelView, RowWindow, Sort, SortDirection, SortKey};
 pub use settings::{
-    DEFAULT_THEME, DIVIDER_SETTING, LOCALE_SETTING, ModuleSettings, ResolvedSettings, SYSTEM_LOCALE, SchemaError,
-    SettingDescriptor, SettingError, SettingKey, SettingKind, SettingProblem, SettingValue, SettingsSchema,
-    SettingsStore, StoreError, StoredSettings, THEME_SETTING, THEMES, core_settings,
+    CoreSection, DEFAULT_THEME, DIVIDER_SETTING, LOCALE_SETTING, ModuleSettings, ResolvedSettings, SYSTEM_LOCALE,
+    SchemaError, SettingDescriptor, SettingError, SettingKey, SettingKind, SettingProblem, SettingSection,
+    SettingValue, SettingsSchema, SettingsStore, StoreError, StoredSettings, THEME_SETTING, THEMES, core_settings,
 };
 pub use size::{ByteSize, Timestamp};
 pub use source::{Capabilities, Capability, FolderSource, ListingSink, SourceError};

@@ -82,14 +82,24 @@ export const dictionary: Dictionary = {
   'core.files.count.one': '{count} file',
   'core.files.count.other': '{count} files',
   'core.files.empty': 'Empty',
+  'core.setting.file.newer-version.title': 'The settings were saved by a newer version of the app',
+  'core.setting.file.read-only.text': 'The settings cannot be changed now. Restart or update the app, then try again.',
   'core.setting.problem.wrong-type': 'The stored value has the wrong type',
+  'core.setting.section.general.description': 'How the app looks and which language it speaks.',
+  'core.setting.section.general.title': 'General',
+  'core.ui.divider.description': 'Where the line between the panels sits; drag it to move it.',
   'core.ui.divider.label': 'Divider position',
+  'core.ui.locale.description': "The language of the app's texts. “Same as the system” follows your Mac.",
   'core.ui.locale.label': 'Language',
   'core.ui.locale.option.en': 'English',
   'core.ui.locale.option.system': 'System',
+  'core.ui.theme.description': 'The look of the whole window.',
   'core.ui.theme.label': 'Theme',
   'core.ui.theme.option.modern': 'Modern',
+  'demo.flag.description': 'A setting only the tests have.',
   'demo.flag.label': 'Demo flag',
+  'demo.module.description': 'What the demo module does.',
+  'demo.module.name': 'Demo',
 };
 
 /** The words of the demo module's texts, for tests that draw them. */
@@ -104,17 +114,36 @@ export const appInfo: AppInfo = { name: 'Childhood Commander', version: '1.0.0' 
 /** The settings the core reports at start: theme, locale, the hidden divider and a toggle with a problem. */
 export const settingsView: SettingsView = {
   file: 'loaded',
+  notice: null,
+  readOnly: false,
+  sections: [
+    {
+      description: text('core.setting.section.general.description'),
+      id: 'general',
+      kind: 'core',
+      title: text('core.setting.section.general.title'),
+    },
+    {
+      description: text('demo.module.description'),
+      id: 'module.demo',
+      kind: 'module',
+      title: text('demo.module.name'),
+    },
+  ],
   settings: [
     {
+      description: text('core.ui.theme.description'),
       key: 'core.ui.theme',
       kind: { kind: 'choice', options: ['modern'] },
       label: text('core.ui.theme.label'),
       options: [{ label: text('core.ui.theme.option.modern'), value: 'modern' }],
       problem: null,
+      section: 'general',
       shown: true,
       value: 'modern',
     },
     {
+      description: text('core.ui.locale.description'),
       key: 'core.ui.locale',
       kind: { kind: 'choice', options: ['system', 'en'] },
       label: text('core.ui.locale.label'),
@@ -123,28 +152,41 @@ export const settingsView: SettingsView = {
         { label: text('core.ui.locale.option.en'), value: 'en' },
       ],
       problem: null,
+      section: 'general',
       shown: true,
       value: 'system',
     },
     {
+      description: text('core.ui.divider.description'),
       key: 'core.ui.divider',
       kind: { kind: 'number', max: 800, min: 200 },
       label: text('core.ui.divider.label'),
       options: [],
       problem: null,
+      section: 'panels',
       shown: false,
       value: 500,
     },
     {
+      description: text('demo.flag.description'),
       key: 'demo.flag',
       kind: { kind: 'toggle' },
       label: text('demo.flag.label'),
       options: [],
       problem: { code: 'wrong-type', text: text('core.setting.problem.wrong-type') },
+      section: 'module.demo',
       shown: true,
       value: true,
     },
   ],
+};
+
+/** The settings of a file a newer version wrote: read-only, with the notice the core gives. */
+export const readOnlySettingsView: SettingsView = {
+  ...settingsView,
+  file: 'newer-version',
+  notice: { text: text('core.setting.file.read-only.text'), title: text('core.setting.file.newer-version.title') },
+  readOnly: true,
 };
 
 export const moduleView: ModuleView = {

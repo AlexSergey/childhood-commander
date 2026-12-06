@@ -28,6 +28,7 @@
   --p-green-400: #3dd68c;
   --p-cyan-400: #4cc3e6;
   --p-amber-400: #f5b544;
+  --p-amber-400-tint: #342d21;
   --p-red-400: #ff6b70;
   --p-red-600: #d9363e;
   --p-red-700: #c42a30;
@@ -35,6 +36,9 @@
   --p-white: #ffffff;
 
   /* Precomputed alphas. */
+  --p-white-a0: rgba(255, 255, 255, 0);
+  --p-white-a3: rgba(255, 255, 255, 0.03);
+  --p-white-a3-5: rgba(255, 255, 255, 0.035);
   --p-white-a4: rgba(255, 255, 255, 0.04);
   --p-white-a6: rgba(255, 255, 255, 0.06);
   --p-white-a10: rgba(255, 255, 255, 0.1);
@@ -43,7 +47,21 @@
   --p-white-a36: rgba(255, 255, 255, 0.36);
   --p-white-a56: rgba(255, 255, 255, 0.56);
   --p-black-a50: rgba(0, 0, 0, 0.5);
+  --p-black-a55: rgba(0, 0, 0, 0.55);
+  --p-black-a60: rgba(0, 0, 0, 0.6);
   --p-black-a70: rgba(0, 0, 0, 0.7);
+  --p-graphite-700-a0: rgba(49, 55, 65, 0);
+  --p-amber-400-a32: rgba(245, 181, 68, 0.32);
+  --p-iris-200-a0: rgba(154, 166, 255, 0);
+  --p-iris-200-a25: rgba(154, 166, 255, 0.25);
+  --p-iris-200-a45: rgba(154, 166, 255, 0.45);
+  --p-iris-400-a14: rgba(139, 152, 255, 0.14);
+  --p-iris-400-a45: rgba(139, 152, 255, 0.45);
+  --p-iris-500-a30: rgba(124, 140, 255, 0.3);
+  --p-iris-500-a45: rgba(124, 140, 255, 0.45);
+  --p-iris-600-a35: rgba(84, 101, 235, 0.35);
+  --p-red-400-a30: rgba(255, 107, 112, 0.3);
+  --p-red-400-a45: rgba(255, 107, 112, 0.45);
   /* The cursor's tint: at 16 % the hidden text on it is 4.46:1, under AA; at 14 % it is 4.64:1. */
   --p-iris-500-a14: rgba(124, 140, 255, 0.14);
   --p-iris-500-a24: rgba(124, 140, 255, 0.24);

@@ -9,7 +9,7 @@ import { modernKit } from './index';
 
 const { ActionBar, Dialog, Frame, ModuleView, ZoneTabs } = modernKit;
 
-const settingsButton = { label: 'Settings', open: (): void => undefined };
+const settingsButton = { label: 'Settings', press: (): void => undefined, pressed: false };
 
 const show = (ui: React.ReactElement): ReturnType<typeof render> =>
   render(
@@ -48,6 +48,12 @@ describe('modern kit', () => {
       expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
     });
 
+    it('its confirm button is a danger button, not a primary one', () => {
+      showConfirm('danger');
+
+      expect(screen.getByRole('button', { name: 'Copy' })).toHaveAttribute('data-variant', 'danger');
+    });
+
     it('the dialog stays open on a key other than Escape', () => {
       const onClose = vi.fn();
       show(
@@ -64,7 +70,7 @@ describe('modern kit', () => {
     it('the zone tabs draw no free space when there is none', () => {
       show(<ZoneTabs freeSpace={null} tabs={[]} />);
 
-      expect(screen.getByRole('tablist', { name: 'Places' })).toBeEmptyDOMElement();
+      expect(screen.getByRole('tablist', { name: 'Places' })).toHaveTextContent('');
     });
 
     it('a progress with no cancel draws no cancel button', () => {
@@ -115,6 +121,65 @@ describe('modern kit', () => {
       expect(screen.queryByRole('status')).toBeNull();
     });
 
+    it('the notice line has no text under its title', () => {
+      show(
+        <Frame
+          actionBar={null}
+          divider={null}
+          left={null}
+          notice="Refused"
+          operation={null}
+          right={null}
+          settings={null}
+          settingsButton={settingsButton}
+          title="App"
+          views={null}
+        />,
+      );
+
+      // eslint-disable-next-line testing-library/no-node-access -- the notice's parts have no role to query
+      expect(document.querySelector('.mk-notice-text')).toBeNull();
+    });
+
+    it('the panels are inert and hidden while the settings are shown', () => {
+      const frame = (settings: React.ReactNode): React.ReactElement => (
+        <Frame
+          actionBar={<p>actions</p>}
+          divider={null}
+          left={<p>left</p>}
+          notice={null}
+          operation={null}
+          right={null}
+          settings={settings}
+          settingsButton={settingsButton}
+          title="App"
+          views={null}
+        />
+      );
+      const { rerender } = show(frame(null));
+      const panels = screen.getByRole('main');
+      // eslint-disable-next-line testing-library/no-node-access -- the action bar's row has no role of its own
+      const actions = screen.getByText('actions').parentElement;
+
+      for (const covered of [panels, actions]) {
+        expect(covered).not.toHaveAttribute('inert');
+        expect(covered).not.toHaveAttribute('data-covered');
+      }
+
+      rerender(
+        <I18nProvider core={dictionary} locale="en">
+          {frame(<p>screen</p>)}
+        </I18nProvider>,
+      );
+
+      for (const covered of [panels, actions]) {
+        expect(covered).toHaveAttribute('inert');
+        expect(covered).toHaveAttribute('data-covered');
+      }
+      expect(screen.getByText('left')).toBeInTheDocument();
+      expect(screen.getByText('screen')).toBeInTheDocument();
+    });
+
     it('an action without a key draws no key caption', () => {
       const action: ActionModel = { description: 'd', id: 'x', key: null, name: 'Peek', run: vi.fn() };
       show(<ActionBar actions={[action]} />);
@@ -124,8 +189,8 @@ describe('modern kit', () => {
   });
 
   describe('positive cases', () => {
-    it('the settings button is outside the drag region and opens the settings', () => {
-      const open = vi.fn();
+    it('the settings button is outside the drag region and presses the gear', () => {
+      const press = vi.fn();
       show(
         <Frame
           actionBar={null}
@@ -134,8 +199,8 @@ describe('modern kit', () => {
           notice={null}
           operation={null}
           right={null}
-          settings={<p>sheet</p>}
-          settingsButton={{ label: 'Settings', open }}
+          settings={<p>screen</p>}
+          settingsButton={{ label: 'Settings', press, pressed: true }}
           title="App"
           views={null}
         />,
@@ -144,36 +209,46 @@ describe('modern kit', () => {
 
       fireEvent.click(button);
 
-      expect(open).toHaveBeenCalledOnce();
+      expect(press).toHaveBeenCalledOnce();
       expect(button).not.toHaveAttribute('data-tauri-drag-region');
       expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Settings' })).toBe(button);
-      expect(screen.getByText('sheet')).toBeInTheDocument();
+      // eslint-disable-next-line testing-library/no-node-access -- the slot has no role of its own
+      expect(screen.getByText('screen').parentElement).toHaveClass('mk-frame-settings');
     });
 
-    it('the settings button takes the focus before it opens the settings, so the sheet can give it back', () => {
-      let focusedAtOpen = false;
-      show(
-        <Frame
-          actionBar={null}
-          divider={null}
-          left={null}
-          notice={null}
-          operation={null}
-          right={null}
-          settings={null}
-          settingsButton={{
-            label: 'Settings',
-            open: () => {
-              focusedAtOpen = screen.getByRole('button', { name: 'Settings' }).matches(':focus');
-            },
-          }}
-          title="App"
-          views={null}
-        />,
+    it('the gear shows pressed while the settings are open', () => {
+      let focusedAtPress = false;
+      const frame = (pressed: boolean): React.ReactElement => (
+        <I18nProvider core={dictionary} locale="en">
+          <Frame
+            actionBar={null}
+            divider={null}
+            left={null}
+            notice={null}
+            operation={null}
+            right={null}
+            settings={null}
+            settingsButton={{
+              label: 'Settings',
+              press: () => {
+                focusedAtPress = screen.getByRole('button', { name: 'Settings' }).matches(':focus');
+              },
+              pressed,
+            }}
+            title="App"
+            views={null}
+          />
+        </I18nProvider>
       );
-      fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      const { rerender } = render(frame(false));
 
-      expect(focusedAtOpen).toBe(true);
+      expect(screen.getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-pressed', 'false');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      rerender(frame(true));
+
+      expect(focusedAtPress).toBe(true);
+      expect(screen.getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('a normal confirm focuses its confirm button', () => {
@@ -195,6 +270,13 @@ describe('modern kit', () => {
       unmount();
 
       expect(screen.getByRole('button', { name: 'opener' })).toHaveFocus();
+    });
+
+    it('an action is a small ghost button', () => {
+      show(<ActionBar actions={[{ description: 'd', id: 'c', key: 'F5', name: 'Copy', run: vi.fn() }]} />);
+
+      expect(screen.getByRole('button')).toHaveAttribute('data-variant', 'ghost');
+      expect(screen.getByRole('button')).toHaveAttribute('data-size', 'small');
     });
 
     it('the action bar shows keys and names and runs the action', () => {
@@ -228,6 +310,42 @@ describe('modern kit', () => {
       show(view({ answer, confirm: 'Yes', items: ['f'], kind: 'confirm', question: 'Sure?', tone: 'normal' }));
       fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
       expect(answer).toHaveBeenCalledOnce();
+    });
+
+    it("a normal confirm's button is primary and Cancel secondary", () => {
+      showConfirm('normal');
+
+      expect(screen.getByRole('button', { name: 'Copy' })).toHaveAttribute('data-variant', 'primary');
+      expect(screen.getByRole('button', { name: 'Cancel' })).toHaveAttribute('data-variant', 'secondary');
+    });
+
+    it("a dialog's close is an icon button named Close", () => {
+      show(
+        <Dialog onClose={vi.fn()} title="Title">
+          body
+        </Dialog>,
+      );
+
+      expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('mk-icon-button');
+    });
+
+    it('the gear is an icon button', () => {
+      show(
+        <Frame
+          actionBar={null}
+          divider={null}
+          left={null}
+          notice={null}
+          operation={null}
+          right={null}
+          settings={null}
+          settingsButton={settingsButton}
+          title="App"
+          views={null}
+        />,
+      );
+
+      expect(screen.getByRole('button', { name: 'Settings' })).toHaveClass('mk-icon-button');
     });
 
     it('the dialog closes on Escape', () => {
@@ -352,6 +470,29 @@ describe('modern kit', () => {
       expect(screen.getByRole('main').style.gridTemplateColumns).toBe(
         'minmax(0, 200fr) var(--size-divider) minmax(0, 800fr)',
       );
+    });
+
+    it('the notice line is the warning notice with its icon', () => {
+      show(
+        <Frame
+          actionBar={null}
+          divider={null}
+          left={null}
+          notice="Refused"
+          operation={null}
+          right={null}
+          settings={null}
+          settingsButton={settingsButton}
+          title="App"
+          views={null}
+        />,
+      );
+
+      /* eslint-disable testing-library/no-node-access -- the notice's parts have no role to query */
+      const notice = document.querySelector(".mk-notice[data-tone='warning']");
+
+      expect(notice?.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(1);
+      /* eslint-enable testing-library/no-node-access */
     });
 
     it('the frame shows the notice', () => {

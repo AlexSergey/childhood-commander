@@ -86,6 +86,24 @@ catalog! {
     SETTING_PROBLEM_NOT_AN_OPTION = "core.setting.problem.not-an-option";
     /// `SettingProblem::OutOfRange`.
     SETTING_PROBLEM_OUT_OF_RANGE = "core.setting.problem.out-of-range";
+    /// The title of the `General` settings section.
+    SETTING_SECTION_GENERAL_TITLE = "core.setting.section.general.title";
+    /// The description of the `General` settings section.
+    SETTING_SECTION_GENERAL_DESCRIPTION = "core.setting.section.general.description";
+    /// The title of the `Panels` settings section.
+    SETTING_SECTION_PANELS_TITLE = "core.setting.section.panels.title";
+    /// The description of the `Panels` settings section.
+    SETTING_SECTION_PANELS_DESCRIPTION = "core.setting.section.panels.description";
+    /// The title of the notice for `SettingsFile::Broken`.
+    SETTING_FILE_BROKEN_TITLE = "core.setting.file.broken.title";
+    /// The text of the notice for `SettingsFile::Broken`.
+    SETTING_FILE_BROKEN_TEXT = "core.setting.file.broken.text";
+    /// The title of the notice for `SettingsFile::NewerVersion`.
+    SETTING_FILE_NEWER_VERSION_TITLE = "core.setting.file.newer-version.title";
+    /// The title of the notice for `SettingsFile::Unreadable`.
+    SETTING_FILE_UNREADABLE_TITLE = "core.setting.file.unreadable.title";
+    /// The text of the notice for a read-only settings file.
+    SETTING_FILE_READ_ONLY_TEXT = "core.setting.file.read-only.text";
     /// The name of `ZoneKind::StartupDisk`.
     ZONE_KIND_STARTUP_DISK = "core.zone.kind.startup-disk";
     /// The name of `ZoneKind::Volume`.
@@ -101,11 +119,13 @@ pub fn core_text(key: CoreKey) -> Text {
     Text::new(TextKey::core(key.0))
 }
 
-/// The label and the options of every core setting, as text keys in the form the settings screen asks for.
+/// The label, the description and the options of every core setting, as text keys in the form the settings screen
+/// asks for.
 fn setting_keys() -> Vec<String> {
     let mut keys = Vec::new();
     for setting in core_settings() {
         keys.push(setting.label_key().as_str().to_owned());
+        keys.push(setting.description_key().as_str().to_owned());
         if let SettingKind::Choice { options } = setting.kind() {
             keys.extend(options.iter().map(|option| format!("{}.option.{option}", setting.key().as_str())));
         }
@@ -262,6 +282,14 @@ mod tests {
                         assert!(english.text_keys().contains(&key), "{key} is missing in English");
                     }
                 }
+            }
+        }
+
+        #[test]
+        fn english_holds_every_core_settings_description() {
+            let english = english();
+            for setting in core_settings() {
+                assert!(english.has(&setting.description_key()), "{} has no description", setting.key().as_str());
             }
         }
 

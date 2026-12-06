@@ -5,14 +5,35 @@
   --surface-raised: var(--p-graphite-900);
   --surface-overlay: var(--p-graphite-850);
   --surface-hover: var(--p-graphite-800);
+  /* Primary or secondary text only; tertiary text on it is under 4.5:1. */
   --surface-pressed: var(--p-graphite-750);
-  --surface-scrim: var(--p-black-a50);
-  --surface-danger: var(--p-red-700);
+  --surface-sidebar: linear-gradient(180deg, var(--p-graphite-1000), var(--p-graphite-950));
+  --surface-raised-sheen: linear-gradient(180deg, var(--p-white-a3-5), var(--p-white-a0) 48%);
+  --surface-tile: linear-gradient(180deg, var(--p-graphite-875), var(--p-graphite-900));
+  --surface-row-hover: var(--p-white-a3);
+  --surface-scrim: var(--p-black-a55);
 
   --border-subtle: var(--p-white-a6);
   --border-default: var(--p-white-a10);
   --border-strong: var(--p-white-a16);
   --border-control: var(--p-white-a36);
+  --border-solid: var(--p-graphite-700);
+  --border-divider: var(--p-graphite-800);
+  --tile-border: var(--p-graphite-750);
+  --tile-border-hover: var(--p-graphite-650);
+  --separator-line: linear-gradient(90deg, var(--p-graphite-700), var(--p-graphite-700-a0));
+  --separator-line-centred: linear-gradient(
+    90deg,
+    var(--p-graphite-700-a0),
+    var(--p-graphite-700),
+    var(--p-graphite-700-a0)
+  );
+  --separator-line-vertical: linear-gradient(
+    180deg,
+    var(--p-graphite-700-a0),
+    var(--p-graphite-700),
+    var(--p-graphite-700-a0)
+  );
 
   --text-primary: var(--p-graphite-100);
   --text-secondary: var(--p-graphite-300);
@@ -23,21 +44,48 @@
   --text-on-accent: var(--p-white);
 
   --accent-text: var(--p-iris-400);
-  --accent-fill: linear-gradient(var(--p-iris-600), var(--p-iris-700));
-  --focus-ring: 0 0 0 2px var(--surface-window), 0 0 0 4px var(--accent-text);
+  --accent-fill-top: var(--p-iris-600);
+  --accent-fill-bottom: var(--p-iris-700);
+  --accent-fill: linear-gradient(180deg, var(--accent-fill-top), var(--accent-fill-bottom));
+  --accent-sheen: linear-gradient(115deg, var(--p-iris-200-a0) 45%, var(--p-iris-200-a45) 100%), var(--accent-fill);
+  --accent-sheen-shadow: inset 0 0 0 1px var(--p-iris-200-a25), 0 4px 14px var(--p-iris-600-a35);
+  --accent-chip: var(--p-iris-400-a14);
+  --glow-accent: 0 0 0 1px var(--p-iris-500-a45), 0 0 20px var(--p-iris-500-a30);
+  --glow-danger: 0 0 0 1px var(--p-red-400-a45), 0 0 20px var(--p-red-400-a30);
+  --menu-item-active: var(--p-iris-700);
+  --menu-item-active-text: var(--text-on-accent);
+  --danger-fill-top: var(--p-red-600);
+  --danger-fill-bottom: var(--p-red-700);
+  --danger-fill: linear-gradient(180deg, var(--danger-fill-top), var(--danger-fill-bottom));
+  --notice-warning-surface: var(--p-amber-400-tint);
+  --notice-warning-border: var(--p-amber-400-a32);
+  --notice-warning-icon: var(--p-amber-400);
+  --focus-ring: 0 0 0 2px var(--surface-window), 0 0 0 4px var(--accent-text), 0 0 16px 2px var(--p-iris-400-a45);
 
-  --elevation-1: inset 0 1px 0 var(--p-white-a4);
-  --elevation-2: var(--elevation-1), 0 8px 24px -8px var(--p-black-a50);
-  --elevation-3: var(--elevation-1), 0 24px 64px -16px var(--p-black-a70);
+  --elevation-1-surface: var(--surface-raised);
+  --elevation-1-border: var(--border-subtle);
+  --elevation-1-shadow: inset 0 1px 0 var(--p-white-a4);
+  --elevation-2-surface: var(--surface-raised);
+  --elevation-2-border: var(--border-strong);
+  --elevation-2-shadow: inset 0 1px 0 var(--p-white-a4), 0 8px 24px -8px var(--p-black-a50);
+  --elevation-3-surface: var(--surface-overlay);
+  --elevation-3-border: var(--border-strong);
+  --elevation-3-shadow:
+    inset 0 1px 0 var(--p-white-a4), 0 24px 64px -16px var(--p-black-a70), 0 0 0 1px var(--p-black-a60);
 
+  --space-0-5: 2px;
   --space-1: 4px;
+  --space-1-5: 6px;
   --space-2: 8px;
   --space-3: 12px;
+  --space-3-5: 14px;
   --space-4: 16px;
   --space-5: 20px;
   --space-6: 24px;
   --space-7: 28px;
   --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
 
   --radius-1: 2px;
   --radius-2: 3px;
@@ -45,6 +93,9 @@
   --radius-4: 6px;
   --radius-5: 10px;
   --radius-6: 14px;
+  --radius-7: 18px;
+  --radius-8: 20px;
+  --radius-pill: 9999px;
 
   --size-divider: 8px;
   --size-row: 24px;
@@ -53,6 +104,16 @@
   --size-icon: 16px;
   --size-loading-bar: 2px;
   --size-dialog-min: 320px;
+  --size-control: 28px;
+  --size-control-small: 24px;
+  --size-search-field: 32px;
+  --size-settings-sidebar: 220px;
+  --size-settings-page: 760px;
+  --size-switch-width: 30px;
+  --size-switch-height: 18px;
+  --size-switch-thumb: 14px;
+  --size-switch-travel: 12px;
+  --size-accent-edge: 2px;
 
   /* The file list's own group. */
   --list-surface: var(--surface-raised);
@@ -61,12 +122,13 @@
   --list-text-secondary: var(--text-secondary);
   --list-text-hidden: var(--text-tertiary);
   --list-header-text: var(--text-tertiary);
-  --list-row-hover: var(--surface-hover);
+  --list-row-hover: var(--surface-row-hover);
   --list-cursor-fill: var(--p-iris-500-a14);
   --list-cursor-edge: var(--p-iris-400);
   --list-cursor-inactive-edge: var(--p-graphite-500);
   --list-selected-text: var(--p-amber-400);
   --list-selected-mark: var(--p-amber-400);
+  --list-cursor-glow: 0 0 12px -2px var(--p-iris-500-a30);
 }
 
 @media (prefers-contrast: more) {
@@ -80,7 +142,16 @@
     --text-secondary: var(--p-graphite-200);
     --text-tertiary: var(--p-graphite-300);
 
-    --elevation-1: inset 0 0 0 0 transparent;
+    --glow-accent: none;
+    --glow-danger: none;
+    --accent-sheen-shadow: none;
+    --list-cursor-glow: none;
+    --focus-ring: 0 0 0 2px var(--surface-window), 0 0 0 4px var(--accent-text);
+    --tile-border: var(--border-control);
+    --elevation-1-shadow: none;
+    --elevation-2-shadow: 0 8px 24px -8px var(--p-black-a50);
+    --elevation-3-shadow: 0 24px 64px -16px var(--p-black-a70), 0 0 0 1px var(--p-black-a60);
+    --notice-warning-border: var(--p-amber-400);
 
     --list-cursor-fill: var(--p-iris-500-a24);
   }

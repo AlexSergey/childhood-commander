@@ -44,7 +44,13 @@ export function Dialog({ children, onClose, title }: DialogProps): ReactElement 
       }}
       ref={ref}
     >
-      <button aria-label={t('ui.kit.close')} className="mk-button mk-dialog-close" onClick={onClose} type="button">
+      <button
+        aria-label={t('ui.kit.close')}
+        className="mk-icon-button mk-dialog-close"
+        data-size="small"
+        onClick={onClose}
+        type="button"
+      >
         <Icon name="close" />
       </button>
       <h2 className="mk-dialog-title" id={titleId}>

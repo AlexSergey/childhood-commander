@@ -24,6 +24,9 @@ classic two-panel file manager the project grows from, as a separate module of i
   bar), never define them.
 - **A viewer, a player or a dialog has its own keys**, a keymap per context (the panels, the viewer, the player) that
   the same module holds.
+- **Its settings get a section of the settings screen**: since plan
+  [008](../plans/008-depth-and-settings/readme.md) a module's shown settings are listed in the module's own section,
+  titled by its `<id>.module.name`, under "Modules" in the sidebar, and found by the settings search.
 - Open: function keys on Mac keyboards send the media keys by default (F3 is Mission Control) unless the system setting
   "Use F1, F2, etc. keys as standard function keys" is on — detect it, explain it, offer ⌘ alternatives; conflicts with
   the system's own shortcuts; whether a theme brings a default preset (the text-mode theme the classic one).

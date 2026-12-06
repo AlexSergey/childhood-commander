@@ -555,6 +555,14 @@ value: SettingValue,
  */
 label: Text, 
 /**
+ * Its description: `<key>.description`.
+ */
+description: Text, 
+/**
+ * The id of its section (`SettingSection::id`).
+ */
+section: string, 
+/**
  * A choice's options in the kind's order; empty for a toggle and a number.
  */
 options: Array<SettingOption>, 
@@ -568,6 +576,45 @@ problem: SettingProblemView | null,
 shown: boolean, };
 
 /**
+ * Whose section it is.
+ */
+export type SettingSectionKind = "core" | "module";
+
+/**
+ * A section of the settings screen.
+ */
+export type SettingSectionView = { 
+/**
+ * The section's id (`SettingSection::id`).
+ */
+id: string, 
+/**
+ * Whose section it is.
+ */
+kind: SettingSectionKind, 
+/**
+ * Its title.
+ */
+title: Text, 
+/**
+ * Its description.
+ */
+description: Text, };
+
+/**
+ * What the settings screen says about a file that was not loaded.
+ */
+export type SettingsNotice = { 
+/**
+ * Its title.
+ */
+title: Text, 
+/**
+ * Its text.
+ */
+text: Text, };
+
+/**
  * The settings page.
  */
 export type SettingsView = { 
@@ -575,6 +622,18 @@ export type SettingsView = {
  * What became of the file.
  */
 file: SettingsFile, 
+/**
+ * `file.is_read_only()`: every control is disabled and nothing is sent.
+ */
+readOnly: boolean, 
+/**
+ * `file.notice()`.
+ */
+notice: SettingsNotice | null, 
+/**
+ * `SettingsSchema::sections`.
+ */
+sections: Array<SettingSectionView>, 
 /**
  * Every setting.
  */

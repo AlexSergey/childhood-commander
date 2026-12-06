@@ -11,7 +11,15 @@ export function ActionBar({ actions }: ActionBarProps): ReactElement {
   return (
     <div aria-label={t('ui.kit.actions')} className="mk-actions" role="toolbar">
       {actions.map((action) => (
-        <button className="mk-action" key={action.id} onClick={action.run} title={action.description} type="button">
+        <button
+          className="mk-button mk-action"
+          data-size="small"
+          data-variant="ghost"
+          key={action.id}
+          onClick={action.run}
+          title={action.description}
+          type="button"
+        >
           {action.key === null ? null : <kbd className="mk-action-key">{action.key}</kbd>}
           <span>{action.name}</span>
         </button>

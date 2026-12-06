@@ -1,15 +1,44 @@
 [data-theme='modern'],
 [data-theme='modern'] ::backdrop {
-  --font-sans: system-ui, -apple-system, sans-serif;
-  --font-mono: ui-monospace, monospace;
-  --font-size-1: 11px;
-  --font-size-2: 12px;
-  --font-size-3: 13px;
-  --font-size-4: 15px;
-  --font-size-5: 18px;
+  --font-sans: system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --type-label-size: 11px;
+  --type-label-line: 14px;
+  --type-label-weight: 600;
+  --type-label-tracking: 0.06em;
+  --type-caption-size: 11px;
+  --type-caption-line: 14px;
+  --type-caption-weight: 500;
+  --type-caption-tracking: 0.01em;
+  --type-footnote-size: 12px;
+  --type-footnote-line: 16px;
+  --type-footnote-weight: 400;
+  --type-footnote-tracking: 0;
+  --type-body-size: 13px;
+  --type-body-line: 18px;
+  --type-body-weight: 400;
+  --type-body-tracking: 0;
+  --type-body-strong-size: 13px;
+  --type-body-strong-line: 18px;
+  --type-body-strong-weight: 600;
+  --type-body-strong-tracking: 0;
+  --type-callout-size: 15px;
+  --type-callout-line: 20px;
+  --type-callout-weight: 500;
+  --type-callout-tracking: -0.005em;
+  --type-title-3-size: 17px;
+  --type-title-3-line: 22px;
+  --type-title-3-weight: 600;
+  --type-title-3-tracking: -0.01em;
+  --type-title-2-size: 22px;
+  --type-title-2-line: 28px;
+  --type-title-2-weight: 600;
+  --type-title-2-tracking: -0.015em;
 }
 
 [data-theme='modern'] {
-  font-size: var(--font-size-3);
+  font-size: var(--type-body-size);
   font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizelegibility;
 }

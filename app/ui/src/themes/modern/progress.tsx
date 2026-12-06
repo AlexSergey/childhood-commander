@@ -18,7 +18,7 @@ export function Progress({ done, label, onCancel, total }: ProgressProps): React
       />
       <span>{label}</span>
       {onCancel === null ? null : (
-        <button className="mk-button" onClick={onCancel} type="button">
+        <button className="mk-button" data-variant="secondary" onClick={onCancel} type="button">
           {t('ui.kit.cancel')}
         </button>
       )}

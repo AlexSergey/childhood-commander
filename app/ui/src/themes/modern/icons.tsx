@@ -2,9 +2,29 @@ import type { ReactElement } from 'react';
 
 import type { EntryKind, ZoneKind } from '../../ipc/bindings.generated';
 
-export type IconName = 'close' | 'file' | 'folder' | 'gear' | 'link' | 'parent' | 'startup-disk' | 'volume';
+export type IconName =
+  | 'alert'
+  | 'chevron-down'
+  | 'chevron-left'
+  | 'close'
+  | 'file'
+  | 'folder'
+  | 'gear'
+  | 'link'
+  | 'parent'
+  | 'search'
+  | 'startup-disk'
+  | 'volume';
 
 const shapes: Record<IconName, ReactElement> = {
+  alert: (
+    <>
+      <path d="M8 2.5l6 10.5H2zM8 6.5v3" />
+      <circle cx="8" cy="11.25" r="0.5" />
+    </>
+  ),
+  'chevron-down': <path d="M4 6l4 4 4-4" />,
+  'chevron-left': <path d="M10 3.5l-4.5 4.5 4.5 4.5" />,
   close: <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />,
   file: <path d="M4 1.75h5l3 3v9.5H4zM9 1.75v3h3" />,
   folder: <path d="M1.75 3.75h4l1.5 1.5h7v7.5h-12.5z" />,
@@ -16,6 +36,12 @@ const shapes: Record<IconName, ReactElement> = {
   ),
   link: <path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 013.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 014.5 9l1-1" />,
   parent: <path d="M8 13.25v-9.5M4 7.5l4-4 4 4" />,
+  search: (
+    <>
+      <circle cx="7" cy="7" r="4.25" />
+      <path d="M10.25 10.25l3.5 3.5" />
+    </>
+  ),
   'startup-disk': (
     <>
       <rect height="9" rx="1.5" width="12.5" x="1.75" y="3.5" />

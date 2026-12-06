@@ -10,7 +10,7 @@ use crate::clock::Clock;
 use crate::ids::{ActionId, ModuleId};
 use crate::keymap::KeyChord;
 use crate::locale::Locale;
-use crate::settings::{ModuleSettings, SettingDescriptor};
+use crate::settings::{ModuleSettings, SettingDescriptor, SettingSection};
 use crate::source::{FolderSource, SourceError};
 use crate::target::Target;
 use crate::text::{Text, TextKey};
@@ -132,6 +132,12 @@ pub enum DescriptorError {
         /// The offending key.
         key: String,
     },
+    /// A module's setting placed in a core section.
+    #[error("`{key}` is placed in a core section")]
+    CoreSection {
+        /// The offending key.
+        key: String,
+    },
 }
 
 /// What a module declares about itself.
@@ -171,6 +177,9 @@ impl ModuleDescriptor {
             let key = setting.key().as_str();
             if setting.key().module() != id.as_str() {
                 return Err(outside(key));
+            }
+            if setting.section().is_some() {
+                return Err(DescriptorError::CoreSection { key: key.to_owned() });
             }
             if setting_keys.contains(&key) {
                 return Err(DescriptorError::Duplicate { id: key.to_owned() });
@@ -221,11 +230,18 @@ impl ModuleDescriptor {
         &self.locales
     }
 
-    /// Every key the module's English dictionary must hold: its actions', its settings', its texts.
+    /// Every key the module's English dictionary must hold: its actions', its settings' labels and descriptions, its
+    /// name and description when a setting is shown, its texts.
     pub fn required_keys(&self) -> Vec<TextKey> {
         let actions = self.actions.iter().flat_map(|action| [action.name_key(), action.description_key()]);
-        let settings = self.settings.iter().map(SettingDescriptor::label_key);
-        actions.chain(settings).chain(self.texts.iter().cloned()).collect()
+        let settings = self.settings.iter().flat_map(|setting| [setting.label_key(), setting.description_key()]);
+        let section = SettingSection::Module(self.id.clone());
+        let own = self
+            .settings
+            .iter()
+            .any(SettingDescriptor::shown)
+            .then(|| [section.title_key(), section.description_key()]);
+        actions.chain(settings).chain(own.into_iter().flatten()).chain(self.texts.iter().cloned()).collect()
     }
 }
 
@@ -284,7 +300,7 @@ mod tests {
     use crate::entry::EntryKind;
     use crate::ids::{EntryId, PanelId, ZoneId};
     use crate::location::Location;
-    use crate::settings::{SettingKey, SettingKind, SettingValue};
+    use crate::settings::{CoreSection, SettingKey, SettingKind, SettingValue};
     use crate::size::Timestamp;
     use crate::target::EntryRef;
     use crate::view::{ModuleView, Outcome, ViewBody};
@@ -311,6 +327,13 @@ mod tests {
 
     mod negative {
         use super::*;
+
+        #[test]
+        fn rejects_a_module_setting_in_a_core_section() {
+            let placed = toggle("demo.flag").in_section(CoreSection::General);
+            let result = demo(vec![], vec![placed], &[]);
+            assert_eq!(result.unwrap_err(), DescriptorError::CoreSection { key: "demo.flag".to_owned() });
+        }
 
         #[test]
         fn rejects_an_action_of_another_module() {
@@ -376,16 +399,48 @@ mod tests {
             assert_eq!(open.name_key().as_str(), "demo-two.action.open-in-new-tab.name");
         }
 
+        fn required(descriptor: &ModuleDescriptor) -> Vec<String> {
+            descriptor.required_keys().iter().map(|key| key.as_str().to_owned()).collect()
+        }
+
         #[test]
         fn required_keys_list_actions_settings_and_texts() {
             let descriptor =
                 demo(vec![action("demo.peek", Applies::Entry)], vec![toggle("demo.flag")], &["demo.view.title"])
                     .unwrap();
-            let keys: Vec<String> = descriptor.required_keys().iter().map(|key| key.as_str().to_owned()).collect();
             assert_eq!(
-                keys,
-                ["demo.action.peek.name", "demo.action.peek.description", "demo.flag.label", "demo.view.title"]
+                required(&descriptor),
+                [
+                    "demo.action.peek.name",
+                    "demo.action.peek.description",
+                    "demo.flag.label",
+                    "demo.flag.description",
+                    "demo.module.name",
+                    "demo.module.description",
+                    "demo.view.title"
+                ]
             );
+        }
+
+        #[test]
+        fn required_keys_hold_each_settings_description() {
+            let descriptor = demo(vec![], vec![toggle("demo.a"), toggle("demo.b")], &[]).unwrap();
+            let keys = required(&descriptor);
+            assert_eq!(keys[..4], ["demo.a.label", "demo.a.description", "demo.b.label", "demo.b.description"]);
+        }
+
+        #[test]
+        fn a_module_with_a_shown_setting_needs_its_name_and_description() {
+            let descriptor = demo(vec![], vec![toggle("demo.flag")], &[]).unwrap();
+            let keys = required(&descriptor);
+            assert!(keys.contains(&"demo.module.name".to_owned()));
+            assert!(keys.contains(&"demo.module.description".to_owned()));
+        }
+
+        #[test]
+        fn a_module_without_settings_needs_no_name() {
+            let descriptor = demo(vec![action("demo.peek", Applies::Entry)], vec![], &[]).unwrap();
+            assert!(!required(&descriptor).iter().any(|key| key.starts_with("demo.module.")));
         }
 
         #[test]

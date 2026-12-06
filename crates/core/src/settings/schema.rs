@@ -3,9 +3,10 @@
 use std::collections::BTreeMap;
 
 use super::{
-    ModuleSettings, SettingDescriptor, SettingKind, SettingProblem, SettingValue, StoredSettings, core_settings,
+    ModuleSettings, SettingDescriptor, SettingKind, SettingProblem, SettingSection, SettingValue, StoredSettings,
+    core_settings,
 };
-use crate::command::{SettingOption, SettingProblemView, SettingView};
+use crate::command::{SettingOption, SettingProblemView, SettingSectionKind, SettingSectionView, SettingView};
 use crate::ids::ModuleId;
 use crate::text::Text;
 
@@ -16,6 +17,12 @@ pub enum SchemaError {
     #[error("the setting `{key}` is declared twice")]
     Duplicate {
         /// The repeated key.
+        key: String,
+    },
+    /// A core setting declares no section.
+    #[error("`{key}` has no section")]
+    NoSection {
+        /// The key without a section.
         key: String,
     },
 }
@@ -37,6 +44,11 @@ impl SettingsSchema {
             if descriptors[..at].iter().any(|earlier| earlier.key() == descriptor.key()) {
                 return Err(SchemaError::Duplicate { key: descriptor.key().as_str().to_owned() });
             }
+        }
+        if let Some(descriptor) =
+            descriptors.iter().find(|descriptor| descriptor.key().module() == "core" && descriptor.section().is_none())
+        {
+            return Err(SchemaError::NoSection { key: descriptor.key().as_str().to_owned() });
         }
         Ok(Self { descriptors })
     }
@@ -70,6 +82,34 @@ impl SettingsSchema {
             }
         }
         resolved
+    }
+
+    /// The sections that list at least one shown setting, in order: the core's (`CoreSection` order), then each
+    /// module's in the order the modules were given.
+    pub fn sections(&self) -> Vec<SettingSectionView> {
+        let mut sections: Vec<SettingSection> = Vec::new();
+        for section in self.descriptors.iter().filter(|descriptor| descriptor.shown()).filter_map(SettingSection::of) {
+            if !sections.contains(&section) {
+                sections.push(section);
+            }
+        }
+        // A stable sort: the core's sections come first in their own order, the modules keep theirs.
+        sections.sort_by_key(|section| match section {
+            SettingSection::Core(core) => (0, Some(*core)),
+            SettingSection::Module(_) => (1, None),
+        });
+        sections
+            .into_iter()
+            .map(|section| SettingSectionView {
+                id: section.id(),
+                kind: match section {
+                    SettingSection::Core(_) => SettingSectionKind::Core,
+                    SettingSection::Module(_) => SettingSectionKind::Module,
+                },
+                title: Text::new(section.title_key()),
+                description: Text::new(section.description_key()),
+            })
+            .collect()
     }
 
     /// Checks an update: `UnknownKey`, `WrongType`, `NotAnOption`.
@@ -136,6 +176,8 @@ impl ResolvedSettings {
                     kind: descriptor.kind().clone(),
                     value: self.values.get(key)?.clone(),
                     label: Text::new(descriptor.label_key()),
+                    description: Text::new(descriptor.description_key()),
+                    section: SettingSection::of(descriptor)?.id(),
                     options: match descriptor.kind() {
                         SettingKind::Choice { options } => options
                             .iter()
@@ -160,6 +202,7 @@ impl ResolvedSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::command::SettingSectionKind;
     use crate::settings::{
         DEFAULT_THEME, DIVIDER_SETTING, LOCALE_SETTING, SYSTEM_LOCALE, SettingKey, SettingKind, THEME_SETTING,
     };
@@ -179,6 +222,13 @@ mod tests {
 
     mod negative {
         use super::*;
+
+        #[test]
+        fn rejects_a_core_setting_without_a_section() {
+            let extra = [toggle("core.ui.extra", false)];
+            let result = SettingsSchema::new(&[&extra]);
+            assert_eq!(result.unwrap_err(), SchemaError::NoSection { key: "core.ui.extra".to_owned() });
+        }
 
         #[test]
         fn a_value_of_the_wrong_type_falls_back_and_is_reported() {
@@ -247,6 +297,13 @@ mod tests {
             assert_eq!(resolved.value("later.flag"), None);
             assert_eq!(resolved.problem("later.flag"), None);
             assert_eq!(resolved.to_stored().values.get("later.flag"), Some(&SettingValue::Toggle(true)));
+        }
+
+        #[test]
+        fn a_section_of_hidden_settings_only_is_not_listed() {
+            let schema = SettingsSchema::new(&[]).unwrap();
+            let ids: Vec<String> = schema.sections().into_iter().map(|section| section.id).collect();
+            assert!(!ids.iter().any(|id| id == "panels"));
         }
 
         #[test]
@@ -360,6 +417,34 @@ mod tests {
             let views = schema.resolve(&StoredSettings::default()).views(&schema);
             assert!(views[2].options.is_empty() && views[3].options.is_empty());
             assert_eq!(views[2].key, DIVIDER_SETTING);
+        }
+
+        #[test]
+        fn sections_list_the_core_then_the_modules_in_order() {
+            let alpha = [toggle("alpha.flag", true)];
+            let beta = [toggle("beta.flag", true)];
+            let gamma = [toggle("gamma.flag", true).hidden()];
+            let schema = SettingsSchema::new(&[&alpha, &beta, &gamma]).unwrap();
+            let sections = schema.sections();
+            let ids: Vec<&str> = sections.iter().map(|section| section.id.as_str()).collect();
+            assert_eq!(ids, ["general", "module.alpha", "module.beta"]);
+            assert_eq!(sections[0].kind, SettingSectionKind::Core);
+            assert_eq!(sections[1].kind, SettingSectionKind::Module);
+            assert_eq!(sections[1].title.key().as_str(), "alpha.module.name");
+            assert_eq!(sections[1].description.key().as_str(), "alpha.module.description");
+        }
+
+        #[test]
+        fn views_carry_the_section_and_the_description() {
+            let module = [toggle("demo.flag", true)];
+            let schema = SettingsSchema::new(&[&module]).unwrap();
+            let views = schema.resolve(&StoredSettings::default()).views(&schema);
+            let divider = views.iter().find(|view| view.key == DIVIDER_SETTING).unwrap();
+            assert_eq!(divider.section, "panels");
+            assert_eq!(divider.description.key().as_str(), "core.ui.divider.description");
+            let flag = views.iter().find(|view| view.key == "demo.flag").unwrap();
+            assert_eq!(flag.section, "module.demo");
+            assert_eq!(flag.description.key().as_str(), "demo.flag.description");
         }
 
         #[test]

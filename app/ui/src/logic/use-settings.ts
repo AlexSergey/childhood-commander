@@ -1,13 +1,56 @@
-import type { SettingView } from '../ipc/bindings.generated';
-import type { SettingRowModel } from './models';
+import { useState } from 'react';
+
+import type { SettingSectionView, SettingsView, SettingView } from '../ipc/bindings.generated';
+import type { SettingRowModel, SettingsPageModel, SettingsScreenModel, SettingsSectionModel, TextPart } from './models';
+import type { SectionMatch } from './settings-search';
 
 import { useI18n } from '../i18n';
 import { updateSetting } from '../ipc';
 import { useCore } from '../state/store';
+import { markParts, normalizeQuery, plainText, searchSettings } from './settings-search';
 import { useSend } from './use-send';
 
-/** The settings the sheet lists: the shown choices and toggles, in the core's order, with the core's texts resolved. */
-export const useSettings = (): null | readonly SettingRowModel[] => {
+type Translate = ReturnType<typeof useI18n>['tText'];
+
+const unmarked = (text: string): readonly TextPart[] => markParts(text, []);
+
+const rowOf = (
+  setting: SettingView,
+  readOnly: boolean,
+  tText: Translate,
+  change: (key: string, current: SettingView['value'], next: boolean | string) => void,
+): null | SettingRowModel => {
+  const { key, value } = setting;
+  const base = {
+    description: unmarked(tText(setting.description)),
+    key,
+    label: unmarked(tText(setting.label)),
+    problem: setting.problem === null ? null : tText(setting.problem.text),
+  };
+  const set = (next: boolean | string): void => {
+    if (!readOnly) {
+      change(key, value, next);
+    }
+  };
+
+  if (setting.kind.kind === 'choice' && typeof value === 'string') {
+    const options = setting.options.map((option) => ({ label: tText(option.label), value: option.value }));
+
+    return { ...base, control: { choose: set, disabled: readOnly, kind: 'choice', options, value } };
+  }
+
+  if (setting.kind.kind === 'toggle' && typeof value === 'boolean') {
+    return { ...base, control: { disabled: readOnly, kind: 'toggle', set, value } };
+  }
+
+  return null;
+};
+
+/** The shown choices and toggles, in the core's order, with the core's texts resolved. */
+const useRows = (): null | {
+  readonly rows: readonly (readonly [string, SettingRowModel])[];
+  readonly view: SettingsView;
+} => {
   const settings = useCore((state) => state.settings);
   const send = useSend();
   const { tText } = useI18n();
@@ -15,35 +58,127 @@ export const useSettings = (): null | readonly SettingRowModel[] => {
   if (settings === null) {
     return null;
   }
-
-  const row = (setting: SettingView): null | SettingRowModel => {
-    const { key, value } = setting;
-    const base = {
-      key,
-      label: tText(setting.label),
-      problem: setting.problem === null ? null : tText(setting.problem.text),
-    };
-    const change = (next: boolean | string): void => {
-      if (next !== value) {
-        send(() => updateSetting({ key, value: next }));
-      }
-    };
-
-    if (setting.kind.kind === 'choice' && typeof value === 'string') {
-      const options = setting.options.map((option) => ({ label: tText(option.label), value: option.value }));
-
-      return { ...base, control: { choose: change, kind: 'choice', options, value } };
+  const change = (key: string, current: SettingView['value'], next: boolean | string): void => {
+    if (next !== current) {
+      send(() => updateSetting({ key, value: next }));
     }
-
-    if (setting.kind.kind === 'toggle' && typeof value === 'boolean') {
-      return { ...base, control: { kind: 'toggle', set: change, value } };
-    }
-
-    return null;
   };
-
-  return settings.settings
+  const rows = settings.settings
     .filter((setting) => setting.shown)
-    .map(row)
-    .filter((model): model is SettingRowModel => model !== null);
+    .flatMap((setting) => {
+      const row = rowOf(setting, settings.readOnly, tText, change);
+
+      return row === null ? [] : [[setting.section, row] as const];
+    });
+
+  return { rows, view: settings };
+};
+
+const markedRow = (row: SettingRowModel, match: SectionMatch['settings'][number]): SettingRowModel => ({
+  ...row,
+  description: markParts(plainText(row.description), match.description),
+  label: markParts(plainText(row.label), match.label),
+});
+
+const pageOf = (
+  section: SettingSectionView,
+  rows: readonly SettingRowModel[],
+  match: SectionMatch | undefined,
+  tText: Translate,
+): SettingsPageModel => {
+  const title = tText(section.title);
+  const marked =
+    match === undefined || match.settings.length === 0
+      ? rows
+      : match.settings.flatMap((found) => {
+          const row = rows.find((candidate) => candidate.key === found.key);
+
+          return row === undefined ? [] : [markedRow(row, found)];
+        });
+
+  return {
+    description: tText(section.description),
+    id: section.id,
+    rows: marked,
+    title: match === undefined ? unmarked(title) : markParts(title, match.title),
+  };
+};
+
+/** Everything the settings screen draws, from the core's `SettingsView`; the query and the section are its own state. */
+export const useSettingsModel = ({ close }: { readonly close: () => void }): null | SettingsScreenModel => {
+  const loaded = useRows();
+  const { t, tText } = useI18n();
+  const [query, setQuery] = useState('');
+  const [stored, setStored] = useState<null | string>(null);
+
+  if (loaded === null) {
+    return null;
+  }
+  const { rows, view } = loaded;
+  const rowsOf = (id: string): readonly SettingRowModel[] =>
+    rows.filter(([section]) => section === id).map(([, row]) => row);
+  const matchesFor = (text: string): null | readonly SectionMatch[] =>
+    normalizeQuery(text) === null
+      ? null
+      : searchSettings(
+          text,
+          view.sections.map((section) => ({
+            id: section.id,
+            settings: rowsOf(section.id).map((row) => ({
+              description: plainText(row.description),
+              key: row.key,
+              label: plainText(row.label),
+            })),
+            title: tText(section.title),
+          })),
+        );
+  const listedFor = (matches: null | readonly SectionMatch[]): readonly SettingSectionView[] =>
+    matches === null ? view.sections : view.sections.filter((section) => matches.some((m) => m.id === section.id));
+  const currentFor = (listed: readonly SettingSectionView[], wanted: null | string): null | string =>
+    listed.find((section) => section.id === wanted)?.id ?? listed[0]?.id ?? null;
+
+  const matches = matchesFor(query);
+  const listed = listedFor(matches);
+  const currentId = currentFor(listed, stored);
+  const trimmed = normalizeQuery(query);
+  const section = listed.find((candidate) => candidate.id === currentId);
+  const sections: readonly SettingsSectionModel[] = listed.map((item) => ({
+    current: item.id === currentId,
+    id: item.id,
+    kind: item.kind,
+    matches: matches === null ? null : (matches.find((m) => m.id === item.id)?.settings.length ?? 0),
+    open: (): void => {
+      setStored(item.id);
+    },
+    title: tText(item.title),
+  }));
+
+  return {
+    close,
+    notice: view.notice === null ? null : { text: tText(view.notice.text), title: tText(view.notice.title) },
+    page:
+      section === undefined
+        ? null
+        : pageOf(
+            section,
+            rowsOf(section.id),
+            matches?.find((m) => m.id === section.id),
+            tText,
+          ),
+    search: {
+      active: trimmed !== null,
+      change: (next: string): void => {
+        setStored(currentFor(listedFor(matchesFor(next)), currentId ?? stored) ?? stored);
+        setQuery(next);
+      },
+      hint: trimmed === null ? null : t('ui.settings.search.hint'),
+      nothing:
+        trimmed !== null && listed.length === 0
+          ? t('ui.settings.search.none', { query: { kind: 'text', value: trimmed } })
+          : null,
+      query,
+    },
+    sections,
+    title: t('ui.settings.title'),
+  };
 };

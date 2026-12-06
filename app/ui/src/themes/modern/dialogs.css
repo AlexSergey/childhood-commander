@@ -1,0 +1,80 @@
+[data-theme='modern'] .mk-dialog {
+  min-width: var(--size-dialog-min);
+  padding: var(--space-5);
+  border: 1px solid var(--elevation-3-border);
+  border-radius: var(--radius-6);
+  background: var(--surface-raised-sheen), var(--elevation-3-surface);
+  box-shadow: var(--elevation-3-shadow);
+  color: var(--text-primary);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--type-body-weight);
+  letter-spacing: var(--type-body-tracking);
+}
+
+[data-theme='modern'] .mk-dialog::backdrop {
+  background: var(--surface-scrim);
+}
+
+[data-theme='modern'] .mk-dialog-title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--type-title-3-size);
+  line-height: var(--type-title-3-line);
+  font-weight: var(--type-title-3-weight);
+  letter-spacing: var(--type-title-3-tracking);
+}
+
+[data-theme='modern'] .mk-dialog-close {
+  float: inline-end;
+}
+
+[data-theme='modern'] .mk-confirm-items {
+  margin: var(--space-2) 0;
+  padding-inline-start: var(--space-6);
+}
+
+[data-theme='modern'] .mk-confirm-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+[data-theme='modern'] .mk-progress {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* In the frame the row has no height while no operation runs, so no row of the window changes. */
+[data-theme='modern'] .mk-frame-operation > .mk-progress {
+  padding: var(--space-2) var(--space-2) 0;
+}
+
+[data-theme='modern'] .mk-progress .mk-button {
+  justify-self: end;
+}
+
+[data-theme='modern'] .mk-progress-bar {
+  appearance: none;
+  width: 100%;
+  height: var(--space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-window);
+  overflow: hidden;
+}
+
+[data-theme='modern'] .mk-progress-bar::-webkit-progress-bar {
+  border-radius: inherit;
+  background: var(--surface-window);
+}
+
+[data-theme='modern'] .mk-progress-bar::-webkit-progress-value {
+  border-radius: inherit;
+  background: var(--accent-fill);
+}
+
+[data-theme='modern'] .mk-progress-bar::-moz-progress-bar {
+  border-radius: inherit;
+  background: var(--accent-fill);
+}

@@ -36,6 +36,8 @@ moves to the table of fixed issues below. Links to it are updated in the same ch
 | [A slow volume can delay every panel's listing](./engine-zones-list-delays-listings.md) | engine | open | each ready listing waits for `Zones::list()`, which reads every volume's space under one lock |
 | [The volumes watcher holds the engine while it refreshes the zones](./system-watcher-holds-the-engine.md) | system | parked | unreachable today; the fix is a channel an engine worker drains |
 | [Two quick Backspaces while an open is pending go up only one level](./engine-quick-backspaces-go-up-one-level.md) | engine | open | `open_parent` counts from the folder on screen, not the one being opened |
+| [After `⌘,` and `Escape` the focus goes to the page, not the panel](./ui-focus-after-settings-goes-to-body.md) | ui | open | the panels hold no focusable list; the keys work at once |
+| [A click on an action bar button leaves no focus to give back in WebKit](./ui-action-bar-click-gives-no-focus.md) | ui | open | WebKit does not focus a clicked button; a dialog gives the focus to the body |
 
 ## Fixed
 

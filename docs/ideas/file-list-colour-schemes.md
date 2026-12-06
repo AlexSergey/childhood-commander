@@ -18,6 +18,11 @@ scheme of purples and pinks, and others (the user, 2026-12-04).
   is, with its licence and credit recorded ([`../restrictions/dependencies.md`](../restrictions/dependencies.md));
   otherwise a scheme is our own, in the spirit of the editors' ones, never a copy of a product's
   ([`../restrictions/repository.md`](../restrictions/repository.md), "Clean room").
+- **The tokens a scheme sets** are the modern kit's `--list-*` group (plan
+  [008](../plans/008-depth-and-settings/readme.md)): the surfaces (`--list-surface`, `--list-surface-inactive`), the
+  texts, the row hover (`--list-row-hover`, an alpha over the list), the cursor (`--list-cursor-fill`, `-edge`,
+  `-inactive-edge` and its glow `--list-cursor-glow`, `none` under increased contrast) and the selection
+  (`--list-selected-text`, `--list-selected-mark`). A scheme sets the group and leaves the window's depth to the theme.
 - **Checked like the themes**: every scheme passes the contrast test for its text pairs; colour is never the only
   sign (a selected entry is marked by more than a colour).
 - Later: colours by rules of the user's own (by extension, by age), and the editor's schemes shared with the

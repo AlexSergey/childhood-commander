@@ -14,8 +14,9 @@ mod support {
         EntryKind, EntryView, Event, KeyBinding, KeyChord, KeyCommand, ListItem, ListingState, Locale, Modifier,
         ModuleId, ModuleView, OperationId, OperationOutcome, OperationProgress, OperationReport, PanelId, PanelView,
         PathView, ProgressView, Refusal, RowWindow, SettingKind, SettingOption, SettingProblem, SettingProblemView,
-        SettingUpdate, SettingValue, SettingView, SettingsFile, SettingsView, Snapshot, Sort, SortDirection, SortKey,
-        Space, Text, TextArg, TextKey, Timestamp, Tone, ViewBody, ViewId, ZoneId, ZoneKind, ZoneView,
+        SettingSectionKind, SettingSectionView, SettingUpdate, SettingValue, SettingView, SettingsFile, SettingsNotice,
+        SettingsView, Snapshot, Sort, SortDirection, SortKey, Space, Text, TextArg, TextKey, Timestamp, Tone, ViewBody,
+        ViewId, ZoneId, ZoneKind, ZoneView,
     };
     use ts_rs::{Config, TS, TypeVisitor};
 
@@ -103,6 +104,9 @@ mod support {
             listed::<SettingOption>(&config),
             listed::<SettingsFile>(&config),
             listed::<SettingView>(&config),
+            listed::<SettingSectionKind>(&config),
+            listed::<SettingSectionView>(&config),
+            listed::<SettingsNotice>(&config),
             listed::<SettingsView>(&config),
             listed::<SettingUpdate>(&config),
             listed::<ActionView>(&config),

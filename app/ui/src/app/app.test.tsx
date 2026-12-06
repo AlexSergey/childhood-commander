@@ -210,11 +210,13 @@ describe('App', () => {
       await screen.findByRole('region', { name: 'Left panel' });
       fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
 
-      fireEvent.click(within(await screen.findByRole('dialog', { name: 'Settings' })).getByLabelText('Russian'));
+      fireEvent.click(within(await screen.findByRole('region', { name: 'Settings' })).getByLabelText('Russian'));
 
       expect(await screen.findByText('Язык')).toBeInTheDocument();
       expect(await screen.findByRole('heading', { name: 'Childhood Commander · Версия 1.0.0' })).toBeInTheDocument();
-      expect(within(screen.getByRole('region', { name: 'Left panel' })).getByText('Файлы')).toBeInTheDocument();
+      expect(
+        within(screen.getByRole('region', { hidden: true, name: 'Left panel' })).getByText('Файлы'),
+      ).toBeInTheDocument();
       expect(calls().find((call) => call.command === 'update_setting')?.args).toEqual({
         update: { key: 'core.ui.locale', value: 'ru' },
       });

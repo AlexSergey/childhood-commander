@@ -10,11 +10,13 @@ import { Dialog } from './dialog';
 import { EntryRow } from './entry-row';
 import { Frame } from './frame';
 import './modern.css';
-import './settings-sheet.css';
+import './controls.css';
+import './dialogs.css';
+import './settings-screen.css';
 import { ModuleView } from './module-view';
 import { Panel } from './panel';
 import { Progress } from './progress';
-import { SettingsSheet } from './settings-sheet';
+import { SettingsScreen } from './settings-screen';
 import { StatusBar } from './status-bar';
 import { ZoneTabs } from './zone-tabs';
 
@@ -29,7 +31,7 @@ export const modernKit = {
   name: 'modern',
   Panel,
   Progress,
-  SettingsSheet,
+  SettingsScreen,
   StatusBar,
   ZoneTabs,
 } satisfies ThemeKit;

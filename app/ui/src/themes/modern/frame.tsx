@@ -4,6 +4,7 @@ import type { FrameProps } from '../../kit';
 
 import { Divider } from './divider';
 import { Icon } from './icons';
+import { Notice } from './notice';
 
 // Whole steps of the divider, so the two tracks always add up to a whole `fr` and fill the width.
 const columnsOf = (fraction: number, steps: number): CSSProperties => {
@@ -15,7 +16,10 @@ const columnsOf = (fraction: number, steps: number): CSSProperties => {
   };
 };
 
-/** The screen: title and settings button, both panels, the notice line, the operation, the action bar, the views and the settings sheet. */
+/**
+ * The screen: title and gear, both panels, the notice line, the operation, the action bar and the views. The settings
+ * screen takes the panels' area while it is open; the panels and the action bar stay laid out, `inert` and hidden.
+ */
 export function Frame({
   actionBar,
   divider,
@@ -30,6 +34,7 @@ export function Frame({
 }: FrameProps): ReactElement {
   const areaRef = useRef<HTMLElement>(null);
   const [preview, setPreview] = useState<null | number>(null);
+  const covered = settings !== null;
 
   return (
     <div className="mk-frame">
@@ -39,11 +44,12 @@ export function Frame({
         </h1>
         <button
           aria-label={settingsButton.label}
-          className="mk-titlebar-settings"
+          aria-pressed={settingsButton.pressed}
+          className="mk-icon-button mk-titlebar-settings"
           onClick={(event) => {
-            // A click does not focus a button in WebKit; the sheet gives the focus back to what had it when it opened.
+            // A click does not focus a button in WebKit; the screen gives the focus back to what had it when it opened.
             event.currentTarget.focus();
-            settingsButton.open();
+            settingsButton.press();
           }}
           type="button"
         >
@@ -52,6 +58,8 @@ export function Frame({
       </header>
       <main
         className="mk-frame-panels"
+        data-covered={covered ? '' : undefined}
+        inert={covered}
         ref={areaRef}
         style={divider === null ? undefined : columnsOf(preview ?? divider.fraction, divider.steps)}
       >
@@ -60,14 +68,16 @@ export function Frame({
         {right}
       </main>
       {notice === null ? null : (
-        <p className="mk-frame-notice" role="status">
-          {notice}
-        </p>
+        <div className="mk-frame-notice">
+          <Notice text={null} title={notice} tone="warning" />
+        </div>
       )}
       <div className="mk-frame-operation">{operation}</div>
-      <div className="mk-frame-actions">{actionBar}</div>
+      <div className="mk-frame-actions" data-covered={covered ? '' : undefined} inert={covered}>
+        {actionBar}
+      </div>
+      {covered ? <div className="mk-frame-settings">{settings}</div> : null}
       {views}
-      {settings}
     </div>
   );
 }

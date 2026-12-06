@@ -22,5 +22,14 @@
   "ui.operation.running": "{done} of {total} done",
   "ui.operation.total-unknown": "?",
   "ui.panel.free-space": "{free} free of {total}",
+  "ui.settings.back": "Back to the panels",
+  "ui.settings.modules": "Modules",
+  "ui.settings.search.clear": "Clear the search",
+  "ui.settings.search.hint": "Esc clears the search.",
+  "ui.settings.search.label": "Search settings",
+  "ui.settings.search.matches.one": "{count} matching setting",
+  "ui.settings.search.matches.other": "{count} matching settings",
+  "ui.settings.search.none": "Nothing matches “{query}”",
+  "ui.settings.sections": "Settings sections",
   "ui.settings.title": "Settings"
 }

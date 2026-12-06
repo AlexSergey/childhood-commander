@@ -95,7 +95,7 @@ export function PathBar({ path }: { readonly path: readonly PathSegmentModel[] }
         {path.map((segment, index) => (
           // eslint-disable-next-line @eslint-react/no-array-index-key -- a path may repeat a name
           <li key={`${index}-${segment.name}`}>
-            <span className="mk-path-name">{segment.name}</span>
+            <span className={index === last ? 'mk-path-name mk-path-current' : 'mk-path-name'}>{segment.name}</span>
           </li>
         ))}
         <li>

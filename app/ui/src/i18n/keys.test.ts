@@ -20,20 +20,24 @@ const sourceFiles = (dir: string): readonly string[] =>
     return entry.isDirectory() ? sourceFiles(path) : isSource(path) ? [path] : [];
   });
 
+const english: Readonly<Record<string, string>> = en;
+
+/** A plural key is used through its base: the base stands for its `.one` and `.other` forms. */
+const withPluralForms = (key: string): readonly string[] =>
+  `${key}.other` in english ? [`${key}.one`, `${key}.other`] : [key];
+
 const usedKeys = (): ReadonlySet<string> =>
   new Set(
     sourceFiles(SRC).flatMap(
       (file) =>
         readFileSync(file, 'utf8')
           .match(/'ui\.[\w.-]+'/g)
-          ?.map((literal) => literal.slice(1, -1)) ?? [],
+          ?.flatMap((literal) => withPluralForms(literal.slice(1, -1))) ?? [],
     ),
   );
 
 const localeFiles = (): readonly string[] =>
   readdirSync(join(SRC, 'locales')).filter((name) => name.endsWith('.json') && name !== 'en.json');
-
-const english: Readonly<Record<string, string>> = en;
 
 describe('UI keys', () => {
   describe('negative cases', () => {
@@ -59,6 +63,14 @@ describe('UI keys', () => {
   });
 
   describe('positive cases', () => {
+    it('a plural key is used through its base', () => {
+      const used = usedKeys();
+
+      expect(used.has('ui.settings.search.matches.one')).toBe(true);
+      expect(used.has('ui.settings.search.matches.other')).toBe(true);
+      expect(used.has('ui.settings.search.matches')).toBe(false);
+    });
+
     it('every shipped translation passes the check', () => {
       for (const name of localeFiles()) {
         const translation = JSON.parse(readFileSync(join(SRC, 'locales', name), 'utf8')) as Record<string, string>;

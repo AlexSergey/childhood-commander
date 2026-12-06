@@ -187,9 +187,20 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   core's settings are `core.ui.theme` (default `modern`), `core.ui.locale` (default `system`) and `core.ui.divider`
   (the place of the divider between the panels in per mille, a number from 200 to 800, default 500, hidden: not shown
   on the settings screen), and a module declares its own as `<id>.<name>`.
+- **Sections and descriptions**: a core setting declares its section, a `CoreSection` (`General`: the theme and the
+  language; `Panels`: the hidden divider), and the schema refuses one without; a module's settings are listed in the
+  module's own section (`SettingSection::Module`) and may not be placed in a core one. `SettingsSchema::sections` lists
+  the sections that hold a shown setting, the core's in their order and then the modules', so a section with nothing
+  shown (today `Panels`) is not listed. Every setting has a description, `<key>.description`; a module with a shown
+  setting ships `<id>.module.name` and `<id>.module.description` for its section.
 - **A setting's view carries its resolved texts**: `get_settings` returns a `SettingView` per setting with its value,
-  its label and its options' labels as the core's `Text`, its problem, and whether it is shown, so the UI lists them
-  as given. The UI reads them once after `hello`; `SettingChanged` keeps its copy fresh.
+  its label, its description and its options' labels as the core's `Text`, its problem, the id of its section, and
+  whether it is shown. The `SettingsView` carries the ordered sections that list a shown setting (General, Panels,
+  then the modules) with their titles and descriptions, `readOnly`, and the file's `notice` in the core's words, so
+  the UI lists and words nothing of its own. A file that may not be written (`newer-version`, `unreadable`) is
+  `readOnly`, and the settings screen disables every control; a broken one stays editable, its notice saying the
+  defaults are in use. The UI reads them once after `hello`; `SettingChanged` keeps its copy
+  fresh.
 - **One bad value never costs the others**: it falls back to its default and is reported (`SettingProblem`). A file
   that fails the full decode, or holds a value that was skipped, is kept aside as `settings.broken.json` before
   anything overwrites it. An older file is migrated in memory; a file from a newer version is never written.
@@ -204,7 +215,7 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
 | `ipc/`    | the only module that calls the Tauri API: `COMMANDS`, one typed function per command, `CommandRefused` | —                                                              |
 | `i18n/`   | `t()`, plural forms, formats, the dictionary's context                                                 | any other layer (the generated types excepted)                 |
 | `state/`  | the client's copy of the core: a store fed by the events, `send` for commands (records a refusal)      | a theme, `app/`                                                |
-| `logic/`  | theme-free hooks (`usePanel`, `useKeymap`, `useActionBar`, `useOperation`, …): models and callbacks    | a theme, `app/`                                                |
+| `logic/`  | theme-free hooks (`usePanel`, `useKeymap`, `useActionBar`, `useSettingsModel`, …): models, callbacks   | a theme, `app/`                                                |
 | `kit/`    | the contract: `ThemeKit`, the props of every component a theme draws, `KitProvider`, `useKit()`        | `ipc/`, `state/`, `app/`, `themes/`; `logic/` but as types     |
 | `themes/` | one folder per kit (`modern/`): its components and tokens in layers (`tokens/primitive`, `semantic`, `motion`, `base/typography`; colours only in `primitive.css`); a theme only draws | `ipc/`, `state/`, `app/`, another theme; `logic/` but as types |
 | `app/`    | the composition: picks the kit by the theme setting, lays out the screen through it                    | —                                                              |
@@ -222,17 +233,29 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
 - **The window** is one 1200 × 760 window, at least 900 × 600, with an overlay title bar (`titleBarStyle: Overlay`,
   the title hidden, the traffic lights at 16, 18): the kit draws a 40 px title strip marked `data-tauri-drag-region`,
   which drags the window, with the app's name in the middle and the settings button at the right.
-- **The kit contract** (`kit/contract.ts`) holds, besides the panels and the module views, the `settingsButton` of the
-  `Frame` and the `SettingsSheet`: the settings screen over the panels, opened by the button or `⌘,`, its rows built by
-  `useSettings` from the core's `SettingView`s (a segmented choice, a toggle), closed by `Escape`, which gives the focus
-  back.
+- **The kit contract** (`kit/contract.ts`) holds, besides the panels and the module views, the `Frame`'s `settings` slot
+  and `settingsButton` (the gear, a toggle shown pressed while the settings are open) and the `SettingsScreen`. The
+  screen is a full-window section opened by the gear or `⌘,` (both do nothing while the settings are not loaded): the
+  frame draws it in place of the panels, which stay mounted and laid out, `inert` and hidden, with the action bar (its
+  strip stays empty), so the lists keep their scroll and no row is asked for. Its model, `useSettingsModel`
+  (`logic/use-settings.ts`), is built from the core's `SettingsView` and holds only the query and the current section:
+  the sections in the core's order, a row per shown setting with its description and control (a segmented choice, a
+  select, a switch), the file's notice, every control disabled when the file is read-only. The search is the pure
+  `logic/settings-search.ts`: a section is kept when its title or a row's label or description holds the query, case
+  ignored, and the found runs are marked. `Escape` with a query clears it and focuses the search field, wherever the
+  focus is on the screen; Back or `Escape` with an empty query closes it and gives the focus back to what had it (the
+  body after `⌘,`, see the known issues).
 - **The virtual list**: the panel's list is a scroller with a block of `total` rows' height; it draws only the rows of
   the core's window, shifted into place. `kit/virtual-range.ts` (pure arithmetic every kit may share) turns the scroll
   offset into the range of rows to ask for, and the kit sends `show_rows` on every change of it.
 - **The modern kit's tokens in two layers**: `tokens/primitive.css` holds every colour value, `tokens/semantic.css` the
-  tokens the components read (surfaces, text, lines, the `--list-*` group of the file list, sizes), with `motion.css`
-  and `base/typography.css` beside them. Tests check every text pair at WCAG AA, that no component writes a colour or a
-  raw length, and that every CSS file stays within the Safari 16 baseline.
+  tokens the components read (surfaces, text, lines, the `--list-*` group of the file list, sizes) and the depth: the
+  sheen laid over raised fills, the elevation triplets (`--elevation-N-surface`, `-border`, `-shadow`), the sidebar and
+  tile surfaces, the fading separators and the glows (all `none` under `prefers-contrast: more`; a glow is always the
+  only shadow of a pseudo-element faded by `opacity`), with `motion.css` (the durations, easings, press scale and
+  distances, all at rest under reduced motion) and `base/typography.css` (the type scale: `--type-<step>-size`,
+  `-line`, `-weight`, `-tracking`, label to title-2) beside them. Tests check every text pair at WCAG AA, that no
+  component writes a colour or a raw length, and that every CSS file stays within the Safari 16 baseline.
 - `ipc/mock.ts` replaces the core in unit tests, `e2e/core-mock.ts` in the browser. The window's Content Security
   Policy (`app/tauri/tauri.conf.json`) allows no remote origin; `vite preview` serves the built page with the same
   policy, so a breach fails the e2e tests.

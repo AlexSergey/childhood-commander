@@ -7,7 +7,7 @@ import type {
   EntryModel,
   ModuleViewModel,
   PanelModel,
-  SettingRowModel,
+  SettingsScreenModel,
   ZoneTabModel,
 } from '../logic/models';
 import type { ThemeName } from './theme-name';
@@ -46,10 +46,10 @@ export type FrameProps = {
   readonly notice: null | string;
   readonly operation: ReactNode;
   readonly right: ReactNode;
-  /** The settings sheet while it is open; `null` while it is closed. */
+  /** The settings screen while it is open, drawn in place of the panels and the action bar; `null` while closed. */
   readonly settings: ReactNode;
-  /** The button that opens the settings, at the right end of the window's strip. */
-  readonly settingsButton: { readonly label: string; readonly open: () => void };
+  /** The gear at the right end of the window's strip: shown pressed while the settings are open. */
+  readonly settingsButton: { readonly label: string; readonly press: () => void; readonly pressed: boolean };
   /** The app's name and version. */
   readonly title: string;
   readonly views: ReactNode;
@@ -67,11 +67,7 @@ export type ProgressProps = {
   readonly total: null | number;
 };
 
-export type SettingsSheetProps = {
-  readonly onClose: () => void;
-  readonly rows: readonly SettingRowModel[];
-  readonly title: string;
-};
+export type SettingsScreenProps = { readonly model: SettingsScreenModel };
 
 export type StatusBarProps = { readonly text: string };
 
@@ -89,7 +85,7 @@ export type ThemeKit = {
   readonly name: ThemeName;
   readonly Panel: ComponentType<PanelProps>;
   readonly Progress: ComponentType<ProgressProps>;
-  readonly SettingsSheet: ComponentType<SettingsSheetProps>;
+  readonly SettingsScreen: ComponentType<SettingsScreenProps>;
   readonly StatusBar: ComponentType<StatusBarProps>;
   readonly ZoneTabs: ComponentType<ZoneTabsProps>;
 };

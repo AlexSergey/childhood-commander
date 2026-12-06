@@ -11,6 +11,7 @@ export type ActionModel = {
 
 export type ChoiceControl = {
   readonly choose: (value: string) => void;
+  readonly disabled: boolean;
   readonly kind: 'choice';
   readonly options: readonly { readonly label: string; readonly value: string }[];
   readonly value: string;
@@ -94,13 +95,50 @@ export type PathSegmentModel = {
 
 export type SettingRowModel = {
   readonly control: ChoiceControl | ToggleControl;
+  /** One unmarked part when no query is active. */
+  readonly description: readonly TextPart[];
   readonly key: string;
-  readonly label: string;
+  readonly label: readonly TextPart[];
   /** What is wrong with the stored value, in the core's words; `null` when nothing. */
   readonly problem: null | string;
 };
 
+export type SettingsNoticeModel = { readonly text: string; readonly title: string };
+
+export type SettingsPageModel = {
+  readonly description: string;
+  readonly id: string;
+  /** While a query is active: the matching rows only, or all of them when the section is listed by its title alone. */
+  readonly rows: readonly SettingRowModel[];
+  readonly title: readonly TextPart[];
+};
+
+export type SettingsScreenModel = {
+  readonly close: () => void;
+  readonly notice: null | SettingsNoticeModel;
+  readonly page: null | SettingsPageModel;
+  readonly search: SettingsSearchModel;
+  /** Only the matching ones while a query is active. */
+  readonly sections: readonly SettingsSectionModel[];
+  readonly title: string;
+};
+
+export type SettingsSectionModel = {
+  readonly current: boolean;
+  readonly id: string;
+  readonly kind: 'core' | 'module';
+  /** While a query is active: its matching settings (0 when listed by its title alone); `null` otherwise. */
+  readonly matches: null | number;
+  /** Makes it current; the query stays. */
+  readonly open: () => void;
+  readonly title: string;
+};
+
+/** A run of a text; `mark` when the settings search found it. */
+export type TextPart = { readonly mark: boolean; readonly text: string };
+
 export type ToggleControl = {
+  readonly disabled: boolean;
   readonly kind: 'toggle';
   readonly set: (value: boolean) => void;
   readonly value: boolean;
@@ -125,4 +163,15 @@ export type ZoneTabModel = {
   readonly kind: ZoneKind;
   readonly name: string;
   readonly open: () => void;
+};
+
+type SettingsSearchModel = {
+  /** The trimmed query is not blank. */
+  readonly active: boolean;
+  readonly change: (query: string) => void;
+  /** "Esc clears the search." while active; `null` otherwise. */
+  readonly hint: null | string;
+  /** "Nothing matches “x”" when nothing matches; `null` otherwise. */
+  readonly nothing: null | string;
+  readonly query: string;
 };

@@ -8,6 +8,7 @@ import type {
   KeyBinding,
   PanelId,
   PanelView,
+  Refusal,
   SettingsView,
   Snapshot,
   Text,
@@ -26,7 +27,13 @@ const readLocale = (path: string): Dictionary =>
 export const dictionary = (): Dictionary => ({
   ...readLocale('../../../../crates/core/locales/en.json'),
   ...readLocale('../../../../modules/demo/locales/en.json'),
+  'demo.confirm.confirm': 'Move to the Trash',
+  'demo.confirm.question': 'Move these items to the Trash?',
+  'demo.confirm.title': 'Move to the Trash',
+  'demo.flag.description': 'A setting only the tests have.',
   'demo.flag.label': 'Demo flag',
+  'demo.module.description': 'What the demo module does.',
+  'demo.module.name': 'Demo',
 });
 
 export const text = (key: string, args: Text['args'] = {}): Text => ({ args, key });
@@ -47,8 +54,8 @@ export const entry = (id: number, kind: EntryView['kind'], name: string, over: P
 export const PARENT = entry(900, 'parent', '..');
 export const DOCUMENTS = entry(1, 'folder', 'Documents');
 export const PHOTOS = entry(2, 'folder', 'Photos');
-const NOTES = entry(3, 'file', 'notes.txt', { extension: 'txt', modified: 1_700_000_000, size: 120 });
-const README = entry(4, 'file', 'README.md', { extension: 'md', modified: 1_700_086_400, size: 2048 });
+export const NOTES = entry(3, 'file', 'notes.txt', { extension: 'txt', modified: 1_700_000_000, size: 120 });
+export const README = entry(4, 'file', 'README.md', { extension: 'md', modified: 1_700_086_400, size: 2048 });
 
 export const HOME = ['Users', 'me'];
 
@@ -138,6 +145,24 @@ export const settingsWithDivider = (divider: number): SettingsView => ({
     setting.key === 'core.ui.divider' ? { ...setting, value: divider } : setting,
   ),
 });
+
+/** The settings of a file the core cannot write to: a newer version's, or one it could not read. */
+export const readOnlySettings = (file: 'newer-version' | 'unreadable'): SettingsView => ({
+  ...settingsWithDivider(500),
+  file,
+  notice: { text: text('core.setting.file.read-only.text'), title: text(`core.setting.file.${file}.title`) },
+  readOnly: true,
+});
+
+/** The settings of a damaged file: the defaults are in use and what is changed is saved. */
+export const brokenSettings = (): SettingsView => ({
+  ...settingsWithDivider(500),
+  file: 'broken',
+  notice: { text: text('core.setting.file.broken.text'), title: text('core.setting.file.broken.title') },
+});
+
+/** The core's refusal of an update it cannot write. */
+export const localeRefused: Refusal = { code: 'settings-read-only', text: text('core.error.settings-read-only') };
 
 const changed = (panel: PanelId, view: PanelView): Event => ({ panel, type: 'panel-changed', view });
 

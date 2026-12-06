@@ -19,13 +19,19 @@ export function Confirm({ confirm, items, onCancel, onConfirm, question, tone }:
         ))}
       </ul>
       <div className="mk-confirm-buttons">
-        <button className="mk-button" data-default={danger ? '' : undefined} onClick={onCancel} type="button">
+        <button
+          className="mk-button"
+          data-default={danger ? '' : undefined}
+          data-variant="secondary"
+          onClick={onCancel}
+          type="button"
+        >
           {t('ui.kit.cancel')}
         </button>
         <button
           className="mk-button"
           data-default={danger ? undefined : ''}
-          data-tone={tone}
+          data-variant={danger ? 'danger' : 'primary'}
           onClick={onConfirm}
           type="button"
         >

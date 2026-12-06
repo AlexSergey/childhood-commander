@@ -7,7 +7,7 @@ export type {
   ModuleViewProps,
   PanelProps,
   ProgressProps,
-  SettingsSheetProps,
+  SettingsScreenProps,
   StatusBarProps,
   ThemeKit,
   ZoneTabsProps,

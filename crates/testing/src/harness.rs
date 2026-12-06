@@ -460,7 +460,7 @@ mod tests {
         }
     }
 
-    const KEYS: [&str; 17] = [
+    const KEYS: [&str; 20] = [
         "demo.action.erase.name",
         "demo.action.erase.description",
         "demo.action.touch.name",
@@ -476,6 +476,9 @@ mod tests {
         "demo.action.stray.name",
         "demo.action.stray.description",
         "demo.loud.label",
+        "demo.loud.description",
+        "demo.module.name",
+        "demo.module.description",
         "demo.view.title",
         "demo.view.body",
     ];

@@ -1,3 +1,4 @@
+/* eslint-disable testing-library/no-node-access -- the copy is hidden from assistive technology: the test reads the DOM */
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -61,6 +62,17 @@ describe('PathBar', () => {
 
       expect(path[1]?.open).toHaveBeenCalledTimes(1);
       expect(path[0]?.open).not.toHaveBeenCalled();
+    });
+
+    it('the copy measures the current folder in its own weight', () => {
+      show(segments(['Macintosh HD', 'Users', 'me']));
+
+      const copy = screen.getAllByRole('list', { hidden: true })[1] as HTMLElement;
+      const names = copy.querySelectorAll('.mk-path-name');
+
+      expect(names).toHaveLength(4);
+      expect(names[2]).toHaveClass('mk-path-current');
+      expect(names[0]).not.toHaveClass('mk-path-current');
     });
 
     it('the zone comes first', () => {

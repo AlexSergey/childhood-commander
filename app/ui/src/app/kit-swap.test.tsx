@@ -13,6 +13,7 @@ import {
   dictionary,
   events,
   FILE_ENTRIES,
+  readOnlySettingsView,
   settingsView,
   snapshot,
   text,
@@ -143,13 +144,17 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
       );
       expect(leftTabs).toHaveTextContent('400 kB free of 1 MB');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      const gear = screen.getByRole('button', { name: 'Settings' });
+      expect(gear).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(gear);
 
-      const sheet = within(screen.getByRole('dialog', { name: 'Settings' }));
-      expect(sheet.getByText('Language')).toBeInTheDocument();
-      expect(sheet.getByText('The stored value has the wrong type')).toBeInTheDocument();
-      fireEvent.click(sheet.getByRole('button', { name: 'Close' }));
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(gear).toHaveAttribute('aria-pressed', 'true');
+      const settings = within(screen.getByRole('region', { name: 'Settings' }));
+      expect(settings.getByRole('group', { name: 'Language' })).toBeInTheDocument();
+      fireEvent.click(settings.getByRole('button', { name: 'Demo' }));
+      expect(settings.getByText('The stored value has the wrong type')).toBeInTheDocument();
+      fireEvent.click(settings.getByRole('button', { name: 'Back to the panels' }));
+      expect(screen.queryByRole('region', { name: 'Settings' })).not.toBeInTheDocument();
 
       fireEvent.keyDown(document.body, { key: 'F2' });
 
@@ -360,7 +365,7 @@ describe('the kits together', () => {
         async () => {
           fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
           fireEvent.click(
-            within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('radio', { name: 'English' }),
+            within(screen.getByRole('region', { name: 'Settings' })).getByRole('radio', { name: 'English' }),
           );
           await waitFor(() => {
             expect(sent()).not.toEqual([]);
@@ -372,6 +377,53 @@ describe('the kits together', () => {
       expect(modern?.map((call) => call.command)).toEqual(['update_setting']);
       expect(modern?.[0]?.args).toEqual({ update: { key: 'core.ui.locale', value: 'en' } });
       expect(plain).toEqual(modern);
+    });
+
+    it('the settings screen of both kits from one model', async () => {
+      const drawn: unknown[] = [];
+
+      for (const [, kit] of KITS) {
+        const unmount = await show(kit, { getSettings: () => readOnlySettingsView });
+        fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+        const region = screen.getByRole('region', { name: 'Settings' });
+        fireEvent.change(within(region).getByRole('searchbox', { name: 'Search settings' }), {
+          target: { value: 'lang' },
+        });
+        const settings = within(region);
+
+        drawn.push({
+          // eslint-disable-next-line testing-library/no-node-access -- a mark has no role to query
+          marks: Array.from(region.querySelectorAll('mark'), (mark) => mark.textContent),
+          notice: settings.getByRole('status').textContent,
+          radios: ['System', 'English'].map((name) => [
+            name,
+            settings.getByRole('radio', { name }).matches(':disabled'),
+          ]),
+          rows: settings.getAllByRole('group').length,
+          sections: within(settings.getByRole('navigation'))
+            .getAllByRole('button')
+            .map((button) => ({
+              current: button.getAttribute('aria-current'),
+              text: button.textContent,
+            })),
+          title: settings.getByRole('heading', { level: 1 }).textContent,
+        });
+        unmount();
+      }
+
+      expect(drawn[0]).toEqual({
+        marks: ['Lang', 'lang'],
+        notice:
+          'The settings were saved by a newer version of the appThe settings cannot be changed now. Restart or update the app, then try again.',
+        radios: [
+          ['System', true],
+          ['English', true],
+        ],
+        rows: 1,
+        sections: [{ current: 'page', text: 'General1' }],
+        title: 'General',
+      });
+      expect(drawn[1]).toEqual(drawn[0]);
     });
 
     it('a module view pushed by the core is drawn and closed the same way', async () => {

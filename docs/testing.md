@@ -4,11 +4,13 @@ What every part is tested with, and the bars it must pass. Set up by plan
 [001](./plans/001-repository-setup/readme.md), ported from the reference project's setup; this page grows with each
 plan that adds tests.
 
-Measured on 2026-12-06 at the last commit of plan [003](./plans/003-base-ui/readme.md): 603 Rust tests (17 of them
-in `commander-e2e`), Rust line coverage 96.8 % (regions 96.8 %, functions 94.4 %); 375 UI unit tests in 40 files,
-99.3 % lines, 95.0 % branches, 100 % functions, 99.4 % statements; 84 Playwright tests (42 tests in each of 2
-browsers); 75 tests of the repository scripts. At the end of plan [002](./plans/002-base-architecture/readme.md): 475
-Rust tests, 178 UI unit tests, 24 Playwright tests, 74 tests of the scripts.
+Measured on 2026-12-06 at the last commit of plan [008](./plans/008-depth-and-settings/readme.md): 625 Rust tests (17 of
+them in `commander-e2e`), Rust line coverage 96.9 % (regions 96.9 %, functions 94.6 %); 494 UI unit tests in 47 files,
+99.4 % lines, 95.1 % branches, 100 % functions, 99.5 % statements; 140 Playwright tests (70 tests in each of 2
+browsers); 75 tests of the repository scripts. At the end of plan [003](./plans/003-base-ui/readme.md): 603 Rust tests,
+375 UI unit tests, 84 Playwright tests, 75 tests of the scripts; at the end of plan
+[002](./plans/002-base-architecture/readme.md): 475 Rust tests, 178 UI unit tests, 24 Playwright tests, 74 tests of the
+scripts.
 
 ## Bars
 
@@ -47,9 +49,11 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
 - **`crates/engine/tests/browsing.rs`** drives the engine through its public API on the fakes of the ports, and the
   shell's tests compose the app from a `Paths` of fixture folders: no test reaches the real home or data folder.
 - **`app/ui/src/themes/modern/tokens/`** holds the modern kit's token-use test (`usage.test.ts`: no colour outside
-  `primitive.css`, no component reading a primitive, no raw length but the 1 px hairline) and its contrast test
+  `primitive.css`, no component reading a primitive, no raw length but the 1 px hairline; every space a step of 4 px,
+  `--space-N-5` read as the half step; the type scale and the durations pinned) and its contrast test
   (`contrast.test.ts`: every text pair at 4.5:1, every mark at 3:1, normal and under `prefers-contrast: more`); the
-  colour arithmetic is `app/ui/src/test/contrast.ts`.
+  colour arithmetic is `app/ui/src/test/contrast.ts`, which reads plain colours, angled, positioned and radial
+  gradients and layered fills.
 - **The CSS guard**, `app/ui/src/test/css-guard.test.ts`, reads every CSS file of `src/` and fails on what the Safari
   16 baseline lacks (`color-mix()`, nesting, `@property`, `@starting-style`, `linear()` easing, an unprefixed
   `backdrop-filter`) and on motion that lays the page out again or transitions `all`; its rules are
@@ -113,14 +117,17 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   `window.__coreCalls`. Two projects:
   `webkit` (the reference engine: the app runs in WebKit on macOS) and `chromium`, both at 1200 × 760, in the time
   zone `UTC` and the locale `en-US`, so the date column is the same on every Mac. The specs: `smoke`, `demo`,
-  `navigation` (keys, paging, going up), `mouse` (clicks, the path, the tabs, the divider), `settings` (the sheet, its
-  keys, its focus) and `screens` (every screen of plan 003: the main window, empty, failed, loading, a folder of 100 000
-  entries the mock builds from the asked window, long names, the narrowest window); they share `e2e/open-browse.ts`. The
-  WebKit screenshots of `screens` and `settings` are the release's mockups ([`mockups/`](./mockups/README.md)).
-  Screenshots
-  live in `e2e/screenshots/<spec>/<theme>/<name>-<project>.png` (`demo.spec.ts/modern/`); the smoke spec, which
-  draws no theme of its own, omits the theme's folder. At most 50 pixels may differ, which absorbs anti-aliasing, not
-  a changed word.
+  `navigation` (keys, paging, going up), `mouse` (clicks, the path, the tabs, the divider), `settings` (the settings
+  screen: opened by the gear and `⌘,`, closed by Back and `Escape`, `Escape` clearing a query first, the focus given
+  back, the panels as they were, the keys and `show_rows` held while it is open; the search, its marks and `Enter`; a
+  read-only and a broken settings file; the 900 × 600 window) and `screens` (every screen in the new look: the main
+  window, its selection, its notice line, the dialogs and a running operation, empty, failed, loading, a folder of
+  100 000 entries the mock builds from the asked window, long names, the narrowest window; and, by computed styles,
+  nothing glowing under increased contrast with the focus ring still visible and nothing moving under reduced motion);
+  they share `e2e/open-browse.ts` and the settings fixtures of `e2e/fixtures/browse.ts`. The WebKit screenshots of
+  `screens`, `settings` and `demo` are the release's mockups ([`mockups/`](./mockups/README.md)). Screenshots live in
+  `e2e/screenshots/<spec>/<theme>/<name>-<project>.png` (`demo.spec.ts/modern/`); the smoke spec, which draws no theme
+  of its own, omits the theme's folder. At most 50 pixels may differ, which absorbs anti-aliasing, not a changed word.
 
 ## Golden files and generated bindings
 

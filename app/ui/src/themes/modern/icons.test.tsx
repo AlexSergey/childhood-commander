@@ -9,7 +9,20 @@ import { dictionary } from '../../test/fixtures';
 import { Icon, iconForEntry, iconForZone, type IconName } from './icons';
 import { modernKit } from './index';
 
-const names: readonly IconName[] = ['close', 'file', 'folder', 'gear', 'link', 'parent', 'startup-disk', 'volume'];
+const names: readonly IconName[] = [
+  'alert',
+  'chevron-down',
+  'chevron-left',
+  'close',
+  'file',
+  'folder',
+  'gear',
+  'link',
+  'parent',
+  'search',
+  'startup-disk',
+  'volume',
+];
 const entryKinds: readonly EntryKind[] = ['folder', 'file', 'link', 'parent'];
 const zoneKinds: readonly ZoneKind[] = ['startup-disk', 'volume', 'phone', 'remote'];
 

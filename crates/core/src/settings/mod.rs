@@ -11,7 +11,7 @@ pub use schema::{ResolvedSettings, SchemaError, SettingsSchema};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::ids::is_kebab_case;
+use crate::ids::{ModuleId, is_kebab_case};
 use crate::text::TextKey;
 use crate::texts;
 
@@ -98,14 +98,77 @@ pub enum SettingValue {
     Number(u32),
 }
 
+/// The section of the settings screen a core setting is listed in. A module's settings are listed in the module's
+/// own section. The settings screen lists the core's sections in the order of the variants.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CoreSection {
+    /// How the app looks and which language it speaks.
+    General,
+    /// How the two panels show folders.
+    Panels,
+}
+
+/// The section of a listed setting.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SettingSection {
+    /// A section of the core.
+    Core(CoreSection),
+    /// The section of a module.
+    Module(ModuleId),
+}
+
+impl SettingSection {
+    /// A `core.` key: its declared section, `None` without one; any other key: `Module` of the key's first segment,
+    /// `None` when that is not a module id.
+    pub fn of(descriptor: &SettingDescriptor) -> Option<SettingSection> {
+        let module = descriptor.key().module();
+        if module == "core" {
+            return descriptor.section().map(SettingSection::Core);
+        }
+        ModuleId::new(module).ok().map(SettingSection::Module)
+    }
+
+    /// `general`, `panels` or `module.<id>`.
+    pub fn id(&self) -> String {
+        match self {
+            SettingSection::Core(CoreSection::General) => "general".to_owned(),
+            SettingSection::Core(CoreSection::Panels) => "panels".to_owned(),
+            SettingSection::Module(module) => format!("module.{}", module.as_str()),
+        }
+    }
+
+    /// The text key of the section's title: a catalog key for a core section, `<id>.module.name` for a module.
+    pub fn title_key(&self) -> TextKey {
+        match self {
+            SettingSection::Core(CoreSection::General) => TextKey::core(texts::SETTING_SECTION_GENERAL_TITLE.as_str()),
+            SettingSection::Core(CoreSection::Panels) => TextKey::core(texts::SETTING_SECTION_PANELS_TITLE.as_str()),
+            SettingSection::Module(module) => TextKey::derived(format!("{}.module.name", module.as_str())),
+        }
+    }
+
+    /// The text key of the section's description.
+    pub fn description_key(&self) -> TextKey {
+        match self {
+            SettingSection::Core(CoreSection::General) => {
+                TextKey::core(texts::SETTING_SECTION_GENERAL_DESCRIPTION.as_str())
+            }
+            SettingSection::Core(CoreSection::Panels) => {
+                TextKey::core(texts::SETTING_SECTION_PANELS_DESCRIPTION.as_str())
+            }
+            SettingSection::Module(module) => TextKey::derived(format!("{}.module.description", module.as_str())),
+        }
+    }
+}
+
 /// A setting a module (or the core) declares. Its label is the text `<key>.label`, a choice's option
-/// `<key>.option.<value>`.
+/// `<key>.option.<value>`, its description `<key>.description`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SettingDescriptor {
     key: SettingKey,
     kind: SettingKind,
     default: SettingValue,
     shown: bool,
+    section: Option<CoreSection>,
 }
 
 impl SettingDescriptor {
@@ -130,7 +193,7 @@ impl SettingDescriptor {
         {
             return Err(SettingError::BadRange { key: key.0 });
         }
-        let descriptor = Self { key, kind, default, shown: true };
+        let descriptor = Self { key, kind, default, shown: true, section: None };
         if descriptor.check(&descriptor.default).is_err() {
             return Err(SettingError::DefaultDoesNotFit { key: descriptor.key.0 });
         }
@@ -142,6 +205,18 @@ impl SettingDescriptor {
     pub fn hidden(mut self) -> Self {
         self.shown = false;
         self
+    }
+
+    /// Places a core setting in a section of the settings screen.
+    #[must_use]
+    pub fn in_section(mut self, section: CoreSection) -> Self {
+        self.section = Some(section);
+        self
+    }
+
+    /// The core section the setting is placed in; `None` for a module's setting.
+    pub fn section(&self) -> Option<CoreSection> {
+        self.section
     }
 
     /// Whether the settings screen lists the setting: true unless `hidden` was called.
@@ -168,6 +243,11 @@ impl SettingDescriptor {
     pub fn label_key(&self) -> TextKey {
         // A setting key has two kebab-case segments at least, so `<key>.label` is a well-formed text key.
         TextKey::derived(format!("{}.label", self.key.0))
+    }
+
+    /// The text key of the setting's description: `<key>.description`.
+    pub fn description_key(&self) -> TextKey {
+        TextKey::derived(format!("{}.description", self.key.0))
     }
 
     /// The text key of a choice's option: `<key>.option.<value>`.
@@ -484,6 +564,13 @@ mod tests {
                 Err(SettingProblem::NotAnOption { key: "demo.mode".to_owned(), value: "c".to_owned() })
             );
         }
+
+        #[test]
+        fn a_core_key_without_a_section_has_no_section() {
+            let extra =
+                SettingDescriptor::new(key("core.ui.extra"), SettingKind::Toggle, SettingValue::Toggle(false)).unwrap();
+            assert_eq!(SettingSection::of(&extra), None);
+        }
     }
 
     mod positive {
@@ -655,6 +742,55 @@ mod tests {
             settings.values.insert("demo.flag".to_owned(), SettingValue::Toggle(true));
             store.save(&settings).unwrap();
             assert_eq!(store.load().unwrap(), settings);
+        }
+
+        fn flag() -> SettingDescriptor {
+            SettingDescriptor::new(
+                SettingKey::new("demo.flag").unwrap(),
+                SettingKind::Toggle,
+                SettingValue::Toggle(false),
+            )
+            .unwrap()
+        }
+
+        #[test]
+        fn a_module_setting_is_in_its_module_section() {
+            let demo = ModuleId::new("demo").unwrap();
+            assert_eq!(SettingSection::of(&flag()), Some(SettingSection::Module(demo)));
+        }
+
+        #[test]
+        fn section_ids_are_general_panels_and_module_dot_id() {
+            let demo = SettingSection::Module(ModuleId::new("demo").unwrap());
+            assert_eq!(SettingSection::Core(CoreSection::General).id(), "general");
+            assert_eq!(SettingSection::Core(CoreSection::Panels).id(), "panels");
+            assert_eq!(demo.id(), "module.demo");
+        }
+
+        #[test]
+        fn section_texts_follow_the_convention() {
+            let demo = SettingSection::Module(ModuleId::new("demo").unwrap());
+            assert_eq!(
+                SettingSection::Core(CoreSection::General).title_key().as_str(),
+                "core.setting.section.general.title"
+            );
+            assert_eq!(
+                SettingSection::Core(CoreSection::Panels).description_key().as_str(),
+                "core.setting.section.panels.description"
+            );
+            assert_eq!(demo.title_key().as_str(), "demo.module.name");
+            assert_eq!(demo.description_key().as_str(), "demo.module.description");
+        }
+
+        #[test]
+        fn the_description_key_is_the_key_dot_description() {
+            let theme = SettingDescriptor::new(
+                SettingKey::new("core.ui.theme").unwrap(),
+                SettingKind::Toggle,
+                SettingValue::Toggle(false),
+            )
+            .unwrap();
+            assert_eq!(theme.description_key().as_str(), "core.ui.theme.description");
         }
     }
 }

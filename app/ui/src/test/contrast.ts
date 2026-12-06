@@ -55,6 +55,64 @@ export const composite = (top: Rgba, under: Rgba): Rgba => ({
   r: top.r * top.a + under.r * (1 - top.a),
 });
 
+export type Tokens = ReadonlyMap<string, string>;
+
+/** The comma-separated parts of a value or of a function's arguments; commas inside parentheses stay. */
+const splitTopLevel = (value: string): readonly string[] => {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    const char = value[i];
+    if (char === '(') depth += 1;
+    else if (char === ')') depth -= 1;
+    else if (char === ',' && depth === 0) {
+      parts.push(value.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  parts.push(value.slice(start).trim());
+
+  return parts;
+};
+
+const gradient = /^(?:linear|radial)-gradient\((.*)\)$/s;
+
+const stopColour = (tokens: Tokens, stop: string): Rgba => {
+  const text = stop.replace(/(?:\s+-?[\d.]+(?:%|px)?)+$/, '').trim();
+  const reference = /^var\(\s*(--[\w-]+)\s*\)$/.exec(text);
+
+  return parseColour(reference?.[1] === undefined ? text : resolveToken(tokens, reference[1]));
+};
+
+const layerColours = (tokens: Tokens, layer: string): readonly Rgba[] => {
+  const reference = /^var\(\s*(--[\w-]+)\s*\)$/.exec(layer);
+  if (reference?.[1] !== undefined) return colours(tokens, reference[1]);
+  const inner = gradient.exec(layer)?.[1];
+  if (inner === undefined) return [parseColour(layer)];
+  const [first = '', ...rest] = splitTopLevel(inner);
+  const stops = /^(?:var\(|#|rgb)/.test(first) ? [first, ...rest] : rest;
+
+  return stops.map((stop) => stopColour(tokens, stop));
+};
+
+/**
+ * The colours a token is drawn in, one per stop: a colour is itself, `var()` is read through, a gradient gives its
+ * stops, a layered value composites each stop of an upper layer over each colour under it (the bottom layer must be
+ * opaque).
+ */
+export const colours = (tokens: Tokens, name: string): readonly Rgba[] => {
+  const layers = splitTopLevel(resolveToken(tokens, name));
+  const [bottom = '', ...upper] = [...layers].reverse();
+  const base = layerColours(tokens, bottom);
+  if (upper.length > 0 && base.some((c) => c.a !== 1)) throw new Error(`the bottom layer of ${name} is not opaque`);
+
+  return upper.reduce<readonly Rgba[]>(
+    (under, layer) => layerColours(tokens, layer).flatMap((top) => under.map((u) => composite(top, u))),
+    base,
+  );
+};
+
 const linear = (channel: number): number => {
   const c = channel / 255;
 

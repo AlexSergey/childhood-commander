@@ -32,6 +32,15 @@ const tabs = (): readonly HTMLElement[] => screen.getAllByRole('tab');
 
 describe('ZoneTabs', () => {
   describe('negative cases', () => {
+    it('only the current tab is raised', () => {
+      show();
+
+      const raised = tabs().filter((one) => one.classList.contains('mk-track-segment'));
+
+      expect(raised).toEqual([tabs()[1]]);
+      expect(raised[0]).toHaveAttribute('aria-selected', 'true');
+    });
+
     it('only the current tab is in the tab order', () => {
       show();
 
@@ -109,6 +118,14 @@ describe('ZoneTabs', () => {
       fireEvent.click(tabs()[2] as HTMLElement);
 
       expect(TABS[2]?.open).toHaveBeenCalledTimes(1);
+    });
+
+    it('the tabs sit in a track', () => {
+      show();
+
+      for (const one of tabs()) {
+        expect(one.closest('.mk-track')).not.toBeNull();
+      }
     });
 
     it('the free space is drawn after the tabs', () => {

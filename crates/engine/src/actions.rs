@@ -472,7 +472,7 @@ mod tests {
         fn the_module_gets_the_settings_defaults() {
             let key = SettingKey::new("demo.flag").unwrap();
             let flag = SettingDescriptor::new(key, SettingKind::Toggle, SettingValue::Toggle(true)).unwrap();
-            let json = r#"{"demo.action.peek.name": "n", "demo.action.peek.description": "d", "demo.flag.label": "l"}"#;
+            let json = r#"{"demo.action.peek.name": "n", "demo.action.peek.description": "d", "demo.flag.label": "l", "demo.flag.description": "f", "demo.module.name": "m", "demo.module.description": "e"}"#;
             let declared = peek().actions().to_vec();
             let descriptor =
                 ModuleDescriptor::new(ModuleId::new("demo").unwrap(), declared, vec![flag], &[], Locales::new(json))

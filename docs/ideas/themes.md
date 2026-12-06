@@ -16,4 +16,9 @@ tokens is not enough: the components themselves may change.
 - The text-mode theme likely needs a character grid, a bar of function keys and its own frame; the classic desktop
   theme a window with a toolbar. Each is designed anew, never copied from the products that inspired it
   ([`../restrictions/repository.md`](../restrictions/repository.md), "Clean room").
+- **The depth a theme sets** (plan [008](../plans/008-depth-and-settings/readme.md)): besides its colours, the modern
+  kit's semantic tokens hold the depth every kit draws in its own way — the sheen laid over raised fills
+  (`--surface-raised-sheen`, `--accent-sheen`), the elevation triplets (`--elevation-N-surface`, `-border`,
+  `-shadow`), the sidebar and tile surfaces, the fading separators (`--separator-line*`) and the glows (`--glow-*`,
+  `none` under increased contrast). A new theme sets these or draws flat, and passes the same contrast test.
 - Open: switching at runtime or on restart; whether a theme also brings its own default keymap.

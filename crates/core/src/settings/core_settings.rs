@@ -1,8 +1,8 @@
 //! The core's own settings: the theme, the language and the divider's position.
 
 use super::{
-    DEFAULT_THEME, DIVIDER_SETTING, LOCALE_SETTING, SYSTEM_LOCALE, SettingDescriptor, SettingKey, SettingKind,
-    SettingValue, THEME_SETTING,
+    CoreSection, DEFAULT_THEME, DIVIDER_SETTING, LOCALE_SETTING, SYSTEM_LOCALE, SettingDescriptor, SettingKey,
+    SettingKind, SettingValue, THEME_SETTING,
 };
 use crate::locale::shipped_locales;
 
@@ -17,14 +17,18 @@ const DEFAULT_DIVIDER: u32 = 500;
 pub fn core_settings() -> Vec<SettingDescriptor> {
     let choice = |key: &str, options: Vec<String>, default: &str| {
         let key = SettingKey::new(key).ok()?;
-        SettingDescriptor::new(key, SettingKind::Choice { options }, SettingValue::Text(default.to_owned())).ok()
+        SettingDescriptor::new(key, SettingKind::Choice { options }, SettingValue::Text(default.to_owned()))
+            .ok()
+            .map(|descriptor| descriptor.in_section(CoreSection::General))
     };
     let themes = THEMES.iter().map(|theme| (*theme).to_owned()).collect();
     let locales = std::iter::once(SYSTEM_LOCALE.to_owned()).chain(shipped_locales().into_iter().map(String::from));
     // The constants are well-formed; the tests below would catch a dropped setting.
     let divider = SettingKey::new(DIVIDER_SETTING).ok().and_then(|key| {
         let kind = SettingKind::Number { min: 200, max: 800 };
-        SettingDescriptor::new(key, kind, SettingValue::Number(DEFAULT_DIVIDER)).ok().map(SettingDescriptor::hidden)
+        SettingDescriptor::new(key, kind, SettingValue::Number(DEFAULT_DIVIDER))
+            .ok()
+            .map(|descriptor| descriptor.in_section(CoreSection::Panels).hidden())
     });
     [choice(THEME_SETTING, themes, DEFAULT_THEME), choice(LOCALE_SETTING, locales.collect(), SYSTEM_LOCALE), divider]
         .into_iter()
@@ -58,6 +62,21 @@ mod tests {
         fn the_core_declares_the_theme_the_locale_and_the_divider() {
             let keys: Vec<String> = core_settings().iter().map(|d| d.key().as_str().to_owned()).collect();
             assert_eq!(keys, [THEME_SETTING, LOCALE_SETTING, DIVIDER_SETTING]);
+        }
+
+        fn section_of(key: &str) -> Option<CoreSection> {
+            core_settings().iter().find(|d| d.key().as_str() == key).and_then(SettingDescriptor::section)
+        }
+
+        #[test]
+        fn the_theme_and_the_locale_are_in_general() {
+            assert_eq!(section_of(THEME_SETTING), Some(CoreSection::General));
+            assert_eq!(section_of(LOCALE_SETTING), Some(CoreSection::General));
+        }
+
+        #[test]
+        fn the_divider_is_in_panels() {
+            assert_eq!(section_of(DIVIDER_SETTING), Some(CoreSection::Panels));
         }
 
         #[test]

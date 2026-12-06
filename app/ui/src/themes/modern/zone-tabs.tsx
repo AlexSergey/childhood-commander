@@ -50,25 +50,27 @@ export function ZoneTabs({ freeSpace, tabs }: ZoneTabsProps): ReactElement {
   return (
     // eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- the focus is on the tabs, the list only routes their keys
     <div aria-label={t('ui.kit.zones')} className="mk-zones" onKeyDown={onKeyDown} role="tablist">
-      {tabs.map((tab, index) => (
-        <button
-          aria-current={tab.current ? 'true' : undefined}
-          aria-selected={tab.current}
-          className="mk-zone"
-          data-kind={tab.kind}
-          key={tab.id}
-          onClick={tab.open}
-          ref={(button) => {
-            tabsRef.current[index] = button;
-          }}
-          role="tab"
-          tabIndex={index === current ? 0 : -1}
-          type="button"
-        >
-          <Icon name={iconForZone(tab.kind)} />
-          {tab.name}
-        </button>
-      ))}
+      <div className="mk-track">
+        {tabs.map((tab, index) => (
+          <button
+            aria-current={tab.current ? 'true' : undefined}
+            aria-selected={tab.current}
+            className={tab.current ? 'mk-zone mk-track-segment' : 'mk-zone'}
+            data-kind={tab.kind}
+            key={tab.id}
+            onClick={tab.open}
+            ref={(button) => {
+              tabsRef.current[index] = button;
+            }}
+            role="tab"
+            tabIndex={index === current ? 0 : -1}
+            type="button"
+          >
+            <Icon name={iconForZone(tab.kind)} />
+            {tab.name}
+          </button>
+        ))}
+      </div>
       {freeSpace === null ? null : <span className="mk-zones-space">{freeSpace}</span>}
     </div>
   );

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { ThemeKit } from '../kit';
@@ -7,7 +7,7 @@ import { I18nProvider } from '../i18n';
 import { calls, mockCore } from '../ipc/mock';
 import { KitProvider } from '../kit';
 import { CoreContext, createCoreStore } from '../state/store';
-import { appInfo, dictionary, settingsView, snapshot } from '../test/fixtures';
+import { appInfo, dictionary, events, settingsView, snapshot } from '../test/fixtures';
 import { plainKit } from '../test/plain-kit';
 import { modernKit } from '../themes/modern';
 import { Screen } from './screen';
@@ -69,44 +69,99 @@ describe('Screen', () => {
       expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     });
 
-    it('keys do not reach the core while the sheet is open', () => {
+    it('keys do not reach the core while the settings are open', () => {
       mockCore({});
       show(started(), null, modernKit);
       fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      const settings = screen.getByRole('region', { name: 'Settings' });
 
       fireEvent.keyDown(document.body, { key: 'ArrowDown' });
       fireEvent.keyDown(document.body, { key: ',', metaKey: true });
+      fireEvent.keyDown(within(settings).getByRole('button', { name: 'Back to the panels' }), { key: 'ArrowDown' });
+      fireEvent.keyDown(within(settings).getByRole('button', { name: 'General' }), { key: 'ArrowDown' });
 
       expect(calls()).toEqual([]);
     });
 
-    it('with the settings refused at the start the sheet opens empty and closes on Escape', () => {
+    it('with the settings refused at the start the gear opens nothing and the keys still reach the core', () => {
+      mockCore({ moveCursor: () => undefined });
       show(started(false), null, modernKit);
+      const gear = screen.getByRole('button', { name: 'Settings' });
 
-      fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-      const dialog = screen.getByRole('dialog', { name: 'Settings' });
+      fireEvent.click(gear);
 
-      expect(within(dialog).queryByRole('listitem')).not.toBeInTheDocument();
-      expect(within(dialog).getByRole('button', { name: 'Close' })).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Settings' })).not.toBeInTheDocument();
+      expect(gear).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByRole('main')).not.toHaveAttribute('inert');
 
-      fireEvent.keyDown(dialog, { key: 'Escape' });
+      fireEvent.keyDown(document.body, { key: 'ArrowDown' });
 
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(calls().map((call) => call.command)).toEqual(['move_cursor']);
     });
 
-    it('opening the sheet sends no command', () => {
+    it('a press while the settings load is not remembered: they do not appear by themselves once loaded', () => {
+      mockCore({});
+      const store = started(false);
+      show(store, null, modernKit);
+      const gear = screen.getByRole('button', { name: 'Settings' });
+
+      fireEvent.click(gear);
+      fireEvent.keyDown(document.body, { key: ',', metaKey: true });
+      act(() => {
+        store.dispatch({ settings: settingsView, type: 'settings-loaded' });
+      });
+
+      expect(screen.queryByRole('region', { name: 'Settings' })).not.toBeInTheDocument();
+      expect(gear).toHaveAttribute('aria-pressed', 'false');
+
+      fireEvent.click(gear);
+
+      expect(screen.getByRole('region', { name: 'Settings' })).toBeInTheDocument();
+      expect(gear).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('opening the settings sends no command', () => {
       mockCore({});
       show(started());
 
       fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
 
+      expect(screen.getByRole('region', { name: 'Settings' })).toBeInTheDocument();
       expect(calls()).toEqual([]);
     });
 
-    it('draws no sheet before the button is used', () => {
+    it('draws no settings before the gear is used', () => {
       show(started());
 
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Settings' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('Escape in a module view over the settings closes the view and leaves the settings open', () => {
+      mockCore({ closeView: () => undefined });
+      const store = started();
+      show(store, null, modernKit);
+      fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      act(() => {
+        store.dispatch(events.moduleShows);
+      });
+
+      fireEvent.keyDown(screen.getByRole('dialog', { name: 'demo.view.title' }), { key: 'Escape' });
+
+      expect(calls().map((call) => call.command)).toEqual(['close_view']);
+      expect(screen.getByRole('region', { name: 'Settings' })).toBeInTheDocument();
+    });
+
+    it('Escape with a query clears the query and leaves the settings open', () => {
+      show(started(), null, modernKit);
+      fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      const search = screen.getByRole('searchbox', { name: 'Search settings' });
+      fireEvent.change(search, { target: { value: 'lang' } });
+
+      fireEvent.keyDown(search, { key: 'Escape' });
+
+      expect(search).toHaveValue('');
+      expect(screen.getByRole('region', { name: 'Settings' })).toBeInTheDocument();
     });
   });
 
@@ -126,41 +181,67 @@ describe('Screen', () => {
       expect(screen.getByRole('status')).toHaveTextContent('The theme failed');
     });
 
-    it('the button opens the sheet with the settings', () => {
-      show(started());
+    it('the gear toggles the settings', () => {
+      show(started(), null, modernKit);
+      const gear = screen.getByRole('button', { name: 'Settings' });
 
-      fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      fireEvent.click(gear);
 
-      const dialog = screen.getByRole('dialog', { name: 'Settings' });
-      expect(within(dialog).getByText('Language')).toBeInTheDocument();
-      expect(within(dialog).getByText('Demo flag')).toBeInTheDocument();
-      expect(within(dialog).queryByText('Divider position')).not.toBeInTheDocument();
+      const settings = screen.getByRole('region', { name: 'Settings' });
+      expect(within(settings).getByText('Language')).toBeInTheDocument();
+      expect(within(settings).queryByText('Divider position')).not.toBeInTheDocument();
+      expect(gear).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('main', { hidden: true })).toHaveAttribute('inert');
+
+      fireEvent.click(gear);
+
+      expect(screen.queryByRole('region', { name: 'Settings' })).not.toBeInTheDocument();
+      expect(gear).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByRole('main')).not.toHaveAttribute('inert');
     });
 
-    it('command-comma opens the sheet', () => {
+    it('⌘, opens the settings', () => {
       show(started());
 
       fireEvent.keyDown(document.body, { key: ',', metaKey: true });
 
-      expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Settings' })).toBeInTheDocument();
     });
 
-    it('Escape and the close button close it and give the focus back to the button', () => {
+    it('the settings screen starts fresh on every opening', () => {
       show(started(), null, modernKit);
-      const button = screen.getByRole('button', { name: 'Settings' });
-      button.focus();
+      const gear = screen.getByRole('button', { name: 'Settings' });
+      fireEvent.click(gear);
+      fireEvent.click(screen.getByRole('button', { name: 'Demo' }));
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Search settings' }), { target: { value: 'flag' } });
 
-      fireEvent.click(button);
-      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      expect(screen.getByRole('button', { name: /Demo/ })).toHaveAttribute('aria-current', 'page');
 
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      expect(button).toHaveFocus();
+      fireEvent.click(screen.getByRole('button', { name: 'Back to the panels' }));
+      fireEvent.click(gear);
 
-      fireEvent.click(button);
-      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      expect(screen.getByRole('button', { name: 'General' })).toHaveAttribute('aria-current', 'page');
+      expect(screen.getByRole('searchbox', { name: 'Search settings' })).toHaveValue('');
+    });
 
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      expect(button).toHaveFocus();
+    it('Escape and the Back button close it and give the focus back to the gear', () => {
+      show(started(), null, modernKit);
+      const gear = screen.getByRole('button', { name: 'Settings' });
+
+      fireEvent.click(gear);
+
+      expect(screen.getByRole('searchbox', { name: 'Search settings' })).toHaveFocus();
+
+      fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search settings' }), { key: 'Escape' });
+
+      expect(screen.queryByRole('region', { name: 'Settings' })).not.toBeInTheDocument();
+      expect(gear).toHaveFocus();
+
+      fireEvent.click(gear);
+      fireEvent.click(screen.getByRole('button', { name: 'Back to the panels' }));
+
+      expect(screen.queryByRole('region', { name: 'Settings' })).not.toBeInTheDocument();
+      expect(gear).toHaveFocus();
     });
   });
 });
