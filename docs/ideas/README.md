@@ -58,3 +58,4 @@ One file per idea, `<topic>.md`:
 | [Viewing images: browse the folder, zoom](./image-viewer.md) | 2026-12-06 | user | the folder's pictures one after another, fit, 1:1, zoom and pan |
 | [Hidden files and folders](./hidden-files.md) | 2026-12-06 | user | a setting, on by default: hidden entries shown; the core filters |
 | [Viewing 3D models: 3DS with its textures](./3d-viewer.md) | 2026-12-06 | user | a 3D view on F3, textures found beside the model, OBJ and glTF too |
+| [Markdown rendered on F3](./markdown-viewer.md) | 2026-12-06 | user | Markdown shown as a document in the theme's look, with the source a key away |
