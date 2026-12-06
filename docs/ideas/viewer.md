@@ -32,7 +32,7 @@ user, 2026-12-04).
   that helps (2026-12-06); the plan checks which WebKit features the chosen formats really need, since a library's
   stated minimum may be only the oldest version it was tested on.
 - **Images** are browsed through the folder and zoomed: [image viewer](./image-viewer.md). **HTML** runs as a site:
-  [HTML as live sites](./html-viewer.md).
+  [HTML as live sites](./html-viewer.md). **3D models** with their textures: [3D viewer](./3d-viewer.md).
 - **Formats WebKit cannot play** (MKV, AVI, FLAC…): through the system's media frameworks or a bundled decoder under
   a permissive licence; decided by the plan, with rule 7 of [`../rules.md`](../rules.md) on licences.
 - **The architecture holds** (plan [002](../plans/002-base-architecture/00-design.md)): the core opens and reads the
