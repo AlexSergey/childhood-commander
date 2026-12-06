@@ -1,6 +1,6 @@
 # 007 — Sorting by the column tabs: design
 
-**Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** core, engine, ui, store, docs
+**Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-06 · **Modules:** core, engine, ui, store, docs
 
 ## Intent
 
@@ -22,7 +22,8 @@ The user's task (translated): "Draft plan 007: sorting through tabs in the panel
 ## Design
 
 - `Sort { key: Name | Extension | Size | Modified, direction }` in the core; `commander-core`'s `sort_for_panel`
-  (plan 001) grows into it. Folders stay before files in every sort (the classic behaviour), `..` always first.
+  (plan 001) grows into it. Folders stay before files in every sort (the classic behaviour), `..` always first,
+  unless the setting "Folders before files" is off: then folders and files sort together by the chosen key.
 - Names compared as Finder does: case ignored, numbers in names by value (`file 2` before `file 10`), the locale's
   rules (`Intl` is not available in the core: the comparison is our own, tested on Unicode names).
 - Size sorts folders by name (their size unknown until computed); Extension sorts by the extension, then the name.
@@ -40,8 +41,11 @@ The user's answers of 2026-12-04 (the recommended ones, and one addition on plan
 
 1. **"Tabs" are the column headers** that sort the panel; tabs of folders in a panel would be a plan of their own.
 2. **Numbers in names sort by value** (`file 2` before `file 10`), as Finder.
+3. **A setting mixes folders with files** (added 2026-12-06): "Folders before files", on by default; off, folders and
+   files sort together, `..` still first.
 
 ## Agent's calls (to check)
 
 1. The default sort is by name, ascending, folders first.
 2. A sort by size puts the largest first on the first click.
+3. "Folders before files" is one setting for both panels, on the settings screen of plan 008.

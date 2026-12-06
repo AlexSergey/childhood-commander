@@ -1,6 +1,6 @@
 # 007 — Sorting by the column tabs
 
-**Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** core, engine, ui, store, docs
+**Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-06 · **Modules:** core, engine, ui, store, docs
 
 ## Goal
 
@@ -16,6 +16,7 @@ Written after the design is approved.
 - A click or a key sorts the panel; the cursor stays on its entry.
 - Each panel's sort survives a restart.
 - Names sort as in Finder, numbers by value.
+- With "Folders before files" off, folders and files sort together.
 - `npm run pre-push` passes; the docs describe what was built.
 
 ## Conclusions

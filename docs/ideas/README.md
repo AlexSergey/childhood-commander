@@ -28,18 +28,23 @@ One file per idea, `<topic>.md`:
 
 ## Ideas
 
-| Idea                                                                              | Since      | From | What                                                                                    |
-| --------------------------------------------------------------------------------- | ---------- | ---- | --------------------------------------------------------------------------------------- |
-| [Themes in the style of the classic file managers](./themes.md)                   | 2026-12-04 | user | text-mode, classic desktop and modern themes; the kit is laid by plan 002               |
-| [More languages](./more-languages.md)                                             | 2026-12-04 | user | languages beyond English; the dictionaries are laid by plan 002                         |
-| [Drag and drop with other apps, as in Finder](./drag-and-drop-with-other-apps.md) | 2026-12-04 | user | drag entries out to any app (a browser, a mail) and drop files in, with no limits       |
-| [Hotkeys: the classic two-panel key layout, as a module](./hotkeys.md)            | 2026-12-04 | user | a hotkeys module owning the keymap; the classic layout by default, ⌘ keys too           |
-| [The viewer on F3: video, audio, documents and the rest](./viewer.md)             | 2026-12-04 | user | a player with every control and covers, office documents, images, text, hex             |
-| [A real terminal under the panels](./terminal-under-the-panels.md)                | 2026-12-04 | user | the user's own shell and configuration in a terminal under the panels, tied to them     |
-| [Android phones as folders](./android-devices.md)                                 | 2026-12-04 | user | the most important idea: connect Android phones and work with them as folders, over USB |
-| [Connecting places: drives, cards, servers](./connections.md)                     | 2026-12-04 | user | flash drives, cards, disks and FTP (then SFTP, WebDAV, SMB) as zones of the panels      |
-| [Secure storage for passwords](./secure-storage.md)                               | 2026-12-04 | user | passwords of connections in the macOS Keychain, never in plain text                     |
-| [View modes: list, tree, tiles](./view-modes.md)                                  | 2026-12-04 | user | a tree and tiles with thumbnails beside the first list view, per panel                  |
-| [Colour schemes for the file list](./file-list-colour-schemes.md)                 | 2026-12-04 | user | editor-like colour schemes for the panels' lists, apart from the window's theme         |
-| [Quick view in the other panel](./quick-view-in-the-other-panel.md)               | 2026-12-04 | user | the other panel shows the content of the file under the cursor and follows it           |
-| [Editing files: code and text](./editor.md)                                       | 2026-12-04 | user | an editor on F4 with highlighting for popular languages, search, keys and navigation    |
+| Idea                                                                              | Since      | From | What                                                                                       |
+| --------------------------------------------------------------------------------- | ---------- | ---- | ------------------------------------------------------------------------------------------ |
+| [Themes in the style of the classic file managers](./themes.md)                   | 2026-12-04 | user | text-mode, classic desktop and modern themes; the kit is laid by plan 002                  |
+| [More languages](./more-languages.md)                                             | 2026-12-04 | user | languages beyond English; the dictionaries are laid by plan 002                            |
+| [Drag and drop with other apps, as in Finder](./drag-and-drop-with-other-apps.md) | 2026-12-04 | user | drag entries out to any app (a browser, a mail) and drop files in, with no limits          |
+| [Hotkeys: the classic two-panel key layout, as a module](./hotkeys.md)            | 2026-12-04 | user | a hotkeys module owning the keymap; the classic layout by default, ⌘ keys too              |
+| [The viewer on F3: video, audio, documents and the rest](./viewer.md)             | 2026-12-04 | user | a player with every control and covers, office documents, images, text, hex                |
+| [A real terminal under the panels](./terminal-under-the-panels.md)                | 2026-12-04 | user | the user's own shell and configuration in a terminal under the panels, tied to them        |
+| [Android phones as folders](./android-devices.md)                                 | 2026-12-04 | user | the most important idea: connect Android phones and work with them as folders, over USB    |
+| [Connecting places: drives, cards, servers](./connections.md)                     | 2026-12-04 | user | flash drives, cards, disks and FTP (then SFTP, WebDAV, SMB) as zones of the panels         |
+| [Secure storage for passwords](./secure-storage.md)                               | 2026-12-04 | user | passwords of connections in the macOS Keychain, never in plain text                        |
+| [View modes: list, tree, tiles](./view-modes.md)                                  | 2026-12-04 | user | a tree and tiles with thumbnails beside the first list view, per panel                     |
+| [Colour schemes for the file list](./file-list-colour-schemes.md)                 | 2026-12-04 | user | editor-like colour schemes for the panels' lists, apart from the window's theme            |
+| [Quick view in the other panel](./quick-view-in-the-other-panel.md)               | 2026-12-04 | user | the other panel shows the content of the file under the cursor and follows it              |
+| [Editing files: code and text](./editor.md)                                       | 2026-12-04 | user | an editor on F4 with highlighting for popular languages, search, keys and navigation       |
+| [Search: by name, by content, by regular expression](./search.md)                 | 2026-12-06 | user | name patterns, text or regex in the content, narrowed by size and date, results as a panel |
+| [Selection: by key, by pattern, by comparing the panels](./selection.md)          | 2026-12-06 | user | Space selects and moves on, by pattern, compare the panels, save to a file                 |
+| [The macOS menu bar](./app-menu.md)                                               | 2026-12-06 | user | every command in the app's menu bar, built from the modules' actions and keys              |
+| [Sorting: folders mixed with files](./sorting-options.md)                         | 2026-12-06 | user | taken up by plan 007: a setting to sort folders and files together                         |
+| [Synchronise folders](./synchronise-folders.md) | 2026-12-06 | user | compare two folder trees and copy the differences, after the user checks the list |
