@@ -29,6 +29,8 @@ is the standard for the setup).
   (`CARGO_TARGET_DIR=../childhood-commander/target`, an absolute path in agents' briefs): two checkouts building into
   one `target/` at the same time overwrite each other's crates. Otherwise the worktree uses its own `target/`, removed
   with the worktree.
+- A plan's worktree is removed right after its squash-merge (`git worktree remove ../childhood-commander-NNN`); only
+  the branch is kept (the user's decision of 2026-12-06).
 
 ## Pushing
 
