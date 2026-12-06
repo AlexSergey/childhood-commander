@@ -54,7 +54,7 @@ One file per idea, `<topic>.md`:
 | [Folder tabs in the panels](./folder-tabs.md) | 2026-12-06 | user | tabs of folders over each panel, locked tabs, kept between launches |
 | [Favourite folders and history](./favourites-and-history.md) | 2026-12-06 | user | favourites, back and forward, recent folders, go to folder |
 | [Undo of file operations](./undo.md) | 2026-12-06 | user | a journal of operations; undo checked against the disk, never overwriting |
-| [HTML files as live sites on F3](./html-viewer.md) | 2026-12-06 | user | an HTML file runs as a site in an isolated frame, offline by default |
+| [HTML files rendered on F3](./html-viewer.md) | 2026-12-06 | user | an HTML page drawn in an isolated frame, no JavaScript, remote images on request |
 | [Viewing images: browse the folder, zoom](./image-viewer.md) | 2026-12-06 | user | the folder's pictures one after another, fit, 1:1, zoom and pan |
 | [Hidden files and folders](./hidden-files.md) | 2026-12-06 | user | a setting, on by default: hidden entries shown; the core filters |
 | [Viewing 3D models: 3DS with its textures](./3d-viewer.md) | 2026-12-06 | user | a 3D view on F3, textures found beside the model, OBJ and glTF too |

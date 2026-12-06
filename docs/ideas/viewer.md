@@ -31,8 +31,9 @@ user, 2026-12-04).
   at a time, or used as a source of ideas for our own renderers; decided by the module's plan. The user is open to raising the app's minimum macOS if
   that helps (2026-12-06); the plan checks which WebKit features the chosen formats really need, since a library's
   stated minimum may be only the oldest version it was tested on.
-- **Images** are browsed through the folder and zoomed: [image viewer](./image-viewer.md). **HTML** runs as a site:
-  [HTML as live sites](./html-viewer.md). **3D models** with their textures: [3D viewer](./3d-viewer.md). **Markdown** rendered: [Markdown viewer](./markdown-viewer.md).
+- **Their own ideas**: images browsed through the folder and zoomed ([image viewer](./image-viewer.md)); HTML
+  rendered with no JavaScript ([HTML viewer](./html-viewer.md)); Markdown rendered in the theme's look
+  ([Markdown viewer](./markdown-viewer.md)); 3D models with their textures ([3D viewer](./3d-viewer.md)).
 - **Formats WebKit cannot play** (MKV, AVI, FLAC…): through the system's media frameworks or a bundled decoder under
   a permissive licence; decided by the plan, with rule 7 of [`../rules.md`](../rules.md) on licences.
 - **The architecture holds** (plan [002](../plans/002-base-architecture/00-design.md)): the core opens and reads the
