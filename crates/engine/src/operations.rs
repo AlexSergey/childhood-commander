@@ -273,7 +273,14 @@ mod tests {
             next_event(&setup.events, is_ready);
         }
         assert!(setup.engine.wait_idle(GUARD));
+        off_the_parent_row(&setup);
         setup
+    }
+
+    /// The home folder lists the parent row first and the cursor starts on it; actions need a real entry.
+    fn off_the_parent_row(setup: &Setup) {
+        setup.engine.move_cursor(PanelId::Left, CursorMove::Next).unwrap();
+        next_event(&setup.events, |event| matches!(event, Event::PanelChanged { panel: PanelId::Left, .. }));
     }
 
     fn next_finished(events: &Receiver<Event>) -> (OperationId, OperationOutcome) {
@@ -421,7 +428,7 @@ mod tests {
             });
             let setup = ready(vec![Box::new(module)], Arc::clone(&operations));
             setup.engine.run_action(&go(), PanelId::Left).unwrap();
-            let docs = setup.engine.snapshot().unwrap().left.entries[0].id;
+            let docs = setup.engine.snapshot().unwrap().left.rows.entries[1].id;
             setup.engine.open_entry(PanelId::Left, docs).unwrap();
             next_event(&setup.events, is_ready);
 
@@ -521,6 +528,7 @@ mod tests {
                 next_event(&setup.events, is_ready);
             }
             assert!(setup.engine.wait_idle(GUARD));
+            off_the_parent_row(&setup);
 
             setup.engine.run_action(&go(), PanelId::Left).unwrap();
             assert_eq!(next_finished(&setup.events).1, outcome);
@@ -601,7 +609,7 @@ mod tests {
         fn a_finished_operation_lists_the_touched_panels_again() {
             let operations = Arc::new(RecordingOperations::new());
             let setup = ready(delete_cursor(), operations);
-            let docs = setup.engine.snapshot().unwrap().right.entries[0].id;
+            let docs = setup.engine.snapshot().unwrap().right.rows.entries[1].id;
             setup.engine.open_entry(PanelId::Right, docs).unwrap();
             next_event(&setup.events, is_ready);
             assert!(setup.engine.wait_idle(GUARD));
@@ -630,7 +638,7 @@ mod tests {
                 }),
                 Arc::new(RecordingOperations::new()),
             );
-            let docs = setup.engine.snapshot().unwrap().right.entries[0].id;
+            let docs = setup.engine.snapshot().unwrap().right.rows.entries[1].id;
             setup.engine.open_entry(PanelId::Right, docs).unwrap();
             next_event(&setup.events, is_ready);
             assert!(setup.engine.wait_idle(GUARD));

@@ -73,3 +73,29 @@ Every place where the code takes a shortcut or makes a non-obvious decision, and
 - **Where:** `app/tauri/src/commands.rs`.
 - **Why:** Tauri's command macro passes `State`, `Channel` and the inputs by value.
 - **If cleaned up:** taking references does not compile against the macro.
+
+## A volumes folder not watched is told on stderr
+
+- **What:** `compose` writes one line on stderr when `LocalZones` could not start its watcher on the volumes folder,
+  under `#[expect(clippy::print_stderr, reason = "...")]`: the one print outside tests.
+- **Where:** `app/tauri/src/compose.rs`.
+- **Why:** the workspace has no log crate yet; the app still works without live mounts, but someone should be told.
+- **If cleaned up:** removing the line hides a watcher that silently does not run; removing the `expect` fails Clippy.
+
+## The divider's grid tracks are whole per mille
+
+- **What:** the frame's columns are `minmax(0, <left>fr)` and `minmax(0, <1000 − left>fr)` in whole per mille, not two
+  fractions that add up to one.
+- **Where:** `app/ui/src/themes/modern/frame.tsx`.
+- **Why:** two fractions may add up to just under 1, and a grid with less than one `fr` in all leaves a sliver of the
+  width unused.
+- **If cleaned up:** "simplifying" to `<f>fr` and `<1 − f>fr` brings back a gap at the window's right edge.
+
+## The huge folder's row rule is written twice in the UI e2e
+
+- **What:** the rule that builds a row of the 100 000-entry folder from its index is `hugeRow` in
+  `e2e/fixtures/huge-folder.ts` and again in the page's mock.
+- **Where:** `app/ui/e2e/fixtures/huge-folder.ts`, `app/ui/e2e/core-mock.ts`.
+- **Why:** the mock runs inside the page (`addInitScript`) and cannot import a module of the test.
+- **If cleaned up:** importing `hugeRow` into the mock breaks the init script; changing one copy alone makes the
+  huge-folder spec fail.

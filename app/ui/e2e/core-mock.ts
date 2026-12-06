@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import type { Event, Refusal } from '../src/ipc/bindings.generated';
+import type { EntryView, Event, PanelId, PanelView, Refusal } from '../src/ipc/bindings.generated';
 
 import { type CommandKey, COMMANDS } from '../src/ipc';
 
@@ -29,6 +29,21 @@ export const refusing = (refusal: Refusal): Scripted => ({ answer: null, pushes:
 export const coreCalls = (page: Page): Promise<readonly { args: unknown; command: string }[]> =>
   page.evaluate(() => (globalThis as unknown as { __coreCalls: { args: unknown; command: string }[] }).__coreCalls);
 
+// A folder too big to list in the test: `show_rows` is answered by a `panel-changed` whose rows are made in the page.
+type Windowed = {
+  readonly panel: PanelId;
+  readonly view: PanelView;
+  readonly windowed: true;
+};
+
+/**
+ * A command the core answers with the rows asked for by `panel`: `show_rows` pushes a `panel-changed` whose window is built from
+ * `first` and `count`, clamped to the view's `total` and to 256, as the engine does. A row is `file-NNNNNN.txt` with
+ * the size `index × 1 024` and a fixed date: the rule of `hugeRow` in fixtures/huge-folder.ts, which cannot be imported
+ * into the page.
+ */
+export const windowed = (panel: PanelId, view: PanelView): Windowed => ({ panel, view, windowed: true });
+
 const SUBSCRIBE = COMMANDS.subscribe;
 
 // The Rust core replaced in the browser, by the command keys of src/ipc/index.ts, injected before the page loads.
@@ -36,8 +51,11 @@ const SUBSCRIBE = COMMANDS.subscribe;
 // answered and its channel kept, so `pushEvent` can deliver the core's events to it; a scripted answer pushes its events
 // after it, and every command is recorded in `window.__coreCalls`.
 export const mockCore = async (page: Page, answers: Answers): Promise<void> => {
+  // `show_rows` and the two ways up are answered unless a spec gives its own answer: a kit never meets an unanswered
+  // command.
+  const answered: Answers = { openAncestor: null, openParent: null, showRows: null, ...answers };
   const table = Object.fromEntries(
-    (Object.keys(answers) as (keyof Answers)[]).map((key) => [COMMANDS[key], answers[key]]),
+    (Object.keys(answered) as (keyof Answers)[]).map((key) => [COMMANDS[key], answered[key]]),
   );
 
   await page.addInitScript(
@@ -75,7 +93,50 @@ export const mockCore = async (page: Page, answers: Answers): Promise<void> => {
             }
 
             const answer = byCommand[command] as
-              null | undefined | { answer: unknown; pushes: unknown[]; refusal: unknown; scripted: true };
+              | null
+              | undefined
+              | { answer: unknown; pushes: unknown[]; refusal: unknown; scripted: true }
+              | { panel: string; view: { total: number }; windowed: true };
+
+            if (typeof answer === 'object' && answer !== null && 'windowed' in answer) {
+              const { count, first, panel } = (args ?? {}) as unknown as {
+                count: number;
+                first: number;
+                panel: string;
+              };
+
+              // The other panel's rows are not the folder's: its window is not answered.
+              if (panel !== answer.panel) {
+                return Promise.resolve(null);
+              }
+
+              const start = Math.min(first, answer.view.total);
+              const length = Math.min(count, 256, answer.view.total - start);
+              const entries = Array.from({ length }, (_, offset): EntryView => {
+                const row = start + offset;
+
+                return {
+                  extension: 'txt',
+                  hidden: false,
+                  id: 1000 + row,
+                  kind: 'file',
+                  modified: 1_700_000_000,
+                  name: `file-${String(row).padStart(6, '0')}.txt`,
+                  selected: false,
+                  size: row * 1024,
+                };
+              });
+
+              setTimeout(() => {
+                deliver({
+                  panel: answer.panel,
+                  type: 'panel-changed',
+                  view: { ...answer.view, rows: { entries, first: start } },
+                });
+              }, 0);
+
+              return Promise.resolve(null);
+            }
 
             if (typeof answer !== 'object' || answer === null || !('scripted' in answer)) {
               return Promise.resolve(answer);

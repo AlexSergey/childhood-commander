@@ -1,0 +1,15 @@
+[data-theme='modern'],
+[data-theme='modern'] ::backdrop {
+  --font-sans: system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, monospace;
+  --font-size-1: 11px;
+  --font-size-2: 12px;
+  --font-size-3: 13px;
+  --font-size-4: 15px;
+  --font-size-5: 18px;
+}
+
+[data-theme='modern'] {
+  font-size: var(--font-size-3);
+  font-variant-numeric: tabular-nums;
+}

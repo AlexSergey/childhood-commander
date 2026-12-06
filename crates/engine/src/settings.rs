@@ -128,8 +128,8 @@ mod tests {
     use std::time::Duration;
 
     use commander_core::{
-        ActionDescriptor, ActionId, Applies, Locales, ModuleDescriptor, PanelId, SettingDescriptor, SettingKey,
-        SettingKind, SettingProblem,
+        ActionDescriptor, ActionId, Applies, DIVIDER_SETTING, Locales, ModuleDescriptor, PanelId, SettingDescriptor,
+        SettingKey, SettingKind, SettingProblem,
     };
     use commander_testing::{MemorySettingsStore, Node};
 
@@ -180,6 +180,14 @@ mod tests {
             let error = setup.engine.update_setting(update(THEME_SETTING, text("neon"))).unwrap_err();
             let problem = SettingProblem::NotAnOption { key: THEME_SETTING.to_owned(), value: "neon".to_owned() };
             assert_eq!(error, CommandError::Setting(problem));
+            assert_eq!(setup.store.saved(), []);
+        }
+
+        #[test]
+        fn updating_the_divider_out_of_range_is_refused() {
+            let setup = engine_on(&[Node::Folder("home")], Vec::new());
+            let error = setup.engine.update_setting(update(DIVIDER_SETTING, SettingValue::Number(801))).unwrap_err();
+            assert_eq!(error, CommandError::Setting(SettingProblem::OutOfRange { key: DIVIDER_SETTING.to_owned() }));
             assert_eq!(setup.store.saved(), []);
         }
 

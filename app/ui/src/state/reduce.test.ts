@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { events, FILE_ENTRIES, progress, snapshot, text } from '../test/fixtures';
+import { events, FILE_ENTRIES, progress, settingsView, snapshot, text } from '../test/fixtures';
 import { type CoreState, initialState } from './core-state';
 import { reduce } from './reduce';
 
@@ -15,12 +15,22 @@ describe('reduce', () => {
       expect(reduce(initialState, events.themeChanged)).toBe(initialState);
     });
 
-    it('leaves the state alone when a setting changes', () => {
-      expect(reduce(loaded, { key: 'theme', type: 'setting-changed', value: 'dark' })).toBe(loaded);
+    it('a setting-changed before the settings are loaded changes nothing', () => {
+      expect(reduce(loaded, { key: 'core.ui.divider', type: 'setting-changed', value: 650 })).toBe(loaded);
+    });
+
+    it('a setting-changed of an unknown key changes nothing', () => {
+      const withSettings = reduce(loaded, { settings: settingsView, type: 'settings-loaded' });
+
+      expect(reduce(withSettings, { key: 'demo.missing', type: 'setting-changed', value: 1 })).toBe(withSettings);
     });
 
     it('ignores a view-closed of an unknown view', () => {
       expect(reduce(loaded, events.viewClosed)).toBe(loaded);
+    });
+
+    it('an open-failed leaves the snapshot unchanged', () => {
+      expect(reduce(loaded, events.openFailed).snapshot).toBe(snapshot);
     });
 
     it('keeps the snapshot when a command is refused and records the refusal and its notice', () => {
@@ -46,10 +56,25 @@ describe('reduce', () => {
   });
 
   describe('positive cases', () => {
+    it('settings-loaded keeps the settings', () => {
+      expect(reduce(loaded, { settings: settingsView, type: 'settings-loaded' }).settings).toBe(settingsView);
+    });
+
+    it('a setting-changed sets the value and clears its problem', () => {
+      const withSettings = reduce(loaded, { settings: settingsView, type: 'settings-loaded' });
+
+      const next = reduce(withSettings, { key: 'demo.flag', type: 'setting-changed', value: false });
+      const flag = next.settings?.settings.find((setting) => setting.key === 'demo.flag');
+
+      expect(flag?.value).toBe(false);
+      expect(flag?.problem).toBeNull();
+      expect(next.settings?.settings.find((setting) => setting.key === 'core.ui.divider')?.value).toBe(500);
+    });
+
     it('replaces a panel on panel-changed', () => {
       const next = reduce(loaded, events.panelChanged);
 
-      expect(next.snapshot?.left.cursor).toBe(FILE_ENTRIES[0]?.id);
+      expect(next.snapshot?.left.cursor?.entry).toBe(FILE_ENTRIES[0]?.id);
       expect(next.snapshot?.right).toBe(snapshot.right);
     });
 
@@ -98,6 +123,10 @@ describe('reduce', () => {
 
     it('action-failed sets the notice to its reason', () => {
       expect(reduce(loaded, events.actionFailed).notice).toBe(events.actionFailed.reason);
+    });
+
+    it('open-failed sets the notice to its reason', () => {
+      expect(reduce(loaded, events.openFailed).notice).toBe(events.openFailed.reason);
     });
 
     it('a successful command clears the notice', () => {

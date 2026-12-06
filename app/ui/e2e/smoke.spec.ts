@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-import { appInfo, demoDictionary, dictionary, events, snapshot } from '../src/test/fixtures';
+import { appInfo, demoDictionary, dictionary, events, settingsView, snapshot } from '../src/test/fixtures';
 import { mockCore, pushEvent } from './core-mock';
 
 const ANSWERS = {
   appInfo,
   getDictionary: { ...dictionary, ...demoDictionary },
+  getSettings: settingsView,
   hello: { ...snapshot, theme: 'modern' },
 };
 

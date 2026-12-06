@@ -84,6 +84,8 @@ catalog! {
     SETTING_PROBLEM_WRONG_TYPE = "core.setting.problem.wrong-type";
     /// `SettingProblem::NotAnOption`.
     SETTING_PROBLEM_NOT_AN_OPTION = "core.setting.problem.not-an-option";
+    /// `SettingProblem::OutOfRange`.
+    SETTING_PROBLEM_OUT_OF_RANGE = "core.setting.problem.out-of-range";
     /// The name of `ZoneKind::StartupDisk`.
     ZONE_KIND_STARTUP_DISK = "core.zone.kind.startup-disk";
     /// The name of `ZoneKind::Volume`.
@@ -241,6 +243,7 @@ mod tests {
                 SettingProblem::UnknownKey { key: String::new() },
                 SettingProblem::WrongType { key: String::new() },
                 SettingProblem::NotAnOption { key: String::new(), value: String::new() },
+                SettingProblem::OutOfRange { key: String::new() },
             ];
             for problem in problems {
                 assert!(english.has(&problem.text()));
@@ -309,6 +312,13 @@ mod tests {
         fn the_english_dictionary_parses_in_the_core_namespace() {
             assert!(Dictionary::parse("core", include_str!("../locales/en.json")).is_ok());
             assert_eq!(core_dictionary(&Locale::parse("xx").unwrap()), Ok(None));
+        }
+
+        #[test]
+        fn the_out_of_range_text_is_in_the_catalog() {
+            let dictionary = Dictionary::parse("core", include_str!("../locales/en.json")).unwrap();
+            assert!(dictionary.has(&core_text(SETTING_PROBLEM_OUT_OF_RANGE).key().clone()));
+            assert!(core_keys().iter().any(|key| key.as_str() == "core.ui.divider.label"));
         }
 
         #[test]

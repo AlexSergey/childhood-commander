@@ -17,7 +17,8 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never', outputFolder: '../../playwright-report' }]],
   snapshotPathTemplate: '{testDir}/screenshots/{testFilePath}/{arg}-{projectName}{ext}',
   testDir: 'e2e',
-  use: { baseURL: 'http://localhost:4173' },
+  // The dates and the numbers on the screenshots are the same in every place the tests run.
+  use: { baseURL: 'http://localhost:4173', locale: 'en-US', timezoneId: 'UTC' },
   webServer: {
     command: 'npm run build && npm run preview -- --port 4173 --strictPort',
     reuseExistingServer: false,

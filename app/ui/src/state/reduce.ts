@@ -1,4 +1,13 @@
-import type { AppInfo, Dictionary, Event, Refusal, Snapshot, Text } from '../ipc/bindings.generated';
+import type {
+  AppInfo,
+  Dictionary,
+  Event,
+  Refusal,
+  SettingsView,
+  SettingValue,
+  Snapshot,
+  Text,
+} from '../ipc/bindings.generated';
 
 import { type CoreState, type OpenView } from './core-state';
 
@@ -8,6 +17,7 @@ export type Action =
   | { readonly dictionary: Dictionary; readonly type: 'dictionary-loaded' }
   | { readonly info: AppInfo; readonly type: 'app-info-loaded' }
   | { readonly refusal: Refusal; readonly type: 'command-refused' }
+  | { readonly settings: SettingsView; readonly type: 'settings-loaded' }
   // `before` is the notice when the command was sent: a notice set while it ran (an event that came before the reply)
   // is newer than the command and stays.
   | { readonly snapshot: Snapshot; readonly type: 'snapshot-loaded' };
@@ -19,6 +29,30 @@ const showView = (views: readonly OpenView[], view: OpenView): readonly OpenView
   views.some((open) => open.id === view.id)
     ? views.map((open) => (open.id === view.id ? view : open))
     : [...views, view];
+
+// A setting the core changed takes its new value and loses its problem; settings not loaded yet, or a key the core
+// did not list, change nothing.
+const withSetting = (state: CoreState, key: string, value: SettingValue): CoreState => {
+  const { settings } = state;
+
+  if (settings === null) {
+    return state;
+  }
+
+  if (!settings.settings.some((setting) => setting.key === key)) {
+    return state;
+  }
+
+  return {
+    ...state,
+    settings: {
+      ...settings,
+      settings: settings.settings.map((setting) =>
+        setting.key === key ? { ...setting, problem: null, value } : setting,
+      ),
+    },
+  };
+};
 
 /** The next state after an action; pure. An event before the snapshot is ignored: the snapshot that follows holds it. */
 export const reduce = (state: CoreState, action: Action): CoreState => {
@@ -42,6 +76,8 @@ export const reduce = (state: CoreState, action: Action): CoreState => {
         ...state,
         views: showView(state.views, { content: action.content, id: action.view, module: action.module }),
       };
+    case 'open-failed':
+      return { ...state, notice: action.reason };
     case 'operation-finished':
       return { ...state, lastOutcome: action.outcome, operation: null };
     case 'operation-progress':
@@ -49,8 +85,9 @@ export const reduce = (state: CoreState, action: Action): CoreState => {
     case 'panel-changed':
       return withSnapshot(state, (snapshot) => ({ ...snapshot, [action.panel]: action.view }));
     case 'setting-changed':
-      // Settings are read with `getSettings`; the state holds none.
-      return state;
+      return withSetting(state, action.key, action.value);
+    case 'settings-loaded':
+      return { ...state, settings: action.settings };
     case 'snapshot-loaded':
       return { ...state, snapshot: action.snapshot };
     case 'theme-changed':

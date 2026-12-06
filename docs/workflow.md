@@ -23,6 +23,8 @@ is the standard for the setup).
   feat/NNN-<name>`), so `main` stays free for small changes while the plan is built.
 - The git hooks run the Node tools, so a new worktree needs `node_modules`: run `npm ci` in it, or link the main
   checkout's folder (`ln -s ../childhood-commander/node_modules node_modules`; the link is ignored by git).
+- The hooks themselves live in the git-ignored `.husky/_`, which a new worktree lacks: run `npx husky` in it once, or
+  git runs no hooks there and says nothing.
 - A worktree builds into the main checkout's `target/` only while nothing else builds there
   (`CARGO_TARGET_DIR=../childhood-commander/target`, an absolute path in agents' briefs): two checkouts building into
   one `target/` at the same time overwrite each other's crates. Otherwise the worktree uses its own `target/`, removed

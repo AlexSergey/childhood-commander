@@ -6,7 +6,7 @@ use std::sync::Arc;
 use commander_core::DescriptorError;
 use commander_engine::{Engine, EngineConfig, EngineError, Ports, Registry, RegistryError};
 use commander_store::{DataFolder, DataFolderError, FileSettingsStore};
-use commander_system::{StartupDiskZones, SystemClock};
+use commander_system::{LocalZones, SystemClock, SystemProbe};
 
 use crate::adapters::NoOperations;
 
@@ -51,15 +51,26 @@ impl Paths {
 }
 
 /// Builds the engine from the real adapters over `paths`: the registry (the demo module in debug builds only), the
-/// startup disk, the system clock, the settings file in the data folder, and no file operations yet.
+/// startup disk, the system clock, the settings file in the data folder, and no file operations yet. A volumes
+/// folder that cannot be watched is told on stderr: the zones are listed, without live updates.
 pub(crate) fn engine(paths: Paths) -> Result<Engine, ComposeError> {
+    let zones = Arc::new(LocalZones::new(paths.volumes, paths.startup_root, Arc::new(SystemProbe)));
     let ports = Ports {
-        zones: Arc::new(StartupDiskZones::new(paths.volumes, paths.startup_root)),
+        zones: Arc::clone(&zones) as _,
         clock: Arc::new(SystemClock),
         operations: Arc::new(NoOperations),
         settings: Arc::new(FileSettingsStore::new(paths.data_folder)),
     };
-    Ok(Engine::new(registry()?, ports, EngineConfig { home: paths.home })?)
+    let engine = Engine::new(registry()?, ports, EngineConfig { home: paths.home })?;
+    if !zones.live() {
+        report_unwatched_volumes();
+    }
+    Ok(engine)
+}
+
+#[expect(clippy::print_stderr, reason = "the app has no log yet; a volumes folder not watched is told on stderr")]
+fn report_unwatched_volumes() {
+    eprintln!("the volumes folder is not watched: mounted and ejected volumes show up after the next listing");
 }
 
 #[cfg_attr(not(debug_assertions), expect(unused_mut, reason = "no module is registered in a release build"))]

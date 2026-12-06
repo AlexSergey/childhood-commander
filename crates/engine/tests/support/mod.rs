@@ -31,8 +31,6 @@ pub(crate) struct Setup {
     /// Subscribed before the first listings could end, so their `PanelChanged` are in it.
     pub(crate) events: Receiver<Event>,
     pub(crate) zones: Arc<FakeZones>,
-    /// The startup disk's source.
-    pub(crate) source: Arc<FakeFolderSource>,
     /// The settings file the engine runs on.
     pub(crate) store: Arc<MemorySettingsStore>,
 }
@@ -64,8 +62,18 @@ pub(crate) fn engine_with_settings(
     modules: Vec<Box<dyn Module>>,
     store: MemorySettingsStore,
 ) -> Setup {
+    engine_over(FakeFolderSource::new(&root(), tree).expect("a fake tree"), modules, store)
+}
+
+/// `engine_on` where listing the given folders (relative to the root) is denied.
+pub(crate) fn engine_denying(tree: &[Node<'_>], denied: &[&str]) -> Setup {
+    let source = FakeFolderSource::new(&root(), tree).expect("a fake tree").with_denied(denied);
+    engine_over(source, Vec::new(), MemorySettingsStore::new())
+}
+
+fn engine_over(source: FakeFolderSource, modules: Vec<Box<dyn Module>>, store: MemorySettingsStore) -> Setup {
     let store = Arc::new(store);
-    let (source, gate) = FakeFolderSource::new(&root(), tree).expect("a fake tree").held();
+    let (source, gate) = source.held();
     let source = Arc::new(source);
     let zones = Arc::new(FakeZones::new().with(startup_disk(&root(), "Disk"), Arc::clone(&source) as _));
     let mut registry = Registry::new().expect("a registry");
@@ -76,7 +84,7 @@ pub(crate) fn engine_with_settings(
         .expect("an engine");
     let events = engine.subscribe();
     gate.open();
-    Setup { engine, events, zones, source, store }
+    Setup { engine, events, zones, store }
 }
 
 /// Waits for the first event that `wanted` accepts, skipping the others; fails the test after `GUARD`.

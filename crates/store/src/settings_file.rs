@@ -118,7 +118,7 @@ mod tests {
         fs::read_to_string(folder.path().join(name)).unwrap()
     }
 
-    const WITH_BAD_VALUE: &str = "{\"format\":\"settings\",\"version\":1,\"values\":{\"a.bad\":12,\"b.good\":true}}";
+    const WITH_BAD_VALUE: &str = "{\"format\":\"settings\",\"version\":1,\"values\":{\"a.bad\":[12],\"b.good\":true}}";
 
     fn sample() -> StoredSettings {
         let mut settings = StoredSettings::default();
@@ -244,6 +244,16 @@ mod tests {
             let store = FileSettingsStore::new(folder(&tree));
             store.save(&sample()).unwrap();
             assert_eq!(store.load(), Ok(sample()));
+        }
+
+        #[test]
+        fn a_number_survives_a_save_and_a_load() {
+            let tree = FixtureTree::build(&[]).unwrap();
+            let store = FileSettingsStore::new(folder(&tree));
+            let mut settings = sample();
+            settings.values.insert("core.ui.divider".to_owned(), SettingValue::Number(650));
+            store.save(&settings).unwrap();
+            assert_eq!(store.load(), Ok(settings));
         }
 
         #[test]

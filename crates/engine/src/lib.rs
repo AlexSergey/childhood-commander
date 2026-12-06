@@ -22,6 +22,6 @@ mod workers;
 mod zones;
 
 pub use bus::EventBus;
-pub use engine::{Engine, EngineConfig, Ports};
+pub use engine::{Engine, EngineConfig, MAX_WINDOW, Ports};
 pub use error::EngineError;
 pub use registry::{Registry, RegistryError};

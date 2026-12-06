@@ -1,13 +1,23 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Dictionary, Snapshot } from '../ipc/bindings.generated';
 import type { ThemeKit } from '../kit';
 
 import { calls, type CoreAnswers, mockCore, pushEvents, type RecordedCall, refuse } from '../ipc/mock';
 import { createCoreStore } from '../state/store';
-import { appInfo, demoDictionary, dictionary, events, snapshot, text } from '../test/fixtures';
+import {
+  appInfo,
+  demoDictionary,
+  dictionary,
+  events,
+  FILE_ENTRIES,
+  settingsView,
+  snapshot,
+  text,
+} from '../test/fixtures';
+import { withLayout } from '../test/layout';
 import { plainKit } from '../test/plain-kit';
 import { modernKit } from '../themes/modern';
 import { App } from './app';
@@ -52,15 +62,20 @@ const answers: Partial<CoreAnswers> = {
   appInfo: () => appInfo,
   closeView: () => undefined,
   getDictionary: () => words,
+  getSettings: () => settingsView,
   hello: () => withKeys,
   moveCursor: () => undefined,
+  openAncestor: () => undefined,
   openEntry: () => undefined,
+  openParent: () => undefined,
   runAction: () => undefined,
+  showRows: () => undefined,
   toggleSelect: () => undefined,
 };
 
-// What a kit sent to the core after the start: the loading commands are the same for every kit and left out.
-const LOADING = new Set(['app_info', 'get_dictionary', 'hello', 'subscribe']);
+// What a kit sent to the core after the start: the loading commands are the same for every kit and left out, and so
+// is the window of rows a kit asks for: a virtual list asks for the rows it shows, the plain kit draws all it has.
+const LOADING = new Set(['app_info', 'get_dictionary', 'get_settings', 'hello', 'show_rows', 'subscribe']);
 const sent = (): readonly RecordedCall[] => calls().filter((call) => !LOADING.has(call.command));
 
 const show = async (kit: ThemeKit, over: Partial<CoreAnswers> = {}): Promise<() => void> => {
@@ -77,11 +92,19 @@ const show = async (kit: ThemeKit, over: Partial<CoreAnswers> = {}): Promise<() 
   return unmount;
 };
 
+let restoreLayout: () => void = () => undefined;
+
 beforeEach(() => {
+  // happy-dom lays nothing out: the list gets a height, so a virtual list draws its rows.
+  restoreLayout = withLayout({ height: 480 });
   // happy-dom has no modal dialog: showModal opens it.
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement): void {
     this.setAttribute('open', '');
   };
+});
+
+afterEach(() => {
+  restoreLayout();
 });
 
 describe.each(KITS)('the %s kit', (_name, kit) => {
@@ -111,7 +134,7 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
       expect(screen.getAllByRole('tablist', { name: 'Places' })).toHaveLength(2);
       expect(within(screen.getByRole('toolbar', { name: 'Actions' })).getByRole('button')).toHaveTextContent('Peek');
       expect(screen.getByRole('region', { name: 'Right panel' })).toHaveTextContent('Empty');
-      expect(screen.getByRole('region', { name: 'Left panel' })).toHaveTextContent('core.files.count');
+      expect(screen.getByRole('region', { name: 'Left panel' })).toHaveTextContent('4 files');
       const [leftTabs, rightTabs] = screen.getAllByRole('tablist', { name: 'Places' });
       expect(within(leftTabs as HTMLElement).getAllByRole('tab', { name: /Macintosh HD|Backup/ })).toHaveLength(2);
       expect(within(rightTabs as HTMLElement).getByRole('tab', { name: 'Backup' })).toHaveAttribute(
@@ -120,15 +143,35 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
       );
       expect(leftTabs).toHaveTextContent('400 kB free of 1 MB');
 
+      fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+
+      const sheet = within(screen.getByRole('dialog', { name: 'Settings' }));
+      expect(sheet.getByText('Language')).toBeInTheDocument();
+      expect(sheet.getByText('The stored value has the wrong type')).toBeInTheDocument();
+      fireEvent.click(sheet.getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
       fireEvent.keyDown(document.body, { key: 'F2' });
 
       expect(await screen.findByRole('status')).toHaveTextContent('The demo failed');
     });
 
+    it('draws the rows of the window', async () => {
+      const left = { ...snapshot.left, cursor: null, rows: { entries: [...FILE_ENTRIES], first: 20 }, total: 50 };
+      await show(kit, { hello: () => ({ ...snapshot, left }) });
+
+      const rows = within(screen.getByRole('region', { name: 'Left panel' })).getAllByRole('option');
+
+      expect(rows.map((row) => row.textContent)).toEqual([
+        expect.stringContaining('notes.txt'),
+        expect.stringContaining('photo.png'),
+      ]);
+    });
+
     it('a click on an entry points the cursor at it', async () => {
       await show(kit);
 
-      fireEvent.click(screen.getByRole('option', { name: /notes\.txt/ }));
+      fireEvent.click(screen.getByRole('option', { name: /notes/ }));
 
       expect(sent()).toContainEqual({ args: { panel: 'left', to: { entry: 11, kind: 'to' } }, command: 'move_cursor' });
     });
@@ -238,7 +281,35 @@ const sentByEachKit = async (
 };
 
 describe('the kits together', () => {
+  describe('negative cases', () => {
+    it('the parent row draws ".." and no size in both kits', async () => {
+      for (const [, kit] of KITS) {
+        const unmount = await show(kit);
+        const [row] = within(screen.getByRole('region', { name: 'Left panel' })).getAllByRole('option');
+
+        expect(row?.textContent).toBe('..');
+        unmount();
+      }
+    });
+  });
+
   describe('positive cases', () => {
+    it('a click on a folder of the path sends the same command in both kits', async () => {
+      const [modern, plain] = await sentByEachKit(async () => {
+        fireEvent.click(
+          within(screen.getByRole('region', { name: 'Left panel' })).getByRole('button', { name: 'Users' }),
+        );
+        // The click also reaches the panel, which makes itself active.
+        await waitFor(() => {
+          expect(sent()).toHaveLength(2);
+        });
+      });
+
+      expect(modern?.map((call) => call.command)).toEqual(['open_ancestor', 'activate_panel']);
+      expect(modern?.[0]?.args).toEqual({ depth: 1, panel: 'left' });
+      expect(plain).toEqual(modern);
+    });
+
     it('the two kits really draw differently: only the plain one carries its marker', async () => {
       const markers: boolean[] = [];
 
@@ -277,10 +348,29 @@ describe('the kits together', () => {
 
     it('a click on an entry sends the same command', async () => {
       const [modern, plain] = await sentByEachKit(() => {
-        fireEvent.click(screen.getByRole('option', { name: /notes\.txt/ }));
+        fireEvent.click(screen.getByRole('option', { name: /notes/ }));
       });
 
       expect(modern).not.toEqual([]);
+      expect(plain).toEqual(modern);
+    });
+
+    it('opening the settings and choosing a language send the same commands', async () => {
+      const [modern, plain] = await sentByEachKit(
+        async () => {
+          fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+          fireEvent.click(
+            within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('radio', { name: 'English' }),
+          );
+          await waitFor(() => {
+            expect(sent()).not.toEqual([]);
+          });
+        },
+        { updateSetting: () => undefined },
+      );
+
+      expect(modern?.map((call) => call.command)).toEqual(['update_setting']);
+      expect(modern?.[0]?.args).toEqual({ update: { key: 'core.ui.locale', value: 'en' } });
       expect(plain).toEqual(modern);
     });
 

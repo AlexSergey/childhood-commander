@@ -1,0 +1,18 @@
+[data-theme='modern'],
+[data-theme='modern'] ::backdrop {
+  --duration-1: 80ms;
+  --duration-2: 120ms;
+  --duration-3: 200ms;
+  --duration-4: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme='modern'],
+  [data-theme='modern'] ::backdrop {
+    --duration-1: 0ms;
+    --duration-2: 0ms;
+    --duration-3: 0ms;
+    --duration-4: 0ms;
+  }
+}

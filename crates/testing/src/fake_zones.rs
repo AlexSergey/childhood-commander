@@ -4,7 +4,7 @@ use std::fmt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use commander_core::{FolderSource, ZoneInfo, ZoneKey, ZoneKind, Zones, ZonesWatcher};
+use commander_core::{FolderSource, Space, ZoneInfo, ZoneKey, ZoneKind, Zones, ZonesWatcher};
 
 use crate::lock::locked;
 
@@ -56,6 +56,14 @@ impl FakeZones {
         }
     }
 
+    /// Sets the space of the zone `key`, as a volume filling up would; never calls the watcher, the engine learns it
+    /// on its next read of the list. An unknown key changes nothing.
+    pub fn set_space(&self, key: &ZoneKey, space: Option<Space>) {
+        for (info, _) in locked(&self.zones).iter_mut().filter(|(info, _)| info.key == *key) {
+            info.space = space;
+        }
+    }
+
     fn notify(&self) {
         let watcher = locked(&self.watcher).clone();
         if let Some(watcher) = watcher {
@@ -95,7 +103,7 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use commander_core::{FolderSource, Zones};
+    use commander_core::{ByteSize, FolderSource, Space, Zones};
 
     use super::{FakeZones, startup_disk};
     use crate::FakeFolderSource;
@@ -166,6 +174,19 @@ mod tests {
             zones.add(startup_disk(Path::new("/fake"), "Disk"), source());
 
             assert_eq!(seen.load(Ordering::SeqCst), 1);
+        }
+
+        #[test]
+        fn setting_the_space_changes_the_list_and_calls_no_watcher() {
+            let disk = startup_disk(Path::new("/fake"), "Disk");
+            let zones = FakeZones::new().with(disk.clone(), source());
+            let calls = counting(&zones);
+            let space = Space { free: ByteSize::new(1), total: ByteSize::new(2) };
+
+            zones.set_space(&disk.key, Some(space));
+
+            assert_eq!(zones.list()[0].space, Some(space));
+            assert_eq!(calls.load(Ordering::SeqCst), 0);
         }
 
         #[test]

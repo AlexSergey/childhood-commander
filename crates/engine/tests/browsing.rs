@@ -8,14 +8,14 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 
 use commander_core::{
-    CancelToken, Capabilities, CommandError, CursorMove, DEFAULT_THEME, EntryId, Event, FolderSource, LOCALE_SETTING,
-    ListingSink, ListingState, Locale, PanelId, PanelView, SettingUpdate, SettingValue, SourceError, Text, ZoneId,
-    ZoneInfo, ZoneKey, ZoneKind, default_keymap,
+    CancelToken, Capabilities, CommandError, CursorMove, DEFAULT_THEME, EntryId, EntryKind, Event, FolderSource,
+    LOCALE_SETTING, ListingSink, ListingState, Locale, PanelId, PanelView, SettingUpdate, SettingValue, SourceError,
+    Text, ZoneId, ZoneInfo, ZoneKey, ZoneKind, default_keymap,
 };
 use commander_engine::{Engine, EngineConfig, EngineError, Registry};
 use commander_testing::{FakeFolderSource, FakeZones, Node};
 use helpers::*;
-use support::{GUARD, Setup, engine_on, home, next_event, ports};
+use support::{GUARD, Setup, engine_denying, engine_on, home, next_event, ports};
 
 #[cfg(test)]
 mod helpers {
@@ -40,16 +40,28 @@ mod helpers {
         FakeFolderSource::new(Path::new(STICK), &[Node::File("photo.jpg", 9)]).unwrap()
     }
 
+    /// `count` files named `home/<folder>/f<number>`, in listing order.
+    pub(crate) fn many_files(folder: &str, count: usize) -> Vec<String> {
+        (0..count).map(|at| format!("home/{folder}/f{at:06}")).collect()
+    }
+
+    /// The engine's setup over `home` holding the folder `big` with `count` files; both panels list `home`.
+    pub(crate) fn engine_with_big_folder(count: usize) -> Setup {
+        let paths = many_files("big", count);
+        let nodes: Vec<Node<'_>> = paths.iter().map(|path| Node::File(path, 1)).collect();
+        engine_on(&nodes, Vec::new())
+    }
+
     /// The next `PanelChanged` of `panel` that `wanted` accepts.
     pub(crate) fn panel_event(
         events: &Receiver<Event>,
         panel: PanelId,
         wanted: impl Fn(&PanelView) -> bool,
     ) -> PanelView {
-        let event = next_event(
-            events,
-            |event| matches!(event, Event::PanelChanged { panel: changed, view } if *changed == panel && wanted(view)),
-        );
+        let event = next_event(events, |event| {
+            assert!(!matches!(event, Event::OpenFailed { .. }), "an unexpected {event:?}");
+            matches!(event, Event::PanelChanged { panel: changed, view } if *changed == panel && wanted(view))
+        });
         let Event::PanelChanged { view, .. } = event else { unreachable!("only panel changes are awaited") };
         view
     }
@@ -92,11 +104,11 @@ mod helpers {
     }
 
     pub(crate) fn id_of(view: &PanelView, name: &str) -> EntryId {
-        view.entries.iter().find(|entry| entry.name == name).unwrap().id
+        view.rows.entries.iter().find(|entry| entry.name == name).unwrap().id
     }
 
     pub(crate) fn names(view: &PanelView) -> Vec<&str> {
-        view.entries.iter().map(|entry| entry.name.as_str()).collect()
+        view.rows.entries.iter().map(|entry| entry.name.as_str()).collect()
     }
 
     /// Every event left once the engine is gone and the channel is closed.
@@ -128,6 +140,14 @@ mod helpers {
         }
     }
 
+    /// A command that did nothing sent no event: a harmless command's own event is the next one (commands publish in
+    /// order, so anything the earlier command sent would come first).
+    pub(crate) fn assert_no_event_before_the_barrier(setup: &Setup) {
+        setup.engine.activate_panel(PanelId::Right).unwrap();
+        let next = setup.events.recv_timeout(GUARD).unwrap();
+        assert!(matches!(next, Event::ActivePanelChanged { panel: PanelId::Right }), "{next:?}");
+    }
+
     /// A source whose every listing panics.
     pub(crate) struct Panicking;
 
@@ -152,6 +172,55 @@ mod helpers {
 
 mod negative {
     use super::*;
+
+    #[test]
+    fn open_parent_at_the_root_does_nothing() {
+        let setup = engine_on(TREE, Vec::new());
+        both_ready(&setup);
+        setup.engine.open_zone(PanelId::Left, setup.engine.snapshot().unwrap().zones[0].id).unwrap();
+        let root = ready(&setup.events, PanelId::Left);
+        assert!(root.folder.segments.is_empty() && !names(&root).contains(&".."));
+        assert_eq!(setup.engine.open_parent(PanelId::Left), Ok(()));
+        assert_no_event_before_the_barrier(&setup);
+    }
+
+    #[test]
+    fn open_ancestor_at_or_below_the_current_depth_does_nothing() {
+        let setup = engine_on(TREE, Vec::new());
+        both_ready(&setup);
+        assert_eq!(setup.engine.open_ancestor(PanelId::Left, 2), Ok(()));
+        assert_eq!(setup.engine.open_ancestor(PanelId::Left, 9), Ok(()));
+        assert_no_event_before_the_barrier(&setup);
+    }
+
+    #[test]
+    fn a_panel_changed_never_carries_more_than_256_rows() {
+        let setup = engine_with_big_folder(100_000);
+        let (left, _) = both_ready(&setup);
+        setup.engine.open_entry(PanelId::Left, id_of(&left, "big")).unwrap();
+        let listed = panel_event(&setup.events, PanelId::Left, |view| {
+            view.listing == ListingState::Ready && view.total == 100_001
+        });
+        assert_eq!((listed.total, listed.rows.entries.len()), (100_001, 64));
+
+        setup.engine.show_rows(PanelId::Left, 0, 100_000).unwrap();
+        let shown = panel_event(&setup.events, PanelId::Left, |_| true);
+        assert_eq!((shown.total, shown.rows.entries.len()), (100_001, 256));
+    }
+
+    #[test]
+    fn holding_page_down_to_the_end_stops_on_the_last_row() {
+        let setup = engine_with_big_folder(100_000);
+        let (left, _) = both_ready(&setup);
+        setup.engine.open_entry(PanelId::Left, id_of(&left, "big")).unwrap();
+        panel_event(&setup.events, PanelId::Left, |view| view.listing == ListingState::Ready && view.total == 100_001);
+        for _ in 0..1_600 {
+            setup.engine.move_cursor(PanelId::Left, CursorMove::PageDown).unwrap();
+        }
+        let end = setup.engine.snapshot().unwrap().left;
+        assert_eq!(end.cursor.map(|at| at.index), Some(100_000));
+        assert_eq!(end.rows.first + 64, 100_001);
+    }
 
     #[test]
     fn does_not_start_without_a_startup_disk() {
@@ -186,12 +255,13 @@ mod negative {
 
     #[test]
     fn a_command_on_a_loading_panel_is_refused_as_an_unknown_entry() {
-        let setup = engine_on(TREE, Vec::new());
-        let (left, _) = both_ready(&setup);
+        let setup = engine_denying(TREE, &["home"]);
         let (held, _gate) = stick_source().held();
         let stick = connect_stick(&setup, Arc::new(held));
         setup.engine.open_zone(PanelId::Left, stick).unwrap();
-        let entry = id_of(&left, "a.txt");
+        let loading = panel_event(&setup.events, PanelId::Left, |view| view.zone == stick);
+        assert_eq!((loading.listing, loading.total), (ListingState::Loading, 0));
+        let entry = EntryId::new(1);
         let unknown = Err(CommandError::UnknownEntry { entry });
         assert_eq!(setup.engine.toggle_select(PanelId::Left, entry), unknown);
         assert_eq!(setup.engine.move_cursor(PanelId::Left, CursorMove::To { entry }), unknown);
@@ -206,7 +276,7 @@ mod negative {
         let held = Arc::new(held);
         let stick = connect_stick(&setup, Arc::clone(&held));
         setup.engine.open_zone(PanelId::Left, stick).unwrap();
-        panel_event(&setup.events, PanelId::Left, |view| view.zone == stick);
+        panel_event(&setup.events, PanelId::Left, |view| view.listing == ListingState::Loading);
 
         setup.engine.open_zone(PanelId::Left, right.zone).unwrap();
         let left = ready(&setup.events, PanelId::Left);
@@ -219,32 +289,102 @@ mod negative {
     }
 
     #[test]
-    fn an_unreadable_folder_shows_the_source_text_and_keeps_the_panel() {
-        let setup = engine_on(TREE, Vec::new());
-        let (left, right) = both_ready(&setup);
-        setup.source.disappear();
+    fn an_unreadable_folder_keeps_the_panel_and_sends_open_failed() {
+        let setup = engine_denying(TREE, &["home/docs"]);
+        let (left, _) = both_ready(&setup);
         setup.engine.open_entry(PanelId::Left, id_of(&left, "docs")).unwrap();
 
-        let failed = panel_event(&setup.events, PanelId::Left, |view| view.listing == ListingState::Failed);
-        assert_eq!(failed.status, Text::new(SourceError::Gone.text()));
-        assert_eq!(failed.zone, left.zone);
-        assert_eq!(failed.folder.segments, ["home", "docs"]);
-        assert_eq!(failed.entries, []);
-        let snapshot = setup.engine.snapshot().unwrap();
-        assert_eq!(snapshot.left, failed);
-        assert_eq!(snapshot.right, right);
+        let back = ready(&setup.events, PanelId::Left);
+        let reason = Text::new(SourceError::PermissionDenied.text());
+        let failed = next_event(&setup.events, |event| matches!(event, Event::OpenFailed { .. }));
+        assert_eq!(failed, Event::OpenFailed { panel: PanelId::Left, reason });
+        assert_eq!(back, left);
+        assert_eq!(setup.engine.snapshot().unwrap().left, left);
     }
 
     #[test]
-    fn a_source_that_panics_ends_the_listing_as_failed() {
+    fn the_other_panel_is_untouched_by_an_open_failed() {
+        let setup = engine_denying(TREE, &["home/docs"]);
+        let (left, right) = both_ready(&setup);
+        setup.engine.open_entry(PanelId::Left, id_of(&left, "docs")).unwrap();
+        next_event(&setup.events, |event| matches!(event, Event::OpenFailed { .. }));
+        assert_eq!(setup.engine.snapshot().unwrap().right, right);
+    }
+
+    #[test]
+    fn the_first_listing_that_fails_shows_failed() {
+        let setup = engine_denying(TREE, &["home"]);
+        let mut failed = Vec::new();
+        while failed.len() < 2 {
+            let event = next_event(&setup.events, |event| {
+                assert!(!matches!(event, Event::OpenFailed { .. }), "an unexpected {event:?}");
+                matches!(event, Event::PanelChanged { .. })
+            });
+            if let Event::PanelChanged { view, .. } = event
+                && view.listing == ListingState::Failed
+            {
+                failed.push(view);
+            }
+        }
+        for view in failed {
+            assert_eq!(view.status, Text::new(SourceError::PermissionDenied.text()));
+            assert_eq!(view.rows.entries, []);
+        }
+        assert_no_event_before_the_barrier(&setup);
+    }
+
+    #[test]
+    fn a_listing_with_unchanged_zones_sends_no_zones_changed() {
+        let setup = engine_on(TREE, Vec::new());
+        let (left, _) = both_ready(&setup);
+        setup.engine.open_entry(PanelId::Left, id_of(&left, "docs")).unwrap();
+        ready(&setup.events, PanelId::Left);
+        assert_no_event_before_the_barrier(&setup);
+    }
+
+    #[test]
+    fn a_cancelled_open_sends_no_open_failed() {
+        let setup = engine_on(TREE, Vec::new());
+        let (left, _) = both_ready(&setup);
+        let (held, gate) = stick_source().held();
+        let stick = connect_stick(&setup, Arc::new(held));
+        setup.engine.open_zone(PanelId::Left, stick).unwrap();
+        panel_event(&setup.events, PanelId::Left, |view| view.listing == ListingState::Loading);
+        setup.engine.open_zone(PanelId::Left, left.zone).unwrap();
+        ready(&setup.events, PanelId::Left);
+        gate.open();
+        drop(setup.engine);
+        let rest = rest_until_closed(&setup.events);
+        assert!(!rest.iter().any(|event| matches!(event, Event::OpenFailed { .. })), "{rest:?}");
+    }
+
+    #[test]
+    fn a_zone_removed_under_a_pending_open_moves_the_panel_home() {
+        let setup = engine_on(TREE, Vec::new());
+        let (left, _) = both_ready(&setup);
+        let (held, gate) = stick_source().held();
+        let stick = connect_stick(&setup, Arc::new(held));
+        setup.engine.open_zone(PanelId::Left, stick).unwrap();
+        panel_event(&setup.events, PanelId::Left, |view| view.listing == ListingState::Loading);
+        setup.zones.remove(&ZoneKey::new(STICK));
+        gate.open();
+
+        let home = panel_event(&setup.events, PanelId::Left, |view| view.listing == ListingState::Ready);
+        assert_eq!((home.zone, home.status.key().as_str()), (left.zone, "core.panel.zone-gone"));
+        assert_eq!(setup.engine.snapshot().unwrap().left.zone, left.zone);
+        assert_eq!(setup.engine.open_zone(PanelId::Left, left.zone), Ok(()));
+    }
+
+    #[test]
+    fn a_source_that_panics_ends_the_open_as_failed() {
         let setup = engine_on(TREE, Vec::new());
         both_ready(&setup);
         setup.zones.add(stick(), Arc::new(Panicking));
         let stick = zones_changed(&setup.events).into_iter().find(|zone| zone.kind == ZoneKind::Volume).unwrap().id;
         setup.engine.open_zone(PanelId::Left, stick).unwrap();
 
-        let failed = panel_event(&setup.events, PanelId::Left, |view| view.listing == ListingState::Failed);
-        assert_eq!((failed.zone, failed.status), (stick, Text::new(SourceError::Failed.text())));
+        let failed = next_event(&setup.events, |event| matches!(event, Event::OpenFailed { .. }));
+        assert_eq!(failed, Event::OpenFailed { panel: PanelId::Left, reason: Text::new(SourceError::Failed.text()) });
         setup.engine.open_zone(PanelId::Left, setup.engine.snapshot().unwrap().right.zone).unwrap();
         ready(&setup.events, PanelId::Left);
     }
@@ -273,14 +413,195 @@ mod negative {
         let left = unplug_the_stick_under_both_panels(&setup);
         assert_eq!(left.zone, home_zone);
         assert_eq!(left.folder.segments, ["home"]);
-        assert_eq!(names(&left), ["docs", "a.txt"]);
+        assert_eq!(names(&left), ["..", "docs", "a.txt"]);
         assert_eq!(left.status.key().as_str(), "core.panel.zone-gone");
         assert_eq!(setup.engine.snapshot().unwrap().zones.len(), 1);
+    }
+
+    #[test]
+    fn an_ejected_volume_moves_its_panel_home_and_leaves_the_other() {
+        let setup = engine_on(TREE, Vec::new());
+        let (home_view, _) = both_ready(&setup);
+        let stick = connect_stick(&setup, Arc::new(stick_source()));
+        setup.engine.open_zone(PanelId::Left, stick).unwrap();
+        panel_event(&setup.events, PanelId::Left, |view| view.zone == stick && view.listing == ListingState::Ready);
+        let right = setup.engine.snapshot().unwrap().right;
+
+        setup.zones.remove(&ZoneKey::new(STICK));
+
+        let mut zones = None;
+        let left = loop {
+            match setup.events.recv_timeout(GUARD).unwrap() {
+                Event::ZonesChanged { zones: changed } => zones = Some(changed),
+                Event::PanelChanged { panel: PanelId::Left, view } if view.listing == ListingState::Ready => {
+                    break view;
+                }
+                Event::PanelChanged { panel: PanelId::Left, .. } => {}
+                other => unreachable!("only the zones and the left panel change: {other:?}"),
+            }
+        };
+        assert!(zones.unwrap().iter().all(|zone| zone.id != stick && zone.kind != ZoneKind::Volume));
+        assert_eq!(left.zone, home_view.zone);
+        assert_eq!(left.folder.segments, ["home"]);
+        assert_eq!(left.status.key().as_str(), "core.panel.zone-gone");
+        assert_eq!(setup.engine.snapshot().unwrap().right, right);
+        assert_no_event_before_the_barrier(&setup);
     }
 }
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn the_old_rows_stay_on_screen_while_loading() {
+        let setup = engine_on(TREE, Vec::new());
+        let (left, _) = both_ready(&setup);
+        let (held, _gate) = stick_source().held();
+        let stick = connect_stick(&setup, Arc::new(held));
+        setup.engine.open_zone(PanelId::Left, stick).unwrap();
+
+        let loading = panel_event(&setup.events, PanelId::Left, |view| view.listing == ListingState::Loading);
+        assert_eq!(
+            (loading.zone, loading.folder, loading.rows, loading.cursor),
+            (left.zone, left.folder, left.rows, left.cursor)
+        );
+        assert_eq!(loading.status.key().as_str(), "core.panel.loading");
+    }
+
+    #[test]
+    fn keys_still_work_after_an_open_failed() {
+        let setup = engine_denying(TREE, &["home/docs"]);
+        let (left, _) = both_ready(&setup);
+        setup.engine.open_entry(PanelId::Left, id_of(&left, "docs")).unwrap();
+        ready(&setup.events, PanelId::Left);
+        next_event(&setup.events, |event| matches!(event, Event::OpenFailed { .. }));
+
+        assert_eq!(setup.engine.move_cursor(PanelId::Left, CursorMove::Next), Ok(()));
+        let moved = panel_event(&setup.events, PanelId::Left, |_| true);
+        assert_eq!(moved.cursor.map(|at| at.index), Some(1));
+    }
+
+    #[test]
+    fn a_command_on_the_old_rows_works_while_loading() {
+        let setup = engine_on(TREE, Vec::new());
+        let (left, _) = both_ready(&setup);
+        let (held, _gate) = stick_source().held();
+        let stick = connect_stick(&setup, Arc::new(held));
+        setup.engine.open_zone(PanelId::Left, stick).unwrap();
+        panel_event(&setup.events, PanelId::Left, |view| view.listing == ListingState::Loading);
+
+        let entry = id_of(&left, "a.txt");
+        assert_eq!(setup.engine.toggle_select(PanelId::Left, entry), Ok(()));
+        let selected = panel_event(&setup.events, PanelId::Left, |_| true);
+        assert_eq!((selected.listing, selected.selected), (ListingState::Loading, 1));
+        assert_eq!(setup.engine.move_cursor(PanelId::Left, CursorMove::To { entry }), Ok(()));
+        let moved = panel_event(&setup.events, PanelId::Left, |_| true);
+        assert_eq!(moved.cursor.map(|at| at.entry), Some(entry));
+    }
+
+    #[test]
+    fn a_folder_that_opens_replaces_the_old_listing() {
+        let setup = engine_on(TREE, Vec::new());
+        let (left, _) = both_ready(&setup);
+        setup.engine.open_entry(PanelId::Left, id_of(&left, "docs")).unwrap();
+        let opened = ready(&setup.events, PanelId::Left);
+        assert_eq!(opened.folder.segments, ["home", "docs"]);
+        assert_eq!(names(&opened), ["..", "inner.txt"]);
+        assert_no_event_before_the_barrier(&setup);
+    }
+
+    #[test]
+    fn a_folder_below_the_root_lists_the_parent_row_first() {
+        let setup = engine_on(TREE, Vec::new());
+        let (left, _) = both_ready(&setup);
+        assert_eq!(left.rows.entries[0].kind, EntryKind::Parent);
+        assert_eq!(left.total, 3);
+        assert_eq!(left.cursor.map(|at| at.index), Some(0));
+    }
+
+    #[test]
+    fn opening_the_parent_row_goes_up_to_the_left_folder() {
+        let setup = engine_on(TREE, Vec::new());
+        let (left, _) = both_ready(&setup);
+        setup.engine.open_entry(PanelId::Left, id_of(&left, "docs")).unwrap();
+        let docs = ready(&setup.events, PanelId::Left);
+        setup.engine.open_entry(PanelId::Left, id_of(&docs, "..")).unwrap();
+        let above = ready(&setup.events, PanelId::Left);
+        assert_eq!(above.folder.segments, ["home"]);
+        assert_eq!(above.cursor.map(|at| at.entry), Some(id_of(&above, "docs")));
+    }
+
+    #[test]
+    fn open_parent_lands_on_the_folder_left() {
+        let setup = engine_with_big_folder(200);
+        let (left, _) = both_ready(&setup);
+        setup.engine.open_entry(PanelId::Left, id_of(&left, "big")).unwrap();
+        ready(&setup.events, PanelId::Left);
+        setup.engine.open_parent(PanelId::Left).unwrap();
+        let above = ready(&setup.events, PanelId::Left);
+        assert_eq!(above.folder.segments, ["home"]);
+        assert_eq!(above.cursor.map(|at| at.index), Some(1));
+        assert_eq!(names(&above), ["..", "big"]);
+    }
+
+    #[test]
+    fn open_parent_lands_past_row_64() {
+        let folders: Vec<String> = (0..100).map(|at| format!("home/d{at:03}")).collect();
+        let tree: Vec<Node<'_>> = folders.iter().map(|path| Node::Folder(path)).collect();
+        let setup = engine_on(&tree, Vec::new());
+        both_ready(&setup);
+        setup.engine.show_rows(PanelId::Left, 80, 30).unwrap();
+        let far = panel_event(&setup.events, PanelId::Left, |_| true);
+        setup.engine.open_entry(PanelId::Left, id_of(&far, "d090")).unwrap();
+        ready(&setup.events, PanelId::Left);
+        setup.engine.open_parent(PanelId::Left).unwrap();
+        let above = ready(&setup.events, PanelId::Left);
+        let at = above.cursor.unwrap();
+        assert_eq!(at.index, 91);
+        assert!(above.rows.first <= at.index && at.index < above.rows.first + 64);
+        assert!(above.rows.entries.iter().any(|row| row.id == at.entry && row.name == "d090"));
+    }
+
+    #[test]
+    fn open_ancestor_opens_the_path_segment() {
+        let setup = engine_on(TREE, Vec::new());
+        let (left, _) = both_ready(&setup);
+        setup.engine.open_entry(PanelId::Left, id_of(&left, "docs")).unwrap();
+        ready(&setup.events, PanelId::Left);
+        setup.engine.open_ancestor(PanelId::Left, 0).unwrap();
+        let root = ready(&setup.events, PanelId::Left);
+        assert_eq!(root.folder.segments, Vec::<String>::new());
+        assert_eq!(root.cursor.map(|at| at.entry), Some(id_of(&root, "home")));
+        setup.engine.open_ancestor(PanelId::Left, 0).unwrap();
+        assert_no_event_before_the_barrier(&setup);
+    }
+
+    #[test]
+    fn show_rows_publishes_the_rows_asked_for() {
+        let setup = engine_with_big_folder(300);
+        let (left, _) = both_ready(&setup);
+        setup.engine.open_entry(PanelId::Left, id_of(&left, "big")).unwrap();
+        let listed =
+            panel_event(&setup.events, PanelId::Left, |view| view.listing == ListingState::Ready && view.total == 301);
+        setup.engine.show_rows(PanelId::Left, 200, 5).unwrap();
+        let shown = panel_event(&setup.events, PanelId::Left, |_| true);
+        assert_eq!(
+            (shown.rows.first, names(&shown)),
+            (200, ["f000199", "f000200", "f000201", "f000202", "f000203"].to_vec())
+        );
+        assert_eq!(shown.cursor, listed.cursor);
+    }
+
+    #[test]
+    fn a_new_listing_keeps_the_window_size() {
+        let setup = engine_with_big_folder(300);
+        let (left, _) = both_ready(&setup);
+        setup.engine.show_rows(PanelId::Left, 0, 2).unwrap();
+        setup.engine.open_entry(PanelId::Left, id_of(&left, "big")).unwrap();
+        let listed =
+            panel_event(&setup.events, PanelId::Left, |view| view.listing == ListingState::Ready && view.total == 301);
+        assert_eq!((listed.rows.first, listed.rows.entries.len()), (0, 2));
+    }
 
     #[test]
     fn both_panels_start_listing_the_home_folder() {
@@ -290,11 +611,11 @@ mod positive {
         for view in [&left, &right] {
             assert_eq!(view.zone, disk);
             assert_eq!(view.folder.segments, ["home"]);
-            assert_eq!(names(view), ["docs", "a.txt"]);
-            assert_eq!(view.cursor, Some(view.entries[0].id));
+            assert_eq!(names(view), ["..", "docs", "a.txt"]);
+            assert_eq!(view.cursor.map(|at| (at.entry, at.index)), Some((view.rows.entries[0].id, 0)));
             assert_eq!(view.status.key().as_str(), "core.panel.summary");
         }
-        assert!(left.entries.iter().all(|entry| !right.entries.iter().any(|other| other.id == entry.id)));
+        assert!(left.rows.entries.iter().all(|entry| !right.rows.entries.iter().any(|other| other.id == entry.id)));
     }
 
     #[test]
@@ -334,7 +655,7 @@ mod positive {
         assert_eq!(loading.listing, ListingState::Loading);
         let docs = ready(&setup.events, PanelId::Left);
         assert_eq!(docs.folder.segments, ["home", "docs"]);
-        assert_eq!(names(&docs), ["inner.txt"]);
+        assert_eq!(names(&docs), ["..", "inner.txt"]);
     }
 
     #[test]
@@ -343,7 +664,7 @@ mod positive {
         let (left, _) = both_ready(&setup);
         setup.engine.move_cursor(PanelId::Left, CursorMove::Next).unwrap();
         let moved = panel_event(&setup.events, PanelId::Left, |_| true);
-        assert_eq!(moved.cursor, Some(id_of(&left, "a.txt")));
+        assert_eq!(moved.cursor.map(|at| at.entry), Some(id_of(&left, "docs")));
     }
 
     #[test]
@@ -353,7 +674,8 @@ mod positive {
         let file = id_of(&right, "a.txt");
         setup.engine.toggle_select(PanelId::Right, file).unwrap();
         let toggled = panel_event(&setup.events, PanelId::Right, |_| true);
-        assert_eq!(toggled.selected, [file]);
+        assert_eq!(toggled.selected, 1);
+        assert!(toggled.rows.entries.iter().any(|row| row.id == file && row.selected));
     }
 
     #[test]
@@ -384,7 +706,7 @@ mod positive {
         let held = Arc::new(held);
         let stick = connect_stick(&setup, Arc::clone(&held));
         setup.engine.open_zone(PanelId::Left, stick).unwrap();
-        panel_event(&setup.events, PanelId::Left, |view| view.zone == stick);
+        panel_event(&setup.events, PanelId::Left, |view| view.listing == ListingState::Loading);
 
         drop(setup.engine);
         assert!(!rest_until_closed(&setup.events).iter().any(|event| is_ready_in(event, stick)));
@@ -398,5 +720,16 @@ mod positive {
         let moved = panel_event(&setup.events, PanelId::Left, |_| true);
         assert_eq!(moved.status.key().as_str(), "core.panel.summary");
         assert_eq!(setup.engine.snapshot().unwrap().right.status.key().as_str(), "core.panel.zone-gone");
+    }
+
+    #[test]
+    fn opening_a_folder_clears_the_zone_gone_status() {
+        let setup = engine_on(TREE, Vec::new());
+        let left = unplug_the_stick_under_both_panels(&setup);
+        setup.engine.open_entry(PanelId::Left, id_of(&left, "docs")).unwrap();
+        let opened = panel_event(&setup.events, PanelId::Left, |view| {
+            view.listing == ListingState::Ready && view.folder.segments.len() == 2
+        });
+        assert_eq!(opened.status.key().as_str(), "core.panel.summary");
     }
 }

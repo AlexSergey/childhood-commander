@@ -19,6 +19,9 @@ use crate::texts;
 pub const THEME_SETTING: &str = "core.ui.theme";
 /// The core setting that picks the language: `SYSTEM_LOCALE` or a shipped locale.
 pub const LOCALE_SETTING: &str = "core.ui.locale";
+/// The core setting that keeps the divider's position, per mille of the window's width; not listed on the settings
+/// screen.
+pub const DIVIDER_SETTING: &str = "core.ui.divider";
 /// The theme used until the user picks another.
 pub const DEFAULT_THEME: &str = "modern";
 /// The locale value meaning "follow the system".
@@ -74,9 +77,16 @@ pub enum SettingKind {
         /// The allowed values.
         options: Vec<String>,
     },
+    /// A whole number between `min` and `max`, both included.
+    Number {
+        /// The smallest allowed value.
+        min: u32,
+        /// The largest allowed value.
+        max: u32,
+    },
 }
 
-/// A setting's value: `boolean | string` in TypeScript.
+/// A setting's value: `boolean | string | number` in TypeScript.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(untagged)]
 pub enum SettingValue {
@@ -84,6 +94,8 @@ pub enum SettingValue {
     Toggle(bool),
     /// The value of a choice.
     Text(String),
+    /// The value of a number.
+    Number(u32),
 }
 
 /// A setting a module (or the core) declares. Its label is the text `<key>.label`, a choice's option
@@ -93,10 +105,12 @@ pub struct SettingDescriptor {
     key: SettingKey,
     kind: SettingKind,
     default: SettingValue,
+    shown: bool,
 }
 
 impl SettingDescriptor {
-    /// Refuses a default that does not fit the kind, an empty choice, an option that is not kebab-case or is listed twice.
+    /// Refuses a default that does not fit the kind, an empty choice, an option that is not kebab-case or is listed
+    /// twice, a number whose `min` is above its `max`.
     pub fn new(key: SettingKey, kind: SettingKind, default: SettingValue) -> Result<Self, SettingError> {
         if let SettingKind::Choice { options } = &kind {
             if options.is_empty() {
@@ -111,11 +125,28 @@ impl SettingDescriptor {
                 return Err(SettingError::DuplicateOption { key: key.0, option: option.clone() });
             }
         }
-        let descriptor = Self { key, kind, default };
+        if let SettingKind::Number { min, max } = &kind
+            && min > max
+        {
+            return Err(SettingError::BadRange { key: key.0 });
+        }
+        let descriptor = Self { key, kind, default, shown: true };
         if descriptor.check(&descriptor.default).is_err() {
             return Err(SettingError::DefaultDoesNotFit { key: descriptor.key.0 });
         }
         Ok(descriptor)
+    }
+
+    /// Marks the setting as kept by the store but never listed on the settings screen.
+    #[must_use]
+    pub fn hidden(mut self) -> Self {
+        self.shown = false;
+        self
+    }
+
+    /// Whether the settings screen lists the setting: true unless `hidden` was called.
+    pub fn shown(&self) -> bool {
+        self.shown
     }
 
     /// The setting's key.
@@ -139,7 +170,13 @@ impl SettingDescriptor {
         TextKey::derived(format!("{}.label", self.key.0))
     }
 
-    /// Checks a value against the kind: `WrongType` or `NotAnOption`.
+    /// The text key of a choice's option: `<key>.option.<value>`.
+    pub fn option_key(&self, value: &str) -> TextKey {
+        // A setting key is well formed and an option is kebab-case, so the derived key is well formed.
+        TextKey::derived(format!("{}.option.{value}", self.key.0))
+    }
+
+    /// Checks a value against the kind: `WrongType`, `NotAnOption` or `OutOfRange`.
     pub fn check(&self, value: &SettingValue) -> Result<(), SettingProblem> {
         let key = || self.key.0.clone();
         match (&self.kind, value) {
@@ -149,6 +186,13 @@ impl SettingDescriptor {
                     Ok(())
                 } else {
                     Err(SettingProblem::NotAnOption { key: key(), value: text.clone() })
+                }
+            }
+            (SettingKind::Number { min, max }, SettingValue::Number(number)) => {
+                if (min..=max).contains(&number) {
+                    Ok(())
+                } else {
+                    Err(SettingProblem::OutOfRange { key: key() })
                 }
             }
             _ => Err(SettingProblem::WrongType { key: key() }),
@@ -193,6 +237,12 @@ pub enum SettingError {
         /// The repeated option.
         option: String,
     },
+    /// A number whose smallest value is above its largest.
+    #[error("the number `{key}` has a minimum above its maximum")]
+    BadRange {
+        /// The setting.
+        key: String,
+    },
 }
 
 /// Why a value was not taken; crosses the IPC.
@@ -216,6 +266,11 @@ pub enum SettingProblem {
         /// The refused text.
         value: String,
     },
+    /// The number is below the setting's minimum or above its maximum.
+    OutOfRange {
+        /// The setting.
+        key: String,
+    },
 }
 
 impl SettingProblem {
@@ -225,6 +280,7 @@ impl SettingProblem {
             Self::UnknownKey { .. } => "unknown-key",
             Self::WrongType { .. } => "wrong-type",
             Self::NotAnOption { .. } => "not-an-option",
+            Self::OutOfRange { .. } => "out-of-range",
         }
     }
 
@@ -234,6 +290,7 @@ impl SettingProblem {
             Self::UnknownKey { .. } => texts::SETTING_PROBLEM_UNKNOWN_KEY.as_str(),
             Self::WrongType { .. } => texts::SETTING_PROBLEM_WRONG_TYPE.as_str(),
             Self::NotAnOption { .. } => texts::SETTING_PROBLEM_NOT_AN_OPTION.as_str(),
+            Self::OutOfRange { .. } => texts::SETTING_PROBLEM_OUT_OF_RANGE.as_str(),
         })
     }
 }
@@ -372,6 +429,52 @@ mod tests {
             );
         }
 
+        fn number(min: u32, max: u32, default: u32) -> Result<SettingDescriptor, SettingError> {
+            SettingDescriptor::new(key("demo.size"), SettingKind::Number { min, max }, SettingValue::Number(default))
+        }
+
+        #[test]
+        fn a_number_below_the_minimum_is_out_of_range() {
+            let descriptor = number(200, 800, 500).unwrap();
+            assert_eq!(
+                descriptor.check(&SettingValue::Number(199)),
+                Err(SettingProblem::OutOfRange { key: "demo.size".to_owned() })
+            );
+        }
+
+        #[test]
+        fn a_number_above_the_maximum_is_out_of_range() {
+            let descriptor = number(200, 800, 500).unwrap();
+            assert_eq!(
+                descriptor.check(&SettingValue::Number(801)),
+                Err(SettingProblem::OutOfRange { key: "demo.size".to_owned() })
+            );
+        }
+
+        #[test]
+        fn a_number_for_a_choice_is_the_wrong_type() {
+            let descriptor =
+                SettingDescriptor::new(key("demo.mode"), choice(&["a"]), SettingValue::Text("a".into())).unwrap();
+            assert_eq!(
+                descriptor.check(&SettingValue::Number(1)),
+                Err(SettingProblem::WrongType { key: "demo.mode".to_owned() })
+            );
+        }
+
+        #[test]
+        fn a_text_for_a_number_is_the_wrong_type() {
+            let descriptor = number(200, 800, 500).unwrap();
+            assert_eq!(
+                descriptor.check(&SettingValue::Text("500".into())),
+                Err(SettingProblem::WrongType { key: "demo.size".to_owned() })
+            );
+        }
+
+        #[test]
+        fn a_range_with_min_above_max_is_refused() {
+            assert_eq!(number(800, 200, 500), Err(SettingError::BadRange { key: "demo.size".to_owned() }));
+        }
+
         #[test]
         fn check_refuses_a_value_outside_the_choice() {
             let descriptor =
@@ -449,7 +552,38 @@ mod tests {
         fn typescript_shapes_match_the_json() {
             let config = ts_rs::Config::default();
             assert_eq!(<SettingKey as TS>::inline(&config), "string");
-            assert_eq!(<SettingValue as TS>::inline(&config), "boolean | string");
+            assert_eq!(<SettingValue as TS>::inline(&config), "boolean | string | number");
+        }
+
+        #[test]
+        fn a_number_serializes_as_a_json_number() {
+            assert_eq!(serde_json::to_string(&SettingValue::Number(650)).unwrap(), "650");
+            assert_eq!(serde_json::from_str::<SettingValue>("650").unwrap(), SettingValue::Number(650));
+        }
+
+        #[test]
+        fn a_number_in_range_is_accepted_and_a_descriptor_is_shown_until_hidden() {
+            let descriptor = SettingDescriptor::new(
+                SettingKey::new("demo.size").unwrap(),
+                SettingKind::Number { min: 200, max: 800 },
+                SettingValue::Number(500),
+            )
+            .unwrap();
+            assert_eq!(descriptor.check(&SettingValue::Number(200)), Ok(()));
+            assert_eq!(descriptor.check(&SettingValue::Number(800)), Ok(()));
+            assert!(descriptor.shown());
+            assert!(!descriptor.hidden().shown());
+        }
+
+        #[test]
+        fn derives_the_option_key() {
+            let descriptor = SettingDescriptor::new(
+                SettingKey::new(THEME_SETTING).unwrap(),
+                SettingKind::Choice { options: vec!["modern".to_owned()] },
+                SettingValue::Text("modern".into()),
+            )
+            .unwrap();
+            assert_eq!(descriptor.option_key("modern").as_str(), "core.ui.theme.option.modern");
         }
 
         #[test]
@@ -469,6 +603,7 @@ mod tests {
             for (problem, text) in [
                 (SettingProblem::UnknownKey { key: String::new() }, "core.setting.problem.unknown-key"),
                 (SettingProblem::WrongType { key: String::new() }, "core.setting.problem.wrong-type"),
+                (SettingProblem::OutOfRange { key: String::new() }, "core.setting.problem.out-of-range"),
                 (problem, "core.setting.problem.not-an-option"),
             ] {
                 assert_eq!(problem.text().as_str(), text);

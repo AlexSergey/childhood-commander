@@ -83,6 +83,10 @@ pub enum KeyCommand {
     Open,
     /// Makes the other panel the active one.
     SwitchPanel,
+    /// Lists the folder above the one the panel shows.
+    OpenParent,
+    /// The UI opens its settings screen; the engine never receives it.
+    OpenSettings,
     /// Runs a module's action.
     RunAction {
         /// The action to run.
@@ -100,21 +104,30 @@ pub struct KeyBinding {
     pub command: KeyCommand,
 }
 
-/// The browsing keys: ArrowUp/ArrowDown (previous/next), Home/End (first/last), Enter (open), Tab (switch panel),
-/// Space (toggle the selection). The engine adds the modules' declared keys.
+/// The browsing keys: ArrowUp/ArrowDown (previous/next), Home/End (first/last), PageUp/PageDown (a page), Enter (open), Tab (switch panel),
+/// Space (toggle the selection), Backspace and Command+ArrowUp (go up), Command+ArrowDown (open), Command+Comma (the settings screen). The engine adds the modules' declared keys.
 pub fn default_keymap() -> Vec<KeyBinding> {
     // A literal key without whitespace always forms a chord; the length test below would catch a dropped binding.
     let browse =
         |key: &str, command: KeyCommand| KeyChord::new(key, &[]).ok().map(|chord| KeyBinding { chord, command });
+    let with_modifiers = |key: &str, modifiers: &[Modifier], command: KeyCommand| {
+        KeyChord::new(key, modifiers).ok().map(|chord| KeyBinding { chord, command })
+    };
     let go = |to: CursorMove| KeyCommand::MoveCursor { to };
     [
         browse("ArrowUp", go(CursorMove::Previous)),
         browse("ArrowDown", go(CursorMove::Next)),
         browse("Home", go(CursorMove::First)),
         browse("End", go(CursorMove::Last)),
+        browse("PageUp", go(CursorMove::PageUp)),
+        browse("PageDown", go(CursorMove::PageDown)),
         browse("Enter", KeyCommand::Open),
         browse("Tab", KeyCommand::SwitchPanel),
         browse("Space", KeyCommand::ToggleSelect),
+        browse("Backspace", KeyCommand::OpenParent),
+        with_modifiers("ArrowUp", &[Modifier::Command], KeyCommand::OpenParent),
+        with_modifiers("ArrowDown", &[Modifier::Command], KeyCommand::Open),
+        with_modifiers(",", &[Modifier::Command], KeyCommand::OpenSettings),
     ]
     .into_iter()
     .flatten()
@@ -154,7 +167,11 @@ mod tests {
         use super::super::*;
 
         fn command_of(key: &str) -> Option<KeyCommand> {
-            let chord = KeyChord::new(key, &[]).unwrap();
+            command_with(key, &[])
+        }
+
+        fn command_with(key: &str, modifiers: &[Modifier]) -> Option<KeyCommand> {
+            let chord = KeyChord::new(key, modifiers).unwrap();
             default_keymap().into_iter().find(|binding| binding.chord == chord).map(|binding| binding.command)
         }
 
@@ -175,7 +192,32 @@ mod tests {
             assert_eq!(command_of("Enter"), Some(KeyCommand::Open));
             assert_eq!(command_of("Tab"), Some(KeyCommand::SwitchPanel));
             assert_eq!(command_of("Space"), Some(KeyCommand::ToggleSelect));
-            assert_eq!(default_keymap().len(), 7);
+            assert_eq!(default_keymap().len(), 13);
+        }
+
+        #[test]
+        fn backspace_and_command_up_open_the_parent() {
+            assert_eq!(command_of("Backspace"), Some(KeyCommand::OpenParent));
+            assert_eq!(command_with("ArrowUp", &[Modifier::Command]), Some(KeyCommand::OpenParent));
+        }
+
+        #[test]
+        fn command_down_opens() {
+            assert_eq!(command_with("ArrowDown", &[Modifier::Command]), Some(KeyCommand::Open));
+            assert_eq!(command_of("ArrowDown"), Some(KeyCommand::MoveCursor { to: CursorMove::Next }));
+        }
+
+        #[test]
+        fn the_default_keymap_binds_command_comma_to_open_settings() {
+            assert_eq!(command_with(",", &[Modifier::Command]), Some(KeyCommand::OpenSettings));
+            assert_eq!(command_of(","), None);
+        }
+
+        #[test]
+        fn page_up_and_page_down_are_bound() {
+            let to = |to: CursorMove| Some(KeyCommand::MoveCursor { to });
+            assert_eq!(command_of("PageUp"), to(CursorMove::PageUp));
+            assert_eq!(command_of("PageDown"), to(CursorMove::PageDown));
         }
 
         #[test]
@@ -183,6 +225,7 @@ mod tests {
             let go = KeyCommand::MoveCursor { to: CursorMove::Next };
             assert_eq!(serde_json::to_string(&go).unwrap(), r#"{"kind":"move-cursor","to":{"kind":"next"}}"#);
             assert_eq!(serde_json::to_string(&KeyCommand::ToggleSelect).unwrap(), r#"{"kind":"toggle-select"}"#);
+            assert_eq!(serde_json::to_string(&KeyCommand::OpenSettings).unwrap(), r#"{"kind":"open-settings"}"#);
             let run = KeyCommand::RunAction { action: ActionId::parse("demo.peek").unwrap() };
             assert_eq!(serde_json::to_string(&run).unwrap(), r#"{"kind":"run-action","action":"demo.peek"}"#);
         }

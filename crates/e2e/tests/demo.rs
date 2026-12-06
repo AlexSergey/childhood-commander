@@ -8,19 +8,17 @@
 
 #![cfg(test)]
 
+mod lines;
 mod support;
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-use commander_core::{
-    ActionId, CommandError, CursorMove, EntryId, Event, ListingState, ModuleView, PanelId, PanelView, Snapshot, Text,
-    TextArg, ViewBody,
-};
+use commander_core::{ActionId, CommandError, CursorMove, EntryId, Event, ListingState, PanelId, Snapshot};
 use commander_engine::Engine;
 use commander_testing::{FixtureTree, Node};
+use lines::{Names, event_line, remember};
 use support::engine;
 
 /// How long a wait for an event may take before the test fails: a guard, never a timing assumption.
@@ -33,7 +31,7 @@ const HOME: &[Node<'static>] =
 struct Setup {
     engine: Engine,
     events: Receiver<Event>,
-    names: BTreeMap<EntryId, String>,
+    names: Names,
     root: PathBuf,
     log: Vec<String>,
     _home: FixtureTree,
@@ -46,21 +44,17 @@ fn setup() -> Setup {
     let engine = engine(home.root(), &data.root().join("data"));
     let events = engine.subscribe();
     let snapshot = settle(&engine, &events);
-    let mut names = BTreeMap::new();
+    let mut names = Names::new();
     remember(&mut names, &snapshot.left);
     remember(&mut names, &snapshot.right);
     Setup { engine, events, names, root: home.root().to_path_buf(), log: Vec::new(), _home: home, _data: data }
-}
-
-fn remember(names: &mut BTreeMap<EntryId, String>, view: &PanelView) {
-    names.extend(view.entries.iter().map(|entry| (entry.id, entry.name.clone())));
 }
 
 impl Setup {
     /// The id the left panel gives `name` now; the right panel lists the same names under other ids.
     fn id_of(&self, name: &str) -> EntryId {
         let left = self.engine.snapshot().unwrap().left;
-        left.entries.iter().find(|entry| entry.name == name).map(|entry| entry.id).unwrap()
+        left.rows.entries.iter().find(|entry| entry.name == name).map(|entry| entry.id).unwrap()
     }
 
     /// The user's session: the cursor to `name`, the peek, the view closed. Returns the events, one per line.
@@ -88,64 +82,6 @@ impl Setup {
             }
         }
     }
-}
-
-/// An event as one line: its type, then its fields in a stable order. An entry by its name, a path relative to the
-/// fixture root, a view by its number.
-fn event_line(event: &Event, names: &BTreeMap<EntryId, String>, root: &Path) -> String {
-    let name = |id: &EntryId| names.get(id).map_or("?", String::as_str).to_owned();
-    match event {
-        Event::PanelChanged { panel, view } => {
-            let list = |names: Vec<String>| format!("[{}]", names.join(", "));
-            let entries = view.entries.iter().map(|entry| entry.name.clone()).collect();
-            format!(
-                "panel-changed panel={panel:?} folder=/{} listing={:?} entries={} cursor={} selected={} status={}",
-                view.folder.segments.join("/"),
-                view.listing,
-                list(entries),
-                view.cursor.as_ref().map_or("none".to_owned(), name),
-                list(view.selected.iter().map(name).collect()),
-                text_line(&view.status, root),
-            )
-        }
-        Event::ModuleShows { view, module, content } => {
-            format!("module-shows view={} module={} {}", view.get(), module.as_str(), view_line(content, root))
-        }
-        Event::ViewClosed { view } => format!("view-closed view={}", view.get()),
-        other => format!("{other:?}"),
-    }
-}
-
-fn view_line(view: &ModuleView, root: &Path) -> String {
-    let body = match &view.body {
-        ViewBody::Text { text } => format!("text {}", text_line(text, root)),
-        ViewBody::List { items } => {
-            let lines: Vec<String> = items.iter().map(|item| text_line(&item.text, root)).collect();
-            format!("list [{}]", lines.join(" | "))
-        }
-        other => format!("{other:?}"),
-    };
-    format!("title={} body={body}", text_line(&view.title, root))
-}
-
-fn text_line(text: &Text, root: &Path) -> String {
-    let args: Vec<String> = text
-        .args()
-        .iter()
-        .map(|(name, arg)| {
-            let value = match arg {
-                TextArg::Count(count) => count.to_string(),
-                TextArg::Size(size) => format!("{}B", size.get()),
-                TextArg::Date(date) => format!("@{}", date.secs()),
-                TextArg::Path(path) => {
-                    Path::new(path).strip_prefix(root).unwrap_or(Path::new(path)).display().to_string()
-                }
-                TextArg::Text(text) => text.clone(),
-            };
-            format!("{name}={value}")
-        })
-        .collect();
-    format!("{}({})", text.key().as_str(), args.join(", "))
 }
 
 /// Waits until both panels are `Ready` and everything published so far has been received. The two listings run on

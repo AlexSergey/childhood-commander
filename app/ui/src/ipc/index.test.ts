@@ -13,9 +13,12 @@ import {
   getSettings,
   hello,
   moveCursor,
+  openAncestor,
   openEntry,
+  openParent,
   openZone,
   runAction,
+  showRows,
   subscribe,
   toggleSelect,
   updateSetting,
@@ -67,9 +70,12 @@ describe('ipc', () => {
         getDictionary: () => ({}),
         getSettings: () => ({ file: 'ok', settings: [] }),
         moveCursor: () => null,
+        openAncestor: () => null,
         openEntry: () => null,
+        openParent: () => null,
         openZone: () => null,
         runAction: () => null,
+        showRows: () => null,
         toggleSelect: () => null,
         updateSetting: () => null,
       });
@@ -80,7 +86,10 @@ describe('ipc', () => {
       await updateSetting({ key: 'k', value: true });
       await openZone(LEFT, 2);
       await openEntry(LEFT, 3);
+      await openParent(LEFT);
+      await openAncestor(LEFT, 1);
       await moveCursor(LEFT, { kind: 'next' });
+      await showRows(LEFT, 10, 20);
       await toggleSelect(LEFT, 4);
       await activatePanel('right');
       await runAction('demo.peek', LEFT);
@@ -94,13 +103,24 @@ describe('ipc', () => {
         { args: { update: { key: 'k', value: true } }, command: COMMANDS.updateSetting },
         { args: { panel: LEFT, zone: 2 }, command: COMMANDS.openZone },
         { args: { entry: 3, panel: LEFT }, command: COMMANDS.openEntry },
+        { args: { panel: LEFT }, command: COMMANDS.openParent },
+        { args: { depth: 1, panel: LEFT }, command: COMMANDS.openAncestor },
         { args: { panel: LEFT, to: { kind: 'next' } }, command: COMMANDS.moveCursor },
+        { args: { count: 20, first: 10, panel: LEFT }, command: COMMANDS.showRows },
         { args: { entry: 4, panel: LEFT }, command: COMMANDS.toggleSelect },
         { args: { panel: 'right' }, command: COMMANDS.activatePanel },
         { args: { action: 'demo.peek', panel: LEFT }, command: COMMANDS.runAction },
         { args: { view: 5 }, command: COMMANDS.closeView },
         { args: { operation: 6 }, command: COMMANDS.cancelOperation },
       ]);
+    });
+
+    it('showRows sends the command', async () => {
+      mockCore({ showRows: () => null });
+
+      await showRows(LEFT, 3, 64);
+
+      expect(calls()).toEqual([{ args: { count: 64, first: 3, panel: LEFT }, command: COMMANDS.showRows }]);
     });
 
     it('subscribe delivers pushed events in order', async () => {

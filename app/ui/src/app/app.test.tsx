@@ -1,13 +1,13 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { type ReactElement, StrictMode } from 'react';
 import { describe, expect, it } from 'vitest';
 
-import type { AppInfo, Dictionary, Snapshot } from '../ipc/bindings.generated';
+import type { AppInfo, Dictionary, SettingsView, Snapshot } from '../ipc/bindings.generated';
 import type { ThemeKit } from '../kit';
 
 import { calls, mockCore, pushEvents, refuse } from '../ipc/mock';
 import { createCoreStore } from '../state/store';
-import { appInfo, demoDictionary, dictionary, events, snapshot, text } from '../test/fixtures';
+import { appInfo, demoDictionary, dictionary, events, settingsView, snapshot, text } from '../test/fixtures';
 import { plainKit } from '../test/plain-kit';
 import { App } from './app';
 
@@ -28,7 +28,9 @@ const loaders = {
 const answers = {
   appInfo: (): AppInfo => appInfo,
   getDictionary: (): Dictionary => ({ ...dictionary, ...demoDictionary }),
+  getSettings: (): SettingsView => settingsView,
   hello: (): Snapshot => ({ ...snapshot, theme: 'modern' }),
+  showRows: (): null => null,
 };
 
 const renderApp = (): void => {
@@ -174,6 +176,48 @@ describe('App', () => {
       pushEvents(events.localeChanged);
 
       expect(await screen.findByRole('heading', { name: 'Childhood Commander · Версия 1.0.0' })).toBeInTheDocument();
+    });
+
+    it('choosing a language sends update_setting core.ui.locale and the screen follows the new dictionary', async () => {
+      const withRussian: SettingsView = {
+        ...settingsView,
+        settings: settingsView.settings.map((setting) =>
+          setting.key === 'core.ui.locale'
+            ? {
+                ...setting,
+                options: [...setting.options, { label: text('core.ui.locale.option.ru'), value: 'ru' }],
+              }
+            : setting,
+        ),
+      };
+      const english: Dictionary = { ...dictionary, 'core.ui.locale.option.ru': 'Russian' };
+      mockCore({
+        ...answers,
+        getDictionary: (args) =>
+          args.locale === 'ru'
+            ? {
+                'core.files.count': 'Файлы',
+                'core.ui.locale.label': 'Язык',
+                'ui.app.title': '{name} · Версия {version}',
+              }
+            : english,
+        getSettings: () => withRussian,
+        updateSetting: () => {
+          pushEvents({ key: 'core.ui.locale', type: 'setting-changed', value: 'ru' }, events.localeChanged);
+        },
+      });
+      renderApp();
+      await screen.findByRole('region', { name: 'Left panel' });
+      fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+
+      fireEvent.click(within(await screen.findByRole('dialog', { name: 'Settings' })).getByLabelText('Russian'));
+
+      expect(await screen.findByText('Язык')).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Childhood Commander · Версия 1.0.0' })).toBeInTheDocument();
+      expect(within(screen.getByRole('region', { name: 'Left panel' })).getByText('Файлы')).toBeInTheDocument();
+      expect(calls().find((call) => call.command === 'update_setting')?.args).toEqual({
+        update: { key: 'core.ui.locale', value: 'ru' },
+      });
     });
 
     it('shows the running operation and drops it when it finishes', async () => {

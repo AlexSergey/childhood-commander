@@ -12,6 +12,11 @@ mod support {
         fs::read_to_string(&path).expect("the file is readable")
     }
 
+    /// A Tauri config file of the app, as text.
+    pub(crate) fn config(file: &str) -> String {
+        read(file)
+    }
+
     /// The part of `text` after the first `start` and before the first `end` that follows it.
     fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
         let (_, rest) = text.split_once(start).expect("the start marker is present");
@@ -65,7 +70,7 @@ mod support {
 mod negative {
     use std::collections::BTreeSet;
 
-    use crate::support::{granted, handler, manifest, permissions, ui_commands, ui_themes};
+    use crate::support::{config, granted, handler, manifest, permissions, ui_commands, ui_themes};
 
     /// One line per name that some place lacks, naming the name and the place.
     fn differences(places: &[(&str, BTreeSet<String>)]) -> Vec<String> {
@@ -81,12 +86,36 @@ mod negative {
     }
 
     #[test]
-    fn the_capability_grants_no_core_or_plugin_permission() {
+    fn the_capability_grants_only_the_drag_permission() {
         let permissions = permissions();
 
         let foreign: Vec<_> = permissions.iter().filter(|id| !id.starts_with("allow-") || id.contains(':')).collect();
 
-        assert!(foreign.is_empty(), "{foreign:?}");
+        assert_eq!(foreign, ["core:window:allow-start-dragging"]);
+    }
+
+    #[test]
+    fn both_window_configs_use_the_overlay_title_bar() {
+        for file in ["tauri.conf.json", "tauri.dev.conf.json"] {
+            let config = config(file);
+
+            for wanted in ["\"titleBarStyle\": \"Overlay\"", "\"hiddenTitle\": true", "\"trafficLightPosition\""] {
+                assert!(config.contains(wanted), "{file} lacks {wanted}");
+            }
+            for wanted in ["\"minWidth\": 900", "\"minHeight\": 600"] {
+                assert!(config.contains(wanted), "{file} lacks {wanted}");
+            }
+            for banned in ["\"transparent\"", "\"macOSPrivateApi\""] {
+                assert!(!config.contains(banned), "{file} holds {banned}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_csp_keeps_styles_to_the_apps_own_origin() {
+        let config = config("tauri.conf.json");
+
+        assert!(config.contains("style-src 'self';"), "style-src 'self' is gone");
     }
 
     #[test]
@@ -99,7 +128,7 @@ mod negative {
         ];
 
         assert_eq!(differences(&places), Vec::<String>::new());
-        assert_eq!(handler().len(), 14);
+        assert_eq!(handler().len(), 17);
     }
 
     #[test]

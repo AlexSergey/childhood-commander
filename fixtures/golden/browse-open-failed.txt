@@ -1,0 +1,4 @@
+panel-changed panel=Left folder=/Users/me total=6 rows=0..6 [.. .. notes.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+panel-changed panel=Left folder=/Users/me total=6 rows=0..6 [.. .. notes.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=5, selected=0)
+open-failed panel=Left reason=core.source.permission-denied()
+panel-changed panel=Left folder=/Users/me total=6 rows=0..6 [.. .. notes.txt] cursor=big@1 selected=0 listing=Ready status=core.panel.summary(count=5, selected=0)

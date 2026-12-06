@@ -5,6 +5,8 @@ use std::cmp::Ordering;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::size::Timestamp;
+
 /// What an entry of a folder is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
@@ -15,9 +17,12 @@ pub enum EntryKind {
     File,
     /// A symbolic link; it is listed as itself and never followed.
     Link,
+    /// The row `..` that a panel adds above the entries of a folder below its zone's root; never read from a source.
+    Parent,
 }
 
-/// One entry of a folder: its name, what it is and its size in bytes (0 for a folder).
+/// One entry of a folder: its name, what it is, its size in bytes (0 for a folder), its last change and whether it is
+/// hidden.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Entry {
     /// The name within its folder.
@@ -26,13 +31,43 @@ pub struct Entry {
     pub kind: EntryKind,
     /// The size in bytes; 0 for a folder.
     pub size: u64,
+    /// The last change; `None` when the source does not know it.
+    pub modified: Option<Timestamp>,
+    /// Whether the entry is hidden: its name starts with a dot, or the source marks it so.
+    pub hidden: bool,
 }
 
 impl Entry {
-    /// An entry with the given name, kind and size.
+    /// An entry with the given name, kind and size, of unknown date; a name that starts with a dot is hidden.
     pub fn new(name: impl Into<String>, kind: EntryKind, size: u64) -> Self {
-        Self { name: name.into(), kind, size }
+        let name = name.into();
+        let hidden = name.starts_with('.');
+        Self { name, kind, size, modified: None, hidden }
     }
+
+    /// The same entry with its last change set.
+    #[must_use]
+    pub fn with_modified(mut self, modified: Timestamp) -> Self {
+        self.modified = Some(modified);
+        self
+    }
+
+    /// The same entry, hidden when `hidden` is set; an entry already hidden stays hidden.
+    #[must_use]
+    pub fn with_hidden(mut self, hidden: bool) -> Self {
+        self.hidden |= hidden;
+        self
+    }
+}
+
+/// The extension of a file name: the part after its last dot. A folder, a link, a name without a dot, a name whose only
+/// dot is the first character (`.zshrc`) and a name ending with a dot have none.
+pub fn extension_of(name: &str, kind: EntryKind) -> Option<&str> {
+    if kind != EntryKind::File {
+        return None;
+    }
+    let (stem, extension) = name.rsplit_once('.')?;
+    (!stem.is_empty() && !extension.is_empty()).then_some(extension)
 }
 
 /// Sorts entries the way a panel lists them by default: folders first, then everything else; within each group by
@@ -59,6 +94,37 @@ mod tests {
 
     mod negative {
         use super::{Entry, EntryKind, names, sort_for_panel};
+        use crate::entry::extension_of;
+
+        #[test]
+        fn a_dot_name_without_another_dot_has_no_extension() {
+            assert_eq!(extension_of(".zshrc", EntryKind::File), None);
+        }
+
+        #[test]
+        fn a_trailing_dot_is_no_extension() {
+            assert_eq!(extension_of("name.", EntryKind::File), None);
+        }
+
+        #[test]
+        fn a_folder_has_no_extension() {
+            assert_eq!(extension_of("a.b", EntryKind::Folder), None);
+        }
+
+        #[test]
+        fn a_link_has_no_extension() {
+            assert_eq!(extension_of("a.b", EntryKind::Link), None);
+        }
+
+        #[test]
+        fn a_name_without_a_dot_has_none() {
+            assert_eq!(extension_of("README", EntryKind::File), None);
+        }
+
+        #[test]
+        fn with_hidden_false_never_unhides_a_dot_name() {
+            assert!(Entry::new(".git", EntryKind::Folder, 0).with_hidden(false).hidden);
+        }
 
         #[test]
         fn leaves_an_empty_list_empty() {
@@ -92,6 +158,33 @@ mod tests {
         use proptest::prelude::*;
 
         use super::{Entry, EntryKind, names, sort_for_panel};
+        use crate::entry::extension_of;
+        use crate::size::Timestamp;
+
+        #[test]
+        fn entry_kind_parent_is_kebab_case() {
+            assert_eq!(serde_json::to_string(&EntryKind::Parent).unwrap(), r#""parent""#);
+            assert_eq!(extension_of("a.b", EntryKind::Parent), None);
+        }
+
+        #[test]
+        fn the_extension_is_the_last_part() {
+            assert_eq!(extension_of("archive.tar.gz", EntryKind::File), Some("gz"));
+            assert_eq!(extension_of(".config.json", EntryKind::File), Some("json"));
+        }
+
+        #[test]
+        fn a_dot_name_is_hidden() {
+            assert!(Entry::new(".zshrc", EntryKind::File, 1).hidden);
+            assert!(!Entry::new("zshrc", EntryKind::File, 1).hidden);
+        }
+
+        #[test]
+        fn with_modified_and_with_hidden_set_the_fields() {
+            let entry = Entry::new("a", EntryKind::File, 1).with_modified(Timestamp::from_secs(7)).with_hidden(true);
+            assert_eq!((entry.modified, entry.hidden), (Some(Timestamp::from_secs(7)), true));
+            assert_eq!(Entry::new("a", EntryKind::File, 1).modified, None);
+        }
 
         #[test]
         fn sorts_names_case_ignored() {

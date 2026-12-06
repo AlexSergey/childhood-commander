@@ -6,11 +6,12 @@ use ts_rs::TS;
 use crate::entry::EntryKind;
 use crate::ids::{EntryId, ZoneId};
 use crate::location::PathView;
-use crate::size::ByteSize;
+use crate::size::{ByteSize, Timestamp};
 use crate::text::Text;
 use crate::zone::Space;
 
-/// One row of a panel; `size` is `None` for a folder.
+/// One row of a panel; `size` is `None` for a folder, `extension` for anything but a file with one, `modified` when the
+/// source does not know the date.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct EntryView {
@@ -22,6 +23,14 @@ pub struct EntryView {
     pub kind: EntryKind,
     /// The size, `None` for a folder.
     pub size: Option<ByteSize>,
+    /// The part of a file's name after its last dot, if it has one.
+    pub extension: Option<String>,
+    /// The last change, if known.
+    pub modified: Option<Timestamp>,
+    /// Whether the entry is hidden.
+    pub hidden: bool,
+    /// Whether the entry is selected.
+    pub selected: bool,
 }
 
 /// What a panel is ordered by. Only the name exists until plan 007 adds the others.
@@ -66,6 +75,26 @@ pub enum ListingState {
     Failed,
 }
 
+/// The rows of a panel the UI shows: `entries` are the rows `first..first + entries.len()` of the listing.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct RowWindow {
+    /// The index of the first row sent.
+    pub first: u32,
+    /// The rows, in the panel's order.
+    pub entries: Vec<EntryView>,
+}
+
+/// The entry under the cursor and its row's index in the listing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CursorAt {
+    /// The entry under the cursor.
+    pub entry: EntryId,
+    /// Its row's index in the listing.
+    pub index: u32,
+}
+
 /// Everything a theme needs to draw a panel; the core owns all of it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -76,12 +105,14 @@ pub struct PanelView {
     pub space: Option<Space>,
     /// The folder the panel shows.
     pub folder: PathView,
-    /// The rows, in the panel's order.
-    pub entries: Vec<EntryView>,
-    /// The entry under the cursor.
-    pub cursor: Option<EntryId>,
-    /// The selected entries, in listing order.
-    pub selected: Vec<EntryId>,
+    /// How many rows the listing has.
+    pub total: u32,
+    /// The rows the UI shows: a window of the listing, in the panel's order.
+    pub rows: RowWindow,
+    /// The entry under the cursor and its index.
+    pub cursor: Option<CursorAt>,
+    /// How many entries are selected.
+    pub selected: u32,
     /// The panel's order.
     pub sort: Sort,
     /// How far the listing has come.
@@ -107,6 +138,10 @@ pub enum CursorMove {
     First,
     /// To the last row.
     Last,
+    /// One window up, less one row.
+    PageUp,
+    /// One window down, less one row.
+    PageDown,
 }
 
 #[cfg(test)]
@@ -137,22 +172,50 @@ mod tests {
             let go: CursorMove = serde_json::from_str(r#"{ "kind": "to", "entry": 4 }"#).unwrap();
             assert_eq!(go, CursorMove::To { entry: EntryId::new(4) });
             assert_eq!(serde_json::from_str::<CursorMove>(r#"{ "kind": "first" }"#).unwrap(), CursorMove::First);
+            assert_eq!(serde_json::from_str::<CursorMove>(r#"{ "kind": "page-down" }"#).unwrap(), CursorMove::PageDown);
         }
 
         #[test]
-        fn panel_view_serializes_camel_case() {
+        fn entry_view_serializes_the_new_fields_camel_case() {
+            let view = EntryView {
+                id: EntryId::new(2),
+                name: "a.txt".to_owned(),
+                kind: EntryKind::File,
+                size: None,
+                extension: Some("txt".to_owned()),
+                modified: Some(Timestamp::from_secs(5)),
+                hidden: true,
+                selected: false,
+            };
+            let json = serde_json::to_value(&view).unwrap();
+            assert_eq!(json["extension"], "txt");
+            assert_eq!(json["modified"], 5);
+            assert_eq!(json["hidden"], true);
+            assert_eq!(json["selected"], false);
+        }
+
+        #[test]
+        fn panel_view_serializes_rows_and_cursor_camel_case() {
             let view = PanelView {
                 zone: ZoneId::new(1),
                 space: None,
                 folder: PathView { segments: vec!["Users".to_owned()] },
-                entries: vec![EntryView {
-                    id: EntryId::new(2),
-                    name: "a.txt".to_owned(),
-                    kind: EntryKind::File,
-                    size: Some(ByteSize::new(10)),
-                }],
-                cursor: Some(EntryId::new(2)),
-                selected: vec![],
+                total: 9,
+                rows: RowWindow {
+                    first: 4,
+                    entries: vec![EntryView {
+                        id: EntryId::new(2),
+                        name: "a.txt".to_owned(),
+                        kind: EntryKind::File,
+                        size: Some(ByteSize::new(10)),
+                        extension: Some("txt".to_owned()),
+                        modified: Some(Timestamp::from_secs(86_400)),
+                        hidden: true,
+                        selected: true,
+                    }],
+                },
+                cursor: Some(CursorAt { entry: EntryId::new(2), index: 4 }),
+                selected: 1,
                 sort: Sort::default(),
                 listing: ListingState::Ready,
                 status: Text::new(TextKey::new("core.panel.status").unwrap()),
@@ -161,9 +224,13 @@ mod tests {
             assert_eq!(json["zone"], 1);
             assert_eq!(json["space"], serde_json::Value::Null);
             assert_eq!(json["folder"]["segments"][0], "Users");
-            assert_eq!(json["entries"][0]["kind"], "file");
-            assert_eq!(json["entries"][0]["size"], 10);
-            assert_eq!(json["cursor"], 2);
+            assert_eq!(json["total"], 9);
+            assert_eq!(json["rows"]["first"], 4);
+            assert_eq!(json["rows"]["entries"][0]["kind"], "file");
+            assert_eq!(json["rows"]["entries"][0]["size"], 10);
+            assert_eq!(json["cursor"]["entry"], 2);
+            assert_eq!(json["cursor"]["index"], 4);
+            assert_eq!(json["selected"], 1);
             assert_eq!(json["sort"]["direction"], "ascending");
             assert_eq!(json["listing"], "ready");
             assert_eq!(json["status"]["key"], "core.panel.status");

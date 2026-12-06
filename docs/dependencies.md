@@ -15,16 +15,18 @@ A change that adds, removes or updates a dependency updates this page in the sam
 Direct dependencies of the workspace. All are taken from `[workspace.dependencies]` except the Tauri crates, which only
 `commander-app` uses. "Used by" names our crates without the `commander-` prefix.
 
-| Crate        | Version | Licence           | Used by                                                    |
-| ------------ | ------- | ----------------- | ---------------------------------------------------------- |
-| `serde`      | 1.0.229 | MIT OR Apache-2.0 | core, store                                                |
-| `serde_json` | 1.0.154 | MIT OR Apache-2.0 | core, store                                                |
-| `tauri`      | 2.12.5  | Apache-2.0 OR MIT | app                                                        |
-| `tempfile`   | 3.27.0  | MIT OR Apache-2.0 | store; testing                                             |
-| `thiserror`  | 2.0.21  | MIT OR Apache-2.0 | core, engine, store, testing, app                          |
-| `ts-rs`      | 12.0.1  | MIT               | core; app (its bindings test); feature `no-serde-warnings` |
+| Crate        | Version | Licence                                            | Used by                                                    |
+| ------------ | ------- | -------------------------------------------------- | ---------------------------------------------------------- |
+| `notify`     | 8.2.2   | CC0-1.0                                            | system (mounts and ejects); feature `macos_fsevent` only   |
+| `rustix`     | 1.1.6   | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | system (`statfs`, for the free space); feature `fs`        |
+| `serde`      | 1.0.229 | MIT OR Apache-2.0                                  | core, store                                                |
+| `serde_json` | 1.0.154 | MIT OR Apache-2.0                                  | core, store; e2e (tests)                                   |
+| `tauri`      | 2.12.5  | Apache-2.0 OR MIT                                  | app                                                        |
+| `tempfile`   | 3.27.0  | MIT OR Apache-2.0                                  | store; testing                                             |
+| `thiserror`  | 2.0.21  | MIT OR Apache-2.0                                  | core, engine, store, testing, app                          |
+| `ts-rs`      | 12.0.1  | MIT                                                | core; app (its bindings test); feature `no-serde-warnings` |
 
-The full tree is `Cargo.lock`: 462 packages for every platform, our own crates included. Every licence in it is on the
+The full tree is `Cargo.lock`: 469 packages for every platform, our own crates included. Every licence in it is on the
 allowlist of `deny.toml`, or is a choice (`A OR B`) that includes an allowed one, except the MPL-2.0 crates that Tauri
 needs: `cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext` and `selectors`, each an exception in `deny.toml`.
 `cargo deny check` checks the whole tree, for the two macOS targets, on every push.

@@ -1,7 +1,9 @@
 export { useActionBar } from './use-action-bar';
+export { useDivider } from './use-divider';
 export { useKeymap } from './use-keymap';
 export { useModuleViews } from './use-module-views';
 export { useNotice } from './use-notice';
 export { useOperation } from './use-operation';
 export { usePanel } from './use-panel';
+export { useSettings } from './use-settings';
 export { useZoneTabs } from './use-zone-tabs';

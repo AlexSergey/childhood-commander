@@ -1,0 +1,50 @@
+/* Primitives: the only colour values of the kit. Components never read these. */
+[data-theme='modern'],
+[data-theme='modern'] ::backdrop {
+  --p-graphite-1000: #08090b;
+  --p-graphite-950: #0e0f12;
+  --p-graphite-900: #15171b;
+  --p-graphite-875: #1a1d23;
+  --p-graphite-850: #1c1f25;
+  --p-graphite-800: #1f232a;
+  --p-graphite-750: #262b33;
+  --p-graphite-725: #2a2f38;
+  --p-graphite-700: #313741;
+  --p-graphite-650: #3a414d;
+  --p-graphite-600: #444b57;
+  --p-graphite-500: #5a616d;
+  --p-graphite-400: #8a919c;
+  --p-graphite-300: #a3a9b4;
+  --p-graphite-200: #c9ced6;
+  --p-graphite-100: #eceef2;
+
+  --p-iris-200: #9aa6ff;
+  --p-iris-300: #a7b1ff;
+  --p-iris-400: #8b98ff;
+  --p-iris-500: #7c8cff;
+  --p-iris-600: #5465eb;
+  --p-iris-700: #4553dc;
+
+  --p-green-400: #3dd68c;
+  --p-cyan-400: #4cc3e6;
+  --p-amber-400: #f5b544;
+  --p-red-400: #ff6b70;
+  --p-red-600: #d9363e;
+  --p-red-700: #c42a30;
+
+  --p-white: #ffffff;
+
+  /* Precomputed alphas. */
+  --p-white-a4: rgba(255, 255, 255, 0.04);
+  --p-white-a6: rgba(255, 255, 255, 0.06);
+  --p-white-a10: rgba(255, 255, 255, 0.1);
+  --p-white-a16: rgba(255, 255, 255, 0.16);
+  --p-white-a24: rgba(255, 255, 255, 0.24);
+  --p-white-a36: rgba(255, 255, 255, 0.36);
+  --p-white-a56: rgba(255, 255, 255, 0.56);
+  --p-black-a50: rgba(0, 0, 0, 0.5);
+  --p-black-a70: rgba(0, 0, 0, 0.7);
+  /* The cursor's tint: at 16 % the hidden text on it is 4.46:1, under AA; at 14 % it is 4.64:1. */
+  --p-iris-500-a14: rgba(124, 140, 255, 0.14);
+  --p-iris-500-a24: rgba(124, 140, 255, 0.24);
+}

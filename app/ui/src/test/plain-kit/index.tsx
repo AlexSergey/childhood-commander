@@ -53,22 +53,34 @@ export const plainKit = {
       </section>
     );
   },
-  EntryRow: ({ entry, onOpen, onPoint }): ReactElement => (
+  EntryRow: ({ entry, onOpen, onPoint, position, setSize }): ReactElement => (
     // eslint-disable-next-line jsx-a11y-x/click-events-have-key-events -- the keys are the keymap's job
-    <li aria-selected={entry.atCursor} onClick={onPoint} onDoubleClick={onOpen} role="option">
+    <li
+      aria-posinset={position}
+      aria-selected={entry.atCursor}
+      aria-setsize={setSize}
+      data-hidden={entry.hidden ? '' : undefined}
+      onClick={onPoint}
+      onDoubleClick={onOpen}
+      role="option"
+    >
       <span>{entry.name}</span>
       <span>{entry.size}</span>
     </li>
   ),
-  Frame: ({ actionBar, left, notice, operation, right, title, views }): ReactElement => (
+  Frame: ({ actionBar, left, notice, operation, right, settings, settingsButton, title, views }): ReactElement => (
     <div data-testid="kit-plain">
       {actionBar}
       <h1>{title}</h1>
+      <button onClick={settingsButton.open} type="button">
+        {settingsButton.label}
+      </button>
       {notice === null ? null : <p role="status">{notice}</p>}
       {operation}
       <div>{left}</div>
       <div>{right}</div>
       {views}
+      {settings}
     </div>
   ),
   ModuleView: ({ view }): ReactElement => {
@@ -123,21 +135,34 @@ export const plainKit = {
         onClick={panel.activate}
       >
         {zoneTabs}
-        <p aria-label={t('ui.kit.path')}>{panel.path.join('/')}</p>
-        <ul aria-label={t('ui.kit.entries')} role="listbox">
-          {panel.entries.map((entry) => (
-            <plainKit.EntryRow
-              entry={entry}
-              key={entry.id}
-              onOpen={() => {
-                panel.open(entry.id);
-              }}
-              onPoint={() => {
-                panel.moveCursorTo(entry.id);
-              }}
-              panelActive={panel.active}
-            />
+        <p aria-label={t('ui.kit.path')}>
+          {panel.path.map((segment, index) => (
+            // eslint-disable-next-line @eslint-react/no-array-index-key -- a path may repeat a name
+            <button key={`${index}-${segment.name}`} onClick={segment.open} type="button">
+              {segment.name}
+            </button>
           ))}
+        </p>
+        <ul aria-label={t('ui.kit.entries')} role="listbox">
+          {Array.from({ length: panel.total }, (_, index) => {
+            const entry = panel.rowAt(index);
+
+            return entry === null ? null : (
+              <plainKit.EntryRow
+                entry={entry}
+                key={entry.id}
+                onOpen={() => {
+                  panel.open(entry.id);
+                }}
+                onPoint={() => {
+                  panel.moveCursorTo(entry.id);
+                }}
+                panelActive={panel.active}
+                position={index + 1}
+                setSize={panel.total}
+              />
+            );
+          })}
         </ul>
         <plainKit.StatusBar text={panel.status} />
       </section>
@@ -148,6 +173,51 @@ export const plainKit = {
       {label}
     </progress>
   ),
+  SettingsSheet: ({ onClose, rows, title }): ReactElement => {
+    const { t } = useI18n();
+
+    return (
+      <dialog aria-label={title} open>
+        <button onClick={onClose} type="button">
+          {t('ui.kit.close')}
+        </button>
+        {rows.map((row) => (
+          <div aria-label={row.label} key={row.key} role="group">
+            <span>{row.label}</span>
+            {row.control.kind === 'toggle' ? (
+              <input
+                aria-label={row.label}
+                checked={row.control.value}
+                onChange={(event) => {
+                  if (row.control.kind === 'toggle') {
+                    row.control.set(event.target.checked);
+                  }
+                }}
+                type="checkbox"
+              />
+            ) : (
+              row.control.options.map((option) => (
+                <label key={option.value}>
+                  <input
+                    checked={option.value === row.control.value}
+                    name={row.key}
+                    onChange={() => {
+                      if (row.control.kind === 'choice') {
+                        row.control.choose(option.value);
+                      }
+                    }}
+                    type="radio"
+                  />
+                  {option.label}
+                </label>
+              ))
+            )}
+            {row.problem === null ? null : <p>{row.problem}</p>}
+          </div>
+        ))}
+      </dialog>
+    );
+  },
   StatusBar: ({ text }): ReactElement => <p>{text}</p>,
   ZoneTabs: ({ freeSpace, tabs }): ReactElement => {
     const { t } = useI18n();

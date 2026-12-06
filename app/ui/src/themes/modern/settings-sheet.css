@@ -1,0 +1,87 @@
+[data-theme='modern'] .mk-settings-rows {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-theme='modern'] .mk-setting {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-6);
+}
+
+[data-theme='modern'] .mk-setting-problem {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-danger);
+}
+
+[data-theme='modern'] .mk-segmented {
+  display: flex;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-3);
+  overflow: hidden;
+}
+
+[data-theme='modern'] .mk-segment {
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font: inherit;
+}
+
+[data-theme='modern'] .mk-segment[aria-checked='true'] {
+  background: var(--accent-fill);
+  color: var(--text-on-accent);
+}
+
+[data-theme='modern'] .mk-select {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+[data-theme='modern'] .mk-switch {
+  display: flex;
+  align-items: center;
+  width: var(--space-7);
+  padding: var(--space-1);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-6);
+  background: var(--surface-raised);
+}
+
+[data-theme='modern'] .mk-switch[aria-checked='true'] {
+  justify-content: flex-end;
+  background: var(--accent-fill);
+}
+
+[data-theme='modern'] .mk-switch-knob {
+  width: var(--space-3);
+  height: var(--space-3);
+  border-radius: var(--radius-6);
+  background: var(--text-primary);
+}
+
+[data-theme='modern'] .mk-titlebar-settings {
+  position: absolute;
+  inset-inline-end: var(--space-2);
+  display: flex;
+  align-items: center;
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-3);
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+[data-theme='modern'] .mk-titlebar-settings:hover {
+  background: var(--surface-hover);
+}

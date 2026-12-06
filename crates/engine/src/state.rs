@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use commander_core::{CancelToken, CommandError, Event, PanelId, PanelView, ViewId};
+use commander_core::{CancelToken, CommandError, Event, PanelId, PanelView, Space, ViewId};
 
 use crate::ids::IdCounter;
 use crate::operations::RunningOperation;
@@ -60,9 +60,12 @@ impl State {
 
     /// What the panel shows now, with its zone's space.
     pub(crate) fn panel_view(&self, panel: PanelId) -> PanelView {
-        let shown = self.panels.get(panel);
-        let space = self.zones.info(shown.location().zone).and_then(|info| info.space);
-        shown.view(space)
+        self.panels.get(panel).view(self.panel_space(panel))
+    }
+
+    /// The space of the zone the panel shows, as the table knows it.
+    pub(crate) fn panel_space(&self, panel: PanelId) -> Option<Space> {
+        self.zones.info(self.panels.get(panel).location().zone).and_then(|info| info.space)
     }
 
     /// Queues a `PanelChanged` with the panel's current view.

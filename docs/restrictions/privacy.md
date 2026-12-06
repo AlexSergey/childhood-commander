@@ -14,8 +14,8 @@ A file manager sees every folder the user opens. These rules keep what it sees o
 - **Enforced by:** until the first plan with a server zone, nothing connects at all: no HTTP, TLS, websocket or socket
   crate in the macOS dependency tree (`deny.toml` `[bans]`, by name). That plan replaces the bans with a narrower
   guard: the network crates allowed only in the crate of the remote sources, which connects only to a connection the
-  user saved. The window's capability (`app/tauri/capabilities/default.json`) grants only the app's own commands — no
-  network, no shell, no file system plugin — and the Content Security Policy in `app/tauri/tauri.conf.json` allows no
+  user saved. The window's capability (`app/tauri/capabilities/default.json`) grants only the app's own commands and one permission of Tauri's own,
+  `core:window:allow-start-dragging`, for the drag region — no network, no shell, no file system plugin — and the Content Security Policy in `app/tauri/tauri.conf.json` allows no
   remote origin (`default-src 'self'`, `connect-src` only the IPC): the web view itself never connects, whatever the
   core does. The webview's own network is held by the CSP alone: no Rust check can see it.
 

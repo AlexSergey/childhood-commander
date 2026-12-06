@@ -10,12 +10,12 @@ mod support {
     use std::path::PathBuf;
 
     use commander_core::{
-        ActionId, ActionView, AppInfo, Applies, ByteSize, ConfirmView, CursorMove, Dictionary, EntryId, EntryKind,
-        EntryView, Event, KeyBinding, KeyChord, KeyCommand, ListItem, ListingState, Locale, Modifier, ModuleId,
-        ModuleView, OperationId, OperationOutcome, OperationProgress, OperationReport, PanelId, PanelView, PathView,
-        ProgressView, Refusal, SettingKind, SettingProblem, SettingUpdate, SettingValue, SettingView, SettingsFile,
-        SettingsView, Snapshot, Sort, SortDirection, SortKey, Space, Text, TextArg, TextKey, Timestamp, Tone, ViewBody,
-        ViewId, ZoneId, ZoneKind, ZoneView,
+        ActionId, ActionView, AppInfo, Applies, ByteSize, ConfirmView, CursorAt, CursorMove, Dictionary, EntryId,
+        EntryKind, EntryView, Event, KeyBinding, KeyChord, KeyCommand, ListItem, ListingState, Locale, Modifier,
+        ModuleId, ModuleView, OperationId, OperationOutcome, OperationProgress, OperationReport, PanelId, PanelView,
+        PathView, ProgressView, Refusal, RowWindow, SettingKind, SettingOption, SettingProblem, SettingProblemView,
+        SettingUpdate, SettingValue, SettingView, SettingsFile, SettingsView, Snapshot, Sort, SortDirection, SortKey,
+        Space, Text, TextArg, TextKey, Timestamp, Tone, ViewBody, ViewId, ZoneId, ZoneKind, ZoneView,
     };
     use ts_rs::{Config, TS, TypeVisitor};
 
@@ -78,6 +78,8 @@ mod support {
             listed::<SortDirection>(&config),
             listed::<Sort>(&config),
             listed::<ListingState>(&config),
+            listed::<RowWindow>(&config),
+            listed::<CursorAt>(&config),
             listed::<PanelView>(&config),
             listed::<CursorMove>(&config),
             listed::<Modifier>(&config),
@@ -97,6 +99,8 @@ mod support {
             listed::<SettingKind>(&config),
             listed::<SettingValue>(&config),
             listed::<SettingProblem>(&config),
+            listed::<SettingProblemView>(&config),
+            listed::<SettingOption>(&config),
             listed::<SettingsFile>(&config),
             listed::<SettingView>(&config),
             listed::<SettingsView>(&config),

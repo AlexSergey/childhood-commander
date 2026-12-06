@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 
 import type { KeyBinding, KeyChord, KeyCommand, Modifier, PanelId, Snapshot } from '../ipc/bindings.generated';
 
-import { activatePanel, moveCursor, openEntry, runAction, toggleSelect } from '../ipc';
+import { activatePanel, moveCursor, openEntry, openParent, runAction, toggleSelect } from '../ipc';
 import { send } from '../state/connect';
 import { useCoreStore } from './use-send';
 
@@ -24,12 +24,26 @@ const isTextField = (target: EventTarget | null): boolean =>
   target instanceof HTMLSelectElement ||
   (target instanceof HTMLElement && target.isContentEditable);
 
+// Enter and Space on a focused button activate that button: the keymap leaves them to it.
+const isButtonActivation = (event: KeyboardEvent): boolean =>
+  event.target instanceof HTMLButtonElement && (event.key === 'Enter' || event.key === ' ');
+
+type KeymapOptions = {
+  readonly onOpenSettings: () => void;
+  /** While `true` no key is matched: a sheet of the UI's own is open. */
+  readonly paused: boolean;
+};
+
 const other = (panel: PanelId): PanelId => (panel === 'left' ? 'right' : 'left');
 
 // The command to send for a bound key, or null when it has nothing to act on (no cursor).
-const commandFor = (command: KeyCommand, snapshot: Snapshot): (() => Promise<void>) | null => {
+const commandFor = (
+  command: KeyCommand,
+  snapshot: Snapshot,
+  onOpenSettings: () => void,
+): (() => Promise<void>) | null => {
   const { active } = snapshot;
-  const cursor = snapshot[active].cursor;
+  const cursor = snapshot[active].cursor?.entry ?? null;
 
   switch (command.kind) {
     case 'move-cursor': {
@@ -37,6 +51,16 @@ const commandFor = (command: KeyCommand, snapshot: Snapshot): (() => Promise<voi
     }
     case 'open': {
       return cursor === null ? null : (): Promise<void> => openEntry(active, cursor);
+    }
+    case 'open-parent': {
+      return (): Promise<void> => openParent(active);
+    }
+    case 'open-settings': {
+      return (): Promise<void> => {
+        onOpenSettings();
+
+        return Promise.resolve();
+      };
     }
     case 'run-action': {
       return (): Promise<void> => runAction(command.action, active);
@@ -51,7 +75,7 @@ const commandFor = (command: KeyCommand, snapshot: Snapshot): (() => Promise<voi
 };
 
 /** Binds a `keydown` listener on `window`; a matched chord sends its command on the active panel. */
-export const useKeymap = (): void => {
+export const useKeymap = ({ onOpenSettings, paused }: KeymapOptions): void => {
   const store = useCoreStore();
 
   useEffect(() => {
@@ -59,7 +83,13 @@ export const useKeymap = (): void => {
       const state = store.getState();
 
       // A modal view does not stop `keydown` from reaching `window`, so nothing is matched while one is open.
-      if (state.snapshot === null || state.views.length > 0 || isTextField(event.target)) {
+      if (
+        paused ||
+        state.snapshot === null ||
+        state.views.length > 0 ||
+        isTextField(event.target) ||
+        isButtonActivation(event)
+      ) {
         return;
       }
 
@@ -71,7 +101,7 @@ export const useKeymap = (): void => {
 
       event.preventDefault();
 
-      const command = commandFor(binding.command, state.snapshot);
+      const command = commandFor(binding.command, state.snapshot, onOpenSettings);
 
       if (command !== null) {
         void send(store, command);
@@ -83,5 +113,5 @@ export const useKeymap = (): void => {
     return (): void => {
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [store]);
+  }, [onOpenSettings, paused, store]);
 };

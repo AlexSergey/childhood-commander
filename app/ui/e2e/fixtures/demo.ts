@@ -12,11 +12,11 @@ import type {
   Text,
 } from '../../src/ipc/bindings.generated';
 
-import { appInfo, ZONE_STARTUP, ZONES } from '../../src/test/fixtures';
+import { appInfo, settingsView, ZONE_STARTUP, ZONES } from '../../src/test/fixtures';
 
 // The demo flow's data: two panels with a folder `photos` under the cursor, and what the demo module and the core say.
 
-export { appInfo };
+export { appInfo, settingsView };
 
 const readLocale = (path: string): Dictionary =>
   JSON.parse(readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')) as Dictionary;
@@ -29,32 +29,50 @@ export const demoDictionary = (): Dictionary => ({
 
 const text = (key: string, args: Text['args'] = {}): Text => ({ args, key });
 
-const entry = (id: number, kind: EntryView['kind'], name: string, size: null | number): EntryView => ({
+const entry = (
+  id: number,
+  kind: EntryView['kind'],
+  name: string,
+  size: null | number,
+  extension: null | string,
+): EntryView => ({
+  extension,
+  hidden: false,
   id,
   kind,
+  modified: null,
   name,
+  selected: false,
   size,
 });
 
-const PHOTOS = entry(1, 'folder', 'photos', null);
-export const NOTES = entry(2, 'file', 'notes.txt', 120);
+/** The row `..` the core adds above the entries of a folder below its zone's root. */
+const parentRow = (zone: number): EntryView => entry(100 + zone, 'parent', '..', null, null);
+
+const PHOTOS = entry(1, 'folder', 'photos', null, null);
+export const NOTES = entry(2, 'file', 'notes.txt', 120, 'txt');
 
 const sort: PanelView['sort'] = { direction: 'ascending', key: 'name' };
 
-const panel = (zone: number, entries: EntryView[], cursor: null | number, segments: string[]): PanelView => ({
-  cursor,
-  entries,
-  folder: { segments },
-  listing: 'ready',
-  selected: [],
-  sort,
-  space: ZONE_STARTUP.space,
-  status: text('core.panel.summary', {
-    count: { kind: 'count', value: entries.length },
-    selected: { kind: 'count', value: 0 },
-  }),
-  zone,
-});
+const panel = (zone: number, entries: EntryView[], cursor: null | number, segments: string[]): PanelView => {
+  const rows = segments.length > 0 ? [parentRow(zone), ...entries] : entries;
+
+  return {
+    cursor: cursor === null ? null : { entry: cursor, index: rows.findIndex((row) => row.id === cursor) },
+    folder: { segments },
+    listing: 'ready',
+    rows: { entries: rows, first: 0 },
+    selected: 0,
+    sort,
+    space: ZONE_STARTUP.space,
+    status: text('core.panel.summary', {
+      count: { kind: 'count', value: entries.length },
+      selected: { kind: 'count', value: 0 },
+    }),
+    total: rows.length,
+    zone,
+  };
+};
 
 const chord = (key: string): KeyBinding['chord'] => ({ key, modifiers: [] });
 
@@ -62,6 +80,7 @@ const KEYMAP: KeyBinding[] = [
   { chord: chord('F2'), command: { action: 'demo.peek', kind: 'run-action' } },
   { chord: chord('ArrowDown'), command: { kind: 'move-cursor', to: { kind: 'next' } } },
   { chord: chord('Tab'), command: { kind: 'switch-panel' } },
+  { chord: chord('Backspace'), command: { kind: 'open-parent' } },
 ];
 
 /** Two panels; the left one lists `photos` and `notes.txt`, with the cursor on the entry given. */

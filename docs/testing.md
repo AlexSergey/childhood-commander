@@ -4,10 +4,11 @@ What every part is tested with, and the bars it must pass. Set up by plan
 [001](./plans/001-repository-setup/readme.md), ported from the reference project's setup; this page grows with each
 plan that adds tests.
 
-Measured on 2026-12-04 at the last commit of plan [002](./plans/002-base-architecture/readme.md): 475 Rust tests (7 of
-them in `commander-e2e`), Rust line coverage 96.5 % (regions 96.5 %, functions 94.1 %); 178 UI unit tests in 26 files,
-99.7 % lines, 98.0 % branches, 100 % functions, 99.8 % statements; 24 Playwright tests (12 tests in each of 2
-browsers); 74 tests of the repository scripts.
+Measured on 2026-12-06 at the last commit of plan [003](./plans/003-base-ui/readme.md): 603 Rust tests (17 of them
+in `commander-e2e`), Rust line coverage 96.8 % (regions 96.8 %, functions 94.4 %); 375 UI unit tests in 40 files,
+99.3 % lines, 95.0 % branches, 100 % functions, 99.4 % statements; 84 Playwright tests (42 tests in each of 2
+browsers); 75 tests of the repository scripts. At the end of plan [002](./plans/002-base-architecture/readme.md): 475
+Rust tests, 178 UI unit tests, 24 Playwright tests, 74 tests of the scripts.
 
 ## Bars
 
@@ -45,6 +46,14 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   test code (`unwrap`, `expect` and printing are allowed there).
 - **`crates/engine/tests/browsing.rs`** drives the engine through its public API on the fakes of the ports, and the
   shell's tests compose the app from a `Paths` of fixture folders: no test reaches the real home or data folder.
+- **`app/ui/src/themes/modern/tokens/`** holds the modern kit's token-use test (`usage.test.ts`: no colour outside
+  `primitive.css`, no component reading a primitive, no raw length but the 1 px hairline) and its contrast test
+  (`contrast.test.ts`: every text pair at 4.5:1, every mark at 3:1, normal and under `prefers-contrast: more`); the
+  colour arithmetic is `app/ui/src/test/contrast.ts`.
+- **The CSS guard**, `app/ui/src/test/css-guard.test.ts`, reads every CSS file of `src/` and fails on what the Safari
+  16 baseline lacks (`color-mix()`, nesting, `@property`, `@starting-style`, `linear()` easing, an unprefixed
+  `backdrop-filter`) and on motion that lays the page out again or transitions `all`; its rules are
+  `src/test/css-rules.ts`, the parsing `src/test/css.ts`. Container queries are allowed.
 - **Property tests**: `crates/core/src/entry.rs` holds that `sort_for_panel` gives the same order whatever the input
   order (proptest).
 - **`crates/testing`** (`commander-testing`) — shared test helpers, a dev dependency only:
@@ -76,7 +85,12 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   `tests/demo.rs` runs the engine with the demo module on the real local folder source over a fixture tree: the events
   from the user's first command on (the cursor, `demo.peek`, `close_view`) are written one per line, entries by name,
   and compared with `fixtures/golden/demo-peek.txt` and `demo-peek-file.txt`. `tests/settings.rs` runs the real
-  settings file in a temporary data folder: it survives a restart, a newer file stays byte for byte.
+  settings file in a temporary data folder: it survives a restart, a newer file stays byte for byte. `tests/browse.rs`
+  browses real folders: the engine on the real local folder source and the real `LocalZones` over a temporary volumes
+  folder with a fake probe; going down and up, the path's ancestors, paging a folder of 1 001 rows, a folder of mode
+  `000` refused while the panel stays, the zones listed; compared with `fixtures/golden/browse-down-up.txt`,
+  `browse-ancestor.txt`, `browse-window.txt` and `browse-open-failed.txt`. Run with `--no-capture`, it prints the size
+  of one `PanelChanged` (8 605 bytes of JSON for 64 rows of 1 001).
 - **Key checks** (localization): the core's check of its catalog and dictionaries lives in `commander-core`; the UI's
   is `app/ui/src/i18n/keys.test.ts` — every key of `locales/en.json` is used in the source and every `'ui.…'` literal
   is in it, and each other `locales/*.json` passes `checkTranslation` (`src/test/translations.ts`): known keys only,
@@ -97,7 +111,13 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   is mocked by `e2e/core-mock.ts`, which injects `window.__TAURI_INTERNALS__` before the page loads, streams the events
   a scripted answer carries (`answering(answer, events)`) through the subscribed channel, and records the commands in
   `window.__coreCalls`. Two projects:
-  `webkit` (the reference engine: the app runs in WebKit on macOS) and `chromium`, both at 1200 × 760. Screenshots
+  `webkit` (the reference engine: the app runs in WebKit on macOS) and `chromium`, both at 1200 × 760, in the time
+  zone `UTC` and the locale `en-US`, so the date column is the same on every Mac. The specs: `smoke`, `demo`,
+  `navigation` (keys, paging, going up), `mouse` (clicks, the path, the tabs, the divider), `settings` (the sheet, its
+  keys, its focus) and `screens` (every screen of plan 003: the main window, empty, failed, loading, a folder of 100 000
+  entries the mock builds from the asked window, long names, the narrowest window); they share `e2e/open-browse.ts`. The
+  WebKit screenshots of `screens` and `settings` are the release's mockups ([`mockups/`](./mockups/README.md)).
+  Screenshots
   live in `e2e/screenshots/<spec>/<theme>/<name>-<project>.png` (`demo.spec.ts/modern/`); the smoke spec, which
   draws no theme of its own, omits the theme's folder. At most 50 pixels may differ, which absorbs anti-aliasing, not
   a changed word.

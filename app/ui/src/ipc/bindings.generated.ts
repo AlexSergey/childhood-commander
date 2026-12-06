@@ -129,10 +129,11 @@ segments: Array<string>, };
 /**
  * What an entry of a folder is.
  */
-export type EntryKind = "folder" | "file" | "link";
+export type EntryKind = "folder" | "file" | "link" | "parent";
 
 /**
- * One row of a panel; `size` is `None` for a folder.
+ * One row of a panel; `size` is `None` for a folder, `extension` for anything but a file with one, `modified` when the
+ * source does not know the date.
  */
 export type EntryView = { 
 /**
@@ -150,7 +151,23 @@ kind: EntryKind,
 /**
  * The size, `None` for a folder.
  */
-size: ByteSize | null, };
+size: ByteSize | null, 
+/**
+ * The part of a file's name after its last dot, if it has one.
+ */
+extension: string | null, 
+/**
+ * The last change, if known.
+ */
+modified: Timestamp | null, 
+/**
+ * Whether the entry is hidden.
+ */
+hidden: boolean, 
+/**
+ * Whether the entry is selected.
+ */
+selected: boolean, };
 
 /**
  * What a panel is ordered by. Only the name exists until plan 007 adds the others.
@@ -181,6 +198,32 @@ direction: SortDirection, };
 export type ListingState = "loading" | "ready" | "failed";
 
 /**
+ * The rows of a panel the UI shows: `entries` are the rows `first..first + entries.len()` of the listing.
+ */
+export type RowWindow = { 
+/**
+ * The index of the first row sent.
+ */
+first: number, 
+/**
+ * The rows, in the panel's order.
+ */
+entries: Array<EntryView>, };
+
+/**
+ * The entry under the cursor and its row's index in the listing.
+ */
+export type CursorAt = { 
+/**
+ * The entry under the cursor.
+ */
+entry: EntryId, 
+/**
+ * Its row's index in the listing.
+ */
+index: number, };
+
+/**
  * Everything a theme needs to draw a panel; the core owns all of it.
  */
 export type PanelView = { 
@@ -197,17 +240,21 @@ space: Space | null,
  */
 folder: PathView, 
 /**
- * The rows, in the panel's order.
+ * How many rows the listing has.
  */
-entries: Array<EntryView>, 
+total: number, 
 /**
- * The entry under the cursor.
+ * The rows the UI shows: a window of the listing, in the panel's order.
  */
-cursor: EntryId | null, 
+rows: RowWindow, 
 /**
- * The selected entries, in listing order.
+ * The entry under the cursor and its index.
  */
-selected: Array<EntryId>, 
+cursor: CursorAt | null, 
+/**
+ * How many entries are selected.
+ */
+selected: number, 
 /**
  * The panel's order.
  */
@@ -228,7 +275,7 @@ export type CursorMove = { "kind": "to",
 /**
  * The entry to go to.
  */
-entry: EntryId, } | { "kind": "next" } | { "kind": "previous" } | { "kind": "first" } | { "kind": "last" };
+entry: EntryId, } | { "kind": "next" } | { "kind": "previous" } | { "kind": "first" } | { "kind": "last" } | { "kind": "page-up" } | { "kind": "page-down" };
 
 /**
  * A modifier key, in the order macOS writes them.
@@ -247,7 +294,7 @@ export type KeyCommand = { "kind": "move-cursor",
 /**
  * Where it goes.
  */
-to: CursorMove, } | { "kind": "toggle-select" } | { "kind": "open" } | { "kind": "switch-panel" } | { "kind": "run-action", 
+to: CursorMove, } | { "kind": "toggle-select" } | { "kind": "open" } | { "kind": "switch-panel" } | { "kind": "open-parent" } | { "kind": "open-settings" } | { "kind": "run-action", 
 /**
  * The action to run.
  */
@@ -416,12 +463,20 @@ export type SettingKind = { "kind": "toggle" } | { "kind": "choice",
 /**
  * The allowed values.
  */
-options: Array<string>, };
+options: Array<string>, } | { "kind": "number", 
+/**
+ * The smallest allowed value.
+ */
+min: number, 
+/**
+ * The largest allowed value.
+ */
+max: number, };
 
 /**
- * A setting's value: `boolean | string` in TypeScript.
+ * A setting's value: `boolean | string | number` in TypeScript.
  */
-export type SettingValue = boolean | string;
+export type SettingValue = boolean | string | number;
 
 /**
  * Why a value was not taken; crosses the IPC.
@@ -442,7 +497,37 @@ key: string,
 /**
  * The refused text.
  */
-value: string, };
+value: string, } | { "kind": "out-of-range", 
+/**
+ * The setting.
+ */
+key: string, };
+
+/**
+ * What was wrong with a stored value: the kebab-case code and its text.
+ */
+export type SettingProblemView = { 
+/**
+ * The problem's kebab-case code, as `SettingProblem::code` gives it.
+ */
+code: string, 
+/**
+ * Its text: `core.setting.problem.<code>`.
+ */
+text: Text, };
+
+/**
+ * One option of a choice, with its label.
+ */
+export type SettingOption = { 
+/**
+ * The option's value.
+ */
+value: string, 
+/**
+ * Its label.
+ */
+label: Text, };
 
 /**
  * What became of the settings file at start; a missing file is `Loaded` (empty).
@@ -470,9 +555,17 @@ value: SettingValue,
  */
 label: Text, 
 /**
+ * A choice's options in the kind's order; empty for a toggle and a number.
+ */
+options: Array<SettingOption>, 
+/**
  * What is wrong with the stored value, if anything.
  */
-problem: SettingProblem | null, };
+problem: SettingProblemView | null, 
+/**
+ * Whether the settings screen lists the setting.
+ */
+shown: boolean, };
 
 /**
  * The settings page.
@@ -573,7 +666,15 @@ panel: PanelId,
 /**
  * What it shows now.
  */
-view: PanelView, } | { "type": "active-panel-changed", 
+view: PanelView, } | { "type": "open-failed", 
+/**
+ * The panel.
+ */
+panel: PanelId, 
+/**
+ * Why, in the source's words.
+ */
+reason: Text, } | { "type": "active-panel-changed", 
 /**
  * The panel now active.
  */

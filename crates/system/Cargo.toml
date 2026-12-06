@@ -12,6 +12,8 @@ workspace = true
 
 [dependencies]
 commander-core = { path = "../core" }
+notify = { workspace = true }
+rustix = { workspace = true }
 
 [dev-dependencies]
 commander-testing = { path = "../testing" }

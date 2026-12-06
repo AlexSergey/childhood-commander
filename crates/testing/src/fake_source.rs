@@ -1,24 +1,40 @@
 //! A folder tree in memory that lists like a real source, slow or vanishing on demand.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use commander_core::{CancelToken, Capabilities, Entry, EntryKind, FolderSource, ListingSink, SourceError};
+use commander_core::{CancelToken, Capabilities, Entry, EntryKind, FolderSource, ListingSink, SourceError, Timestamp};
 
 use crate::fixture_tree::{FixtureError, Node, inside};
 use crate::gate::Gate;
+
+/// What the fake source knows about one path.
+#[derive(Clone, Copy, Debug)]
+struct Record {
+    kind: EntryKind,
+    size: u64,
+    modified: Option<Timestamp>,
+    hidden: bool,
+}
+
+impl Record {
+    fn new(kind: EntryKind, size: u64) -> Self {
+        Self { kind, size, modified: None, hidden: false }
+    }
+}
 
 /// A folder tree in memory, built from the fixture tree's vocabulary; implements `FolderSource`.
 #[derive(Debug)]
 pub struct FakeFolderSource {
     root: PathBuf,
-    /// Every path under the root, absolute, with what it is and its size.
-    nodes: BTreeMap<PathBuf, (EntryKind, u64)>,
+    /// Every path under the root, absolute, with what it is, its size, its date and whether it is hidden.
+    nodes: BTreeMap<PathBuf, Record>,
     page_size: usize,
     capabilities: Capabilities,
     gate: Option<Arc<Gate>>,
+    denied: BTreeSet<PathBuf>,
     gone: AtomicBool,
     listings: AtomicUsize,
 }
@@ -37,9 +53,9 @@ impl FakeFolderSource {
             for parent in
                 full.ancestors().skip(1).take_while(|ancestor| ancestor.starts_with(root) && *ancestor != root)
             {
-                tree.entry(parent.to_path_buf()).or_insert((EntryKind::Folder, 0));
+                tree.entry(parent.to_path_buf()).or_insert(Record::new(EntryKind::Folder, 0));
             }
-            tree.insert(full, (kind, size));
+            tree.insert(full, Record::new(kind, size));
         }
         Ok(Self {
             root: root.to_path_buf(),
@@ -47,6 +63,7 @@ impl FakeFolderSource {
             page_size: usize::MAX,
             capabilities: Capabilities::none(),
             gate: None,
+            denied: BTreeSet::new(),
             gone: AtomicBool::new(false),
             listings: AtomicUsize::new(0),
         })
@@ -58,8 +75,45 @@ impl FakeFolderSource {
     pub fn with_links(mut self, links: &[&str]) -> Self {
         for link in links {
             if let Ok(full) = inside(&self.root, link) {
-                let size = self.nodes.get(&full).map_or(0, |(_, size)| *size);
-                self.nodes.insert(full, (EntryKind::Link, size));
+                let size = self.nodes.get(&full).map_or(0, |record| record.size);
+                self.nodes.insert(full, Record::new(EntryKind::Link, size));
+            }
+        }
+        self
+    }
+
+    /// Gives the path (relative to the root) the last change `at`; a path that is not in the tree is ignored.
+    #[must_use]
+    pub fn with_modified(mut self, path: &str, at: Timestamp) -> Self {
+        if let Ok(full) = inside(&self.root, path)
+            && let Some(record) = self.nodes.get_mut(&full)
+        {
+            record.modified = Some(at);
+        }
+        self
+    }
+
+    /// Marks the given paths (relative to the root) hidden, as the system's flag does: a name with a leading dot is
+    /// hidden anyway. A path that is not in the tree is ignored.
+    #[must_use]
+    pub fn with_hidden(mut self, paths: &[&str]) -> Self {
+        for path in paths {
+            if let Ok(full) = inside(&self.root, path)
+                && let Some(record) = self.nodes.get_mut(&full)
+            {
+                record.hidden = true;
+            }
+        }
+        self
+    }
+
+    /// Listing any of the given folders (relative to the root) answers `SourceError::PermissionDenied`; a path that
+    /// is not a plain relative path is ignored.
+    #[must_use]
+    pub fn with_denied(mut self, folders: &[&str]) -> Self {
+        for folder in folders {
+            if let Ok(full) = inside(&self.root, folder) {
+                self.denied.insert(full);
             }
         }
         self
@@ -105,9 +159,13 @@ impl FakeFolderSource {
         self.nodes
             .iter()
             .filter(|(path, _)| path.parent() == Some(folder))
-            .filter_map(|(path, (kind, size))| {
+            .filter_map(|(path, record)| {
                 let name = path.file_name()?.to_string_lossy().into_owned();
-                Some(Entry::new(name, *kind, *size))
+                let entry = Entry::new(name, record.kind, record.size).with_hidden(record.hidden);
+                Some(match record.modified {
+                    Some(at) => entry.with_modified(at),
+                    None => entry,
+                })
             })
             .collect()
     }
@@ -128,10 +186,13 @@ impl FolderSource for FakeFolderSource {
         {
             return Err(SourceError::Cancelled);
         }
+        if self.denied.contains(folder) {
+            return Err(SourceError::PermissionDenied);
+        }
         if folder != self.root {
             match self.nodes.get(folder) {
                 None => return Err(SourceError::NotFound),
-                Some((EntryKind::Folder, _)) => {}
+                Some(Record { kind: EntryKind::Folder, .. }) => {}
                 Some(_) => return Err(SourceError::NotAFolder),
             }
         }
@@ -151,7 +212,7 @@ mod tests {
     mod negative {
         use std::path::Path;
 
-        use commander_core::{CancelToken, Entry, FolderSource, SourceError};
+        use commander_core::{CancelToken, Entry, EntryKind, FolderSource, SourceError, Timestamp};
 
         use crate::{FakeFolderSource, FixtureError, Node};
 
@@ -203,6 +264,19 @@ mod tests {
         }
 
         #[test]
+        fn a_date_or_flag_for_an_unknown_path_is_ignored() {
+            let source = FakeFolderSource::new(root(), &[Node::File("a", 1)])
+                .unwrap()
+                .with_modified("nope", Timestamp::from_secs(1))
+                .with_hidden(&["nope", "/etc"]);
+            let mut sink: Vec<Entry> = Vec::new();
+
+            source.list(root(), &CancelToken::new(), &mut sink).unwrap();
+
+            assert_eq!(sink, [Entry::new("a", EntryKind::File, 1)]);
+        }
+
+        #[test]
         fn a_vanished_source_answers_gone() {
             let source = FakeFolderSource::new(root(), &[Node::File("a.txt", 1)]).unwrap();
             source.disappear();
@@ -213,12 +287,27 @@ mod tests {
             assert_eq!(result, Err(SourceError::Gone));
             assert_eq!(source.listings(), 1);
         }
+
+        #[test]
+        fn a_denied_folder_answers_permission_denied_and_its_sibling_lists() {
+            let source = FakeFolderSource::new(root(), &[Node::Folder("locked"), Node::Folder("open")])
+                .unwrap()
+                .with_denied(&["locked", "../outside"]);
+            let mut sink: Vec<Entry> = Vec::new();
+
+            let denied = source.list(&root().join("locked"), &CancelToken::new(), &mut sink);
+
+            assert_eq!(denied, Err(SourceError::PermissionDenied));
+            assert_eq!(source.list(&root().join("open"), &CancelToken::new(), &mut sink), Ok(()));
+        }
     }
 
     mod positive {
         use std::path::Path;
 
-        use commander_core::{CancelToken, Capabilities, Capability, Entry, EntryKind, FolderSource, ListingSink};
+        use commander_core::{
+            CancelToken, Capabilities, Capability, Entry, EntryKind, FolderSource, ListingSink, Timestamp,
+        };
 
         use crate::{FakeFolderSource, Node};
 
@@ -270,6 +359,20 @@ mod tests {
             let kinds: Vec<(&str, EntryKind)> = sink.iter().map(|entry| (entry.name.as_str(), entry.kind)).collect();
             assert_eq!(kinds, [("a", EntryKind::File), ("b", EntryKind::Link), ("c", EntryKind::Link)]);
             assert!(source.capabilities().has(Capability::Trash));
+        }
+
+        #[test]
+        fn lists_the_date_and_the_hidden_flag_that_were_set() {
+            let source = FakeFolderSource::new(root(), &[Node::File("a", 1), Node::File("b", 2)])
+                .unwrap()
+                .with_modified("a", Timestamp::from_secs(5))
+                .with_hidden(&["b"]);
+            let mut sink: Vec<Entry> = Vec::new();
+
+            source.list(root(), &CancelToken::new(), &mut sink).unwrap();
+
+            assert_eq!(sink[0].modified, Some(Timestamp::from_secs(5)));
+            assert_eq!((sink[0].hidden, sink[1].hidden, sink[1].modified), (false, true, None));
         }
 
         #[test]

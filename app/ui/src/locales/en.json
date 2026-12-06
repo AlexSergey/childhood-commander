@@ -7,12 +7,20 @@
   "ui.kit.actions": "Actions",
   "ui.kit.cancel": "Cancel",
   "ui.kit.close": "Close",
+  "ui.kit.column.date": "Modified",
+  "ui.kit.column.extension": "Ext",
+  "ui.kit.column.name": "Name",
+  "ui.kit.column.size": "Size",
+  "ui.kit.empty": "This folder is empty",
   "ui.kit.entries": "Files",
   "ui.kit.panel-left": "Left panel",
   "ui.kit.panel-right": "Right panel",
   "ui.kit.path": "Path",
+  "ui.kit.path-more": "…",
+  "ui.kit.settings": "Settings",
   "ui.kit.zones": "Places",
   "ui.operation.running": "{done} of {total} done",
   "ui.operation.total-unknown": "?",
-  "ui.panel.free-space": "{free} free of {total}"
+  "ui.panel.free-space": "{free} free of {total}",
+  "ui.settings.title": "Settings"
 }

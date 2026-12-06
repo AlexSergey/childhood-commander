@@ -4,7 +4,7 @@
 
 mod support;
 
-use commander_core::{CommandError, LOCALE_SETTING, SettingUpdate, SettingValue, SettingsFile};
+use commander_core::{CommandError, DIVIDER_SETTING, LOCALE_SETTING, SettingUpdate, SettingValue, SettingsFile};
 use commander_testing::{FixtureTree, Node};
 use support::engine;
 
@@ -57,5 +57,23 @@ mod positive {
 
         assert_eq!(second.settings().unwrap().file, SettingsFile::Loaded);
         assert_eq!(locale_value(&second), SettingValue::Text("en".to_owned()));
+    }
+
+    #[test]
+    fn the_divider_survives_a_restart() {
+        let home = FixtureTree::build(&[Node::Folder("photos")]).unwrap();
+        let data = FixtureTree::build(&[]).unwrap();
+        let data = data.root().join("data");
+        let first = engine(home.root(), &data);
+        first
+            .update_setting(SettingUpdate { key: DIVIDER_SETTING.to_owned(), value: SettingValue::Number(650) })
+            .unwrap();
+        drop(first);
+
+        let second = engine(home.root(), &data);
+
+        let view = second.settings().unwrap();
+        let divider = view.settings.into_iter().find(|setting| setting.key == DIVIDER_SETTING).unwrap();
+        assert_eq!(divider.value, SettingValue::Number(650));
     }
 }

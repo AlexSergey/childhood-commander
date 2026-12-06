@@ -1,0 +1,58 @@
+import type { PanelView, Snapshot } from '../../src/ipc/bindings.generated';
+
+import { browseSnapshot, entry, HOME, panelView, text } from './browse';
+import { HUGE, hugeRow } from './huge-folder';
+
+// The states of the screens of the design, each as the snapshot the core would send at start. A failed panel and a
+// panel at its first listing hold no rows, not even the parent row.
+
+const WHOLE = 255;
+
+// Exactly 255 characters with the extension, the longest name a folder holds.
+const LONGEST = `${'x'.repeat(WHOLE - '.txt'.length)}.txt`;
+const EMOJI = `${'🎉 party 📸 '.repeat(8)}.png`;
+// Hebrew: a long right-to-left name with a Latin extension.
+const RIGHT_TO_LEFT = `${'מסמך חשוב מאוד '.repeat(6)}.txt`;
+
+/** Names that do not fit a row: a 255-character name, one with emoji, a right-to-left one. */
+export const LONG_NAMES = [
+  entry(31, 'file', LONGEST, { extension: 'txt', modified: 1_700_000_000, size: 10 }),
+  entry(32, 'file', EMOJI, { extension: 'png', modified: 1_700_000_000, size: 2048 }),
+  entry(33, 'file', RIGHT_TO_LEFT, { extension: 'txt', modified: 1_700_000_000, size: 4096 }),
+];
+
+/** A path of 30 folders, deeper than the panel's row holds. */
+export const DEEP_SEGMENTS = Array.from({ length: 30 }, (_, depth) => `folder-${depth + 1}`);
+
+const withLeft = (left: PanelView): Snapshot => browseSnapshot({ left });
+
+export const emptyFolder = (): Snapshot => withLeft(panelView({ entries: [] }));
+
+export const failedFolder = (): Snapshot =>
+  withLeft(panelView({ entries: [], listing: 'failed', parent: false, status: text('core.source.permission-denied') }));
+
+export const loadingFolder = (): Snapshot =>
+  withLeft(panelView({ entries: [], listing: 'loading', parent: false, status: text('core.panel.loading') }));
+
+export const longNames = (): Snapshot =>
+  withLeft(
+    panelView({ cursor: LONG_NAMES[0]?.id ?? null, entries: LONG_NAMES, segments: [...HOME, ...DEEP_SEGMENTS] }),
+  );
+
+/** The huge folder as the left panel's view, the cursor on row `at`; only the rows around the cursor are in it. */
+export const hugeView = (at: number): PanelView => {
+  const first = Math.max(0, at - 16);
+
+  return {
+    ...panelView({ entries: [], segments: [] }),
+    cursor: { entry: hugeRow(at).id, index: at },
+    rows: { entries: Array.from({ length: 33 }, (_, offset) => hugeRow(first + offset)), first },
+    status: text('core.panel.summary', {
+      count: { kind: 'count', value: HUGE.total },
+      selected: { kind: 'count', value: 0 },
+    }),
+    total: HUGE.total,
+  };
+};
+
+export const hugeFolder = (at: number): Snapshot => browseSnapshot({ left: hugeView(at) });

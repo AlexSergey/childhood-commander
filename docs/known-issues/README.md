@@ -32,6 +32,10 @@ moves to the table of fixed issues below. Links to it are updated in the same ch
 | Issue                                                                                  | Part   | Status | What                                                                    |
 | -------------------------------------------------------------------------------------- | ------ | ------ | ----------------------------------------------------------------------- |
 | [A name that is not valid UTF-8 gets a lossy name and a wrong path](./system-non-utf8-names.md) | system | open   | the entry's path is built from a lossy name; fix before plan 005 |
+| [The free space may be less than the available space macOS shows](./system-free-space-purgeable.md) | system | open | `statfs` does not count the space macOS can purge |
+| [A slow volume can delay every panel's listing](./engine-zones-list-delays-listings.md) | engine | open | each ready listing waits for `Zones::list()`, which reads every volume's space under one lock |
+| [The volumes watcher holds the engine while it refreshes the zones](./system-watcher-holds-the-engine.md) | system | parked | unreachable today; the fix is a channel an engine worker drains |
+| [Two quick Backspaces while an open is pending go up only one level](./engine-quick-backspaces-go-up-one-level.md) | engine | open | `open_parent` counts from the folder on screen, not the one being opened |
 
 ## Fixed
 

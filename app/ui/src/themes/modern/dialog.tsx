@@ -3,6 +3,7 @@ import { type ReactElement, useEffect, useId, useRef } from 'react';
 import type { DialogProps } from '../../kit';
 
 import { useI18n } from '../../i18n';
+import { Icon } from './icons';
 
 /** A modal `<dialog>` labelled by its title; `Escape` closes it. */
 export function Dialog({ children, onClose, title }: DialogProps): ReactElement {
@@ -44,7 +45,7 @@ export function Dialog({ children, onClose, title }: DialogProps): ReactElement 
       ref={ref}
     >
       <button aria-label={t('ui.kit.close')} className="mk-button mk-dialog-close" onClick={onClose} type="button">
-        <span aria-hidden="true">×</span>
+        <Icon name="close" />
       </button>
       <h2 className="mk-dialog-title" id={titleId}>
         {title}

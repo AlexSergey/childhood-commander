@@ -1,11 +1,14 @@
-//! Safe adapters of the system: the clock, the local disk as a read-only folder source, the startup disk as a zone.
+//! Safe adapters of the system: the clock, the local disk as a read-only folder source, the startup disk and the
+//! mounted volumes as zones, with their free space.
 
 #![forbid(unsafe_code)]
 
 mod clock;
 mod local_source;
-mod startup_disk;
+mod local_zones;
+mod probe;
 
 pub use clock::SystemClock;
 pub use local_source::LocalFolderSource;
-pub use startup_disk::StartupDiskZones;
+pub use local_zones::LocalZones;
+pub use probe::{SystemProbe, VolumeProbe};

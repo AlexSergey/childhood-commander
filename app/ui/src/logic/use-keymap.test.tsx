@@ -1,5 +1,5 @@
 import { fireEvent, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { KeyBinding, KeyChord } from '../ipc/bindings.generated';
 
@@ -14,14 +14,19 @@ const keymap: readonly KeyBinding[] = [
   { chord: { key: 'Space', modifiers: [] }, command: { kind: 'toggle-select' } },
   { chord: { key: 'Enter', modifiers: [] }, command: { kind: 'open' } },
   { chord: { key: 'Tab', modifiers: [] }, command: { kind: 'switch-panel' } },
+  { chord: { key: 'Backspace', modifiers: [] }, command: { kind: 'open-parent' } },
   { chord: { key: 'F2', modifiers: [] }, command: { action: 'demo.peek', kind: 'run-action' } },
   { chord: { key: 'F6', modifiers: ['shift'] }, command: { action: 'demo.move', kind: 'run-action' } },
+  { chord: { key: ',', modifiers: ['command'] }, command: { kind: 'open-settings' } },
 ];
+
+const onOpenSettings = vi.fn();
 
 const answers = {
   activatePanel: (): null => null,
   moveCursor: (): null => null,
   openEntry: (): null => null,
+  openParent: (): null => null,
   runAction: (): null => null,
   toggleSelect: (): null => null,
 };
@@ -31,7 +36,7 @@ const setup = (overrides: Partial<typeof snapshot> = {}): CoreStore => {
 
   renderHook(
     () => {
-      useKeymap();
+      useKeymap({ onOpenSettings, paused: false });
     },
     { wrapper: coreWrapper(store) },
   );
@@ -48,6 +53,7 @@ const attach = (element: HTMLElement): void => {
 };
 
 afterEach(() => {
+  onOpenSettings.mockClear();
   attached.splice(0).forEach((element) => {
     element.remove();
   });
@@ -110,6 +116,18 @@ describe('useKeymap', () => {
       expect(calls()).toEqual([]);
     });
 
+    it.each(['Enter', ' '])('%j on a focused button is left to the button', (key) => {
+      mockCore(answers);
+      setup();
+      const button = document.createElement('button');
+
+      attach(button);
+      const notPrevented = fireEvent.keyDown(button, { key });
+
+      expect(notPrevented).toBe(true);
+      expect(calls()).toEqual([]);
+    });
+
     it.each(['select', 'textarea'])('a key in a %s sends nothing', (tag) => {
       mockCore(answers);
       setup();
@@ -162,16 +180,56 @@ describe('useKeymap', () => {
       expect(calls()).toEqual([]);
     });
 
+    it('command-comma never sends a command to the core', () => {
+      mockCore(answers);
+      setup();
+
+      fireEvent.keyDown(window, { key: ',', metaKey: true });
+
+      expect(calls()).toEqual([]);
+    });
+
+    it('a key while paused sends nothing and calls nothing', () => {
+      mockCore(answers);
+      renderHook(
+        () => {
+          useKeymap({ onOpenSettings, paused: true });
+        },
+        { wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [...keymap] })) },
+      );
+
+      const notPrevented = fireEvent.keyDown(window, { key: ',', metaKey: true });
+      fireEvent.keyDown(window, { key: 'F2' });
+
+      expect(notPrevented).toBe(true);
+      expect(calls()).toEqual([]);
+      expect(onOpenSettings).not.toHaveBeenCalled();
+    });
+
     it('does nothing before the snapshot', () => {
       mockCore(answers);
       renderHook(
         () => {
-          useKeymap();
+          useKeymap({ onOpenSettings, paused: false });
         },
         { wrapper: coreWrapper(createCoreStore()) },
       );
 
       fireEvent.keyDown(window, { key: 'F2' });
+
+      expect(calls()).toEqual([]);
+    });
+
+    it('open-parent with no snapshot sends nothing', () => {
+      mockCore(answers);
+      renderHook(
+        () => {
+          useKeymap({ onOpenSettings, paused: false });
+        },
+        { wrapper: coreWrapper(createCoreStore()) },
+      );
+
+      fireEvent.keyDown(window, { key: 'Backspace' });
 
       expect(calls()).toEqual([]);
     });
@@ -189,7 +247,17 @@ describe('useKeymap', () => {
   });
 
   describe('positive cases', () => {
-    it('Enter opens the entry under the cursor', async () => {
+    it('command-comma calls onOpenSettings', () => {
+      mockCore(answers);
+      setup();
+
+      const notPrevented = fireEvent.keyDown(window, { key: ',', metaKey: true });
+
+      expect(notPrevented).toBe(false);
+      expect(onOpenSettings).toHaveBeenCalledTimes(1);
+    });
+
+    it('the keymap opens the entry at the cursor', async () => {
       mockCore(answers);
       setup();
 
@@ -211,6 +279,30 @@ describe('useKeymap', () => {
 
       await waitFor(() => {
         expect(lastCall()).toEqual({ args: { panel: 'right' }, command: 'activate_panel' });
+      });
+    });
+
+    it('another key on a focused button is matched like any other', async () => {
+      mockCore(answers);
+      setup();
+      const button = document.createElement('button');
+
+      attach(button);
+      fireEvent.keyDown(button, { key: 'Tab' });
+
+      await waitFor(() => {
+        expect(lastCall()).toEqual({ args: { panel: 'right' }, command: 'activate_panel' });
+      });
+    });
+
+    it('Backspace sends open-parent on the active panel', async () => {
+      mockCore(answers);
+      setup({ active: 'right' });
+
+      fireEvent.keyDown(window, { key: 'Backspace' });
+
+      await waitFor(() => {
+        expect(lastCall()).toEqual({ args: { panel: 'right' }, command: 'open_parent' });
       });
     });
 
@@ -253,7 +345,7 @@ describe('useKeymap', () => {
       const store = storeWith({ ...snapshot, keymap: [...keymap] });
       const { unmount } = renderHook(
         () => {
-          useKeymap();
+          useKeymap({ onOpenSettings, paused: false });
         },
         { wrapper: coreWrapper(store) },
       );

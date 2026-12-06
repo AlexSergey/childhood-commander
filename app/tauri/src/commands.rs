@@ -63,10 +63,28 @@ pub(crate) fn open_entry(engine: State<'_, Engine>, panel: PanelId, entry: Entry
     engine.open_entry(panel, entry).map_err(|error| error.refusal())
 }
 
+/// Lists the folder above the one `panel` shows; at the zone's root nothing happens.
+#[tauri::command(async)]
+pub(crate) fn open_parent(engine: State<'_, Engine>, panel: PanelId) -> Result<(), Refusal> {
+    engine.open_parent(panel).map_err(|error| error.refusal())
+}
+
+/// Lists the folder of `panel`'s path `depth` segments below the zone's root (0: the root).
+#[tauri::command(async)]
+pub(crate) fn open_ancestor(engine: State<'_, Engine>, panel: PanelId, depth: u32) -> Result<(), Refusal> {
+    engine.open_ancestor(panel, depth).map_err(|error| error.refusal())
+}
+
 /// Moves the cursor of `panel`.
 #[tauri::command(async)]
 pub(crate) fn move_cursor(engine: State<'_, Engine>, panel: PanelId, to: CursorMove) -> Result<(), Refusal> {
     engine.move_cursor(panel, to).map_err(|error| error.refusal())
+}
+
+/// Shows `count` rows of `panel` from `first`.
+#[tauri::command(async)]
+pub(crate) fn show_rows(engine: State<'_, Engine>, panel: PanelId, first: u32, count: u32) -> Result<(), Refusal> {
+    engine.show_rows(panel, first, count).map_err(|error| error.refusal())
 }
 
 /// Selects or unselects `entry` of `panel`.
@@ -119,22 +137,26 @@ mod tests {
         app: tauri::App<MockRuntime>,
         _data: FixtureTree,
         _disk: FixtureTree,
-        _home: FixtureTree,
     }
 
     fn setup() -> Setup {
         let data = FixtureTree::build(&[]).unwrap();
-        let home = FixtureTree::build(&[Node::Folder("projects"), Node::File("notes.txt", 3)]).unwrap();
-        let disk = FixtureTree::build(&[Node::Folder("Volumes")]).unwrap();
+        // The home folder is below the startup disk's root, as a real one is: its listing starts with `..`.
+        let disk = FixtureTree::build(&[
+            Node::Folder("Volumes"),
+            Node::Folder("home/projects"),
+            Node::File("home/notes.txt", 3),
+        ])
+        .unwrap();
         let paths = Paths {
             data_folder: DataFolder::open(data.root().join("data")).unwrap(),
-            home: home.root().to_path_buf(),
+            home: disk.root().join("home"),
             volumes: disk.root().join("Volumes"),
             startup_root: disk.root().to_path_buf(),
         };
         let app = mock_app();
         app.manage(engine(paths).unwrap());
-        Setup { app, _data: data, _disk: disk, _home: home }
+        Setup { app, _data: data, _disk: disk }
     }
 
     fn english() -> Vec<String> {
@@ -238,7 +260,9 @@ mod tests {
         use commander_core::{CursorMove, PanelId, SettingUpdate, SettingValue};
 
         use super::*;
-        use crate::commands::{get_dictionary, get_settings, move_cursor, update_setting};
+        use crate::commands::{
+            get_dictionary, get_settings, move_cursor, open_entry, open_parent, show_rows, update_setting,
+        };
 
         #[test]
         fn hello_answers_the_snapshot_of_the_home_folder() {
@@ -253,9 +277,10 @@ mod tests {
                 events.recv_timeout(Duration::from_secs(5)).unwrap();
             };
 
-            let names = |panel: &PanelView| panel.entries.iter().map(|entry| entry.name.clone()).collect::<Vec<_>>();
-            assert_eq!(names(&snapshot.left), ["projects", "notes.txt"]);
-            assert_eq!(names(&snapshot.right), ["projects", "notes.txt"]);
+            let names =
+                |panel: &PanelView| panel.rows.entries.iter().map(|entry| entry.name.clone()).collect::<Vec<_>>();
+            assert_eq!(names(&snapshot.left), ["..", "projects", "notes.txt"]);
+            assert_eq!(names(&snapshot.right), ["..", "projects", "notes.txt"]);
         }
 
         #[cfg(debug_assertions)]
@@ -279,6 +304,58 @@ mod tests {
 
             let event = events.recv_timeout(Duration::from_secs(5)).unwrap();
             assert!(matches!(event, Event::PanelChanged { panel: PanelId::Left, .. }), "{event:?}");
+        }
+
+        #[test]
+        fn open_parent_publishes_the_parent_folder() {
+            let setup = setup();
+            let snapshot = ready_snapshot(&setup);
+            let projects = snapshot.left.rows.entries.iter().find(|entry| entry.name == "projects").unwrap().id;
+            let events = setup.app.state::<Engine>().subscribe();
+            open_entry(setup.app.state::<Engine>(), PanelId::Left, projects).unwrap();
+            // A ready panel is sent again when its zone's free space changes: wait for the folder, not any ready view.
+            let inside = loop {
+                let event = events.recv_timeout(Duration::from_secs(5)).unwrap();
+                if let Event::PanelChanged { panel: PanelId::Left, view } = event
+                    && view.listing == ListingState::Ready
+                    && view.folder.segments.last().map(String::as_str) == Some("projects")
+                {
+                    break view;
+                }
+            };
+
+            open_parent(setup.app.state::<Engine>(), PanelId::Left).unwrap();
+
+            let above = loop {
+                let event = events.recv_timeout(Duration::from_secs(5)).unwrap();
+                if let Event::PanelChanged { panel: PanelId::Left, view } = event
+                    && view.listing == ListingState::Ready
+                    && view.folder.segments != inside.folder.segments
+                {
+                    break view;
+                }
+            };
+            assert_eq!(above.folder.segments, inside.folder.segments[..inside.folder.segments.len() - 1]);
+        }
+
+        #[test]
+        fn show_rows_publishes_the_panel() {
+            let setup = setup();
+            ready_snapshot(&setup);
+            let events = setup.app.state::<Engine>().subscribe();
+
+            show_rows(setup.app.state::<Engine>(), PanelId::Left, 1, 1).unwrap();
+
+            // A panel event of an earlier change may still be on its way: wait for the one that shows the new window.
+            let shown = loop {
+                let event = events.recv_timeout(Duration::from_secs(5)).unwrap();
+                if let Event::PanelChanged { panel: PanelId::Left, view } = event
+                    && view.rows.first == 1
+                {
+                    break view;
+                }
+            };
+            assert_eq!(shown.rows.entries.len(), 1);
         }
 
         #[test]
@@ -316,6 +393,8 @@ mod tests {
                 Ok(())
             }));
 
+            // The cursor starts on the parent row, which no action applies to.
+            move_cursor(setup.app.state::<Engine>(), PanelId::Left, CursorMove::Next).unwrap();
             run_action(setup.app.state::<Engine>(), "demo.peek".to_owned(), PanelId::Left).unwrap();
 
             let shown = loop {

@@ -3,11 +3,18 @@
 use std::ffi::OsStr;
 use std::fs::{self, FileType, Metadata};
 use std::io;
+use std::os::macos::fs::MetadataExt;
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use commander_core::{CancelToken, Capabilities, Capability, Entry, EntryKind, FolderSource, ListingSink, SourceError};
+use commander_core::{
+    CancelToken, Capabilities, Capability, Entry, EntryKind, FolderSource, ListingSink, SourceError, Timestamp,
+};
 
 const PAGE_SIZE: usize = 256;
+
+/// The BSD file flag macOS sets on a hidden file (`chflags hidden`).
+const UF_HIDDEN: u32 = 0x8000;
 
 /// The local disk, read only. Lists with `read_dir` and `symlink_metadata`: a link is `EntryKind::Link` with size 0,
 /// never followed; entries go to the sink in pages of 256, the cancel checked between pages. Capabilities: rename,
@@ -56,7 +63,21 @@ fn entry_of(name: &OsStr, metadata: io::Result<Metadata>) -> Option<Entry> {
     let metadata = metadata.ok()?;
     let kind = kind_of(metadata.file_type());
     let size = if kind == EntryKind::File { metadata.len() } else { 0 };
-    Some(Entry::new(name.to_string_lossy(), kind, size))
+    let entry = Entry::new(name.to_string_lossy(), kind, size).with_hidden(hidden_by_flags(metadata.st_flags()));
+    Some(match modified_of(metadata.modified()) {
+        Some(at) => entry.with_modified(at),
+        None => entry,
+    })
+}
+
+/// The last change in whole seconds; `None` when the system does not know it or it lies before 1970.
+fn modified_of(at: io::Result<SystemTime>) -> Option<Timestamp> {
+    let elapsed = at.ok()?.duration_since(UNIX_EPOCH).ok()?;
+    Some(Timestamp::from_secs(elapsed.as_secs()))
+}
+
+fn hidden_by_flags(flags: u32) -> bool {
+    flags & UF_HIDDEN != 0
 }
 
 fn kind_of(file_type: FileType) -> EntryKind {
@@ -83,6 +104,7 @@ mod tests {
     mod negative {
         use std::fs;
         use std::os::unix::fs::{PermissionsExt, symlink};
+        use std::time::{Duration, UNIX_EPOCH};
 
         use commander_core::{CancelToken, Entry, EntryKind, FolderSource, ListingSink, SourceError};
         use commander_testing::{FixtureTree, Node};
@@ -99,6 +121,28 @@ mod tests {
                 self.pages += 1;
                 self.cancel.cancel();
             }
+        }
+
+        #[test]
+        fn a_date_before_1970_is_none() {
+            let tree = FixtureTree::build(&[Node::File("old", 1)]).unwrap();
+            let file = fs::File::options().write(true).open(tree.root().join("old")).unwrap();
+            file.set_modified(UNIX_EPOCH - Duration::from_hours(24)).unwrap();
+            let mut listed = Vec::new();
+            LocalFolderSource.list(tree.root(), &CancelToken::new(), &mut listed).unwrap();
+            assert_eq!(listed[0].modified, None);
+        }
+
+        #[test]
+        fn an_unknown_date_is_none() {
+            let unknown = Err(std::io::Error::from(std::io::ErrorKind::Unsupported));
+            assert_eq!(super::super::modified_of(unknown), None);
+        }
+
+        #[test]
+        fn flags_without_uf_hidden_are_not_hidden() {
+            assert!(!super::super::hidden_by_flags(0));
+            assert!(!super::super::hidden_by_flags(0x7fff));
         }
 
         #[test]
@@ -154,7 +198,8 @@ mod tests {
             symlink(outside.root(), tree.root().join("away")).unwrap();
             let mut listed = Vec::new();
             LocalFolderSource.list(tree.root(), &CancelToken::new(), &mut listed).unwrap();
-            assert_eq!(listed, vec![Entry::new("away", EntryKind::Link, 0)]);
+            let listed: Vec<_> = listed.iter().map(|entry| (entry.name.as_str(), entry.kind, entry.size)).collect();
+            assert_eq!(listed, [("away", EntryKind::Link, 0)]);
         }
 
         #[test]
@@ -171,7 +216,10 @@ mod tests {
     }
 
     mod positive {
-        use commander_core::{CancelToken, Capabilities, Entry, EntryKind, FolderSource, ListingSink};
+        use std::process::Command;
+        use std::time::{Duration, UNIX_EPOCH};
+
+        use commander_core::{CancelToken, Capabilities, Entry, EntryKind, FolderSource, ListingSink, Timestamp};
         use commander_testing::{FixtureTree, Node};
 
         use super::super::LocalFolderSource;
@@ -182,6 +230,33 @@ mod tests {
             fn page(&mut self, entries: Vec<Entry>) {
                 self.0.push(entries.len());
             }
+        }
+
+        #[test]
+        fn lists_the_modification_time_in_seconds() {
+            let tree = FixtureTree::build(&[Node::File("a", 1)]).unwrap();
+            let file = std::fs::File::options().write(true).open(tree.root().join("a")).unwrap();
+            file.set_modified(UNIX_EPOCH + Duration::from_secs(1_000_000)).unwrap();
+            let mut listed = Vec::new();
+            LocalFolderSource.list(tree.root(), &CancelToken::new(), &mut listed).unwrap();
+            assert_eq!(listed[0].modified, Some(Timestamp::from_secs(1_000_000)));
+        }
+
+        #[test]
+        fn a_file_marked_hidden_is_hidden() {
+            let tree = FixtureTree::build(&[Node::File("shown", 1), Node::File("secret", 1)]).unwrap();
+            let status = Command::new("chflags").arg("hidden").arg(tree.root().join("secret")).status().unwrap();
+            assert!(status.success());
+            let mut listed = Vec::new();
+            LocalFolderSource.list(tree.root(), &CancelToken::new(), &mut listed).unwrap();
+            listed.sort_by(|left, right| left.name.cmp(&right.name));
+            assert_eq!(listed.iter().map(|entry| entry.hidden).collect::<Vec<_>>(), [true, false]);
+        }
+
+        #[test]
+        fn hidden_by_flags_reads_uf_hidden() {
+            assert!(super::super::hidden_by_flags(0x8000));
+            assert!(super::super::hidden_by_flags(0x8001));
         }
 
         #[test]
@@ -196,7 +271,8 @@ mod tests {
             let mut listed = Vec::new();
             LocalFolderSource.list(tree.root(), &CancelToken::new(), &mut listed).unwrap();
             listed.sort_by(|left, right| left.name.cmp(&right.name));
-            assert_eq!(listed, vec![Entry::new("a.txt", EntryKind::File, 42), Entry::new("dir", EntryKind::Folder, 0)]);
+            let listed: Vec<_> = listed.iter().map(|entry| (entry.name.as_str(), entry.kind, entry.size)).collect();
+            assert_eq!(listed, [("a.txt", EntryKind::File, 42), ("dir", EntryKind::Folder, 0)]);
         }
 
         #[test]

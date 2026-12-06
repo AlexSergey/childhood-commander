@@ -1,6 +1,6 @@
 import { use, useCallback } from 'react';
 
-import { send } from '../state/connect';
+import { type NoticeRule, send } from '../state/connect';
 import { CoreContext, type CoreStore } from '../state/store';
 
 /** The store the logic sends through; the hooks never build a command outside `send`. */
@@ -15,12 +15,12 @@ export const useCoreStore = (): CoreStore => {
 };
 
 /** Sends a command through the store: its refusal lands in the state, not in an exception. */
-export const useSend = (): ((command: () => Promise<void>) => void) => {
+export const useSend = (): ((command: () => Promise<void>, notice?: NoticeRule) => void) => {
   const store = useCoreStore();
 
   return useCallback(
-    (command) => {
-      void send(store, command);
+    (command, notice) => {
+      void send(store, command, notice);
     },
     [store],
   );

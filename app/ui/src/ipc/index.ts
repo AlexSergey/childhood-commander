@@ -53,7 +53,14 @@ export const openZone = (panel: PanelId, zone: ZoneId): Promise<void> => call('o
 
 export const openEntry = (panel: PanelId, entry: EntryId): Promise<void> => call('openEntry', { entry, panel });
 
+export const openParent = (panel: PanelId): Promise<void> => call('openParent', { panel });
+
+export const openAncestor = (panel: PanelId, depth: number): Promise<void> => call('openAncestor', { depth, panel });
+
 export const moveCursor = (panel: PanelId, to: CursorMove): Promise<void> => call('moveCursor', { panel, to });
+
+export const showRows = (panel: PanelId, first: number, count: number): Promise<void> =>
+  call('showRows', { count, first, panel });
 
 export const toggleSelect = (panel: PanelId, entry: EntryId): Promise<void> => call('toggleSelect', { entry, panel });
 

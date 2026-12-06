@@ -1,0 +1,87 @@
+/* Semantic tokens: what the components read. */
+[data-theme='modern'],
+[data-theme='modern'] ::backdrop {
+  --surface-window: var(--p-graphite-950);
+  --surface-raised: var(--p-graphite-900);
+  --surface-overlay: var(--p-graphite-850);
+  --surface-hover: var(--p-graphite-800);
+  --surface-pressed: var(--p-graphite-750);
+  --surface-scrim: var(--p-black-a50);
+  --surface-danger: var(--p-red-700);
+
+  --border-subtle: var(--p-white-a6);
+  --border-default: var(--p-white-a10);
+  --border-strong: var(--p-white-a16);
+  --border-control: var(--p-white-a36);
+
+  --text-primary: var(--p-graphite-100);
+  --text-secondary: var(--p-graphite-300);
+  --text-tertiary: var(--p-graphite-400);
+  --text-disabled: var(--p-graphite-500);
+  --text-danger: var(--p-red-400);
+  /* Graphite 100 is 3.6:1 on iris 600, white is 4.7:1. */
+  --text-on-accent: var(--p-white);
+
+  --accent-text: var(--p-iris-400);
+  --accent-fill: linear-gradient(var(--p-iris-600), var(--p-iris-700));
+  --focus-ring: 0 0 0 2px var(--surface-window), 0 0 0 4px var(--accent-text);
+
+  --elevation-1: inset 0 1px 0 var(--p-white-a4);
+  --elevation-2: var(--elevation-1), 0 8px 24px -8px var(--p-black-a50);
+  --elevation-3: var(--elevation-1), 0 24px 64px -16px var(--p-black-a70);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+
+  --radius-1: 2px;
+  --radius-2: 3px;
+  --radius-3: 4px;
+  --radius-4: 6px;
+  --radius-5: 10px;
+  --radius-6: 14px;
+
+  --size-divider: 8px;
+  --size-row: 24px;
+  --size-titlebar: 40px;
+  --size-titlebar-inset: 80px;
+  --size-icon: 16px;
+  --size-loading-bar: 2px;
+  --size-dialog-min: 320px;
+
+  /* The file list's own group. */
+  --list-surface: var(--surface-raised);
+  --list-surface-inactive: var(--surface-window);
+  --list-text: var(--text-primary);
+  --list-text-secondary: var(--text-secondary);
+  --list-text-hidden: var(--text-tertiary);
+  --list-header-text: var(--text-tertiary);
+  --list-row-hover: var(--surface-hover);
+  --list-cursor-fill: var(--p-iris-500-a14);
+  --list-cursor-edge: var(--p-iris-400);
+  --list-cursor-inactive-edge: var(--p-graphite-500);
+  --list-selected-text: var(--p-amber-400);
+  --list-selected-mark: var(--p-amber-400);
+}
+
+@media (prefers-contrast: more) {
+  [data-theme='modern'],
+  [data-theme='modern'] ::backdrop {
+    --border-subtle: var(--p-white-a16);
+    --border-default: var(--p-white-a24);
+    --border-strong: var(--p-white-a36);
+    --border-control: var(--p-white-a56);
+
+    --text-secondary: var(--p-graphite-200);
+    --text-tertiary: var(--p-graphite-300);
+
+    --elevation-1: inset 0 0 0 0 transparent;
+
+    --list-cursor-fill: var(--p-iris-500-a24);
+  }
+}

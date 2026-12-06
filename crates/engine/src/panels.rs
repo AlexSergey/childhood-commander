@@ -4,15 +4,42 @@ use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
 use commander_core::{
-    ByteSize, CommandError, CursorMove, Entry, EntryId, EntryKind, EntryRef, EntryView, ListingState, Location,
-    PANEL_LOADING, PANEL_SUMMARY, PANEL_ZONE_GONE, PanelId, PanelView, PathView, Sort, SourceError, Space, Target,
-    Text, TextArg, core_text, sort_for_panel,
+    ByteSize, CommandError, CursorAt, CursorMove, Entry, EntryId, EntryKind, EntryRef, EntryView, ListingState,
+    Location, PANEL_LOADING, PANEL_SUMMARY, PANEL_ZONE_GONE, PanelId, PanelView, PathView, RowWindow, Sort,
+    SourceError, Space, Target, Text, TextArg, ZoneId, core_text, extension_of, sort_for_panel,
 };
 
+use crate::engine::MAX_WINDOW;
 use crate::ids::IdCounter;
+use crate::listing::Arrival;
 
 fn count(len: usize) -> u64 {
     u64::try_from(len).unwrap_or(u64::MAX)
+}
+
+fn row_index(at: usize) -> u32 {
+    u32::try_from(at).unwrap_or(u32::MAX)
+}
+
+/// The rows of the listing a panel sends: `first..first + count`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Window {
+    pub(crate) first: u32,
+    pub(crate) count: u32,
+}
+
+impl Default for Window {
+    fn default() -> Self {
+        Self { first: 0, count: 64 }
+    }
+}
+
+/// An open that waits for its listing while the panel keeps showing the old one.
+#[derive(Debug)]
+pub(crate) struct Pending {
+    pub(crate) location: Location,
+    pub(crate) root: PathBuf,
+    pub(crate) arrival: Arrival,
 }
 
 /// One panel: the folder it shows (under its zone's root), what was listed there, the cursor and the selection.
@@ -23,10 +50,15 @@ pub(crate) struct Panel {
     entries: Vec<(EntryView, PathBuf)>,
     cursor: Option<EntryId>,
     selected: BTreeSet<EntryId>,
+    window: Window,
     listing: ListingState,
     status: Text,
     /// The panel was moved here because its zone is gone: once listed, the status says so until the next command.
     zone_gone: bool,
+    /// The name of the entry the cursor lands on when the listing arrives; none: the first row.
+    land_on: Option<String>,
+    /// The open waiting for its listing; the panel shows `Loading` over its old rows.
+    pending: Option<Pending>,
 }
 
 impl Panel {
@@ -38,9 +70,12 @@ impl Panel {
             entries: Vec::new(),
             cursor: None,
             selected: BTreeSet::new(),
+            window: Window::default(),
             listing: ListingState::Loading,
             status: core_text(PANEL_LOADING),
             zone_gone: false,
+            land_on: None,
+            pending: None,
         }
     }
 
@@ -49,29 +84,114 @@ impl Panel {
         Self { zone_gone: true, ..Self::loading(location, root) }
     }
 
+    /// Whether the panel shows a listing that is in, so a failed open can leave it as it is.
+    pub(crate) fn is_ready(&self) -> bool {
+        self.listing == ListingState::Ready
+    }
+
+    /// On a `Ready` panel: keeps folder, rows, cursor, selection and window; the view says `Loading`.
+    /// A pending open it already had is dropped.
+    pub(crate) fn begin(&mut self, pending: Pending) {
+        self.pending = Some(pending);
+    }
+
+    /// The read failed: the panel is as it was before `begin`, `Ready` with its summary.
+    /// Returns whether an open was pending.
+    pub(crate) fn abandon(&mut self) -> bool {
+        self.pending.take().is_some()
+    }
+
+    /// The zone of the open that waits for its listing, if one does.
+    pub(crate) fn pending_zone(&self) -> Option<ZoneId> {
+        self.pending.as_ref().map(|pending| pending.location.zone)
+    }
+
+    /// The pending open's listing is in: the panel moves to its folder; the rows are replaced by `listed`.
+    pub(crate) fn arrive(&mut self) {
+        if let Some(Pending { location, root, arrival }) = self.pending.take() {
+            self.location = location;
+            self.root = root;
+            self.zone_gone = false;
+            if let Arrival::Up { left } = arrival {
+                self.land_on = Some(left);
+            }
+        }
+    }
+
+    /// Asks the cursor to land on the entry `name` when the listing arrives.
+    pub(crate) fn land_on(&mut self, name: String) {
+        self.land_on = Some(name);
+    }
+
+    /// Takes the name the cursor is to land on, once.
+    pub(crate) fn take_land_on(&mut self) -> Option<String> {
+        self.land_on.take()
+    }
+
+    /// The rows the panel sends.
+    pub(crate) fn window(&self) -> Window {
+        self.window
+    }
+
+    /// Shows `count` rows from `first`: `count` is clamped to `1..=MAX_WINDOW`, `first` to the listing (0 when empty).
+    /// The cursor stays where it is.
+    pub(crate) fn show_rows(&mut self, first: u32, count: u32) {
+        self.window.count = count.clamp(1, MAX_WINDOW);
+        self.window.first = first.min(row_index(self.entries.len().saturating_sub(1)));
+    }
+
     /// The folder the panel shows.
     pub(crate) fn location(&self) -> &Location {
         &self.location
     }
 
-    /// Sorts with `sort_for_panel`, gives ids, puts the cursor on the first entry, clears the selection.
+    /// Sorts with `sort_for_panel`, gives ids, adds the parent row first when the folder is below the zone's root,
+    /// puts the cursor on the entry named `land_on` (else on the first row), clears the selection.
     /// On an error the panel stays as it was.
-    pub(crate) fn listed(&mut self, mut entries: Vec<Entry>, ids: &mut IdCounter) -> Result<(), CommandError> {
+    pub(crate) fn listed(
+        &mut self,
+        mut entries: Vec<Entry>,
+        ids: &mut IdCounter,
+        land_on: Option<&str>,
+    ) -> Result<(), CommandError> {
         sort_for_panel(&mut entries);
-        let mut rows = Vec::with_capacity(entries.len());
+        let mut rows = Vec::with_capacity(entries.len() + 1);
+        if let Some(above) = self.location.path.parent().filter(|_| self.depth() > 0) {
+            let view = EntryView {
+                id: EntryId::new(ids.next()?),
+                name: "..".to_owned(),
+                kind: EntryKind::Parent,
+                size: None,
+                extension: None,
+                modified: None,
+                hidden: false,
+                selected: false,
+            };
+            rows.push((view, above.to_path_buf()));
+        }
         for entry in entries {
             let view = EntryView {
                 id: EntryId::new(ids.next()?),
                 kind: entry.kind,
                 size: (entry.kind != EntryKind::Folder).then(|| ByteSize::new(entry.size)),
+                extension: extension_of(&entry.name, entry.kind).map(str::to_owned),
+                modified: entry.modified,
+                hidden: entry.hidden,
+                selected: false,
                 name: entry.name,
             };
             let path = self.location.path.join(&view.name);
             rows.push((view, path));
         }
         self.entries = rows;
-        self.cursor = self.entries.first().map(|(view, _)| view.id);
+        let landed = land_on
+            .and_then(|name| self.entries.iter().find(|(view, _)| view.kind != EntryKind::Parent && view.name == name));
+        self.cursor = landed.or_else(|| self.entries.first()).map(|(view, _)| view.id);
         self.selected.clear();
+        self.window.first = 0;
+        if let Some(at) = self.cursor_position() {
+            self.keep_cursor_in_window(at);
+        }
         self.listing = ListingState::Ready;
         if self.zone_gone {
             self.status = core_text(PANEL_ZONE_GONE);
@@ -87,22 +207,31 @@ impl Panel {
         self.entries.clear();
         self.cursor = None;
         self.selected.clear();
+        self.window.first = 0;
+        self.pending = None;
         self.listing = ListingState::Failed;
         self.status = if self.zone_gone { core_text(PANEL_ZONE_GONE) } else { Text::new(error.text()) };
     }
 
-    /// Moves the cursor; `Next` past the last entry and `Previous` before the first stay where they are.
+    /// Moves the cursor and shifts the window to keep it in view; a move past the last or before the first entry
+    /// stays where it is. A page is the window's count less one row, at least one.
     pub(crate) fn move_cursor(&mut self, to: &CursorMove) -> Result<(), CommandError> {
         let last = self.entries.len().checked_sub(1);
+        let page = usize::try_from(self.window.count.saturating_sub(1).max(1)).unwrap_or(1);
         let target = match to {
             CursorMove::To { entry } => Some(self.position(*entry)?),
             CursorMove::First => last.map(|_| 0),
             CursorMove::Last => last,
             CursorMove::Next => self.cursor_position().zip(last).map(|(at, last)| (at + 1).min(last)),
             CursorMove::Previous => self.cursor_position().map(|at| at.saturating_sub(1)),
+            CursorMove::PageDown => {
+                self.cursor_position().zip(last).map(|(at, last)| at.saturating_add(page).min(last))
+            }
+            CursorMove::PageUp => self.cursor_position().map(|at| at.saturating_sub(page)),
         };
         if let Some(at) = target {
             self.cursor = self.entries.get(at).map(|(view, _)| view.id);
+            self.keep_cursor_in_window(at);
         }
         if self.listing == ListingState::Ready {
             self.refresh_status();
@@ -110,9 +239,21 @@ impl Panel {
         Ok(())
     }
 
+    fn keep_cursor_in_window(&mut self, at: usize) {
+        let at = row_index(at);
+        if at < self.window.first {
+            self.window.first = at;
+        } else if at >= self.window.first.saturating_add(self.window.count) {
+            self.window.first = at + 1 - self.window.count;
+        }
+    }
+
     /// Selects `entry`, or unselects it when it is selected.
+    /// The parent row cannot be selected: toggling it changes nothing.
     pub(crate) fn toggle_select(&mut self, entry: EntryId) -> Result<(), CommandError> {
-        self.position(entry)?;
+        if self.row(entry)?.0.kind == EntryKind::Parent {
+            return Ok(());
+        }
         if !self.selected.remove(&entry) {
             self.selected.insert(entry);
         }
@@ -125,8 +266,28 @@ impl Panel {
         let (view, path) = self.row(entry)?;
         match view.kind {
             EntryKind::Folder => Ok(Location { zone: self.location.zone, path: path.clone() }),
-            EntryKind::File | EntryKind::Link => Err(CommandError::NotAFolder),
+            EntryKind::File | EntryKind::Link | EntryKind::Parent => Err(CommandError::NotAFolder),
         }
+    }
+
+    /// Whether `entry` is the parent row.
+    pub(crate) fn is_parent(&self, entry: EntryId) -> bool {
+        self.row(entry).is_ok_and(|(view, _)| view.kind == EntryKind::Parent)
+    }
+
+    /// The first `depth` segments of the folder below the zone's root as a location, with the name of the segment
+    /// after them (the folder left when going up to it); none when `depth` reaches the folder itself or beyond.
+    pub(crate) fn ancestor(&self, depth: u32) -> Option<(Location, String)> {
+        let segments = self.path_view().segments;
+        let depth = usize::try_from(depth).ok()?;
+        let left = segments.get(depth)?.clone();
+        let path = segments.iter().take(depth).fold(self.root.clone(), |path, segment| path.join(segment));
+        Some((Location { zone: self.location.zone, path }, left))
+    }
+
+    /// How many folders the panel is below its zone's root.
+    pub(crate) fn depth(&self) -> usize {
+        self.path_view().segments.len()
     }
 
     /// What an action started in this panel acts on.
@@ -145,13 +306,27 @@ impl Panel {
             zone: self.location.zone,
             space,
             folder: self.path_view(),
-            entries: self.entries.iter().map(|(view, _)| view.clone()).collect(),
-            cursor: self.cursor,
-            selected: self.selected.iter().copied().collect(),
+            total: row_index(self.entries.len()),
+            rows: self.rows(),
+            cursor: self.cursor.zip(self.cursor_position()).map(|(entry, at)| CursorAt { entry, index: row_index(at) }),
+            selected: row_index(self.selected.len()),
             sort: Sort::default(),
-            listing: self.listing,
-            status: self.status.clone(),
+            listing: if self.pending.is_some() { ListingState::Loading } else { self.listing },
+            status: if self.pending.is_some() { core_text(PANEL_LOADING) } else { self.status.clone() },
         }
+    }
+
+    fn rows(&self) -> RowWindow {
+        let first = usize::try_from(self.window.first).unwrap_or(usize::MAX);
+        let wanted = usize::try_from(self.window.count).unwrap_or(usize::MAX);
+        let entries = self
+            .entries
+            .iter()
+            .skip(first)
+            .take(wanted)
+            .map(|(view, _)| EntryView { selected: self.selected.contains(&view.id), ..view.clone() })
+            .collect();
+        RowWindow { first: self.window.first, entries }
     }
 
     fn position(&self, entry: EntryId) -> Result<usize, CommandError> {
@@ -168,6 +343,9 @@ impl Panel {
 
     fn entry_ref(&self, id: EntryId) -> Option<EntryRef> {
         let (view, path) = self.row(id).ok()?;
+        if view.kind == EntryKind::Parent {
+            return None;
+        }
         Some(EntryRef {
             id,
             location: Location { zone: self.location.zone, path: path.clone() },
@@ -189,10 +367,14 @@ impl Panel {
         PathView { segments }
     }
 
+    fn parent_rows(&self) -> usize {
+        usize::from(self.entries.first().is_some_and(|(view, _)| view.kind == EntryKind::Parent))
+    }
+
     fn refresh_status(&mut self) {
         self.zone_gone = false;
         self.status = core_text(PANEL_SUMMARY)
-            .with("count", TextArg::Count(count(self.entries.len())))
+            .with("count", TextArg::Count(count(self.entries.len().saturating_sub(self.parent_rows()))))
             .with("selected", TextArg::Count(count(self.selected.len())));
     }
 }
@@ -253,7 +435,7 @@ mod tests {
 
     fn listed(entries: Vec<Entry>) -> Panel {
         let mut panel = panel_at("/root");
-        panel.listed(entries, &mut IdCounter::new()).unwrap();
+        panel.listed(entries, &mut IdCounter::new(), None).unwrap();
         panel
     }
 
@@ -265,21 +447,185 @@ mod tests {
         ])
     }
 
+    fn below_the_root() -> Panel {
+        let mut panel = panel_at("/root/a");
+        panel
+            .listed(
+                vec![Entry::new("f.txt", EntryKind::File, 1), Entry::new("docs", EntryKind::Folder, 0)],
+                &mut IdCounter::new(),
+                None,
+            )
+            .unwrap();
+        panel
+    }
+
+    fn numbered(total: usize) -> Panel {
+        listed((0..total).map(|at| Entry::new(format!("f{at:05}"), EntryKind::File, 1)).collect())
+    }
+
+    fn id_of_at(panel: &Panel, at: usize) -> EntryId {
+        panel.entries[at].0.id
+    }
+
+    fn cursor_index(panel: &Panel) -> Option<u32> {
+        panel.view(None).cursor.map(|at| at.index)
+    }
+
     fn names(panel: &Panel) -> Vec<String> {
-        panel.view(None).entries.into_iter().map(|entry| entry.name).collect()
+        panel.view(None).rows.entries.into_iter().map(|entry| entry.name).collect()
     }
 
     fn id_of(panel: &Panel, name: &str) -> EntryId {
-        panel.view(None).entries.into_iter().find(|entry| entry.name == name).map(|entry| entry.id).unwrap()
+        panel.view(None).rows.entries.into_iter().find(|entry| entry.name == name).map(|entry| entry.id).unwrap()
     }
 
     fn cursor_name(panel: &Panel) -> Option<String> {
         let view = panel.view(None);
-        view.entries.into_iter().find(|entry| Some(entry.id) == view.cursor).map(|entry| entry.name)
+        let at = view.cursor?.entry;
+        view.rows.entries.into_iter().find(|entry| entry.id == at).map(|entry| entry.name)
+    }
+
+    fn pending_at(path: &str, arrival: Arrival) -> Pending {
+        Pending { location: Location { zone: zone(), path: path.into() }, root: "/root".into(), arrival }
     }
 
     mod negative {
         use super::*;
+
+        #[test]
+        fn abandoning_without_a_pending_open_changes_nothing() {
+            let mut panel = sample();
+            let before = panel.view(None);
+            assert!(!panel.abandon());
+            assert_eq!(panel.view(None), before);
+        }
+
+        #[test]
+        fn an_abandoned_open_leaves_the_panel_as_it_was() {
+            let mut panel = sample();
+            let before = panel.view(None);
+            panel.begin(pending_at("/root/docs", Arrival::Opened));
+            assert!(panel.abandon());
+            assert_eq!(panel.view(None), before);
+        }
+
+        #[test]
+        fn a_failed_panel_drops_its_pending_open() {
+            let mut panel = sample();
+            panel.begin(pending_at("/root/docs", Arrival::Opened));
+            panel.failed(SourceError::Gone);
+            assert!(!panel.abandon());
+            assert_eq!(panel.view(None).listing, ListingState::Failed);
+        }
+
+        #[test]
+        fn the_root_lists_no_parent_row() {
+            let panel = sample();
+            assert!(names(&panel).iter().all(|name| name != ".."));
+            assert_eq!(panel.view(None).total, 3);
+        }
+
+        #[test]
+        fn toggling_the_parent_row_changes_nothing() {
+            let mut panel = below_the_root();
+            let parent = id_of(&panel, "..");
+            panel.toggle_select(parent).unwrap();
+            let view = panel.view(None);
+            assert_eq!(view.selected, 0);
+            assert!(view.rows.entries.iter().all(|row| !row.selected));
+        }
+
+        #[test]
+        fn the_parent_row_is_never_in_the_target() {
+            let panel = below_the_root();
+            assert_eq!(cursor_name(&panel).as_deref(), Some(".."));
+            let target = panel.target(PanelId::Left);
+            assert_eq!(target.cursor, None);
+            assert_eq!(target.selected, []);
+        }
+
+        #[test]
+        fn the_status_count_leaves_the_parent_row_out() {
+            let panel = below_the_root();
+            assert_eq!(panel.view(None).total, 3);
+            assert_eq!(
+                panel.view(None).status,
+                core_text(PANEL_SUMMARY).with("count", TextArg::Count(2)).with("selected", TextArg::Count(0))
+            );
+        }
+
+        #[test]
+        fn the_parent_row_is_not_a_folder_to_open_here() {
+            let panel = below_the_root();
+            assert_eq!(panel.folder_of(id_of(&panel, "..")), Err(CommandError::NotAFolder));
+        }
+
+        #[test]
+        fn a_left_folder_gone_meanwhile_lands_on_the_first_row() {
+            let mut panel = panel_at("/root/a");
+            panel.listed(vec![Entry::new("other", EntryKind::Folder, 0)], &mut IdCounter::new(), Some("gone")).unwrap();
+            assert_eq!(cursor_name(&panel).as_deref(), Some(".."));
+        }
+
+        #[test]
+        fn no_ancestor_at_or_below_the_current_depth() {
+            let panel = panel_at("/root/a/b");
+            assert_eq!(panel.depth(), 2);
+            assert_eq!(panel.ancestor(2), None);
+            assert_eq!(panel.ancestor(9), None);
+            assert_eq!(panel_at("/root").ancestor(0), None);
+        }
+
+        #[test]
+        fn page_down_on_the_last_row_stays() {
+            let mut panel = numbered(100);
+            panel.move_cursor(&CursorMove::Last).unwrap();
+            panel.move_cursor(&CursorMove::PageDown).unwrap();
+            assert_eq!(cursor_index(&panel), Some(99));
+        }
+
+        #[test]
+        fn page_up_on_the_first_row_stays() {
+            let mut panel = numbered(100);
+            panel.move_cursor(&CursorMove::PageUp).unwrap();
+            assert_eq!(cursor_index(&panel), Some(0));
+            assert_eq!(panel.view(None).rows.first, 0);
+        }
+
+        #[test]
+        fn show_rows_beyond_the_total_clamps_to_the_last_row() {
+            let mut panel = numbered(10);
+            panel.show_rows(500, 4);
+            let view = panel.view(None);
+            assert_eq!((view.rows.first, view.rows.entries.len()), (9, 1));
+        }
+
+        #[test]
+        fn show_rows_clamps_the_count_to_max_window() {
+            let mut panel = numbered(1_000);
+            panel.show_rows(0, 10_000);
+            assert_eq!(panel.window().count, MAX_WINDOW);
+            assert_eq!(panel.view(None).rows.entries.len(), 256);
+        }
+
+        #[test]
+        fn show_rows_with_count_zero_shows_one_row() {
+            let mut panel = numbered(10);
+            panel.show_rows(3, 0);
+            let view = panel.view(None);
+            assert_eq!((view.rows.first, view.rows.entries.len()), (3, 1));
+        }
+
+        #[test]
+        fn an_empty_panel_has_no_cursor_and_no_rows() {
+            let mut panel = listed(vec![]);
+            panel.show_rows(5, 10);
+            let view = panel.view(None);
+            assert_eq!((view.total, view.rows.first, view.cursor), (0, 0, None));
+            assert_eq!(view.rows.entries, []);
+            panel.move_cursor(&CursorMove::PageDown).unwrap();
+            assert_eq!(panel.view(None).cursor, None);
+        }
 
         #[test]
         fn a_stale_entry_id_is_unknown() {
@@ -334,7 +680,7 @@ mod tests {
             panel.failed(SourceError::PermissionDenied);
             let view = panel.view(None);
             assert_eq!(view.listing, ListingState::Failed);
-            assert!(view.entries.is_empty() && view.selected.is_empty() && view.cursor.is_none());
+            assert!(view.rows.entries.is_empty() && view.selected == 0 && view.cursor.is_none());
             assert_eq!(view.status, Text::new(SourceError::PermissionDenied.text()));
         }
 
@@ -361,7 +707,7 @@ mod tests {
             let before = names(&panel);
             let mut spent = IdCounter::starting_at(u32::MAX);
             assert_eq!(
-                panel.listed(vec![Entry::new("x", EntryKind::File, 1)], &mut spent),
+                panel.listed(vec![Entry::new("x", EntryKind::File, 1)], &mut spent, None),
                 Err(CommandError::Internal)
             );
             assert_eq!(names(&panel), before);
@@ -369,7 +715,161 @@ mod tests {
     }
 
     mod positive {
+        use commander_core::Timestamp;
+
+        #[test]
+        fn a_listed_row_carries_extension_date_and_hidden() {
+            let panel = listed(vec![
+                Entry::new("a.tar.gz", EntryKind::File, 1).with_modified(Timestamp::from_secs(9)),
+                Entry::new(".env", EntryKind::File, 1),
+                Entry::new("docs.d", EntryKind::Folder, 0),
+            ]);
+            let rows = panel.view(None).rows.entries;
+            let row = |name: &str| rows.iter().find(|row| row.name == name).unwrap();
+            assert_eq!(row("a.tar.gz").extension.as_deref(), Some("gz"));
+            assert_eq!(row("a.tar.gz").modified, Some(Timestamp::from_secs(9)));
+            assert!(!row("a.tar.gz").hidden);
+            assert_eq!((row(".env").extension.clone(), row(".env").hidden, row(".env").modified), (None, true, None));
+            assert_eq!(row("docs.d").extension, None);
+        }
+
+        #[test]
+        fn a_selected_row_says_so() {
+            let mut panel = sample();
+            let file = id_of(&panel, "b.txt");
+            panel.toggle_select(file).unwrap();
+            let selected: Vec<(String, bool)> =
+                panel.view(None).rows.entries.into_iter().map(|row| (row.name, row.selected)).collect();
+            assert_eq!(
+                selected,
+                [("docs".to_owned(), false), ("a.link".to_owned(), false), ("b.txt".to_owned(), true)]
+            );
+        }
+
         use super::*;
+
+        #[test]
+        fn a_folder_below_the_root_lists_the_parent_row_first() {
+            let panel = below_the_root();
+            let rows = panel.view(None).rows.entries;
+            let parent = &rows[0];
+            assert_eq!((parent.name.as_str(), parent.kind), ("..", EntryKind::Parent));
+            assert_eq!((parent.size, parent.extension.clone(), parent.modified), (None, None, None));
+            assert!(!parent.hidden && !parent.selected);
+            assert!(panel.is_parent(parent.id));
+            assert_eq!(names(&panel), ["..", "docs", "f.txt"]);
+        }
+
+        #[test]
+        fn the_parent_row_stands_for_the_folder_above() {
+            let panel = below_the_root();
+            assert_eq!(panel.entries[0].1, PathBuf::from("/root"));
+        }
+
+        #[test]
+        fn landing_on_a_folder_puts_the_cursor_and_the_window_on_it() {
+            let mut panel = panel_at("/root/a");
+            let entries = (0..200).map(|at| Entry::new(format!("d{at:03}"), EntryKind::Folder, 0)).collect();
+            panel.listed(entries, &mut IdCounter::new(), Some("d150")).unwrap();
+            let view = panel.view(None);
+            let at = view.cursor.unwrap();
+            assert_eq!(at.index, 151);
+            assert!(
+                view.rows.first <= at.index
+                    && at.index < view.rows.first + view.rows.entries.len().try_into().unwrap_or(0)
+            );
+            assert!(view.rows.entries.iter().any(|row| row.id == at.entry));
+        }
+
+        #[test]
+        fn an_ancestor_is_the_root_and_the_first_segments() {
+            let panel = panel_at("/root/a/b");
+            let (location, left) = panel.ancestor(0).unwrap();
+            assert_eq!((location.path, left), (PathBuf::from("/root"), "a".to_owned()));
+            let (location, left) = panel.ancestor(1).unwrap();
+            assert_eq!((location.path, left), (PathBuf::from("/root/a"), "b".to_owned()));
+        }
+
+        #[test]
+        fn the_left_folder_is_asked_for_once() {
+            let mut panel = panel_at("/root/a");
+            panel.land_on("x".to_owned());
+            assert_eq!(panel.take_land_on().as_deref(), Some("x"));
+            assert_eq!(panel.take_land_on(), None);
+        }
+
+        #[test]
+        fn holding_next_past_the_window_shifts_it() {
+            let mut panel = numbered(200);
+            for _ in 0..64 {
+                panel.move_cursor(&CursorMove::Next).unwrap();
+            }
+            let view = panel.view(None);
+            assert_eq!((view.rows.first, view.rows.entries.len()), (1, 64));
+            assert_eq!(view.cursor.map(|at| at.index), Some(64));
+            assert!(view.rows.entries.iter().any(|row| Some(row.id) == view.cursor.map(|at| at.entry)));
+        }
+
+        #[test]
+        fn page_down_moves_by_the_window_less_one() {
+            let mut panel = numbered(200);
+            panel.move_cursor(&CursorMove::PageDown).unwrap();
+            assert_eq!(cursor_index(&panel), Some(63));
+            panel.move_cursor(&CursorMove::PageDown).unwrap();
+            assert_eq!(cursor_index(&panel), Some(126));
+            assert_eq!(panel.view(None).rows.first, 63);
+            panel.move_cursor(&CursorMove::PageUp).unwrap();
+            assert_eq!(cursor_index(&panel), Some(63));
+            assert_eq!(panel.view(None).rows.first, 63);
+        }
+
+        #[test]
+        fn a_window_of_one_row_pages_by_one() {
+            let mut panel = numbered(5);
+            panel.show_rows(0, 1);
+            panel.move_cursor(&CursorMove::PageDown).unwrap();
+            assert_eq!(cursor_index(&panel), Some(1));
+        }
+
+        #[test]
+        fn show_rows_sets_the_window_and_leaves_the_cursor() {
+            let mut panel = numbered(100);
+            panel.show_rows(50, 10);
+            let view = panel.view(None);
+            assert_eq!((view.rows.first, view.rows.entries.len(), view.total), (50, 10, 100));
+            assert_eq!(view.rows.entries[0].name, "f00050");
+            assert_eq!(view.cursor.map(|at| at.index), Some(0));
+        }
+
+        #[test]
+        fn the_cursor_index_matches_its_row() {
+            let mut panel = sample();
+            panel.move_cursor(&CursorMove::Last).unwrap();
+            let view = panel.view(None);
+            let at = view.cursor.unwrap();
+            assert_eq!(at.index, 2);
+            assert_eq!(view.rows.entries[2].id, at.entry);
+        }
+
+        #[test]
+        fn selected_counts_the_selection() {
+            let mut panel = numbered(100);
+            panel.show_rows(90, 5);
+            let (far, near) = (id_of_at(&panel, 0), id_of_at(&panel, 91));
+            panel.toggle_select(far).unwrap();
+            panel.toggle_select(near).unwrap();
+            let view = panel.view(None);
+            assert_eq!(view.selected, 2);
+            assert_eq!(view.rows.entries.iter().filter(|row| row.selected).count(), 1);
+        }
+
+        #[test]
+        fn a_new_listing_puts_the_window_on_the_cursor_and_keeps_its_size() {
+            let mut panel = numbered(300);
+            panel.show_rows(100, 32);
+            panel.listed(vec![Entry::new("x", EntryKind::File, 1)], &mut IdCounter::starting_at(10_000), None).unwrap();
+            assert_eq!((panel.window().first, panel.window().count), (0, 32));
+        }
 
         #[test]
         fn a_new_panel_is_loading() {
@@ -383,18 +883,22 @@ mod tests {
             let mut ids = IdCounter::new();
             let mut panel = panel_at("/root");
             panel
-                .listed(vec![Entry::new("b", EntryKind::File, 7), Entry::new("a", EntryKind::Folder, 0)], &mut ids)
+                .listed(
+                    vec![Entry::new("b", EntryKind::File, 7), Entry::new("a", EntryKind::Folder, 0)],
+                    &mut ids,
+                    None,
+                )
                 .unwrap();
             let view = panel.view(None);
             assert_eq!(view.listing, ListingState::Ready);
-            let found: Vec<_> = view.entries.iter().map(|e| (e.name.as_str(), e.size)).collect();
+            let found: Vec<_> = view.rows.entries.iter().map(|e| (e.name.as_str(), e.size)).collect();
             assert_eq!(found, [("a", None), ("b", Some(ByteSize::new(7)))]);
-            assert_eq!(view.cursor, Some(view.entries[0].id));
+            assert_eq!(view.cursor, Some(CursorAt { entry: view.rows.entries[0].id, index: 0 }));
 
-            panel.listed(vec![Entry::new("c", EntryKind::File, 1)], &mut ids).unwrap();
+            panel.listed(vec![Entry::new("c", EntryKind::File, 1)], &mut ids, None).unwrap();
             let again = panel.view(None);
-            assert!(again.entries[0].id > view.entries[1].id);
-            assert_eq!(again.selected, Vec::<EntryId>::new());
+            assert!(again.rows.entries[0].id > view.rows.entries[1].id);
+            assert_eq!(again.selected, 0);
             assert_eq!(
                 again.status,
                 core_text(PANEL_SUMMARY).with("count", TextArg::Count(1)).with("selected", TextArg::Count(0))
@@ -424,13 +928,13 @@ mod tests {
             let (docs, file) = (id_of(&panel, "docs"), id_of(&panel, "b.txt"));
             panel.toggle_select(file).unwrap();
             panel.toggle_select(docs).unwrap();
-            assert_eq!(panel.view(None).selected, [docs, file]);
+            assert_eq!(panel.view(None).selected, 2);
             assert_eq!(
                 panel.view(None).status,
                 core_text(PANEL_SUMMARY).with("count", TextArg::Count(3)).with("selected", TextArg::Count(2))
             );
             panel.toggle_select(docs).unwrap();
-            assert_eq!(panel.view(None).selected, [file]);
+            assert_eq!(panel.view(None).selected, 1);
         }
 
         #[test]
@@ -473,7 +977,7 @@ mod tests {
         fn a_panel_moved_home_says_why_until_the_next_command() {
             let mut panel = Panel::moved_home(Location { zone: zone(), path: "/root".into() }, "/root".into());
             assert_eq!(panel.view(None).status, core_text(PANEL_LOADING));
-            panel.listed(vec![Entry::new("a", EntryKind::File, 1)], &mut IdCounter::new()).unwrap();
+            panel.listed(vec![Entry::new("a", EntryKind::File, 1)], &mut IdCounter::new(), None).unwrap();
             assert_eq!(panel.view(None).status, core_text(PANEL_ZONE_GONE));
             panel.move_cursor(&CursorMove::First).unwrap();
             assert_eq!(

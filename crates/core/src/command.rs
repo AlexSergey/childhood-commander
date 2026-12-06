@@ -8,7 +8,7 @@ use crate::keymap::{KeyBinding, KeyChord};
 use crate::locale::Locale;
 use crate::module::Applies;
 use crate::panel::PanelView;
-use crate::settings::{SettingKind, SettingProblem, SettingValue};
+use crate::settings::{SettingKind, SettingValue};
 use crate::text::Text;
 use crate::zone::ZoneView;
 
@@ -83,8 +83,32 @@ pub struct SettingView {
     pub value: SettingValue,
     /// Its label.
     pub label: Text,
+    /// A choice's options in the kind's order; empty for a toggle and a number.
+    pub options: Vec<SettingOption>,
     /// What is wrong with the stored value, if anything.
-    pub problem: Option<SettingProblem>,
+    pub problem: Option<SettingProblemView>,
+    /// Whether the settings screen lists the setting.
+    pub shown: bool,
+}
+
+/// One option of a choice, with its label.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingOption {
+    /// The option's value.
+    pub value: String,
+    /// Its label.
+    pub label: Text,
+}
+
+/// What was wrong with a stored value: the kebab-case code and its text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingProblemView {
+    /// The problem's kebab-case code, as `SettingProblem::code` gives it.
+    pub code: String,
+    /// Its text: `core.setting.problem.<code>`.
+    pub text: Text,
 }
 
 /// The settings page.
@@ -130,14 +154,15 @@ mod tests {
 
         #[test]
         fn snapshot_serializes_camel_case() {
-            use crate::{ListingState, PathView, Sort, ZoneId};
+            use crate::{ListingState, PathView, RowWindow, Sort, ZoneId};
             let panel = || PanelView {
                 zone: ZoneId::new(1),
                 space: None,
                 folder: PathView::default(),
-                entries: Vec::new(),
+                total: 0,
+                rows: RowWindow::default(),
                 cursor: None,
-                selected: Vec::new(),
+                selected: 0,
                 sort: Sort::default(),
                 listing: ListingState::Ready,
                 status: Text::new(crate::TextKey::new("core.status.empty").unwrap()),
@@ -171,14 +196,21 @@ mod tests {
                         kind,
                         value: SettingValue::Text("modern".into()),
                         label: Text::new(TextKey::new("core.ui.theme.label").unwrap()),
+                        options: Vec::new(),
                         problem: None,
+                        shown: true,
                     },
                     SettingView {
                         key: "demo.flag".to_owned(),
                         kind: SettingKind::Toggle,
                         value: SettingValue::Toggle(true),
                         label: Text::new(TextKey::new("demo.flag.label").unwrap()),
-                        problem: Some(SettingProblem::WrongType { key: "demo.flag".to_owned() }),
+                        options: Vec::new(),
+                        problem: Some(SettingProblemView {
+                            code: "wrong-type".to_owned(),
+                            text: Text::new(TextKey::new("core.setting.problem.wrong-type").unwrap()),
+                        }),
+                        shown: true,
                     },
                 ],
             };
@@ -192,7 +224,7 @@ mod tests {
             let flag = &json["settings"][1];
             assert_eq!(flag["kind"], serde_json::json!({ "kind": "toggle" }));
             assert_eq!(flag["value"], true);
-            assert_eq!(flag["problem"]["kind"], "wrong-type");
+            assert_eq!(flag["problem"]["code"], "wrong-type");
         }
 
         #[test]

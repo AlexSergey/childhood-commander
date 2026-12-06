@@ -3,7 +3,9 @@
 The crates, the layers and the data, as built by plan [002](../plans/002-base-architecture/readme.md) on the
 skeleton of plan [001](../plans/001-repository-setup/readme.md): a core with no IO, everything outside it behind
 ports, adapters injected by a thin shell, a typed IPC to an interface that only draws. The design and its decisions:
-[`../plans/002-base-architecture/00-design.md`](../plans/002-base-architecture/00-design.md).
+[`../plans/002-base-architecture/00-design.md`](../plans/002-base-architecture/00-design.md). Plan
+[003](../plans/003-base-ui/readme.md) added the volumes and their space, the row window, going up and the modern
+kit's window and settings screen ([`../plans/003-base-ui/00-design.md`](../plans/003-base-ui/00-design.md)).
 
 ## Layers
 
@@ -12,7 +14,7 @@ app/ui (React): ipc → state → logic → kit ← themes/<name>; app/ composes
       │  ▲
       │  └──────── events (one channel, one `Event` union) ─────────┐
       ▼  typed commands (generated types), `Result<_, Refusal>`     │
-app/tauri (commander-app): fourteen one-line commands, the composition root, the event forwarder
+app/tauri (commander-app): seventeen one-line commands, the composition root, the event forwarder
       │
       ▼
 commander-engine: the module registry, the event bus, the zones and the panels' model, settings in memory,
@@ -23,7 +25,8 @@ commander-engine: the module registry, the event bus, the zones and the panels' 
   Zones, FolderSource    Clock              SettingsStore         Operations             modules/*
   commander-system       commander-system   commander-store       a stand-in that        one crate each,
   (the startup disk,     (SystemClock)      (settings.json in     refuses every          behind `Module`
-  local folders)                            the data folder)      operation (below)
+  the volumes,                              the data folder)      operation (below)
+  local folders)
 ```
 
 - **The engine depends on the core alone**: everything it needs from outside is a port (a trait) in `commander-core`,
@@ -47,7 +50,7 @@ How to add a module (a feature crate): [`modules.md`](./modules.md).
 | `commander-core`        | `crates/core`       | built   | types, ports and contracts, no IO: ids, `Text` and the core's text catalog, `Locale`, `Dictionary`, zones, `FolderSource`, `PanelView`, `Module`, `Operation`, settings, `Event`, `Refusal` | —             |
 | `commander-macos`       | `crates/macos`      | planned | the only crate with `unsafe` (in `mod ffi`): the macOS calls                                                                                                                                | core          |
 | `commander-operations`  | `crates/operations` | planned | the only code that writes to the user's files: copy, move, rename, delete                                                                                                                   | core, macos   |
-| `commander-system`      | `crates/system`     | built   | the safe adapters of the system: `StartupDiskZones`, `LocalFolderSource`, `SystemClock`                                                                                                     | core, macos   |
+| `commander-system`      | `crates/system`     | built   | the safe adapters of the system: `LocalZones` (with `VolumeProbe`, `SystemProbe`, the `notify` watcher), `LocalFolderSource`, `SystemClock`                                                    | core, macos   |
 | `commander-store`       | `crates/store`      | built   | the only crate that touches the app's data folder: `DataFolder`, `FileSettingsStore`                                                                                                        | core          |
 | `commander-engine`      | `crates/engine`     | built   | `Engine` (one method per command, `subscribe`, `shutdown`), `Registry`, `EventBus`, `Ports`                                                                                                 | core          |
 | `commander-module-<id>` | `modules/<id>`      | built   | one feature behind `Module`; never knows another module (`demo`: development only)                                                                                                          | core          |
@@ -81,8 +84,13 @@ mounted volumes, later phones and servers. The `Zones` port lists them (`ZoneInf
 and calls a watcher when the list may have changed; the engine numbers them (`ZoneId`, for the session) and sends
 `ZonesChanged` with a `ZoneView` per zone (its kind, its name, its free and total space when it can say). Opening a
 zone is a command (`open_zone { panel, zone }`), never a path from the UI. A zone that disappears moves the panels
-that show it to the startup disk's home, with the core's text saying why. Today `StartupDiskZones`
-(`commander-system`) reports the startup disk alone; the volumes, phones and servers are plans of their own.
+that show it to the startup disk's home, with the core's text saying why. Today `LocalZones`
+(`commander-system`) reports the startup disk and every mounted volume (a folder of `/Volumes` on another device than
+`/Volumes` itself), each with its free and total space read through a `VolumeProbe` (`statfs` in the app); after each
+listing the engine reads the list again and sends `ZonesChanged`, and the panels on a zone whose space changed, only
+when a zone's view differs. The volumes come and go from the system's file events on the volumes folder: `LocalZones`
+watches it (FSEvents through `notify`, not recursive) and calls the engine's watcher on any event, never by polling; a
+watcher that cannot start leaves the zones listed without live updates. Phones and servers are plans of their own.
 
 ### The panels
 
@@ -91,6 +99,24 @@ listing, the sort, the selection and the cursor; and which panel is active. A li
 through the zone's `FolderSource` (cancellable; a source may be slow or disappear) and sent as `PanelChanged` with
 the panel's `PanelView`. Entries carry listing-scoped `EntryId`s, the UI's only handle: commands take ids, never
 paths. The UI keeps only what changes nothing for a command (the scroll offset, the focus ring).
+
+A `PanelView` does not carry the whole listing: it carries a window of at most 256 rows (`RowWindow`: the index of
+the first row and the rows), the total, the cursor's entry and index (`CursorAt`) and the count of the selection. The
+panel keeps the window (64 rows at the start); a cursor move shifts it so the cursor stays inside, and `show_rows`
+sets it, clamped to `1..=MAX_WINDOW` (256, `commander-engine`). The modern kit asks for the rows it draws and 8 rows of
+overscan each side; `PageUp` and `PageDown` move by the window's size less one row, so a page is about 16 rows longer
+than the screen. A new listing keeps the window's size and starts it at the first row, then shifts it only as far as
+the cursor needs: a cursor that lands far down ends on the window's last row. `show_rows` never moves the cursor. 100 000 entries cost one listing, not 100 000 rows per event: a `PanelChanged` of 64 rows is about 8.7 kB of
+JSON whatever the folder's size.
+
+An open that fails leaves the panel in its folder: while the new folder is read the panel keeps its old rows and
+shows `Loading`, a failed read takes it back to them unchanged and sends `OpenFailed` with the source's text. Only a
+panel with no listing to go back to (the first listing, a zone that is gone) shows `Failed`.
+
+A folder below its zone's root lists the parent row `..` (`EntryKind::Parent`) first, counted in the total; the panel
+builds it, so no source ever returns it. It cannot be selected and is never part of a `Target`, and the status count
+leaves it out. Opening it, `Backspace` or `⌘↑` is `open_parent`, a click on a folder of the path is `open_ancestor`;
+both put the cursor on the folder that was left.
 
 ### Modules and operations
 
@@ -117,17 +143,22 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
 
 ## Events and commands
 
-- **Commands**: fourteen, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine:
+- **Commands**: seventeen, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine:
   `app_info`, `subscribe`, `hello`, `get_dictionary`, `get_settings`, `update_setting`, `open_zone`, `open_entry`,
-  `move_cursor`, `toggle_select`, `activate_panel`, `run_action`, `close_view`, `cancel_operation`. Each returns
+  `open_parent`, `open_ancestor`, `move_cursor`, `show_rows`, `toggle_select`, `activate_panel`, `run_action`, `close_view`, `cancel_operation`. Each returns
   `Result<_, Refusal>` (`app_info` and `subscribe` cannot be refused).
 - **`Refusal { code, text }`**: every `CommandError` becomes one shape at the edge, a kebab-case code for tests and
   logic (`CommandError::CODES`) and the core's text to show; the UI shows the text, never an error's message.
 - **Events**: one `Event` enum (`#[serde(tag = "type")]`, a discriminated union in TypeScript) through the one channel
   `subscribe` opens: `PanelChanged`, `ActivePanelChanged`, `ZonesChanged`, `ModuleShows`, `ViewClosed`,
-  `ActionFailed`, `OperationProgress`, `OperationFinished`, `SettingChanged`, `LocaleChanged`, `ThemeChanged`.
+  `ActionFailed`, `OperationProgress`, `OperationFinished`, `SettingChanged`, `LocaleChanged`, `ThemeChanged`, and
+  `OpenFailed` (an open that failed while the panel kept its folder).
+- **The keymap** is the core's (`KeyBinding`s in the snapshot); the UI resolves a key to a `KeyCommand` and sends its
+  command. One command never reaches the core: `OpenSettings` (`⌘,`) opens the settings screen, which is the UI's own
+  state.
 - Every command is listed in `app/tauri/build.rs` (`COMMANDS`) and granted in `app/tauri/capabilities/default.json`;
-  nothing else is granted: no network, no shell, no file system. `app/tauri/tests/config.rs` fails when the handler,
+  the one other permission is Tauri's own `core:window:allow-start-dragging`, for the window's drag region; nothing
+  else is granted: no network, no shell, no file system. `app/tauri/tests/config.rs` fails when the handler,
   the manifest, the capability and the UI's `COMMANDS` differ.
 - The types the IPC carries are generated from the core's Rust types with `ts-rs` into
   `app/ui/src/ipc/bindings.generated.ts` by `app/tauri/tests/bindings.rs` (`UPDATE_BINDINGS=1` rewrites it). The
@@ -153,8 +184,12 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   it.
 - `settings.json` holds `{ "format": "settings", "version": 1, "values": { <key>: <value> } }` and is written
   atomically. The schema is typed in the core (`SettingKey`, `SettingKind`, `SettingValue`, `SettingDescriptor`); the
-  core's settings are `core.ui.theme` (default `modern`) and `core.ui.locale` (default `system`), and a module declares
-  its own as `<id>.<name>`.
+  core's settings are `core.ui.theme` (default `modern`), `core.ui.locale` (default `system`) and `core.ui.divider`
+  (the place of the divider between the panels in per mille, a number from 200 to 800, default 500, hidden: not shown
+  on the settings screen), and a module declares its own as `<id>.<name>`.
+- **A setting's view carries its resolved texts**: `get_settings` returns a `SettingView` per setting with its value,
+  its label and its options' labels as the core's `Text`, its problem, and whether it is shown, so the UI lists them
+  as given. The UI reads them once after `hello`; `SettingChanged` keeps its copy fresh.
 - **One bad value never costs the others**: it falls back to its default and is reported (`SettingProblem`). A file
   that fails the full decode, or holds a value that was skipped, is kept aside as `settings.broken.json` before
   anything overwrites it. An older file is migrated in memory; a file from a newer version is never written.
@@ -171,16 +206,33 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
 | `state/`  | the client's copy of the core: a store fed by the events, `send` for commands (records a refusal)      | a theme, `app/`                                                |
 | `logic/`  | theme-free hooks (`usePanel`, `useKeymap`, `useActionBar`, `useOperation`, …): models and callbacks    | a theme, `app/`                                                |
 | `kit/`    | the contract: `ThemeKit`, the props of every component a theme draws, `KitProvider`, `useKit()`        | `ipc/`, `state/`, `app/`, `themes/`; `logic/` but as types     |
-| `themes/` | one folder per kit (`modern/`): its components and tokens; a theme only draws                          | `ipc/`, `state/`, `app/`, another theme; `logic/` but as types |
+| `themes/` | one folder per kit (`modern/`): its components and tokens in layers (`tokens/primitive`, `semantic`, `motion`, `base/typography`; colours only in `primitive.css`); a theme only draws | `ipc/`, `state/`, `app/`, another theme; `logic/` but as types |
 | `app/`    | the composition: picks the kit by the theme setting, lays out the screen through it                    | —                                                              |
 
 - Only `ipc/` talks to the Tauri API; the generated IPC types may be imported as types everywhere, never as values.
+- **The notice** shows the last refusal or failure. A user's command that succeeds clears it; a row request the list
+  makes as it scrolls or resizes (`show_rows`, sent with the rule `keeps`) does not, as the user did nothing the
+  notice was about. A refusal of either kind is shown.
 - **Theme loaders are injected**: `THEME_LOADERS` holds one lazy chunk per theme, and `App` takes its loaders as a
   prop, so a test adds a kit. A theme that fails to load falls back to `modern` and the screen shows a notice
   (`ui.app.theme-failed`); when no kit loads at all, the app shows only the failure.
 - **The swap is proven by a test kit**: `app/ui/src/test/plain-kit/` is a kit of plain markup and another layout,
   never registered as a theme; `app/ui/src/app/kit-swap.test.tsx` mounts it and the modern kit over the same state
   and compares the commands they send.
+- **The window** is one 1200 × 760 window, at least 900 × 600, with an overlay title bar (`titleBarStyle: Overlay`,
+  the title hidden, the traffic lights at 16, 18): the kit draws a 40 px title strip marked `data-tauri-drag-region`,
+  which drags the window, with the app's name in the middle and the settings button at the right.
+- **The kit contract** (`kit/contract.ts`) holds, besides the panels and the module views, the `settingsButton` of the
+  `Frame` and the `SettingsSheet`: the settings screen over the panels, opened by the button or `⌘,`, its rows built by
+  `useSettings` from the core's `SettingView`s (a segmented choice, a toggle), closed by `Escape`, which gives the focus
+  back.
+- **The virtual list**: the panel's list is a scroller with a block of `total` rows' height; it draws only the rows of
+  the core's window, shifted into place. `kit/virtual-range.ts` (pure arithmetic every kit may share) turns the scroll
+  offset into the range of rows to ask for, and the kit sends `show_rows` on every change of it.
+- **The modern kit's tokens in two layers**: `tokens/primitive.css` holds every colour value, `tokens/semantic.css` the
+  tokens the components read (surfaces, text, lines, the `--list-*` group of the file list, sizes), with `motion.css`
+  and `base/typography.css` beside them. Tests check every text pair at WCAG AA, that no component writes a colour or a
+  raw length, and that every CSS file stays within the Safari 16 baseline.
 - `ipc/mock.ts` replaces the core in unit tests, `e2e/core-mock.ts` in the browser. The window's Content Security
   Policy (`app/tauri/tauri.conf.json`) allows no remote origin; `vite preview` serves the built page with the same
   policy, so a breach fails the e2e tests.

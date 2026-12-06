@@ -24,6 +24,14 @@ pub enum Event {
         /// What it shows now.
         view: PanelView,
     },
+    /// A folder could not be opened: the panel stayed where it was.
+    #[serde(rename_all = "camelCase")]
+    OpenFailed {
+        /// The panel.
+        panel: PanelId,
+        /// Why, in the source's words.
+        reason: Text,
+    },
     /// The active panel changed.
     #[serde(rename_all = "camelCase")]
     ActivePanelChanged {
@@ -107,6 +115,11 @@ mod tests {
         fn events_serialize_with_a_kebab_type_tag() {
             let json = serde_json::to_string(&Event::ActivePanelChanged { panel: PanelId::Left }).unwrap();
             assert_eq!(json, r#"{"type":"active-panel-changed","panel":"left"}"#);
+            let reason = Text::new(crate::SourceError::PermissionDenied.text());
+            let json = serde_json::to_value(Event::OpenFailed { panel: PanelId::Right, reason }).unwrap();
+            assert_eq!(json["type"], "open-failed");
+            assert_eq!(json["panel"], "right");
+            assert_eq!(json["reason"]["key"], "core.source.permission-denied");
             let json = serde_json::to_string(&Event::ThemeChanged { theme: "classic".to_owned() }).unwrap();
             assert_eq!(json, r#"{"type":"theme-changed","theme":"classic"}"#);
         }

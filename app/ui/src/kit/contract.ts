@@ -1,7 +1,15 @@
 import type { ComponentType, ReactNode } from 'react';
 
 import type { Tone } from '../ipc/bindings.generated';
-import type { ActionModel, EntryModel, ModuleViewModel, PanelModel, ZoneTabModel } from '../logic/models';
+import type {
+  ActionModel,
+  DividerModel,
+  EntryModel,
+  ModuleViewModel,
+  PanelModel,
+  SettingRowModel,
+  ZoneTabModel,
+} from '../logic/models';
 import type { ThemeName } from './theme-name';
 
 export type ActionBarProps = { readonly actions: readonly ActionModel[] };
@@ -22,16 +30,26 @@ export type EntryRowProps = {
   readonly onOpen: () => void;
   readonly onPoint: () => void;
   readonly panelActive: boolean;
+  /** The row's place in the listing, from 1. */
+  readonly position: number;
+  /** How many rows the listing has. */
+  readonly setSize: number;
 };
 
 /** The kit lays out the screen; every slot is drawn. */
 export type FrameProps = {
   readonly actionBar: ReactNode;
+  /** The divider between the panels; `null` until the settings are loaded, then the panels split in half. */
+  readonly divider: DividerModel | null;
   readonly left: ReactNode;
   /** The core's text of a refused command or a failed action, drawn by every kit. */
   readonly notice: null | string;
   readonly operation: ReactNode;
   readonly right: ReactNode;
+  /** The settings sheet while it is open; `null` while it is closed. */
+  readonly settings: ReactNode;
+  /** The button that opens the settings, at the right end of the window's strip. */
+  readonly settingsButton: { readonly label: string; readonly open: () => void };
   /** The app's name and version. */
   readonly title: string;
   readonly views: ReactNode;
@@ -47,6 +65,12 @@ export type ProgressProps = {
   readonly label: string;
   readonly onCancel: (() => void) | null;
   readonly total: null | number;
+};
+
+export type SettingsSheetProps = {
+  readonly onClose: () => void;
+  readonly rows: readonly SettingRowModel[];
+  readonly title: string;
 };
 
 export type StatusBarProps = { readonly text: string };
@@ -65,6 +89,7 @@ export type ThemeKit = {
   readonly name: ThemeName;
   readonly Panel: ComponentType<PanelProps>;
   readonly Progress: ComponentType<ProgressProps>;
+  readonly SettingsSheet: ComponentType<SettingsSheetProps>;
   readonly StatusBar: ComponentType<StatusBarProps>;
   readonly ZoneTabs: ComponentType<ZoneTabsProps>;
 };

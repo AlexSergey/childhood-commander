@@ -1,17 +1,20 @@
 import type { EntryView, PanelId, PanelView, Space } from '../ipc/bindings.generated';
-import type { EntryModel, PanelModel } from './models';
+import type { EntryModel, PanelModel, PathSegmentModel } from './models';
 
-import { formatSize, useI18n } from '../i18n';
-import { activatePanel, moveCursor, openEntry, toggleSelect } from '../ipc';
+import { formatDateTime, formatSize, useI18n } from '../i18n';
+import { activatePanel, moveCursor, openAncestor, openEntry, openParent, showRows, toggleSelect } from '../ipc';
 import { useCore } from '../state/store';
 import { useSend } from './use-send';
 
 const entryModel = (entry: EntryView, view: PanelView, locale: string): EntryModel => ({
-  atCursor: view.cursor === entry.id,
+  atCursor: view.cursor?.entry === entry.id,
+  extension: entry.extension ?? '',
+  hidden: entry.hidden,
   id: entry.id,
   kind: entry.kind,
+  modified: entry.modified === null ? '' : formatDateTime(entry.modified, locale),
   name: entry.name,
-  selected: view.selected.includes(entry.id),
+  selected: entry.selected,
   size: entry.size === null ? '' : formatSize(entry.size, locale),
 });
 
@@ -34,13 +37,19 @@ export const usePanel = (panel: PanelId): null | PanelModel => {
   }
 
   const view = snapshot[panel];
+  const zoneName = snapshot.zones.find((zone) => zone.id === view.zone)?.name ?? '';
+  const rows = new Map(
+    view.rows.entries.map((entry, offset) => [view.rows.first + offset, entryModel(entry, view, locale)] as const),
+  );
 
   return {
     activate: (): void => {
       send(() => activatePanel(panel));
     },
     active: snapshot.active === panel,
-    entries: view.entries.map((entry) => entryModel(entry, view, locale)),
+    cursorIndex: view.cursor?.index ?? null,
+    empty: view.total === 0 || (view.total === 1 && rows.get(0)?.kind === 'parent'),
+    failed: view.listing === 'failed',
     freeSpace: freeSpaceOf(view.space, t),
     id: panel,
     loading: view.listing === 'loading',
@@ -50,10 +59,24 @@ export const usePanel = (panel: PanelId): null | PanelModel => {
     open: (entry): void => {
       send(() => openEntry(panel, entry));
     },
-    path: view.folder.segments,
+    openParent: (): void => {
+      send(() => openParent(panel));
+    },
+    path: [zoneName, ...view.folder.segments].map((name, depth): PathSegmentModel => ({
+      name,
+      open: (): void => {
+        send(() => openAncestor(panel, depth));
+      },
+    })),
+    rowAt: (index): EntryModel | null => rows.get(index) ?? null,
+    showRows: (first, count): void => {
+      // Asked by the list as it scrolls or resizes, not by the user: the notice stays.
+      send(() => showRows(panel, first, count), 'keeps');
+    },
     status: tText(view.status),
     toggleSelect: (entry): void => {
       send(() => toggleSelect(panel, entry));
     },
+    total: view.total,
   };
 };

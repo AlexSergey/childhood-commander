@@ -1,0 +1,4 @@
+panel-changed panel=Left folder=/Users/me total=6 rows=0..6 [.. .. notes.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+panel-changed panel=Left folder=/Users/me/big total=1001 rows=0..64 [.. .. file-0062.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1000, selected=0)
+panel-changed panel=Left folder=/Users/me/big total=1001 rows=0..64 [.. .. file-0062.txt] cursor=file-0062.txt@63 selected=0 listing=Ready status=core.panel.summary(count=1000, selected=0)
+panel-changed panel=Left folder=/Users/me/big total=1001 rows=63..127 [file-0062.txt .. file-0125.txt] cursor=file-0125.txt@126 selected=0 listing=Ready status=core.panel.summary(count=1000, selected=0)

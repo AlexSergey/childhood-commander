@@ -5,26 +5,31 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use commander_core::{CancelToken, CommandError, Entry, Location, PanelId, SourceError, ZoneKey};
+use commander_core::{CancelToken, CommandError, Entry, Event, Location, PanelId, SourceError, Text, ZoneKey};
 
-use crate::engine::Inner;
-use crate::panels::Panel;
+use crate::engine::{Inner, refresh_zones};
+use crate::panels::{Panel, Pending};
 use crate::state::State;
 
 /// The name of every listing thread.
 const THREAD_NAME: &str = "commander-listing";
 
 /// Why a panel comes to a folder: the user asked, or the zone it showed is gone.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Arrival {
     /// A command opened the folder.
     Opened,
+    /// A command went up from the folder `left`: the cursor lands on it.
+    Up {
+        /// The name of the folder that was left.
+        left: String,
+    },
     /// The panel's zone is gone and the panel is moved home.
     ZoneGone,
 }
 
-/// Cancels the panel's running listing, shows the panel `Loading` at `location` and lists it on a thread; the
-/// result is stored and published unless the listing was cancelled meanwhile. After shutdown nothing starts.
+/// Cancels the panel's running listing, shows the panel `Loading` and lists `location` on a thread; the result is
+/// stored and published unless the listing was cancelled meanwhile. After shutdown nothing starts.
 pub(crate) fn start_listing(
     inner: &Arc<Inner>,
     panel: PanelId,
@@ -41,8 +46,9 @@ pub(crate) fn start_listing(
     spawn_listing(inner, panel, location.path, &key, &cancel).map_err(|_| CommandError::Internal)
 }
 
-/// Under the state lock: cancels the panel's running listing, registers a new one and shows the panel `Loading` at
-/// `location` (`PanelChanged` queued). Returns the zone's key and the new listing's token, for `spawn_listing`.
+/// Under the state lock: cancels the panel's running listing, registers a new one and shows the panel `Loading`
+/// (`PanelChanged` queued): over its old listing when it has one and the open is the user's, else at `location`.
+/// Returns the zone's key and the new listing's token, for `spawn_listing`.
 pub(crate) fn prepare_listing(
     state: &mut State,
     panel: PanelId,
@@ -55,10 +61,22 @@ pub(crate) fn prepare_listing(
     if let Some(running) = state.listings.insert(panel, cancel.clone()) {
         running.cancel();
     }
-    *state.panels.get_mut(panel) = match arrival {
-        Arrival::Opened => Panel::loading(location.clone(), root),
-        Arrival::ZoneGone => Panel::moved_home(location.clone(), root),
-    };
+    let shown = state.panels.get_mut(panel);
+    if shown.is_ready() && arrival != Arrival::ZoneGone {
+        shown.begin(Pending { location: location.clone(), root, arrival });
+    } else {
+        let kept = shown.window().count;
+        *shown = match arrival {
+            Arrival::Opened => Panel::loading(location.clone(), root),
+            Arrival::Up { left } => {
+                let mut loading = Panel::loading(location.clone(), root);
+                loading.land_on(left);
+                loading
+            }
+            Arrival::ZoneGone => Panel::moved_home(location.clone(), root),
+        };
+        shown.show_rows(0, kept);
+    }
     state.queue_panel(panel);
     Ok((key, cancel))
 }
@@ -95,8 +113,9 @@ pub(crate) fn spawn_listing(
     spawned
 }
 
-/// Stores a listing's result in its panel and publishes it, unless the listing was cancelled.
-fn finish(inner: &Inner, panel: PanelId, cancel: &CancelToken, listed: Result<Vec<Entry>, SourceError>) {
+/// Stores a listing's result in its panel, unless the listing was cancelled; then refreshes the zones outside the state
+/// lock, so the panel and any `ZonesChanged` go out in one batch, the zones after the panel.
+fn finish(inner: &Arc<Inner>, panel: PanelId, cancel: &CancelToken, listed: Result<Vec<Entry>, SourceError>) {
     let mut guard = inner.state.lock_lenient();
     if cancel.is_cancelled() {
         return;
@@ -106,13 +125,22 @@ fn finish(inner: &Inner, panel: PanelId, cancel: &CancelToken, listed: Result<Ve
     let shown = state.panels.get_mut(panel);
     match listed {
         Ok(entries) => {
-            if shown.listed(entries, &mut state.entry_ids).is_err() {
+            shown.arrive();
+            let land_on = shown.take_land_on();
+            if shown.listed(entries, &mut state.entry_ids, land_on.as_deref()).is_err() {
                 shown.failed(SourceError::Failed);
             }
+            state.queue_panel(panel);
         }
-        Err(error) => shown.failed(error),
+        Err(error) if shown.abandon() => {
+            state.queue_panel(panel);
+            state.queue(Event::OpenFailed { panel, reason: Text::new(error.text()) });
+        }
+        Err(error) => {
+            shown.failed(error);
+            state.queue_panel(panel);
+        }
     }
-    state.queue_panel(panel);
     drop(guard);
-    inner.send_events();
+    refresh_zones(inner);
 }

@@ -12,10 +12,20 @@ pub(crate) struct ZoneTable {
     zones: BTreeMap<ZoneKey, (ZoneId, ZoneInfo)>,
 }
 
+/// What a refresh of the table changed.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Refreshed {
+    /// The ids of the zones that are gone.
+    pub(crate) gone: Vec<ZoneId>,
+    /// Whether the zones as the UI draws them differ: one came, went, or changed its name or space.
+    pub(crate) changed: bool,
+}
+
 impl ZoneTable {
     /// Gives each key a `ZoneId` the first time it is seen, keeps it while the zone stays, never reuses one.
-    /// Returns the ids of the zones that are gone. On an error the table stays as it was.
-    pub(crate) fn refresh(&mut self, zones: Vec<ZoneInfo>, ids: &mut IdCounter) -> Result<Vec<ZoneId>, CommandError> {
+    /// Returns the zones that are gone and whether a view changed. On an error the table stays as it was.
+    pub(crate) fn refresh(&mut self, zones: Vec<ZoneInfo>, ids: &mut IdCounter) -> Result<Refreshed, CommandError> {
+        let before = self.views();
         let mut next = BTreeMap::new();
         for info in zones {
             let id = match self.zones.get(&info.key) {
@@ -26,7 +36,7 @@ impl ZoneTable {
         }
         let gone = self.zones.iter().filter(|(key, _)| !next.contains_key(*key)).map(|(_, (id, _))| *id).collect();
         self.zones = next;
-        Ok(gone)
+        Ok(Refreshed { gone, changed: self.views() != before })
     }
 
     /// The zones as the UI draws them, ordered by kind, then name.
@@ -56,6 +66,8 @@ impl ZoneTable {
 mod tests {
     use std::path::PathBuf;
 
+    use commander_core::{ByteSize, Space};
+
     use super::*;
 
     fn zone(key: &str, kind: ZoneKind, name: &str) -> ZoneInfo {
@@ -72,12 +84,21 @@ mod tests {
             table.refresh(vec![zone("/Volumes/A", ZoneKind::Volume, "A")], &mut ids).unwrap();
             let first = table.views()[0].id;
 
-            let gone = table.refresh(vec![], &mut ids).unwrap();
-            assert_eq!(gone, vec![first]);
+            let refreshed = table.refresh(vec![], &mut ids).unwrap();
+            assert_eq!(refreshed, Refreshed { gone: vec![first], changed: true });
             assert!(table.info(first).is_none());
 
             table.refresh(vec![zone("/Volumes/A", ZoneKind::Volume, "A")], &mut ids).unwrap();
             assert_ne!(table.views()[0].id, first);
+        }
+
+        #[test]
+        fn the_same_zones_are_no_change() {
+            let mut table = ZoneTable::default();
+            let mut ids = IdCounter::new();
+            table.refresh(vec![zone("/", ZoneKind::StartupDisk, "Disk")], &mut ids).unwrap();
+            let refreshed = table.refresh(vec![zone("/", ZoneKind::StartupDisk, "Disk")], &mut ids).unwrap();
+            assert_eq!(refreshed, Refreshed { gone: Vec::new(), changed: false });
         }
 
         #[test]
@@ -105,11 +126,23 @@ mod tests {
             let id = table.views()[0].id;
 
             let both = vec![zone("/", ZoneKind::StartupDisk, "Disk"), zone("/Volumes/B", ZoneKind::Volume, "B")];
-            let gone = table.refresh(both, &mut ids).unwrap();
-            assert_eq!(gone, Vec::<ZoneId>::new());
+            let refreshed = table.refresh(both, &mut ids).unwrap();
+            assert_eq!(refreshed, Refreshed { gone: Vec::new(), changed: true });
             assert_eq!(table.startup_disk(), Some(id));
             assert_eq!(table.info(id).map(|info| info.name.as_str()), Some("Disk"));
             assert_eq!(table.views().len(), 2);
+        }
+
+        #[test]
+        fn a_changed_space_is_a_change() {
+            let mut table = ZoneTable::default();
+            let mut ids = IdCounter::new();
+            table.refresh(vec![zone("/", ZoneKind::StartupDisk, "Disk")], &mut ids).unwrap();
+            let space = Space { free: ByteSize::new(1), total: ByteSize::new(2) };
+            let fuller = ZoneInfo { space: Some(space), ..zone("/", ZoneKind::StartupDisk, "Disk") };
+            let refreshed = table.refresh(vec![fuller], &mut ids).unwrap();
+            assert_eq!(refreshed, Refreshed { gone: Vec::new(), changed: true });
+            assert_eq!(table.views()[0].space, Some(space));
         }
 
         #[test]

@@ -9,6 +9,7 @@ import {
   notApplicable,
   NOTES,
   photosView,
+  settingsView,
   viewClosed,
 } from './fixtures/demo';
 
@@ -20,6 +21,7 @@ const open = async (page: Page, answers: Parameters<typeof mockCore>[1], cursor?
   await mockCore(page, {
     appInfo,
     getDictionary: demoDictionary(),
+    getSettings: settingsView,
     hello: demoSnapshot(cursor),
     ...answers,
   });

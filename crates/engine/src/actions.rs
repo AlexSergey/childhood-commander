@@ -173,9 +173,9 @@ mod tests {
     use std::time::Duration;
 
     use commander_core::{
-        Applies, CommandError, ConfirmView, Entry, EntryKind, Event, ListItem, ListingState, Locales, Location,
-        ModuleDescriptor, ModuleId, ModuleView, PanelId, ProgressView, SettingDescriptor, SettingKey, SettingKind,
-        SettingValue, TextKey, Tone, ViewBody, ViewId, ZoneId, ZoneInfo, ZoneKey, ZoneKind,
+        Applies, CommandError, ConfirmView, CursorMove, Entry, EntryKind, Event, ListItem, ListingState, Locales,
+        Location, ModuleDescriptor, ModuleId, ModuleView, PanelId, ProgressView, SettingDescriptor, SettingKey,
+        SettingKind, SettingValue, TextKey, Tone, ViewBody, ViewId, ZoneId, ZoneInfo, ZoneKey, ZoneKind,
     };
     use commander_testing::{FakeFolderSource, Node};
 
@@ -346,7 +346,8 @@ mod tests {
             });
             let setup = ready_engine(TREE, peek_module(module));
             setup.engine.run_action(&action("demo.peek"), PanelId::Left).unwrap();
-            let docs = setup.engine.snapshot().unwrap().right.entries.iter().find(|e| e.name == "docs").unwrap().id;
+            let docs =
+                setup.engine.snapshot().unwrap().right.rows.entries.iter().find(|e| e.name == "docs").unwrap().id;
             setup.engine.open_entry(PanelId::Right, docs).unwrap();
             next_event(&setup.events, |e| {
                 matches!(e, Event::PanelChanged { panel: PanelId::Right, view }
@@ -449,8 +450,9 @@ mod tests {
                 Ok(())
             });
             let setup = ready_engine(TREE, peek_module(module));
+            setup.engine.move_cursor(PanelId::Left, CursorMove::Next).unwrap();
             let left = setup.engine.snapshot().unwrap().left;
-            let file = left.entries.iter().find(|entry| entry.name == "a.txt").unwrap().id;
+            let file = left.rows.entries.iter().find(|entry| entry.name == "a.txt").unwrap().id;
             setup.engine.toggle_select(PanelId::Left, file).unwrap();
 
             setup.engine.run_action(&action("demo.peek"), PanelId::Left).unwrap();
@@ -460,7 +462,7 @@ mod tests {
             let cursor = target.cursor.unwrap();
             assert_eq!(
                 (cursor.name.as_str(), cursor.kind, cursor.id),
-                ("docs", EntryKind::Folder, left.cursor.unwrap())
+                ("docs", EntryKind::Folder, left.cursor.unwrap().entry)
             );
             let selected: Vec<_> = target.selected.iter().map(|entry| (entry.id, entry.name.as_str())).collect();
             assert_eq!(selected, [(file, "a.txt")]);
@@ -535,7 +537,10 @@ mod tests {
                     if view.listing == ListingState::Ready && view.folder.segments.ends_with(&["docs".to_owned()]))
             });
             let Event::PanelChanged { view, .. } = shown else { unreachable!("only panel changes are awaited") };
-            assert_eq!(view.entries.iter().map(|entry| entry.name.as_str()).collect::<Vec<_>>(), ["inner.txt"]);
+            assert_eq!(
+                view.rows.entries.iter().map(|entry| entry.name.as_str()).collect::<Vec<_>>(),
+                ["..", "inner.txt"]
+            );
         }
 
         #[test]

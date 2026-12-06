@@ -32,6 +32,8 @@ fn report_folder(root: &Path, relative: &Path, lines: &mut Vec<String>) -> Resul
             }
             EntryKind::File => lines.push(format!("file {shown} {}", entry.size)),
             EntryKind::Link => lines.push(format!("link {shown}")),
+            // Only a panel adds the parent row; a folder on disk never holds one.
+            EntryKind::Parent => {}
         }
     }
     Ok(())

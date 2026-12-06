@@ -6,6 +6,7 @@ import type {
   OperationOutcome,
   OperationProgress,
   Refusal,
+  SettingsView,
   Snapshot,
   Text,
   ViewId,
@@ -25,6 +26,8 @@ export type CoreState = {
   readonly operation: null | RunningOperation;
   /** The last refused command, until the next command succeeds. */
   readonly refusal: null | Refusal;
+  /** The settings as the core reports them; `null` until loaded. */
+  readonly settings: null | SettingsView;
   /** Panels, zones, keymap, actions, locale and theme. */
   readonly snapshot: null | Snapshot;
   /** The module views, in the order shown. */
@@ -42,6 +45,7 @@ export const initialState: CoreState = {
   notice: null,
   operation: null,
   refusal: null,
+  settings: null,
   snapshot: null,
   views: [],
 };

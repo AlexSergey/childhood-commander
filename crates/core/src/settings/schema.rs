@@ -2,8 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use super::{ModuleSettings, SettingDescriptor, SettingProblem, SettingValue, StoredSettings, core_settings};
-use crate::command::SettingView;
+use super::{
+    ModuleSettings, SettingDescriptor, SettingKind, SettingProblem, SettingValue, StoredSettings, core_settings,
+};
+use crate::command::{SettingOption, SettingProblemView, SettingView};
 use crate::ids::ModuleId;
 use crate::text::Text;
 
@@ -134,7 +136,21 @@ impl ResolvedSettings {
                     kind: descriptor.kind().clone(),
                     value: self.values.get(key)?.clone(),
                     label: Text::new(descriptor.label_key()),
-                    problem: self.problems.get(key).cloned(),
+                    options: match descriptor.kind() {
+                        SettingKind::Choice { options } => options
+                            .iter()
+                            .map(|option| SettingOption {
+                                value: option.clone(),
+                                label: Text::new(descriptor.option_key(option)),
+                            })
+                            .collect(),
+                        SettingKind::Toggle | SettingKind::Number { .. } => Vec::new(),
+                    },
+                    problem: self.problems.get(key).map(|problem| SettingProblemView {
+                        code: problem.code().to_owned(),
+                        text: Text::new(problem.text()),
+                    }),
+                    shown: descriptor.shown(),
                 })
             })
             .collect()
@@ -144,7 +160,9 @@ impl ResolvedSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::{DEFAULT_THEME, LOCALE_SETTING, SYSTEM_LOCALE, SettingKey, SettingKind, THEME_SETTING};
+    use crate::settings::{
+        DEFAULT_THEME, DIVIDER_SETTING, LOCALE_SETTING, SYSTEM_LOCALE, SettingKey, SettingKind, THEME_SETTING,
+    };
 
     fn toggle(key: &str, default: bool) -> SettingDescriptor {
         let key = SettingKey::new(key).unwrap();
@@ -180,6 +198,19 @@ mod tests {
                 resolved.problem(THEME_SETTING),
                 Some(&SettingProblem::NotAnOption { key: THEME_SETTING.to_owned(), value: "neon".to_owned() })
             );
+        }
+
+        #[test]
+        fn a_stored_199_or_801_falls_back_to_500_with_a_problem() {
+            let schema = SettingsSchema::new(&[]).unwrap();
+            for stored_value in [199, 801] {
+                let resolved = schema.resolve(&stored(&[(DIVIDER_SETTING, SettingValue::Number(stored_value))]));
+                assert_eq!(resolved.value(DIVIDER_SETTING), Some(&SettingValue::Number(500)));
+                assert_eq!(
+                    resolved.problem(DIVIDER_SETTING),
+                    Some(&SettingProblem::OutOfRange { key: DIVIDER_SETTING.to_owned() })
+                );
+            }
         }
 
         #[test]
@@ -304,11 +335,41 @@ mod tests {
             let schema = SettingsSchema::new(&[&module]).unwrap();
             let views = schema.resolve(&stored(&[("demo.flag", text("yes"))])).views(&schema);
             let keys: Vec<&str> = views.iter().map(|view| view.key.as_str()).collect();
-            assert_eq!(keys, [THEME_SETTING, LOCALE_SETTING, "demo.flag"]);
-            assert_eq!(views[2].value, SettingValue::Toggle(true));
-            assert_eq!(views[2].label.key().as_str(), "demo.flag.label");
-            assert_eq!(views[2].problem, Some(SettingProblem::WrongType { key: "demo.flag".to_owned() }));
+            assert_eq!(keys, [THEME_SETTING, LOCALE_SETTING, DIVIDER_SETTING, "demo.flag"]);
+            assert_eq!(views[3].value, SettingValue::Toggle(true));
+            assert_eq!(views[3].label.key().as_str(), "demo.flag.label");
+            assert_eq!(views[3].problem.as_ref().map(|problem| problem.code.as_str()), Some("wrong-type"));
             assert_eq!(views[0].problem, None);
+        }
+
+        #[test]
+        fn a_choice_view_carries_its_option_labels() {
+            let schema = SettingsSchema::new(&[]).unwrap();
+            let views = schema.resolve(&StoredSettings::default()).views(&schema);
+            let theme = &views[0];
+            let labels: Vec<&str> = theme.options.iter().map(|option| option.label.key().as_str()).collect();
+            assert_eq!(labels, ["core.ui.theme.option.modern"]);
+            assert_eq!(theme.options[0].value, "modern");
+            assert!(theme.shown);
+        }
+
+        #[test]
+        fn a_toggle_and_a_number_have_no_options() {
+            let module = [toggle("demo.flag", true)];
+            let schema = SettingsSchema::new(&[&module]).unwrap();
+            let views = schema.resolve(&StoredSettings::default()).views(&schema);
+            assert!(views[2].options.is_empty() && views[3].options.is_empty());
+            assert_eq!(views[2].key, DIVIDER_SETTING);
+        }
+
+        #[test]
+        fn a_problem_view_carries_its_code_and_text() {
+            let module = [toggle("demo.flag", true)];
+            let schema = SettingsSchema::new(&[&module]).unwrap();
+            let views = schema.resolve(&stored(&[("demo.flag", text("yes"))])).views(&schema);
+            let problem = views[3].problem.as_ref().unwrap();
+            assert_eq!(problem.code, "wrong-type");
+            assert_eq!(problem.text.key().as_str(), "core.setting.problem.wrong-type");
         }
     }
 }

@@ -1,38 +1,15 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ActionModel, EntryModel, PanelModel, ZoneTabModel } from '../../logic/models';
+import type { ActionModel, ZoneTabModel } from '../../logic/models';
 
 import { I18nProvider } from '../../i18n';
 import { dictionary } from '../../test/fixtures';
 import { modernKit } from './index';
 
-const { ActionBar, Dialog, Frame, ModuleView, Panel, ZoneTabs } = modernKit;
+const { ActionBar, Dialog, Frame, ModuleView, ZoneTabs } = modernKit;
 
-const entry = (over: Partial<EntryModel>): EntryModel => ({
-  atCursor: false,
-  id: 1,
-  kind: 'file',
-  name: 'a.txt',
-  selected: false,
-  size: '1 KB',
-  ...over,
-});
-
-const panelModel = (over: Partial<PanelModel>): PanelModel => ({
-  activate: vi.fn(),
-  active: true,
-  entries: [],
-  freeSpace: null,
-  id: 'left',
-  loading: false,
-  moveCursorTo: vi.fn(),
-  open: vi.fn(),
-  path: ['Users', 'me'],
-  status: '0 files',
-  toggleSelect: vi.fn(),
-  ...over,
-});
+const settingsButton = { label: 'Settings', open: (): void => undefined };
 
 const show = (ui: React.ReactElement): ReturnType<typeof render> =>
   render(
@@ -65,23 +42,10 @@ const showConfirm = (tone: 'danger' | 'normal'): void => {
 
 describe('modern kit', () => {
   describe('negative cases', () => {
-    it('an empty panel shows its status and no rows', () => {
-      show(<Panel panel={panelModel({})} zoneTabs={null} />);
-
-      expect(screen.queryAllByRole('option')).toEqual([]);
-      expect(screen.getByText('0 files')).toBeTruthy();
-    });
-
     it('a danger confirm never makes its confirm button the default', () => {
       showConfirm('danger');
 
       expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
-    });
-
-    it('a row of an inactive panel carries no active marker', () => {
-      show(<Panel panel={panelModel({ active: false, entries: [entry({})] })} zoneTabs={null} />);
-
-      expect(screen.getByRole('option')).not.toHaveAttribute('data-panel-active');
     });
 
     it('the dialog stays open on a key other than Escape', () => {
@@ -110,8 +74,43 @@ describe('modern kit', () => {
       expect(screen.getByRole('progressbar', { name: '1 of 4 done' })).toHaveAttribute('max', '4');
     });
 
+    it('nothing outside the title strip is a drag region', () => {
+      show(
+        <Frame
+          actionBar={null}
+          divider={null}
+          left={null}
+          notice="N"
+          operation={null}
+          right={null}
+          settings={null}
+          settingsButton={settingsButton}
+          title="App"
+          views={null}
+        />,
+      );
+
+      // eslint-disable-next-line testing-library/no-node-access -- an attribute has no role to query
+      const regions = Array.from(document.querySelectorAll('[data-tauri-drag-region]'));
+
+      expect(regions.map((region) => region.tagName)).toEqual(['HEADER', 'H1']);
+    });
+
     it('the frame draws no notice when there is none', () => {
-      show(<Frame actionBar={null} left={null} notice={null} operation={null} right={null} title="App" views={null} />);
+      show(
+        <Frame
+          actionBar={null}
+          divider={null}
+          left={null}
+          notice={null}
+          operation={null}
+          right={null}
+          settings={null}
+          settingsButton={settingsButton}
+          title="App"
+          views={null}
+        />,
+      );
 
       expect(screen.queryByRole('status')).toBeNull();
     });
@@ -125,6 +124,58 @@ describe('modern kit', () => {
   });
 
   describe('positive cases', () => {
+    it('the settings button is outside the drag region and opens the settings', () => {
+      const open = vi.fn();
+      show(
+        <Frame
+          actionBar={null}
+          divider={null}
+          left={null}
+          notice={null}
+          operation={null}
+          right={null}
+          settings={<p>sheet</p>}
+          settingsButton={{ label: 'Settings', open }}
+          title="App"
+          views={null}
+        />,
+      );
+      const button = screen.getByRole('button', { name: 'Settings' });
+
+      fireEvent.click(button);
+
+      expect(open).toHaveBeenCalledOnce();
+      expect(button).not.toHaveAttribute('data-tauri-drag-region');
+      expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Settings' })).toBe(button);
+      expect(screen.getByText('sheet')).toBeInTheDocument();
+    });
+
+    it('the settings button takes the focus before it opens the settings, so the sheet can give it back', () => {
+      let focusedAtOpen = false;
+      show(
+        <Frame
+          actionBar={null}
+          divider={null}
+          left={null}
+          notice={null}
+          operation={null}
+          right={null}
+          settings={null}
+          settingsButton={{
+            label: 'Settings',
+            open: () => {
+              focusedAtOpen = screen.getByRole('button', { name: 'Settings' }).matches(':focus');
+            },
+          }}
+          title="App"
+          views={null}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+
+      expect(focusedAtOpen).toBe(true);
+    });
+
     it('a normal confirm focuses its confirm button', () => {
       showConfirm('normal');
 
@@ -144,44 +195,6 @@ describe('modern kit', () => {
       unmount();
 
       expect(screen.getByRole('button', { name: 'opener' })).toHaveFocus();
-    });
-
-    it('marks the checked rows and the current zone for assistive tech', () => {
-      show(<Panel panel={panelModel({ entries: [entry({ selected: true })] })} zoneTabs={null} />);
-      expect(screen.getByRole('option')).toHaveAttribute('aria-checked', 'true');
-    });
-
-    it('marks the cursor row and the selected rows', () => {
-      const entries = [entry({ atCursor: true, id: 1, name: 'one' }), entry({ id: 2, name: 'two', selected: true })];
-      show(<Panel panel={panelModel({ entries })} zoneTabs={null} />);
-      const [one, two] = screen.getAllByRole('option');
-
-      expect(one).toHaveAttribute('aria-selected', 'true');
-      expect(one).not.toHaveAttribute('data-selected');
-      expect(two).toHaveAttribute('data-selected');
-    });
-
-    it('a click points an entry and a double click opens it', () => {
-      const panel = panelModel({ entries: [entry({ id: 5, name: 'five' })] });
-      show(<Panel panel={panel} zoneTabs={null} />);
-      const row = screen.getByRole('option');
-
-      fireEvent.click(row);
-      fireEvent.doubleClick(row);
-
-      expect(panel.moveCursorTo).toHaveBeenCalledWith(5);
-      expect(panel.open).toHaveBeenCalledWith(5);
-    });
-
-    it('the active panel carries data-active and a click activates it', () => {
-      const panel = panelModel({});
-      show(<Panel panel={panel} zoneTabs={null} />);
-      const section = screen.getByRole('region', { name: 'Left panel' });
-
-      fireEvent.click(section);
-
-      expect(section).toHaveAttribute('data-active');
-      expect(panel.activate).toHaveBeenCalledOnce();
     });
 
     it('the action bar shows keys and names and runs the action', () => {
@@ -268,9 +281,93 @@ describe('modern kit', () => {
       expect(onCancel).toHaveBeenCalledOnce();
     });
 
+    it('the operation and the action bar sit in their own frame areas', () => {
+      show(
+        <Frame
+          actionBar={<p>bar</p>}
+          divider={null}
+          left={null}
+          notice={null}
+          operation={<p>running</p>}
+          right={null}
+          settings={null}
+          settingsButton={settingsButton}
+          title="App"
+          views={null}
+        />,
+      );
+
+      // eslint-disable-next-line testing-library/no-node-access -- the grid area is a class of the parent
+      expect(screen.getByText('running').parentElement).toHaveClass('mk-frame-operation');
+      // eslint-disable-next-line testing-library/no-node-access -- the grid area is a class of the parent
+      expect(screen.getByText('bar').parentElement).toHaveClass('mk-frame-actions');
+    });
+
+    it('the title strip is a drag region and holds the title', () => {
+      show(
+        <Frame
+          actionBar={null}
+          divider={null}
+          left={null}
+          notice={null}
+          operation={null}
+          right={null}
+          settings={null}
+          settingsButton={settingsButton}
+          title="App"
+          views={null}
+        />,
+      );
+      const strip = screen.getByRole('banner');
+
+      expect(strip).toHaveAttribute('data-tauri-drag-region');
+      expect(within(strip).getByRole('heading', { name: 'App' })).toBeTruthy();
+    });
+
+    it('the frame lays the panels out by the divider, in whole per mille', () => {
+      const divider = {
+        commit: (): void => undefined,
+        fraction: 0.2,
+        label: 'Divider',
+        max: 0.8,
+        min: 0.2,
+        steps: 1000,
+      };
+
+      show(
+        <Frame
+          actionBar={null}
+          divider={divider}
+          left={null}
+          notice={null}
+          operation={null}
+          right={null}
+          settings={null}
+          settingsButton={settingsButton}
+          title="App"
+          views={null}
+        />,
+      );
+
+      expect(screen.getByRole('main').style.gridTemplateColumns).toBe(
+        'minmax(0, 200fr) var(--size-divider) minmax(0, 800fr)',
+      );
+    });
+
     it('the frame shows the notice', () => {
       show(
-        <Frame actionBar={null} left={null} notice="Refused" operation={null} right={null} title="App" views={null} />,
+        <Frame
+          actionBar={null}
+          divider={null}
+          left={null}
+          notice="Refused"
+          operation={null}
+          right={null}
+          settings={null}
+          settingsButton={settingsButton}
+          title="App"
+          views={null}
+        />,
       );
 
       expect(screen.getByRole('status').textContent).toBe('Refused');

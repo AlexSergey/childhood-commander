@@ -68,6 +68,8 @@ Every crate opts in with `[lints] workspace = true`. What the Rust lints enforce
 - `eslint-plugin-check-file` — kebab-case file and folder names
 - `eslint-plugin-no-only-tests`, `@vitest/eslint-plugin`, `eslint-plugin-testing-library`, `eslint-plugin-playwright`
   — test files
+- the CSS guard (`app/ui/src/test/css-guard.test.ts`, run with the UI's unit tests) — every CSS file of `src/` stays on
+  the Safari 16 baseline of macOS 13 and moves only `transform`, `opacity` and colours
 - `eslint-plugin-package-json`, `@eslint/json` — `package.json` and JSON files
 - `eslint-plugin-prettier` — Prettier as a lint rule
 - `@typescript-eslint/no-restricted-imports` — the UI's import boundaries (`eslint.config.ts`, tested by

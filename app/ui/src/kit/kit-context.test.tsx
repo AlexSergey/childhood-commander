@@ -19,6 +19,7 @@ const kit = {
   name: 'modern',
   Panel: nothing,
   Progress: nothing,
+  SettingsSheet: nothing,
   StatusBar: nothing,
   ZoneTabs: nothing,
 } satisfies ThemeKit;

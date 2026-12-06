@@ -1,7 +1,7 @@
 import type { Event } from '../ipc/bindings.generated';
 import type { CoreStore } from './store';
 
-import { asRefusal, CommandRefused, getAppInfo, getDictionary, hello, subscribe } from '../ipc';
+import { asRefusal, CommandRefused, getAppInfo, getDictionary, getSettings, hello, subscribe } from '../ipc';
 
 const refusedOrThrow = (store: CoreStore, error: unknown): void => {
   if (!(error instanceof CommandRefused)) {
@@ -11,13 +11,25 @@ const refusedOrThrow = (store: CoreStore, error: unknown): void => {
   store.dispatch({ refusal: error.refusal, type: 'command-refused' });
 };
 
+/**
+ * What a command that succeeds does to the notice: a user's command clears it; a row request the list makes as it
+ * scrolls or resizes keeps it, as the user did nothing the notice was about.
+ */
+export type NoticeRule = 'clears' | 'keeps';
+
 /** Sends a command, records its refusal or clears the last one. The only way `logic/` sends commands. */
-export const send = async (store: CoreStore, command: () => Promise<void>): Promise<void> => {
+export const send = async (
+  store: CoreStore,
+  command: () => Promise<void>,
+  notice: NoticeRule = 'clears',
+): Promise<void> => {
   const before = store.getState().notice;
 
   try {
     await command();
-    store.dispatch({ before, type: 'command-done' });
+    if (notice === 'clears') {
+      store.dispatch({ before, type: 'command-done' });
+    }
   } catch (error) {
     refusedOrThrow(store, error);
   }
@@ -33,6 +45,15 @@ const loadDictionary = async (store: CoreStore, locale: string): Promise<void> =
     if (store.getState().snapshot?.locale === locale) {
       store.dispatch({ dictionary, type: 'dictionary-loaded' });
     }
+  } catch (error) {
+    refusedOrThrow(store, error);
+  }
+};
+
+// A refused read leaves the settings null and shows the notice; the start goes on.
+const loadSettings = async (store: CoreStore): Promise<void> => {
+  try {
+    store.dispatch({ settings: await getSettings(), type: 'settings-loaded' });
   } catch (error) {
     refusedOrThrow(store, error);
   }
@@ -68,8 +89,9 @@ const start = async (store: CoreStore): Promise<void> => {
     waiting = null;
     replay.forEach(apply);
 
-    const [, info] = await Promise.all([
+    const [, , info] = await Promise.all([
       loadDictionary(store, store.getState().snapshot?.locale ?? snapshot.locale),
+      loadSettings(store),
       getAppInfo(),
     ]);
 
@@ -83,7 +105,7 @@ const start = async (store: CoreStore): Promise<void> => {
 };
 
 /**
- * Subscribes to the core's events first, then asks `hello` and loads the dictionary and the app info. Runs once per
+ * Subscribes to the core's events first, then asks `hello` and loads the dictionary, the settings and the app info. Runs once per
  * store, so React's `StrictMode` does not connect twice.
  */
 export const connectCore = (store: CoreStore): Promise<void> => {

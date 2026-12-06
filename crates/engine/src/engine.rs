@@ -10,7 +10,7 @@ use std::time::Duration;
 use commander_core::{
     ActionId, ActionView, CancelToken, Clock, CommandError, CursorMove, Dictionary, EntryId, Event, KeyBinding, Locale,
     Location, OperationId, Operations, PanelId, SettingUpdate, SettingsSchema, SettingsStore, SettingsView, Snapshot,
-    SourceError, ViewId, ZoneId, Zones, core_dictionary, shipped_locales,
+    SourceError, ViewId, ZoneId, ZoneKey, Zones, core_dictionary, shipped_locales,
 };
 
 use crate::actions::start_action;
@@ -29,6 +29,9 @@ use crate::zones::ZoneTable;
 
 /// How long `shutdown` waits for the engine's threads before leaving them to the app's exit.
 pub(crate) const SHUTDOWN_LIMIT: Duration = Duration::from_secs(5);
+
+/// The most rows a panel sends at once.
+pub const MAX_WINDOW: u32 = 256;
 
 const PANELS: [PanelId; 2] = [PanelId::Left, PanelId::Right];
 
@@ -220,14 +223,46 @@ impl Engine {
     /// Lists the folder `entry` of `panel`: `NotAFolder` for a file or a link, `UnknownEntry` for an id it does
     /// not list.
     pub fn open_entry(&self, panel: PanelId, entry: EntryId) -> Result<(), CommandError> {
+        if self.inner.state.lock()?.panels.get(panel).is_parent(entry) {
+            return self.open_parent(panel);
+        }
         let location = self.inner.state.lock()?.panels.get(panel).folder_of(entry)?;
         start_listing(&self.inner, panel, location, Arrival::Opened)
+    }
+
+    /// Lists the folder above the one `panel` shows and puts the cursor on the folder that was left; at the zone's
+    /// root it does nothing.
+    pub fn open_parent(&self, panel: PanelId) -> Result<(), CommandError> {
+        let depth = self.inner.state.lock()?.panels.get(panel).depth();
+        match depth.checked_sub(1).and_then(|above| u32::try_from(above).ok()) {
+            Some(above) => self.open_ancestor(panel, above),
+            None => Ok(()),
+        }
+    }
+
+    /// Lists the folder of `panel`'s path `depth` segments below the zone's root (0: the root itself) and puts the
+    /// cursor on the folder that was left; a depth at or below the current one does nothing.
+    pub fn open_ancestor(&self, panel: PanelId, depth: u32) -> Result<(), CommandError> {
+        let ancestor = self.inner.state.lock()?.panels.get(panel).ancestor(depth);
+        match ancestor {
+            Some((location, left)) => start_listing(&self.inner, panel, location, Arrival::Up { left }),
+            None => Ok(()),
+        }
     }
 
     /// Moves the cursor of `panel` and publishes the panel.
     #[expect(clippy::needless_pass_by_value, reason = "a command takes its arguments as the IPC delivers them: owned")]
     pub fn move_cursor(&self, panel: PanelId, to: CursorMove) -> Result<(), CommandError> {
         self.change_panel(panel, |shown| shown.move_cursor(&to))
+    }
+
+    /// Shows `count` rows of `panel` from `first` and publishes the panel; `count` is clamped to `1..=MAX_WINDOW`,
+    /// `first` to the listing. The cursor does not move.
+    pub fn show_rows(&self, panel: PanelId, first: u32, count: u32) -> Result<(), CommandError> {
+        self.change_panel(panel, |shown| {
+            shown.show_rows(first, count);
+            Ok(())
+        })
     }
 
     /// Selects `entry` of `panel`, or unselects it, and publishes the panel.
@@ -330,31 +365,56 @@ fn snapshot_of(state: &State, keymap: Vec<KeyBinding>, actions: Vec<ActionView>)
     }
 }
 
-/// The zones' watcher: refreshes the table, publishes the zones and, in the same change of the state, moves every
-/// panel showing a zone gone to the home folder; the listings start once the lock is released.
+/// The zones' watcher: refreshes the zones while the engine lives.
 fn zones_changed(watched: &Weak<Inner>) {
-    let Some(inner) = watched.upgrade() else {
-        return;
-    };
+    if let Some(inner) = watched.upgrade() {
+        refresh_zones(&inner);
+    }
+}
+
+/// Reads `Zones::list`, refreshes the table, moves panels on a gone zone home (as the watcher did); queues
+/// `ZonesChanged` and `PanelChanged` for the panels on a zone whose space changed only when a `ZoneView` differs.
+/// Then sends every queued event, so a caller's queued events go out in the same batch, before the zones.
+pub(crate) fn refresh_zones(inner: &Arc<Inner>) {
+    let listings = refresh_table(inner);
+    inner.send_events();
+    for (panel, key, cancel) in listings {
+        // No one is there to refuse to; a listing that cannot start shows the panel failed.
+        let _ = spawn_listing(inner, panel, inner.home.clone(), &key, &cancel);
+    }
+}
+
+/// `refresh_zones` under the state lock; returns the listings to start once the lock is released.
+fn refresh_table(inner: &Inner) -> Vec<(PanelId, ZoneKey, CancelToken)> {
+    // Held from `list()` to the table's refresh: refreshes run one at a time, the newest list last.
     let watching = inner.watching.lock().unwrap_or_else(PoisonError::into_inner);
     let listed = inner.ports.zones.list();
     let Ok(mut guard) = inner.state.lock() else {
-        return;
+        return Vec::new();
     };
     let state = &mut *guard;
     if state.shut_down {
-        return;
+        return Vec::new();
     }
-    let Ok(gone) = state.zones.refresh(listed, &mut state.zone_ids) else {
-        return;
+    let spaces = PANELS.map(|panel| state.panel_space(panel));
+    let Ok(refreshed) = state.zones.refresh(listed, &mut state.zone_ids) else {
+        return Vec::new();
     };
     drop(watching);
+    if !refreshed.changed {
+        return Vec::new();
+    }
+    let gone = refreshed.gone;
     operations::zones_gone(state, &gone);
     state.queue(Event::ZonesChanged { zones: state.zones.views() });
     let startup = state.zones.startup_disk();
     let mut listings = Vec::new();
-    for panel in PANELS {
-        if !gone.contains(&state.panels.get(panel).location().zone) {
+    for (panel, space) in PANELS.into_iter().zip(spaces) {
+        let shown = state.panels.get(panel);
+        if !gone.contains(&shown.location().zone) && !shown.pending_zone().is_some_and(|zone| gone.contains(&zone)) {
+            if state.panel_space(panel) != space {
+                state.queue_panel(panel);
+            }
             continue;
         }
         let home = startup.map(|zone| Location { zone, path: inner.home.clone() });
@@ -369,12 +429,7 @@ fn zones_changed(watched: &Weak<Inner>) {
             state.queue_panel(panel);
         }
     }
-    drop(guard);
-    inner.send_events();
-    for (panel, key, cancel) in listings {
-        // The watcher has no one to refuse to; a listing that cannot start shows the panel failed.
-        let _ = spawn_listing(&inner, panel, inner.home.clone(), &key, &cancel);
-    }
+    listings
 }
 
 #[cfg(test)]
@@ -384,12 +439,12 @@ mod tests {
     use std::sync::mpsc::{Sender, channel};
 
     use commander_core::{
-        Capabilities, FolderSource, ListingSink, ListingState, ZoneInfo, ZoneKey, ZoneKind, ZoneView,
+        ByteSize, Capabilities, FolderSource, ListingSink, ListingState, Space, ZoneInfo, ZoneKey, ZoneKind, ZoneView,
     };
     use commander_testing::{FakeFolderSource, Gate, Node};
 
     use super::*;
-    use crate::testing::{Setup, TestModule, descriptor, engine_on, engine_with_shutdown_limit, next_event};
+    use crate::testing::{Setup, TestModule, descriptor, engine_on, engine_with_shutdown_limit, next_event, root};
 
     const GUARD: Duration = Duration::from_secs(10);
 
@@ -477,6 +532,34 @@ mod tests {
             assert!(!setup.events.try_iter().any(|event| matches!(event, Event::ActionFailed { .. })));
             assert_eq!(setup.engine.run_action(&ActionId::parse("demo.peek").unwrap(), PanelId::Left), Ok(()));
             assert_eq!(setup.engine.inner.workers.running(), 0);
+        }
+
+        #[test]
+        fn a_changed_space_is_sent_after_the_next_listing() {
+            let setup = engine_on(&[Node::Folder("home/docs")], Vec::new());
+            both_ready(&setup);
+            let space = Space { free: ByteSize::new(3), total: ByteSize::new(8) };
+            setup.zones.set_space(&ZoneKey::new(root().to_string_lossy()), Some(space));
+            let left = setup.engine.snapshot().unwrap().left;
+            let docs = left.rows.entries.iter().find(|entry| entry.name == "docs").unwrap().id;
+            setup.engine.open_entry(PanelId::Left, docs).unwrap();
+
+            next_event(
+                &setup.events,
+                |e| matches!(e, Event::PanelChanged { view, .. } if view.listing == ListingState::Ready),
+            );
+            let next = || setup.events.recv_timeout(GUARD).unwrap();
+            let Event::ZonesChanged { zones } = next() else { unreachable!("the zones follow the ready panel") };
+            assert_eq!(zones[0].space, Some(space));
+            for panel in PANELS {
+                let Event::PanelChanged { panel: changed, view } = next() else {
+                    unreachable!("the panels follow the zones")
+                };
+                assert_eq!((changed, view.space), (panel, Some(space)));
+            }
+            // No second `ZonesChanged`: the next event is the barrier's.
+            setup.engine.activate_panel(PanelId::Right).unwrap();
+            assert_eq!(next(), Event::ActivePanelChanged { panel: PanelId::Right });
         }
 
         #[test]

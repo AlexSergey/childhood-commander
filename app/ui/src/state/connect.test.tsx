@@ -2,17 +2,18 @@ import { render, waitFor } from '@testing-library/react';
 import { StrictMode, useEffect } from 'react';
 import { describe, expect, it } from 'vitest';
 
-import type { AppInfo, Dictionary, Snapshot } from '../ipc/bindings.generated';
+import type { AppInfo, Dictionary, SettingsView, Snapshot } from '../ipc/bindings.generated';
 
 import { activatePanel } from '../ipc';
 import { calls, mockCore, pushEvents, refuse } from '../ipc/mock';
-import { dictionary, events, snapshot, text } from '../test/fixtures';
+import { dictionary, events, settingsView, snapshot, text } from '../test/fixtures';
 import { connectCore, send } from './connect';
 import { CoreContext, type CoreStore, createCoreStore } from './store';
 
 const answers = {
   appInfo: (): AppInfo => ({ name: 'Childhood Commander', version: '1.0.0' }),
   getDictionary: (): Dictionary => dictionary,
+  getSettings: (): SettingsView => settingsView,
   hello: (): Snapshot => snapshot,
 };
 
@@ -76,6 +77,18 @@ describe('connectCore', () => {
       expect(store.getState().refusal?.code).toBe('internal');
     });
 
+    it('a refused get_settings shows the notice and keeps the settings null', async () => {
+      const refused = text('core.error.internal');
+      mockCore({ ...answers, getSettings: () => refuse('internal', refused) });
+      const store = createCoreStore();
+
+      await connectCore(store);
+
+      expect(store.getState().notice).toEqual(refused);
+      expect(store.getState().settings).toBeNull();
+      expect(store.getState().appInfo).not.toBeNull();
+    });
+
     it('applies the events that come after a failed start instead of holding them', async () => {
       mockCore({});
       const store = createCoreStore();
@@ -97,6 +110,19 @@ describe('connectCore', () => {
       expect(connectCore(store)).toBe(first);
       await first;
       expect(names().filter((name) => name === 'hello')).toHaveLength(1);
+    });
+
+    it('connecting reads the settings once after hello', async () => {
+      mockCore(answers);
+      const store = createCoreStore();
+
+      await connectCore(store);
+
+      await waitFor(() => {
+        expect(store.getState().settings).toEqual(settingsView);
+      });
+      expect(names().filter((name) => name === 'get_settings')).toHaveLength(1);
+      expect(names().indexOf('get_settings')).toBeGreaterThan(names().indexOf('hello'));
     });
 
     it('subscribes before hello', async () => {
@@ -215,9 +241,29 @@ describe('send', () => {
 
       expect(store.getState().notice).toEqual(events.actionFailed.reason);
     });
+
+    it('a successful row request keeps the notice', async () => {
+      mockCore({ ...answers, activatePanel: () => undefined });
+      const store = createCoreStore();
+      store.dispatch({ refusal: { code: 'x', text: text('core.error.x') }, type: 'command-refused' });
+
+      await send(store, () => activatePanel('left'), 'keeps');
+
+      expect(store.getState().notice?.key).toBe('core.error.x');
+      expect(store.getState().refusal?.code).toBe('x');
+    });
   });
 
   describe('positive cases', () => {
+    it('a refused row request still shows its refusal', async () => {
+      mockCore({ ...answers, activatePanel: () => refuse('unknown-panel', text('core.error.unknown-panel')) });
+      const store = createCoreStore();
+
+      await send(store, () => activatePanel('left'), 'keeps');
+
+      expect(store.getState().notice?.key).toBe('core.error.unknown-panel');
+    });
+
     it('a successful command clears the notice', async () => {
       mockCore({ ...answers, activatePanel: () => undefined });
       const store = createCoreStore();
