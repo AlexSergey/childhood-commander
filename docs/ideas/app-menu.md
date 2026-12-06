@@ -23,11 +23,11 @@ own menu and File; the user thinks this may need to come before the search and s
     Hide others, Show all, Quit — the system's own.
   - **File**: New window, New tab; New folder [005], New file; Open, Open with…, Show package contents; View (F3)
     [[viewer](./viewer.md)], Edit (F4) [[editor](./editor.md)]; Copy (F5), Move (F6), Rename [005]; Duplicate; Make
-    symlink, Make alias; Compress…, Extract…, Test archive; Get info, Change attributes and dates…; Calculate the
+    symlink, Make alias; Compress…, Extract…, Test archive [[archives](./archives.md)]; Get info, Change attributes and dates…; Calculate the
     size of the selected folders [[selection](./selection.md)]; Checksums: create, verify; Split file, Combine files;
-    Compare files by content; Move to Trash (F8), Delete permanently… (a separate, explicit choice) [005]; Close tab,
+    Compare files by content [[file tools](./file-tools.md)]; Move to Trash (F8), Delete permanently… (a separate, explicit choice) [005]; Close tab,
     Close window.
-  - **Edit**: Undo, Redo; Cut, Copy, Paste (files, as Finder does), Paste as symlink; Copy name, Copy path, Copy names
+  - **Edit**: Undo, Redo [[undo](./undo.md)]; Cut, Copy, Paste (files, as Finder does), Paste as symlink; Copy name, Copy path, Copy names
     and paths of the selected, Copy with details; Select all; Find… [[search](./search.md)]; Start dictation, Emoji —
     the system's own.
   - **Selection** [[selection](./selection.md)]: Select or unselect the entry (Space); Select by pattern…, Unselect by
@@ -35,7 +35,7 @@ own menu and File; the user thinks this may need to come before the search and s
     Restore selection; Compare the panels (the missing, the newer, the different); Show the selected only; Save
     selection to a file…, Load selection from a file…
   - **Commands**: Find files… [[search](./search.md)]; Find duplicates; Synchronise folders…
-    [[sync](./synchronise-folders.md)]; Multi-rename…; Open in terminal, Show the terminal
+    [[sync](./synchronise-folders.md)]; Multi-rename… [[multi-rename](./multi-rename.md)]; Open in terminal, Show the terminal
     [[terminal](./terminal-under-the-panels.md)]; Swap the panels; The other panel to this folder; Connect to a
     server…, Disconnect [[connections](./connections.md)]; Eject.
   - **View**: As list, tree, tiles [[view modes](./view-modes.md)]; Quick view in the other panel
@@ -44,9 +44,11 @@ own menu and File; the user thinks this may need to come before the search and s
     action bar, the status line; Theme [[themes](./themes.md)], Colour scheme
     [[colours](./file-list-colour-schemes.md)]; Enter full screen.
   - **Go**: Back, Forward; Up (enclosing folder); Into; Home, Desktop, Documents, Downloads, Applications; Go to
-    folder… (⇧⌘G); Recent folders; Favourites: add the folder, edit, the list; Zones (disks, phones, servers)
+    folder… (⇧⌘G); Recent folders; Favourites: add the folder, edit, the list
+    [[favourites](./favourites-and-history.md)]; Zones (disks, phones, servers)
     [[connections](./connections.md), [android](./android-devices.md)]; Switch to the other panel (Tab).
-  - **Window**: Minimise, Zoom; tabs: Next tab, Previous tab, Move the tab to the other panel; Bring all to front.
+  - **Window**: Minimise, Zoom; tabs: Next tab, Previous tab, Move the tab to the other panel
+    [[tabs](./folder-tabs.md)]; Bring all to front.
   - **Help**: the system's search field; the app's help; Keyboard shortcuts [[hotkeys](./hotkeys.md)]; Report an
     issue.
 - **Built before [search](./search.md) and [selection](./selection.md)** (the user, 2026-12-06), so their commands land
