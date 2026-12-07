@@ -19,14 +19,14 @@ Direct dependencies of the workspace. All are taken from `[workspace.dependencie
 | ------------ | ------- | -------------------------------------------------- | ---------------------------------------------------------- |
 | `notify`     | 8.2.2   | CC0-1.0                                            | system (mounts and ejects); feature `macos_fsevent` only   |
 | `rustix`     | 1.1.6   | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | system (`statfs`, for the free space); feature `fs`        |
-| `serde`      | 1.0.229 | MIT OR Apache-2.0                                  | core, store                                                |
-| `serde_json` | 1.0.157 | MIT OR Apache-2.0                                  | core, store; e2e (tests)                                   |
+| `serde`      | 1.0.229 | MIT OR Apache-2.0                                  | core, store, sandbox, operations; e2e (tests)              |
+| `serde_json` | 1.0.157 | MIT OR Apache-2.0                                  | core, store, operations; e2e (tests)                       |
 | `tauri`      | 2.12.5  | Apache-2.0 OR MIT                                  | app                                                        |
 | `tempfile`   | 3.27.0  | MIT OR Apache-2.0                                  | store; testing                                             |
-| `thiserror`  | 2.0.21  | MIT OR Apache-2.0                                  | core, engine, store, testing, app                          |
+| `thiserror`  | 2.0.21  | MIT OR Apache-2.0                                  | core, engine, store, testing, sandbox, operations, app     |
 | `ts-rs`      | 12.0.1  | MIT                                                | core; app (its bindings test); feature `no-serde-warnings` |
 
-The full tree is `Cargo.lock`: 469 packages for every platform, our own crates included. Every licence in it is on the
+The full tree is `Cargo.lock`: 471 packages for every platform, our own crates included. Every licence in it is on the
 allowlist of `deny.toml`, or is a choice (`A OR B`) that includes an allowed one, except the MPL-2.0 crates that Tauri
 needs: `cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext` and `selectors`, each an exception in `deny.toml`.
 `cargo deny check` checks the whole tree, for the two macOS targets, on every push.
@@ -48,14 +48,15 @@ Not set up yet: the licence notices shipped with the app and their check ([`defe
 ## Build and checks only
 
 Never shipped: they build, test and check the code. `commander-e2e` and `commander-testing` are our own test crates,
-dev dependencies only.
+dev dependencies only; `commander-sandbox` is our own development-only crate.
 
 ### Rust crates
 
-| Crate         | Version | Licence           | Used by                             |
-| ------------- | ------- | ----------------- | ----------------------------------- |
-| `proptest`    | 1.12.0  | MIT OR Apache-2.0 | the tests of `core`                 |
-| `tauri-build` | 2.7.4   | Apache-2.0 OR MIT | the build script of `commander-app` |
+| Crate         | Version | Licence           | Used by                                      |
+| ------------- | ------- | ----------------- | -------------------------------------------- |
+| `proptest`    | 1.12.0  | MIT OR Apache-2.0 | the tests of `core`                          |
+| `tauri-build` | 2.7.4   | Apache-2.0 OR MIT | the build script of `commander-app`          |
+| `toml`        | 1.2.3   | MIT OR Apache-2.0 | `sandbox` (development only: the case files) |
 
 ### npm packages: the UI (`app/ui`)
 

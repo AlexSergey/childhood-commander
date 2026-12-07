@@ -1,0 +1,540 @@
+{
+  "feature": "demo",
+  "now": 1700000000,
+  "cases": [
+    {
+      "name": "a peek at a file shows that it is not a folder and changes nothing",
+      "kind": "negative",
+      "actions": [
+        {
+          "id": "demo.peek",
+          "applies": "entry",
+          "key": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "name": {
+            "key": "demo.action.peek.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.peek.description",
+            "args": {}
+          }
+        }
+      ],
+      "keymap": [
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "previous"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "next"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Home",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "first"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "End",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "last"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-up"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-down"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Enter",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": "Tab",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "switch-panel"
+          }
+        },
+        {
+          "chord": {
+            "key": "Space",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "toggle-select"
+          }
+        },
+        {
+          "chord": {
+            "key": "Backspace",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": ",",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-settings"
+          }
+        },
+        {
+          "chord": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "run-action",
+            "action": "demo.peek"
+          }
+        }
+      ],
+      "folders": {
+        "home": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": null,
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": ".Trash",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": true,
+            "extension": null
+          },
+          {
+            "name": "photos",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "notes.txt",
+            "kind": "file",
+            "size": 5,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "cursor",
+          "panel": "left",
+          "name": "notes.txt",
+          "folder": "home",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "run",
+          "panel": "left",
+          "action": "demo.peek",
+          "folder": "home",
+          "events": [
+            {
+              "type": "module-shows",
+              "view": 1,
+              "module": "demo",
+              "content": {
+                "title": {
+                  "key": "demo.peek.title",
+                  "args": {
+                    "name": {
+                      "kind": "text",
+                      "value": "notes.txt"
+                    }
+                  }
+                },
+                "body": {
+                  "kind": "text",
+                  "text": {
+                    "key": "demo.peek.not-a-folder",
+                    "args": {}
+                  }
+                }
+              }
+            }
+          ],
+          "refusal": null
+        }
+      ]
+    },
+    {
+      "name": "a peek lists a folder's entries with their sizes",
+      "kind": "positive",
+      "actions": [
+        {
+          "id": "demo.peek",
+          "applies": "entry",
+          "key": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "name": {
+            "key": "demo.action.peek.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.peek.description",
+            "args": {}
+          }
+        }
+      ],
+      "keymap": [
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "previous"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "next"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Home",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "first"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "End",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "last"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-up"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-down"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Enter",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": "Tab",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "switch-panel"
+          }
+        },
+        {
+          "chord": {
+            "key": "Space",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "toggle-select"
+          }
+        },
+        {
+          "chord": {
+            "key": "Backspace",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": ",",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-settings"
+          }
+        },
+        {
+          "chord": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "run-action",
+            "action": "demo.peek"
+          }
+        }
+      ],
+      "folders": {
+        "home": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": null,
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": ".Trash",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": true,
+            "extension": null
+          },
+          {
+            "name": "photos",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "notes.txt",
+            "kind": "file",
+            "size": 5,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "cursor",
+          "panel": "left",
+          "name": "photos",
+          "folder": "home",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "run",
+          "panel": "left",
+          "action": "demo.peek",
+          "folder": "home",
+          "events": [
+            {
+              "type": "module-shows",
+              "view": 1,
+              "module": "demo",
+              "content": {
+                "title": {
+                  "key": "demo.peek.title",
+                  "args": {
+                    "name": {
+                      "kind": "text",
+                      "value": "photos"
+                    }
+                  }
+                },
+                "body": {
+                  "kind": "list",
+                  "items": [
+                    {
+                      "text": {
+                        "key": "demo.peek.item-with-size",
+                        "args": {
+                          "name": {
+                            "kind": "text",
+                            "value": "a.jpg"
+                          },
+                          "size": {
+                            "kind": "size",
+                            "value": 2048
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "text": {
+                        "key": "demo.peek.item-with-size",
+                        "args": {
+                          "name": {
+                            "kind": "text",
+                            "value": "b.jpg"
+                          },
+                          "size": {
+                            "kind": "size",
+                            "value": 4096
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "refusal": null
+        }
+      ]
+    }
+  ]
+}

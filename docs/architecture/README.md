@@ -5,7 +5,9 @@ skeleton of plan [001](../plans/001-repository-setup/readme.md): a core with no 
 ports, adapters injected by a thin shell, a typed IPC to an interface that only draws. The design and its decisions:
 [`../plans/002-base-architecture/00-design.md`](../plans/002-base-architecture/00-design.md). Plan
 [003](../plans/003-base-ui/readme.md) added the volumes and their space, the row window, going up and the modern
-kit's window and settings screen ([`../plans/003-base-ui/00-design.md`](../plans/003-base-ui/00-design.md)).
+kit's window and settings screen ([`../plans/003-base-ui/00-design.md`](../plans/003-base-ui/00-design.md)). Plan
+[004](../plans/004-sandbox/readme.md) added the reach of the file operations, the dry run and the sandboxes
+("Development builds and sandboxes").
 
 ## Layers
 
@@ -23,10 +25,11 @@ commander-engine: the module registry, the event bus, the zones and the panels' 
       ├────────────────────┬──────────────────┬─────────────────────┬──────────────────────┐
       ▼                    ▼                  ▼                     ▼                      ▼
   Zones, FolderSource    Clock              SettingsStore         Operations             modules/*
-  commander-system       commander-system   commander-store       a stand-in that        one crate each,
-  (the startup disk,     (SystemClock)      (settings.json in     refuses every          behind `Module`
-  the volumes,                              the data folder)      operation (below)
-  local folders)
+  commander-system       commander-system   commander-store       GuardedOperations      one crate each,
+  (the startup disk,     (SystemClock)      (settings.json in     (the reach) in front   behind `Module`
+  the volumes,                              the data folder)      of a stand-in that
+  local folders)                                                  refuses every
+                                                                  operation (below)
 ```
 
 - **The engine depends on the core alone**: everything it needs from outside is a port (a trait) in `commander-core`,
@@ -34,29 +37,31 @@ commander-engine: the module registry, the event bus, the zones and the panels' 
   settings }, EngineConfig { home })`. Tests inject the fakes of `commander-testing`.
 - **Events, not polling**: the engine streams typed events to the UI through one channel; a command returns at once.
 - **No async runtime in the core**: `std::thread` and `std::sync::mpsc`; Tauri's runtime stays in the shell.
-- **The app composes from injected paths**: `compose::engine(Paths { data_folder, home, volumes, startup_root })`.
-  The binary builds the real ones once in its setup (`Paths::macos`); the shell's tests pass fixture folders only, so
-  no test reaches the real home or the real data folder.
-- **No file operations yet**: `commander-operations` is not built. The app plugs a stand-in (`NoOperations`,
-  `app/tauri/src/adapters.rs`) into the operations port, which answers every operation `Unavailable`
+- **The app composes from injected paths**: `compose(Paths { data_folder, home, volumes, startup_root }, Host {
+  probe, clock }, Mode)`. The binary builds the real places once in its setup (`Places::macos`); the shell's tests
+  pass fixture folders and a fake clock only, so no test reaches the real home or the real data folder.
+- **No file operations yet**: `commander-operations` has no executor yet. In every composition the stand-in
+  `NoOperations` (`app/tauri/src/adapters.rs`) sits behind `GuardedOperations`, so every operation is checked by the
+  reach and then answered `Unavailable`; a dry run is answered by the guard itself
   ([`../hacks/README.md`](../hacks/README.md), "No file operations until plan 005").
 
 ## Crates
 
 How to add a module (a feature crate): [`modules.md`](./modules.md).
 
-| Crate                   | Folder              | Status  | Responsibility and API                                                                                                                                                                      | May depend on |
-| ----------------------- | ------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `commander-core`        | `crates/core`       | built   | types, ports and contracts, no IO: ids, `Text` and the core's text catalog, `Locale`, `Dictionary`, zones, `FolderSource`, `PanelView`, `Module`, `Operation`, settings, `Event`, `Refusal` | —             |
-| `commander-macos`       | `crates/macos`      | planned | the only crate with `unsafe` (in `mod ffi`): the macOS calls                                                                                                                                | core          |
-| `commander-operations`  | `crates/operations` | planned | the only code that writes to the user's files: copy, move, rename, delete                                                                                                                   | core, macos   |
-| `commander-system`      | `crates/system`     | built   | the safe adapters of the system: `LocalZones` (with `VolumeProbe`, `SystemProbe`, the `notify` watcher), `LocalFolderSource`, `SystemClock`                                                    | core, macos   |
-| `commander-store`       | `crates/store`      | built   | the only crate that touches the app's data folder: `DataFolder`, `FileSettingsStore`                                                                                                        | core          |
-| `commander-engine`      | `crates/engine`     | built   | `Engine` (one method per command, `subscribe`, `shutdown`), `Registry`, `EventBus`, `Ports`                                                                                                 | core          |
-| `commander-module-<id>` | `modules/<id>`      | built   | one feature behind `Module`; never knows another module (`demo`: development only)                                                                                                          | core          |
-| `commander-testing`     | `crates/testing`    | built   | fixture trees, the fakes of every port, `ModuleHarness` and `check_module` (dev only)                                                                                                       | core          |
-| `commander-e2e`         | `crates/e2e`        | built   | end-to-end and golden tests of the core (tests only)                                                                                                                                        | anything      |
-| `commander-app`         | `app/tauri`         | built   | the composition root: `Paths`, the adapters, the modules, the commands, the event forwarder                                                                                                 | anything      |
+| Crate                   | Folder              | Status        | Responsibility and API                                                                                                                                                                                                                                                                                                                                                                                                    | May depend on |
+| ----------------------- | ------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `commander-core`        | `crates/core`       | built         | types, ports and contracts, no IO: ids, `Text` and the core's text catalog, `Locale`, `Dictionary`, zones, `FolderSource`, `PanelView`, `Module`, `Operation`, settings, `Event`, `Refusal`, the sandbox marker                                                                                                                                                                                                           | —             |
+| `commander-macos`       | `crates/macos`      | planned       | the only crate with `unsafe` (in `mod ffi`): the macOS calls                                                                                                                                                                                                                                                                                                                                                              | core          |
+| `commander-operations`  | `crates/operations` | built in part | how far the operations may reach: `SandboxRoot`, `Reach` (strictly inside a sandbox's `home`), `Admitted`, the dry run (`DryRun`, its JSON-lines log), the `Trash` port with `SandboxTrash` and `RefusingTrash` (the real Trash comes with plan 005), `GuardedOperations` (the operations port that puts every path through the reach before the executor); the executor and the single deletion point come with plan 005 | core, macos   |
+| `commander-system`      | `crates/system`     | built         | the safe adapters of the system: `LocalZones` (with `VolumeProbe`, `SystemProbe`, the `notify` watcher), `LocalFolderSource`, `SystemClock`                                                                                                                                                                                                                                                                               | core, macos   |
+| `commander-store`       | `crates/store`      | built         | the only crate that touches the app's data folder: `DataFolder`, `FileSettingsStore`                                                                                                                                                                                                                                                                                                                                      | core          |
+| `commander-engine`      | `crates/engine`     | built         | `Engine` (one method per command, `subscribe`, `shutdown`), `Registry`, `EventBus`, `Ports`                                                                                                                                                                                                                                                                                                                               | core          |
+| `commander-module-<id>` | `modules/<id>`      | built         | one feature behind `Module`; never knows another module (`demo`: development only)                                                                                                                                                                                                                                                                                                                                        | core          |
+| `commander-testing`     | `crates/testing`    | built         | fixture trees, `TreeSnapshot`, the fakes of every port, `ModuleHarness` and `check_module` (dev only)                                                                                                                                                                                                                                                                                                                     | core          |
+| `commander-sandbox`     | `crates/sandbox`    | built         | development only: the case files, their checks and the generator; a dev-dependency of `commander-e2e` alone                                                                                                                                                                                                                                                                                                               | core          |
+| `commander-e2e`         | `crates/e2e`        | built         | end-to-end and golden tests of the core (tests only)                                                                                                                                                                                                                                                                                                                                                                      | anything      |
+| `commander-app`         | `app/tauri`         | built         | the composition root: `compose` (`Paths`, `Host`, `Mode`, `Composition`), the modes, the adapters, the modules, the commands, the event forwarder                                                                                                                                                                                                                                                                         | anything      |
 
 The "May depend on" column lists normal dependencies; `commander-testing` is allowed as a dev-dependency of any crate,
 and a module never depends on another module. The column is the constant `TABLE` (and `MODULE_ALLOWED`) of
@@ -133,7 +138,8 @@ navigation. The engine checks every outcome before it reaches the UI or the oper
   on the panel's selection when it is not empty, otherwise exactly on the cursor's entry; it is checked again against
   the panel's current listing when it starts (`check_listed`, `crates/core/src/listed.rs`, which the module harness
   applies too), and anything the panel does not list now is refused `not-listed`. The harness also refuses to run an
-  action whose `Applies` the cursor and selection given do not meet, as the engine does.
+  action whose `Applies` the cursor and selection given do not meet, as the engine does. A run refused by the guard
+  (`GuardedOperations`) ends `Refused` with the reach's reason, and a dry run's report carries `dryRun`.
 
 ### Texts
 
@@ -146,7 +152,8 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
 - **Commands**: seventeen, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine:
   `app_info`, `subscribe`, `hello`, `get_dictionary`, `get_settings`, `update_setting`, `open_zone`, `open_entry`,
   `open_parent`, `open_ancestor`, `move_cursor`, `show_rows`, `toggle_select`, `activate_panel`, `run_action`, `close_view`, `cancel_operation`. Each returns
-  `Result<_, Refusal>` (`app_info` and `subscribe` cannot be refused).
+  `Result<_, Refusal>` (`app_info` and `subscribe` cannot be refused). `app_info` answers
+  `AppInfo { name, version, build }`, the build being Tauri state the setup manages.
 - **`Refusal { code, text }`**: every `CommandError` becomes one shape at the edge, a kebab-case code for tests and
   logic (`CommandError::CODES`) and the core's text to show; the UI shows the text, never an error's message.
 - **Events**: one `Event` enum (`#[serde(tag = "type")]`, a discriminated union in TypeScript) through the one channel
@@ -205,6 +212,41 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   that fails the full decode, or holds a value that was skipped, is kept aside as `settings.broken.json` before
   anything overwrites it. An older file is migrated in memory; a file from a newer version is never written.
 
+## Development builds and sandboxes
+
+The app is composed in one of three modes, chosen once in its setup (`app/tauri/src/mode.rs`,
+`app/tauri/src/compose.rs`). The operations port of every mode is `GuardedOperations` in front of the executor (today
+the stand-in `NoOperations`), so every operation passes the reach first.
+
+| Mode    | Build                                     | Paths                                                               | Reach                                                                     |
+| ------- | ----------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| release | release                                   | the data folder, the home, `/Volumes`, `/`                          | `RealDisk` (exists only in a release build)                               |
+| dry run | debug, `COMMANDER_SANDBOX` unset or empty | the development identifier's data folder, the home, `/Volumes`, `/` | `DryRun`: checked and logged, nothing done                                |
+| sandbox | debug, `COMMANDER_SANDBOX=<folder>`       | `<folder>/.commander-data`, `<folder>/home`, `/Volumes`, `/`        | `Sandbox`: strictly inside `<folder>/home`, never the sandbox's own files |
+
+- **The variable is read once, by a debug build only**: `COMMANDER_SANDBOX` exists only in debug code; a release
+  build ignores it whatever it holds and always runs on the real disk.
+- **A refused sandbox stops the app**: a folder that `SandboxRoot::open` refuses (no marker, a damaged one, a link,
+  not a folder) ends the start with the error on stderr; it never falls back to the dry run, so a mistyped path cannot
+  pass for a sandbox. In a sandbox the zones stay the Mac's (`/Volumes`, `/`), so the panels may browse the rest of
+  the disk, read only: every operation on a path outside the sandbox's `home` is refused by the reach, and a marker
+  damaged after the start refuses every later act.
+- **The identity check**: a debug build under the released app's identifier (`io.github.alexsergey.childhood-commander`)
+  refuses to start (`start it with npm run dev`); the development config runs it as `<identifier>.dev`, so a
+  development build never reaches the released app's data folder.
+- **The dry run's log**: `NO_COMMIT/dev-runs/<run>.jsonl` at the repository's root (git-ignored), one JSON line per
+  operation, the run named `run-<start>-<process>`. A log that cannot be made, or that stops being written, is told
+  on stderr by the composition and the dry run goes on without it.
+- **The public composition**: `compose`, `Paths`, `Host`, `Mode`, `Composition` and `module_ids` are the app crate's
+  API, so the sandboxes' runner composes exactly what the app runs.
+- **The build in the IPC**: `AppInfo.build` (`BuildMode`: `release`, `dry-run`, or `sandbox` with its canonical
+  path) tells the UI which build answers; `compose` names it from the mode and `setup` manages it for `app_info`.
+- **The command**: `npm run dev:sandbox -- <feature|path>` (`scripts/dev-sandbox.ts`) opens `sandbox/<feature>` after
+  topping it up, or a folder holding the marker, and passes the canonical (`realpath`) path in `COMMANDER_SANDBOX`.
+- **The banner**: a development build says on screen how it reaches the disk. `useBuildBanner` (`logic/`) words it
+  from `AppInfo.build` (`ui.app.banner.dry-run`, `ui.app.banner.sandbox` with the path; nothing in a release build)
+  and every kit draws the string it is given.
+
 ## UI
 
 `app/ui/src/`, one folder per layer, the boundaries enforced by ESLint (`no-restricted-imports`, tested by
@@ -220,6 +262,8 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
 | `themes/` | one folder per kit (`modern/`): its components and tokens in layers (`tokens/primitive`, `semantic`, `motion`, `base/typography`; colours only in `primitive.css`); a theme only draws | `ipc/`, `state/`, `app/`, another theme; `logic/` but as types |
 | `app/`    | the composition: picks the kit by the theme setting, lays out the screen through it                    | —                                                              |
 
+- **`FrameProps.banner`** is the development build's banner (`null` in a release build); every kit draws it under the
+  window's strip.
 - Only `ipc/` talks to the Tauri API; the generated IPC types may be imported as types everywhere, never as values.
 - **The notice** shows the last refusal or failure. A user's command that succeeds clears it; a row request the list
   makes as it scrolls or resizes (`show_rows`, sent with the rule `keeps`) does not, as the user did nothing the

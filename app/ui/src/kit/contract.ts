@@ -39,6 +39,8 @@ export type EntryRowProps = {
 /** The kit lays out the screen; every slot is drawn. */
 export type FrameProps = {
   readonly actionBar: ReactNode;
+  /** The development build's banner, drawn by every kit under the window's strip; null in a release build. */
+  readonly banner: null | string;
   /** The divider between the panels; `null` until the settings are loaded, then the panels split in half. */
   readonly divider: DividerModel | null;
   readonly left: ReactNode;

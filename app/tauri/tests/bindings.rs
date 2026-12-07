@@ -10,13 +10,13 @@ mod support {
     use std::path::PathBuf;
 
     use commander_core::{
-        ActionId, ActionView, AppInfo, Applies, ByteSize, ConfirmView, CursorAt, CursorMove, Dictionary, EntryId,
-        EntryKind, EntryView, Event, KeyBinding, KeyChord, KeyCommand, ListItem, ListingState, Locale, Modifier,
-        ModuleId, ModuleView, OperationId, OperationOutcome, OperationProgress, OperationReport, PanelId, PanelView,
-        PathView, ProgressView, Refusal, RowWindow, SettingKind, SettingOption, SettingProblem, SettingProblemView,
-        SettingSectionKind, SettingSectionView, SettingUpdate, SettingValue, SettingView, SettingsFile, SettingsNotice,
-        SettingsView, Snapshot, Sort, SortDirection, SortKey, Space, Text, TextArg, TextKey, Timestamp, Tone, ViewBody,
-        ViewId, ZoneId, ZoneKind, ZoneView,
+        ActionId, ActionView, AppInfo, Applies, BuildMode, ByteSize, ConfirmView, CursorAt, CursorMove, Dictionary,
+        EntryId, EntryKind, EntryView, Event, KeyBinding, KeyChord, KeyCommand, ListItem, ListingState, Locale,
+        Modifier, ModuleId, ModuleView, OperationId, OperationOutcome, OperationProgress, OperationReport, PanelId,
+        PanelView, PathView, ProgressView, Refusal, RowWindow, SettingKind, SettingOption, SettingProblem,
+        SettingProblemView, SettingSectionKind, SettingSectionView, SettingUpdate, SettingValue, SettingView,
+        SettingsFile, SettingsNotice, SettingsView, Snapshot, Sort, SortDirection, SortKey, Space, Text, TextArg,
+        TextKey, Timestamp, Tone, ViewBody, ViewId, ZoneId, ZoneKind, ZoneView,
     };
     use ts_rs::{Config, TS, TypeVisitor};
 
@@ -56,6 +56,7 @@ mod support {
         let config = Config::new();
         vec![
             listed::<AppInfo>(&config),
+            listed::<BuildMode>(&config),
             listed::<PanelId>(&config),
             listed::<EntryId>(&config),
             listed::<ZoneId>(&config),

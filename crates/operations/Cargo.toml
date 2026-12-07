@@ -1,0 +1,20 @@
+[package]
+name = "commander-operations"
+description = "The file operations of Childhood Commander: how far they may reach, the dry run, the Trash port and the guard; the executor comes with plan 005."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+commander-core = { path = "../core" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+commander-testing = { path = "../testing" }

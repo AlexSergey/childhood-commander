@@ -1,4 +1,6 @@
 {
+  "ui.app.banner.dry-run": "Development build · nothing is written outside a sandbox",
+  "ui.app.banner.sandbox": "Sandbox · {path}",
   "ui.app.connecting": "Connecting to the core…",
   "ui.app.kit-failed": "The screen could not be loaded.",
   "ui.app.start-failed": "The app could not start.",

@@ -84,6 +84,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          banner={null}
           divider={null}
           left={null}
           notice="N"
@@ -102,10 +103,31 @@ describe('modern kit', () => {
       expect(regions.map((region) => region.tagName)).toEqual(['HEADER', 'H1']);
     });
 
+    it('no banner is drawn for null', () => {
+      show(
+        <Frame
+          actionBar={null}
+          banner={null}
+          divider={null}
+          left={null}
+          notice={null}
+          operation={null}
+          right={null}
+          settings={null}
+          settingsButton={settingsButton}
+          title="App"
+          views={null}
+        />,
+      );
+
+      expect(screen.queryByRole('note')).toBeNull();
+    });
+
     it('the frame draws no notice when there is none', () => {
       show(
         <Frame
           actionBar={null}
+          banner={null}
           divider={null}
           left={null}
           notice={null}
@@ -125,6 +147,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          banner={null}
           divider={null}
           left={null}
           notice="Refused"
@@ -145,6 +168,7 @@ describe('modern kit', () => {
       const frame = (settings: React.ReactNode): React.ReactElement => (
         <Frame
           actionBar={<p>actions</p>}
+          banner={null}
           divider={null}
           left={<p>left</p>}
           notice={null}
@@ -194,6 +218,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          banner={null}
           divider={null}
           left={null}
           notice={null}
@@ -222,6 +247,7 @@ describe('modern kit', () => {
         <I18nProvider core={dictionary} locale="en">
           <Frame
             actionBar={null}
+            banner={null}
             divider={null}
             left={null}
             notice={null}
@@ -333,6 +359,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          banner={null}
           divider={null}
           left={null}
           notice={null}
@@ -403,6 +430,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={<p>bar</p>}
+          banner={null}
           divider={null}
           left={null}
           notice={null}
@@ -421,10 +449,40 @@ describe('modern kit', () => {
       expect(screen.getByText('bar').parentElement).toHaveClass('mk-frame-actions');
     });
 
+    it('the banner is a note under the title strip with the whole path in its title', () => {
+      show(
+        <Frame
+          actionBar={null}
+          banner="Sandbox · /Users/me/repo/sandbox/demo"
+          divider={null}
+          left={null}
+          notice={null}
+          operation={null}
+          right={null}
+          settings={null}
+          settingsButton={settingsButton}
+          title="App"
+          views={null}
+        />,
+      );
+      const note = screen.getByRole('note');
+
+      expect(note).toHaveTextContent('Sandbox · /Users/me/repo/sandbox/demo');
+      expect(note).toHaveAttribute('title', 'Sandbox · /Users/me/repo/sandbox/demo');
+      // eslint-disable-next-line testing-library/no-node-access -- the place in the layout is the sibling order
+      expect(screen.getByRole('banner').nextElementSibling).toBe(note);
+      expect(note).not.toHaveAttribute('data-tauri-drag-region');
+      // eslint-disable-next-line testing-library/no-node-access -- an attribute has no role to query
+      const regions = Array.from(document.querySelectorAll('[data-tauri-drag-region]'));
+
+      expect(regions.map((region) => region.tagName)).toEqual(['HEADER', 'H1']);
+    });
+
     it('the title strip is a drag region and holds the title', () => {
       show(
         <Frame
           actionBar={null}
+          banner={null}
           divider={null}
           left={null}
           notice={null}
@@ -455,6 +513,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          banner={null}
           divider={divider}
           left={null}
           notice={null}
@@ -476,6 +535,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          banner={null}
           divider={null}
           left={null}
           notice="Refused"
@@ -499,6 +559,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          banner={null}
           divider={null}
           left={null}
           notice="Refused"

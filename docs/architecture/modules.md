@@ -192,6 +192,15 @@ added with `Locales::new(..).with(Locale::parse("ru")?, include_str!("../locales
 keys and placeholders as English. Every key of `en.json` must be shown somewhere: `check_module` reports a key that
 is neither a declared action's or setting's key nor listed in `TEXTS` as `ContractProblem::UnusedText`.
 
+### `fixtures/sandboxes/<id>.toml`
+
+The case file of a module `<id>`: `feature = "<id>"`, then the `[[case]]` tables, negatives first, each with its
+entries under `home/`, its steps (`run` with the action `<id>.<name>`) and its `[case.expect]`. Its golden report is
+`fixtures/sandboxes/golden/<id>.txt`, and what the core answered, for the UI's tests to play,
+`fixtures/sandboxes/golden/<id>.json`, both written by `UPDATE_GOLDEN=1 npm run test:e2e:core`; its test is a line in
+`sandboxes.rs`'s list of tested features; `npm run dev:sandbox -- <id>` tries it by hand. The rule and the runner:
+[`testing.md`](../testing.md), "Sandboxes".
+
 ## Registering
 
 Two lines, nothing else:
@@ -212,6 +221,7 @@ the expectation is no longer fulfilled, and a release build warns `unfulfilled_l
 - [ ] `check_module(&module)` is empty, in a test;
 - [ ] the default key of an action is not taken by the core or another module (the registry refuses it);
 - [ ] the tests go through `ModuleHarness::run()`, the negative ones first, in separate blocks;
+- [ ] the module's case file, negatives first, with its golden report and its line in `sandboxes.rs`;
 - [ ] a failing port is passed through as `ModuleError::Source`, and `Cancelled` as `ModuleError::Cancelled`;
 - [ ] no third-party crate outside the guard's list (serde, serde_json, thiserror, toml, tracing);
 - [ ] the dictionary of every shipped locale passes `check_translation` (`check_module` runs it);

@@ -16,6 +16,7 @@ mod lock;
 mod memory_settings;
 mod recording_operations;
 mod tree_report;
+mod tree_snapshot;
 
 pub use fake_clock::FakeClock;
 pub use fake_source::FakeFolderSource;
@@ -26,3 +27,4 @@ pub use harness::{ContractProblem, HarnessError, HarnessRun, ModuleHarness, chec
 pub use memory_settings::MemorySettingsStore;
 pub use recording_operations::RecordingOperations;
 pub use tree_report::{ReportError, tree_report};
+pub use tree_snapshot::TreeSnapshot;

@@ -1,0 +1,38 @@
+feature = "demo"
+
+[[case]]
+name = "a peek at a file shows that it is not a folder and changes nothing"
+kind = "negative"
+[[case.file]]
+path = "home/notes.txt"
+text = "notes"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "notes.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "demo.peek"
+[case.expect]
+after = [{ path = "home/notes.txt", text = "notes" }]
+
+[[case]]
+name = "a peek lists a folder's entries with their sizes"
+kind = "positive"
+[[case.file]]
+path = "home/photos/a.jpg"
+size = 2048
+[[case.file]]
+path = "home/photos/b.jpg"
+size = 4096
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "photos"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "demo.peek"
+[case.expect]
+after = [{ path = "home/photos/a.jpg", size = 2048 }, { path = "home/photos/b.jpg", size = 4096 }]

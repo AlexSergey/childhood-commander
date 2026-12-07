@@ -47,6 +47,13 @@ pub(crate) fn event_line(event: &Event, names: &Names, root: &Path) -> String {
             format!("module-shows view={} module={} {}", view.get(), module.as_str(), view_line(content, root))
         }
         Event::ViewClosed { view } => format!("view-closed view={}", view.get()),
+        Event::ActivePanelChanged { panel } => format!("active-panel-changed panel={panel:?}"),
+        Event::ActionFailed { action, reason } => format!(
+            "action-failed action={}.{} reason={}",
+            action.module().as_str(),
+            action.name(),
+            text_line(reason, root)
+        ),
         other => format!("{other:?}"),
     }
 }

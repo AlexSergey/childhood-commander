@@ -13,10 +13,14 @@ workspace = true
 [dependencies]
 
 [dev-dependencies]
+commander-app = { path = "../../app/tauri" }
 commander-core = { path = "../core" }
 commander-engine = { path = "../engine" }
 commander-module-demo = { path = "../../modules/demo" }
+commander-operations = { path = "../operations" }
+commander-sandbox = { path = "../sandbox" }
 commander-store = { path = "../store" }
 commander-system = { path = "../system" }
 commander-testing = { path = "../testing" }
+serde.workspace = true
 serde_json.workspace = true

@@ -3,7 +3,7 @@
 #![expect(clippy::needless_pass_by_value, reason = "Tauri passes state and inputs by value")]
 
 use commander_core::{
-    ActionId, AppInfo, CommandError, CursorMove, Dictionary, EntryId, Event, OperationId, PanelId, Refusal,
+    ActionId, AppInfo, BuildMode, CommandError, CursorMove, Dictionary, EntryId, Event, OperationId, PanelId, Refusal,
     SettingUpdate, SettingsView, Snapshot, ViewId, ZoneId,
 };
 use commander_engine::Engine;
@@ -15,10 +15,10 @@ use crate::events::EventForwarder;
 /// The product's name, as the window and the About screen show it.
 const PRODUCT_NAME: &str = "Childhood Commander";
 
-/// The app's name and the version of the workspace it was built from.
+/// The app's name, the version of the workspace it was built from and how this build reaches the disk.
 #[tauri::command]
-pub(crate) fn app_info() -> AppInfo {
-    AppInfo::new(PRODUCT_NAME, env!("CARGO_PKG_VERSION"))
+pub(crate) fn app_info(build: State<'_, BuildMode>) -> AppInfo {
+    AppInfo::new(PRODUCT_NAME, env!("CARGO_PKG_VERSION"), build.inner().clone())
 }
 
 /// Sends every event the engine publishes from now on to `channel`, instead of the channel given before.
@@ -130,7 +130,7 @@ mod tests {
     use tauri::test::{MockRuntime, mock_app};
 
     use crate::commands::hello;
-    use crate::compose::{Paths, engine};
+    use crate::compose::{Mode, Paths, compose, test_host};
 
     /// A mocked app that manages an engine over a temporary data folder and a fixture home.
     struct Setup {
@@ -155,7 +155,7 @@ mod tests {
             startup_root: disk.root().to_path_buf(),
         };
         let app = mock_app();
-        app.manage(engine(paths).unwrap());
+        app.manage(compose(paths, test_host(), Mode::DryRun { log: None }).unwrap().engine);
         Setup { app, _data: data, _disk: disk }
     }
 
@@ -257,12 +257,24 @@ mod tests {
     }
 
     mod positive {
-        use commander_core::{CursorMove, PanelId, SettingUpdate, SettingValue};
+        use commander_core::{BuildMode, CursorMove, PanelId, SettingUpdate, SettingValue};
 
         use super::*;
         use crate::commands::{
-            get_dictionary, get_settings, move_cursor, open_entry, open_parent, show_rows, update_setting,
+            app_info, get_settings, move_cursor, open_entry, open_parent, show_rows, update_setting,
         };
+
+        #[test]
+        fn app_info_carries_the_build_mode() {
+            let app = mock_app();
+            app.manage(BuildMode::Sandbox { path: "/s".into() });
+
+            let info = app_info(app.state());
+
+            assert_eq!(info.name, "Childhood Commander");
+            assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
+            assert_eq!(info.build, BuildMode::Sandbox { path: "/s".into() });
+        }
 
         #[test]
         fn hello_answers_the_snapshot_of_the_home_folder() {
@@ -288,7 +300,7 @@ mod tests {
         fn the_dictionary_has_core_and_demo_keys() {
             let setup = setup();
 
-            let dictionary = get_dictionary(setup.app.state::<Engine>(), "en".to_owned()).unwrap();
+            let dictionary = crate::commands::get_dictionary(setup.app.state::<Engine>(), "en".to_owned()).unwrap();
 
             assert!(dictionary.get("demo.peek.title").is_some());
             assert!(dictionary.text_keys().iter().any(|key| key.starts_with("core.")));

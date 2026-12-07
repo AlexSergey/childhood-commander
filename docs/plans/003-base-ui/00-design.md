@@ -1,6 +1,6 @@
 # 003 — The modern theme and the two-panel window: design
 
-**Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** ui, app, core, engine, system, docs
+**Status:** ✔️ done · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** ui, app, core, engine, system, docs
 
 ## Intent
 

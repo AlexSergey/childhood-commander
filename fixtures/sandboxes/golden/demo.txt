@@ -1,0 +1,16 @@
+feature demo
+case 1 negative: a peek at a file shows that it is not a folder and changes nothing
+  step 1 cursor left notes.txt
+    panel-changed panel=Left folder=/home total=4 rows=0..4 [.. .. notes.txt] cursor=notes.txt@3 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 2 run left demo.peek
+    module-shows view=1 module=demo title=demo.peek.title(name=notes.txt) body=text demo.peek.not-a-folder()
+  tree unchanged
+  after home/notes.txt text "notes": ok
+case 2 positive: a peek lists a folder's entries with their sizes
+  step 1 cursor left photos
+    panel-changed panel=Left folder=/home total=4 rows=0..4 [.. .. notes.txt] cursor=photos@2 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 2 run left demo.peek
+    module-shows view=1 module=demo title=demo.peek.title(name=photos) body=list [demo.peek.item-with-size(name=a.jpg, size=2048B) | demo.peek.item-with-size(name=b.jpg, size=4096B)]
+  tree unchanged
+  after home/photos/a.jpg size 2048: ok
+  after home/photos/b.jpg size 4096: ok

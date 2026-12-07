@@ -35,7 +35,7 @@ impl RecordingOperations {
     pub fn new() -> Self {
         Self {
             recorded: Mutex::new(Vec::new()),
-            result: Ok(OperationReport { items_done: 0, failures: Vec::new() }),
+            result: Ok(OperationReport { items_done: 0, failures: Vec::new(), dry_run: false }),
             steps: Vec::new(),
             gate: None,
         }
@@ -84,7 +84,9 @@ impl Operations for RecordingOperations {
             && !gate.wait_or_cancel(cancel)
         {
             let items_done = self.steps.last().map_or(0, |step| step.items_done);
-            return Err(OperationError::Cancelled { report: OperationReport { items_done, failures: Vec::new() } });
+            return Err(OperationError::Cancelled {
+                report: OperationReport { items_done, failures: Vec::new(), dry_run: false },
+            });
         }
         self.result.clone()
     }
@@ -116,7 +118,7 @@ mod tests {
 
             let result = operations.run(&make_folder(), &cancel, &mut Vec::new());
 
-            let expected = OperationReport { items_done: 2, failures: Vec::new() };
+            let expected = OperationReport { items_done: 2, failures: Vec::new(), dry_run: false };
             assert_eq!(result, Err(OperationError::Cancelled { report: expected }));
         }
 
@@ -140,7 +142,7 @@ mod tests {
 
         #[test]
         fn records_operations_and_sends_scripted_progress() {
-            let report = OperationReport { items_done: 3, failures: Vec::new() };
+            let report = OperationReport { items_done: 3, failures: Vec::new(), dry_run: false };
             let operations =
                 RecordingOperations::new().answering(Ok(report.clone())).with_progress(vec![step(1), step(2)]);
             let mut progress = Vec::new();
@@ -159,7 +161,7 @@ mod tests {
 
             let result = operations.run(&make_folder(), &CancelToken::new(), &mut Vec::new());
 
-            assert_eq!(result, Ok(OperationReport { items_done: 0, failures: Vec::new() }));
+            assert_eq!(result, Ok(OperationReport { items_done: 0, failures: Vec::new(), dry_run: false }));
         }
     }
 }

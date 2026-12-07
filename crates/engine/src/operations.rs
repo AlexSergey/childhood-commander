@@ -106,7 +106,7 @@ pub(crate) fn shut_down(state: &mut State) {
 fn failed(items_done: u64) -> OperationError {
     OperationError::Failed {
         reason: CommandError::Internal.text(),
-        report: OperationReport { items_done, failures: Vec::new() },
+        report: OperationReport { items_done, failures: Vec::new(), dry_run: false },
     }
 }
 
@@ -319,7 +319,7 @@ mod tests {
     }
 
     fn report(items_done: u64) -> OperationReport {
-        OperationReport { items_done, failures: Vec::new() }
+        OperationReport { items_done, failures: Vec::new(), dry_run: false }
     }
 
     /// An operations port that moves the clock after each of its steps.

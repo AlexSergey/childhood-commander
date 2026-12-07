@@ -4,19 +4,21 @@ What every part is tested with, and the bars it must pass. Set up by plan
 [001](./plans/001-repository-setup/readme.md), ported from the reference project's setup; this page grows with each
 plan that adds tests.
 
-Measured on 2026-12-06 at the last commit of plan [008](./plans/008-depth-and-settings/readme.md): 625 Rust tests (17 of
-them in `commander-e2e`), Rust line coverage 96.9 % (regions 96.9 %, functions 94.6 %); 494 UI unit tests in 47 files,
-99.4 % lines, 95.1 % branches, 100 % functions, 99.5 % statements; 140 Playwright tests (70 tests in each of 2
-browsers); 75 tests of the repository scripts. At the end of plan [003](./plans/003-base-ui/readme.md): 603 Rust tests,
-375 UI unit tests, 84 Playwright tests, 75 tests of the scripts; at the end of plan
-[002](./plans/002-base-architecture/readme.md): 475 Rust tests, 178 UI unit tests, 24 Playwright tests, 74 tests of the
-scripts.
+Measured on 2026-12-07 at the last commit of plan [004](./plans/004-sandbox/readme.md): 817 Rust tests (26 of them
+in `commander-e2e`), Rust line coverage 96.9 % (regions 96.4 %, functions 94.6 %); 504 UI unit tests in 48 files,
+99.4 % lines, 95.2 % branches, 100 % functions, 99.5 % statements; 158 Playwright tests (79 tests in each of 2
+browsers); 85 tests of the repository scripts. At the end of plan [008](./plans/008-depth-and-settings/readme.md):
+625 Rust tests, 494 UI unit tests, 140 Playwright tests, 75 tests of the scripts; at the end of plan
+[003](./plans/003-base-ui/readme.md): 603 Rust tests, 375 UI unit tests, 84 Playwright tests, 75 tests of the scripts;
+at the end of plan [002](./plans/002-base-architecture/readme.md): 475 Rust tests, 178 UI unit tests, 24 Playwright
+tests, 74 tests of the scripts.
 
 ## Bars
 
-- **Coverage ≥ 90 %**: lines in the Rust crates (`cargo llvm-cov`, `app/tauri/src/main.rs` excluded); lines, branches,
-  functions and statements in the UI (Vitest; `src/main.tsx`, `src/ipc/mock.ts`, `src/test/`, the tests and the
-  generated files excluded). The pre-push hook and CI fail under it.
+- **Coverage ≥ 90 %**: lines in the Rust crates (`cargo llvm-cov`, `app/tauri/src/main.rs` and
+  `crates/sandbox/src/main.rs` excluded); lines, branches, functions and statements in the UI (Vitest;
+  `src/main.tsx`, `src/ipc/mock.ts`, `src/test/`, the tests and the generated files excluded). The pre-push hook and
+  CI fail under it.
 - **Negative cases first, then positive ones**, in separate blocks: what a function must refuse or leave alone (a path
   that climbs out of the root, a file before a folder, a core that does not answer) comes before what it must do.
 - **Deterministic**: no wall clock, no network, no real home folder. Every test that touches files runs on a fixture
@@ -37,6 +39,7 @@ scripts.
 | IPC bindings   | the TypeScript types of the IPC match the Rust types          | `app/tauri/tests/bindings.rs` (ts-rs)   | —                                          |
 | UI e2e         | the user flows of the interface, on a mocked core             | —                                       | Playwright on the Vite build, mocked IPC   |
 | Visual         | the screens did not change unnoticed                          | —                                       | Playwright screenshots, ≤ 50 pixels differ |
+| Sandbox cases  | every case of every case file holds on the real composition   | `crates/e2e/tests/sandboxes.rs`         | `app/ui/e2e/sandboxes.spec.ts`             |
 
 The full app (WebView + Rust) cannot be driven by WebDriver on macOS (`tauri-driver` supports Linux and Windows only),
 so the UI e2e run against the web build with the Tauri IPC mocked, and the core e2e cover the Rust side end to end.
@@ -58,12 +61,17 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   16 baseline lacks (`color-mix()`, nesting, `@property`, `@starting-style`, `linear()` easing, an unprefixed
   `backdrop-filter`) and on motion that lays the page out again or transitions `all`; its rules are
   `src/test/css-rules.ts`, the parsing `src/test/css.ts`. Container queries are allowed.
+- **`fixtures/sandboxes/`** holds the case files (`<feature>.toml`), their golden reports (`golden/<feature>.txt`)
+  and the core's answers the UI plays (`golden/<feature>.json`), see "Sandboxes".
 - **Property tests**: `crates/core/src/entry.rs` holds that `sort_for_panel` gives the same order whatever the input
   order (proptest).
 - **`crates/testing`** (`commander-testing`) — shared test helpers, a dev dependency only:
   - `FixtureTree::build(&[Node::Folder("a"), Node::File("a/b.bin", size)])` builds a tree in a new temporary folder,
     removed when dropped. A file is written sparse, so a large size costs no disk. A path must be relative and made of
     plain names; one that is absolute, empty or climbs out of the root is refused.
+  - `TreeSnapshot::take(root)` — a tree as it is on disk (each entry's kind, size, mode, modification time, link
+    target and, up to 64 KiB, its bytes), never following a link, an unreadable folder recorded as such; `diff` names
+    each path that differs, `+`, `-` or `~` first.
   - `tree_report(root)` — a deterministic plain-text listing of a tree, one line per entry (`folder <path>/`,
     `file <path> <size>`, `link <path>`), each folder's entries in the panel's order; links are listed, never
     followed.
@@ -95,10 +103,10 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   `000` refused while the panel stays, the zones listed; compared with `fixtures/golden/browse-down-up.txt`,
   `browse-ancestor.txt`, `browse-window.txt` and `browse-open-failed.txt`. Run with `--no-capture`, it prints the size
   of one `PanelChanged` (8 605 bytes of JSON for 64 rows of 1 001).
-- **Key checks** (localization): the core's check of its catalog and dictionaries lives in `commander-core`; the UI's
-  is `app/ui/src/i18n/keys.test.ts` — every key of `locales/en.json` is used in the source and every `'ui.…'` literal
-  is in it, and each other `locales/*.json` passes `checkTranslation` (`src/test/translations.ts`): known keys only,
-  English's placeholders.
+- **Key checks** (localization): the core's check of its catalog and dictionaries lives in `commander-core`; the
+  UI's is `app/ui/src/i18n/keys.test.ts` — every key of `locales/en.json` is used in the source and every `'ui.…'`
+  literal is in it, and each other `locales/*.json` passes `checkTranslation` (`src/test/translations.ts`): known
+  keys only, English's placeholders.
 - **`fixtures/golden/`** — the expected reports.
 - **`app/tauri/tests/bindings.rs`** — every type the IPC carries is rendered by ts-rs and compared byte for byte with
   `app/ui/src/ipc/bindings.generated.ts`.
@@ -129,16 +137,58 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   `e2e/screenshots/<spec>/<theme>/<name>-<project>.png` (`demo.spec.ts/modern/`); the smoke spec, which draws no theme
   of its own, omits the theme's folder. At most 50 pixels may differ, which absorbs anti-aliasing, not a changed word.
 
+## Sandboxes
+
+A sandbox is a folder of real files made for trying a feature by hand, with a checklist of what to try and what to see.
+Development only; the app never depends on it.
+
+- **Case files**: `fixtures/sandboxes/<feature>.toml`, one per feature. Negative cases come first, then positive ones.
+  Every path is under `home/`. A case file is read and checked before anything is written: no unknown key, no path that
+  climbs out, no link that points out of the sandbox, no feature name that is not kebab-case. The test
+  `every_case_file_of_the_repository_is_valid` reads each of them.
+- **The sandbox folder**: `sandbox/<feature>/` at the repository's root (git-ignored) holds the marker
+  `.commander-sandbox`, `home/` (the folder the app is pointed at), `home/.Trash/`, `EXPECTED.md` (the checklist made
+  from the case file) and `.commander-data/`.
+- **The generator**: `npm run sandbox -- <feature|all>`, run at the repository's root. It tops up and never removes or
+  overwrites: what is already there is kept and listed as `kept`. A fresh start is `rm -rf sandbox/<feature>`, after
+  `chmod -R u+rwx sandbox/<feature>` when a case made a `0o000` folder. Its tests run on temporary folders only.
+- **Trying a feature by hand**: `npm run dev:sandbox -- <feature>` tops the sandbox up and starts the app inside it;
+  follow the sandbox's `EXPECTED.md`. A folder path works too when it holds the marker.
+- **Every case, run**: `crates/e2e/tests/sandboxes.rs` runs every case of every case file, each in its own temporary
+  folder holding the sandbox and an outside canary (`outside/canary.txt`). The case file is generated into it, the app
+  is composed by `commander_app::compose` in sandbox mode on the fixed `Probe` of the e2e tests and a `FakeClock`, and
+  the steps are played through the engine's commands, each entry found by its name in the panel's rows. After each
+  step the runner waits for the step's end, then for a barrier (the active panel activated again): every event before
+  it is a line of the report. `TreeSnapshot` (`commander-testing`) records the tree before and after, never following
+  a link: a negative case leaves the sandbox byte for byte unchanged, every `after` must hold and nothing outside the
+  sandbox may change. A folder of mode `0o000` is given `0o700` back by a guard before the temporary folder goes (a
+  mode change, never a removal); run as root, which reads such a folder, the `panels` test is skipped. The report is
+  compared with `fixtures/sandboxes/golden/<feature>.txt`, rewritten by `UPDATE_GOLDEN=1 npm run test:e2e:core`, and
+  `every_case_file_has_its_test` fails for a case file the runner does not run.
+- **The UI plays the same cases**: the same run writes `fixtures/sandboxes/golden/<feature>.json` (compared like the
+  report, left alone by Prettier through `.prettierignore`): per case its actions and keymap, the rows of every folder
+  a panel showed (no entry id, no selection), and per step the panel's folder after it, its events but
+  `panel-changed`, and its refusal; a golden holding a path of the machine fails the case. `app/ui/e2e/sandbox-cases.ts`
+  reads these files and turns each case into the answers of the mocked core (`inSequence` in `core-mock.ts` answers a
+  command by each answer in turn); `app/ui/e2e/sandboxes.spec.ts` plays every case as a person would (a click, a
+  double click, `Backspace`, `Space`, the action bar's button) and checks that what the core answered is on the screen.
+  One set of cases for the core and the screen, with no TOML reader in Node.
+- **The rule**: every module the app registers (`commander_app::module_ids()`) and every feature of the core with
+  behaviour a person can try (`CORE_FEATURES` in `sandboxes.rs`, now `panels`) has its case file.
+  `missing_case_files` lists the registered modules without one, `unknown_case_files` the case files of a feature that
+  is neither a module nor in `CORE_FEATURES`; the test `every_registered_module_has_a_case_file` fails for either.
+
 ## Golden files and generated bindings
 
 A golden file or a generated file is never edited by hand. Its test compares it byte for byte; the environment
 variable rewrites it, and the diff is reviewed before it is committed, like code.
 
-| What               | Rewritten by                                                           |
-| ------------------ | ---------------------------------------------------------------------- |
-| `fixtures/golden/` | `UPDATE_GOLDEN=1 npm run test:e2e:core`                                |
-| IPC bindings       | `UPDATE_BINDINGS=1 cargo nextest run -p commander-app --test bindings` |
-| Screenshots        | `npm run test:e2e:update --workspace app/ui`; look at every new image  |
+| What                         | Rewritten by                                                           |
+| ---------------------------- | ---------------------------------------------------------------------- |
+| `fixtures/golden/`           | `UPDATE_GOLDEN=1 npm run test:e2e:core`                                |
+| `fixtures/sandboxes/golden/` | `UPDATE_GOLDEN=1 npm run test:e2e:core`                                |
+| IPC bindings                 | `UPDATE_BINDINGS=1 cargo nextest run -p commander-app --test bindings` |
+| Screenshots                  | `npm run test:e2e:update --workspace app/ui`; look at every new image  |
 
 Prettier and ESLint skip `*.generated.ts`, so the file stays exactly what ts-rs writes. CI runs the UI e2e with
 `--ignore-snapshots`: the runner's macOS draws text a few pixels differently from the Mac the baselines were taken on,
@@ -154,17 +204,19 @@ so screenshots are compared only on the developer's Mac.
 
 ## Commands
 
-| Command                        | Runs                                                                         |
-| ------------------------------ | ---------------------------------------------------------------------------- |
-| `npm test`                     | Rust tests, UI unit tests, the repository scripts' tests                     |
-| `npm run test:rust`            | `cargo nextest run --workspace --locked`                                     |
-| `npm run test:ui`              | `vitest run` in `app/ui`                                                     |
-| `npm run test:scripts`         | `node --test scripts/*.test.ts`                                              |
-| `npm run test:cov`             | Rust and UI tests with coverage and the 90 % floors (reports in `coverage/`) |
-| `npm run test:e2e`             | `crates/e2e` and the Playwright suite                                        |
-| `npm run test:e2e:core`        | `cargo nextest run -p commander-e2e --locked`                                |
-| `npm run test:e2e:ui`          | Playwright (needs `npx playwright install webkit chromium` once)             |
-| `cargo nextest run -p <crate>` | one crate                                                                    |
+| Command                                  | Runs                                                                         |
+| ---------------------------------------- | ---------------------------------------------------------------------------- |
+| `npm test`                               | Rust tests, UI unit tests, the repository scripts' tests                     |
+| `npm run test:rust`                      | `cargo nextest run --workspace --locked`                                     |
+| `npm run test:ui`                        | `vitest run` in `app/ui`                                                     |
+| `npm run test:scripts`                   | `node --test scripts/*.test.ts`                                              |
+| `npm run test:cov`                       | Rust and UI tests with coverage and the 90 % floors (reports in `coverage/`) |
+| `npm run test:e2e`                       | `crates/e2e` and the Playwright suite                                        |
+| `npm run test:e2e:core`                  | `cargo nextest run -p commander-e2e --locked`                                |
+| `npm run test:e2e:ui`                    | Playwright (needs `npx playwright install webkit chromium` once)             |
+| `npm run sandbox -- <feature\|all>`      | writes `sandbox/<feature>` from its case file                                |
+| `npm run dev:sandbox -- <feature\|path>` | the app inside a sandbox                                                     |
+| `cargo nextest run -p <crate>`           | one crate                                                                    |
 
-Not set up yet: benches, performance specs, accessibility specs, sandboxes and the UI gallery
+Not set up yet: benches, performance specs, accessibility specs and the UI gallery
 ([`deferred/`](./deferred/)).

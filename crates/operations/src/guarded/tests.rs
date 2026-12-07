@@ -1,0 +1,236 @@
+use std::fs;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use commander_core::{
+    CancelToken, DeleteMode, Location, Operation, OperationError, OperationProgress, OperationReport, Operations,
+    SANDBOX_MARKER, Timestamp, ZoneId,
+};
+use commander_testing::RecordingOperations;
+
+use super::{GuardedOperations, each_path};
+use crate::test_sandbox::{TestSandbox, test_sandbox};
+use crate::{DryRun, JsonlRunLog, OperationKind, Reach, ReachError, RunId, WouldBe};
+
+fn at(path: PathBuf) -> Location {
+    Location { zone: ZoneId::new(1), path }
+}
+
+fn guarded(reach: Reach) -> (GuardedOperations, Arc<RecordingOperations>) {
+    let executor = Arc::new(RecordingOperations::new());
+    let port: Arc<dyn Operations> = Arc::<RecordingOperations>::clone(&executor);
+    (GuardedOperations::new(reach, port), executor)
+}
+
+fn in_sandbox(sandbox: &TestSandbox) -> (GuardedOperations, Arc<RecordingOperations>) {
+    guarded(Reach::Sandbox(sandbox.root.clone()))
+}
+
+/// A dry run whose log is `<tree>/logs/run-1-1.jsonl`, returned with the log's path.
+fn dry_run(sandbox: &TestSandbox) -> (GuardedOperations, Arc<RecordingOperations>, PathBuf) {
+    let folder = sandbox.root.path().with_file_name("logs");
+    let log = JsonlRunLog::create(&folder, &RunId::new(Timestamp::from_secs(1), 1)).unwrap();
+    let path = log.path().to_path_buf();
+    let (operations, executor) = guarded(Reach::DryRun(DryRun::new(Some(log), |_| {})));
+    (operations, executor, path)
+}
+
+fn run(operations: &GuardedOperations, operation: &Operation) -> Result<OperationReport, OperationError> {
+    operations.run(operation, &CancelToken::new(), &mut Vec::new())
+}
+
+fn copy(from: PathBuf, to: PathBuf) -> Operation {
+    Operation::Copy { items: vec![at(from)], to: at(to) }
+}
+
+fn refused(error: &ReachError) -> Result<OperationReport, OperationError> {
+    Err(OperationError::Refused { reason: error.text() })
+}
+
+/// Gives a folder its mode back when the test ends, so the temporary tree can be removed.
+struct Mode(PathBuf);
+
+impl Drop for Mode {
+    fn drop(&mut self) {
+        let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+    }
+}
+
+mod negative {
+    use super::*;
+
+    #[test]
+    fn a_sandbox_refuses_an_item_outside_and_never_calls_the_executor() {
+        let sandbox = test_sandbox();
+        let outside = sandbox.root.path().with_file_name("outside");
+        fs::create_dir(&outside).unwrap();
+        fs::write(outside.join("a.txt"), "outside").unwrap();
+        let (operations, executor) = in_sandbox(&sandbox);
+
+        let result = run(&operations, &copy(outside.join("a.txt"), sandbox.path("home")));
+
+        assert_eq!(result, refused(&ReachError::OutsideSandbox { path: outside.join("a.txt") }));
+        assert_eq!(executor.recorded(), Vec::new());
+        assert_eq!(fs::read_to_string(outside.join("a.txt")).unwrap(), "outside");
+    }
+
+    #[test]
+    fn a_sandbox_refuses_a_destination_through_a_link() {
+        let sandbox = test_sandbox();
+        symlink(sandbox.path("home/docs"), sandbox.path("home/via")).unwrap();
+        let (operations, executor) = in_sandbox(&sandbox);
+
+        let result = run(&operations, &copy(sandbox.path("home/a.txt"), sandbox.path("home/via")));
+
+        let error = ReachError::ThroughLink { path: sandbox.path("home/via/a.txt"), link: sandbox.path("home/via") };
+        assert_eq!(result, refused(&error));
+        assert_eq!(executor.recorded(), Vec::new());
+    }
+
+    #[test]
+    fn a_lost_marker_refuses_the_next_operation() {
+        let sandbox = test_sandbox();
+        let (operations, executor) = in_sandbox(&sandbox);
+        fs::rename(sandbox.path(SANDBOX_MARKER), sandbox.tree.root().join("moved-marker")).unwrap();
+
+        let first = run(&operations, &copy(sandbox.path("home/a.txt"), sandbox.path("home/docs")));
+        let second = run(&operations, &Operation::MakeFolder { parent: at(sandbox.path("home")), name: "new".into() });
+
+        assert_eq!(first, refused(&ReachError::Marker));
+        assert_eq!(second, refused(&ReachError::Marker));
+        assert_eq!(executor.recorded(), Vec::new());
+    }
+
+    #[test]
+    fn a_copy_without_a_destination_name_is_not_plain() {
+        let nameless = WouldBe { act: OperationKind::Copy, from: Some(PathBuf::from("/")), to: None };
+
+        let result = each_path(&nameless, |_, _| Ok(()));
+
+        assert_eq!(result, Err(ReachError::NotPlain { path: PathBuf::from("/") }));
+    }
+
+    #[test]
+    fn a_sandbox_refuses_a_copy_of_the_file_system_root() {
+        let sandbox = test_sandbox();
+        let (operations, executor) = in_sandbox(&sandbox);
+
+        let result = run(&operations, &copy(PathBuf::from("/"), sandbox.path("home/docs")));
+
+        assert!(matches!(result, Err(OperationError::Refused { .. })));
+        assert_eq!(executor.recorded(), Vec::new());
+    }
+
+    #[test]
+    fn a_dry_run_never_calls_the_executor() {
+        let sandbox = test_sandbox();
+        let (operations, executor, _log) = dry_run(&sandbox);
+        let cancel = CancelToken::new();
+        cancel.cancel();
+        let mut progress: Vec<OperationProgress> = Vec::new();
+
+        let operation = copy(sandbox.path("home/a.txt"), sandbox.path("home/docs"));
+        let result = operations.run(&operation, &cancel, &mut progress);
+
+        assert_eq!(result, Ok(OperationReport { items_done: 0, failures: Vec::new(), dry_run: true }));
+        assert_eq!(executor.recorded(), Vec::new());
+        assert_eq!(progress, Vec::new());
+    }
+
+    #[test]
+    fn a_dry_run_lists_each_refusal_as_a_failure() {
+        let sandbox = test_sandbox();
+        symlink(sandbox.path("home/docs"), sandbox.path("home/via")).unwrap();
+        let locked = sandbox.path("home/locked");
+        fs::create_dir(&locked).unwrap();
+        fs::write(locked.join("c.txt"), "c").unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        let _restore = Mode(locked.clone());
+        if fs::read_dir(&locked).is_ok() {
+            println!("skipped: root reads a folder of mode 000");
+            return;
+        }
+        let (operations, executor, log) = dry_run(&sandbox);
+        let items = ["home/gone.txt", "home/via/b.txt", "home/locked/c.txt", "home/a.txt"];
+        let delete = Operation::Delete {
+            items: items.iter().map(|item| at(sandbox.path(item))).collect(),
+            mode: DeleteMode::Trash,
+        };
+
+        let result = run(&operations, &delete);
+
+        let failures = vec![
+            ReachError::Missing { path: sandbox.path("home/gone.txt") }.text(),
+            ReachError::ThroughLink { path: sandbox.path("home/via/b.txt"), link: sandbox.path("home/via") }.text(),
+            ReachError::Unreadable { path: locked.join("c.txt"), kind: std::io::ErrorKind::PermissionDenied }.text(),
+        ];
+        assert_eq!(result, Ok(OperationReport { items_done: 0, failures, dry_run: true }));
+        assert_eq!(executor.recorded(), Vec::new());
+        let text = fs::read_to_string(log).unwrap();
+        let line: serde_json::Value = serde_json::from_str(text.trim_end()).unwrap();
+        let act = |item: &str, check: &str, reason: Option<&str>| {
+            let mut act = serde_json::json!({
+                "act": "trash",
+                "from": sandbox.path(item).to_string_lossy(),
+                "check": check,
+            });
+            if let Some(reason) = reason {
+                act["reason"] = reason.into();
+            }
+            act
+        };
+        assert_eq!(
+            line,
+            serde_json::json!({
+                "seq": 1,
+                "operation": "trash",
+                "acts": [
+                    act(items[0], "refused", Some("missing")),
+                    act(items[1], "refused", Some("through-link")),
+                    act(items[2], "refused", Some("unreadable")),
+                    act(items[3], "ok", None),
+                ],
+            })
+        );
+    }
+}
+
+mod positive {
+    use super::*;
+
+    #[test]
+    fn a_sandbox_hands_an_admitted_operation_to_the_executor() {
+        let sandbox = test_sandbox();
+        let answer = Ok(OperationReport { items_done: 7, failures: Vec::new(), dry_run: false });
+        let executor = Arc::new(RecordingOperations::new().answering(answer.clone()));
+        let port: Arc<dyn Operations> = Arc::<RecordingOperations>::clone(&executor);
+        let operations = GuardedOperations::new(Reach::Sandbox(sandbox.root.clone()), port);
+        let operation = copy(sandbox.path("home/a.txt"), sandbox.path("home/docs"));
+
+        let result = run(&operations, &operation);
+
+        assert_eq!(result, answer);
+        assert_eq!(executor.recorded(), vec![operation]);
+    }
+
+    #[test]
+    fn a_dry_run_logs_each_operation_and_reports_dry_run() {
+        let sandbox = test_sandbox();
+        let (operations, executor, log) = dry_run(&sandbox);
+        let make = Operation::MakeFolder { parent: at(sandbox.path("home")), name: "new".to_owned() };
+        let relocate =
+            Operation::Move { items: vec![at(sandbox.path("home/a.txt"))], to: at(sandbox.path("home/docs")) };
+
+        let first = run(&operations, &make);
+        run(&operations, &relocate).unwrap();
+
+        assert_eq!(first, Ok(OperationReport { items_done: 0, failures: Vec::new(), dry_run: true }));
+        assert_eq!(executor.recorded(), Vec::new());
+        let text = fs::read_to_string(log).unwrap();
+        let lines: Vec<serde_json::Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!((lines[0]["seq"].as_u64(), lines[1]["seq"].as_u64()), (Some(1), Some(2)));
+        assert_eq!((&lines[0]["operation"], &lines[1]["operation"]), (&"make-folder".into(), &"move".into()));
+    }
+}

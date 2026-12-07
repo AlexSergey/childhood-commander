@@ -408,6 +408,7 @@ dependencies = [
  "commander-core",
  "commander-engine",
  "commander-module-demo",
+ "commander-operations",
  "commander-store",
  "commander-system",
  "commander-testing",
@@ -432,12 +433,16 @@ dependencies = [
 name = "commander-e2e"
 version = "0.1.0"
 dependencies = [
+ "commander-app",
  "commander-core",
  "commander-engine",
  "commander-module-demo",
+ "commander-operations",
+ "commander-sandbox",
  "commander-store",
  "commander-system",
  "commander-testing",
+ "serde",
  "serde_json",
 ]
 
@@ -456,6 +461,28 @@ version = "0.1.0"
 dependencies = [
  "commander-core",
  "commander-testing",
+]
+
+[[package]]
+name = "commander-operations"
+version = "0.1.0"
+dependencies = [
+ "commander-core",
+ "commander-testing",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "commander-sandbox"
+version = "0.1.0"
+dependencies = [
+ "commander-core",
+ "commander-testing",
+ "serde",
+ "thiserror 2.0.21",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]

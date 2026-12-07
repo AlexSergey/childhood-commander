@@ -69,11 +69,23 @@ export const plainKit = {
       <span>{entry.size}</span>
     </li>
   ),
-  Frame: ({ actionBar, left, notice, operation, right, settings, settingsButton, title, views }): ReactElement => {
+  Frame: ({
+    actionBar,
+    banner,
+    left,
+    notice,
+    operation,
+    right,
+    settings,
+    settingsButton,
+    title,
+    views,
+  }): ReactElement => {
     const covered = settings !== null;
 
     return (
       <div data-testid="kit-plain">
+        {banner === null ? null : <p role="note">{banner}</p>}
         <div hidden={covered}>{actionBar}</div>
         <h1>{title}</h1>
         <button aria-pressed={settingsButton.pressed} onClick={settingsButton.press} type="button">

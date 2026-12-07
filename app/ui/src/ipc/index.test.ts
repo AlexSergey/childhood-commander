@@ -64,7 +64,7 @@ describe('ipc', () => {
     it('sends each command under its Rust name with its arguments', async () => {
       mockCore({
         activatePanel: () => null,
-        appInfo: () => ({ name: 'n', version: 'v' }),
+        appInfo: () => ({ build: { kind: 'release' }, name: 'n', version: 'v' }),
         cancelOperation: () => null,
         closeView: () => null,
         getDictionary: () => ({}),

@@ -1,6 +1,6 @@
 # 008 — The reference look and the settings screen: design
 
-**Status:** ✅ approved · **Version:** 0.2.0 · **Date:** 2026-12-06 · **Modules:** ui, core, engine, app, docs
+**Status:** ✔️ done · **Version:** 0.2.0 · **Date:** 2026-12-06 · **Modules:** ui, core, engine, app, docs
 
 ## Intent
 

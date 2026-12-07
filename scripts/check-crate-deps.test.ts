@@ -87,6 +87,10 @@ describe('findViolations', () => {
       assert.equal(check(crate('commander-operations', [normal('commander-store')])).length, 1);
     });
 
+    it('refuses the sandbox crate depending on the engine', () => {
+      assert.equal(check(crate('commander-sandbox', [normal('commander-engine')])).length, 1);
+    });
+
     it('refuses engine depending on system', () => {
       assert.equal(check(crate('commander-engine', [normal('commander-system')])).length, 1);
     });
@@ -185,6 +189,10 @@ describe('findViolations', () => {
 
     it('allows operations on core and macos', () => {
       assert.deepEqual(check(crate('commander-operations', [normal('commander-core'), normal('commander-macos')])), []);
+    });
+
+    it('allows the sandbox crate on the core', () => {
+      assert.deepEqual(check(crate('commander-sandbox', [normal('commander-core')])), []);
     });
 
     it('allows commander-testing as a dev-dependency anywhere', () => {

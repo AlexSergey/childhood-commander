@@ -4,15 +4,15 @@ import type { EntryView, Event, PanelId, PanelView, Refusal } from '../src/ipc/b
 
 import { type CommandKey, COMMANDS } from '../src/ipc';
 
-type Answers = Partial<Readonly<Record<Exclude<CommandKey, 'subscribe'>, unknown>>>;
-
 // An answer with a script: the events the core pushes after it, or the refusal it rejects with.
-type Scripted = {
+export type Scripted = {
   readonly answer: unknown;
   readonly pushes: readonly Event[];
   readonly refusal: null | Refusal;
   readonly scripted: true;
 };
+
+type Answers = Partial<Readonly<Record<Exclude<CommandKey, 'subscribe'>, unknown>>>;
 
 /** A command the core answers and then pushes events after, as the real core does (`answering(answer, events)`). */
 export const answering = (answer: unknown, pushes: readonly Event[]): Scripted => ({
@@ -21,6 +21,11 @@ export const answering = (answer: unknown, pushes: readonly Event[]): Scripted =
   refusal: null,
   scripted: true,
 });
+
+export type Sequenced = { readonly sequence: readonly Scripted[]; readonly sequenced: true };
+
+/** A command answered by each answer in turn; once they are used up, the last one again. */
+export const inSequence = (...answers: readonly Scripted[]): Sequenced => ({ sequence: answers, sequenced: true });
 
 /** A command the core refuses with its code and text. */
 export const refusing = (refusal: Refusal): Scripted => ({ answer: null, pushes: [], refusal, scripted: true });
@@ -64,6 +69,7 @@ export const mockCore = async (page: Page, answers: Answers): Promise<void> => {
       let nextCallback = 1;
       let channelId: number | undefined;
       let index = 0;
+      const turns = new Map<string, number>();
       const recorded: { args: unknown; command: string }[] = [];
 
       const deliver = (event: unknown): void => {
@@ -92,11 +98,22 @@ export const mockCore = async (page: Page, answers: Answers): Promise<void> => {
               return Promise.reject(new Error(`The core has no answer for "${command}"`));
             }
 
-            const answer = byCommand[command] as
+            type Script = { answer: unknown; pushes: unknown[]; refusal: unknown; scripted: true };
+
+            const given = byCommand[command] as
               | null
+              | Script
               | undefined
-              | { answer: unknown; pushes: unknown[]; refusal: unknown; scripted: true }
-              | { panel: string; view: { total: number }; windowed: true };
+              | { panel: string; view: { total: number }; windowed: true }
+              | { sequence: Script[]; sequenced: true };
+            let answer = given;
+
+            if (typeof given === 'object' && given !== null && 'sequenced' in given) {
+              const turn = turns.get(command) ?? 0;
+
+              turns.set(command, turn + 1);
+              answer = given.sequence[Math.min(turn, given.sequence.length - 1)];
+            }
 
             if (typeof answer === 'object' && answer !== null && 'windowed' in answer) {
               const { count, first, panel } = (args ?? {}) as unknown as {

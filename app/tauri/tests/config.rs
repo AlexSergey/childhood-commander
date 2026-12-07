@@ -17,6 +17,11 @@ mod support {
         read(file)
     }
 
+    /// The value of `"identifier": "…"` in the Tauri config `file`.
+    pub(crate) fn identifier(file: &str) -> String {
+        between(&config(file), "\"identifier\": \"", "\"").to_owned()
+    }
+
     /// The part of `text` after the first `start` and before the first `end` that follows it.
     fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
         let (_, rest) = text.split_once(start).expect("the start marker is present");
@@ -136,5 +141,17 @@ mod negative {
         let core: Vec<String> = commander_core::THEMES.iter().map(|theme| (*theme).to_owned()).collect();
 
         assert_eq!(ui_themes(), core);
+    }
+}
+
+#[cfg(test)]
+mod positive {
+    use crate::support::identifier;
+
+    #[test]
+    fn the_development_identifier_is_the_release_one_dot_dev() {
+        let release = identifier("tauri.conf.json");
+
+        assert_eq!(identifier("tauri.dev.conf.json"), format!("{release}.dev"));
     }
 }

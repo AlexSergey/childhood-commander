@@ -1,0 +1,1444 @@
+{
+  "feature": "panels",
+  "now": 1700000000,
+  "cases": [
+    {
+      "name": "a folder that cannot be read keeps the panel where it was",
+      "kind": "negative",
+      "actions": [
+        {
+          "id": "demo.peek",
+          "applies": "entry",
+          "key": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "name": {
+            "key": "demo.action.peek.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.peek.description",
+            "args": {}
+          }
+        }
+      ],
+      "keymap": [
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "previous"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "next"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Home",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "first"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "End",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "last"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-up"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-down"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Enter",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": "Tab",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "switch-panel"
+          }
+        },
+        {
+          "chord": {
+            "key": "Space",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "toggle-select"
+          }
+        },
+        {
+          "chord": {
+            "key": "Backspace",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": ",",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-settings"
+          }
+        },
+        {
+          "chord": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "run-action",
+            "action": "demo.peek"
+          }
+        }
+      ],
+      "folders": {
+        "home": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": null,
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": ".Trash",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": true,
+            "extension": null
+          },
+          {
+            "name": "inner",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "locked",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "projects",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "sorted-a",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "sorted-b",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "a-sorted.txt",
+            "kind": "file",
+            "size": 1,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "big.bin",
+            "kind": "file",
+            "size": 2147483648,
+            "modified": 1699740800,
+            "hidden": false,
+            "extension": "bin"
+          },
+          {
+            "name": "c-sorted.txt",
+            "kind": "file",
+            "size": 1,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "old.txt",
+            "kind": "file",
+            "size": 3,
+            "modified": 1665440000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "locked",
+          "folder": "home",
+          "events": [
+            {
+              "type": "open-failed",
+              "panel": "left",
+              "reason": {
+                "key": "core.source.permission-denied",
+                "args": {}
+              }
+            }
+          ],
+          "refusal": null
+        }
+      ]
+    },
+    {
+      "name": "the parent row cannot be selected",
+      "kind": "negative",
+      "actions": [
+        {
+          "id": "demo.peek",
+          "applies": "entry",
+          "key": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "name": {
+            "key": "demo.action.peek.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.peek.description",
+            "args": {}
+          }
+        }
+      ],
+      "keymap": [
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "previous"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "next"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Home",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "first"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "End",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "last"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-up"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-down"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Enter",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": "Tab",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "switch-panel"
+          }
+        },
+        {
+          "chord": {
+            "key": "Space",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "toggle-select"
+          }
+        },
+        {
+          "chord": {
+            "key": "Backspace",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": ",",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-settings"
+          }
+        },
+        {
+          "chord": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "run-action",
+            "action": "demo.peek"
+          }
+        }
+      ],
+      "folders": {
+        "home": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": null,
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": ".Trash",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": true,
+            "extension": null
+          },
+          {
+            "name": "inner",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "locked",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "projects",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "sorted-a",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "sorted-b",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "a-sorted.txt",
+            "kind": "file",
+            "size": 1,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "big.bin",
+            "kind": "file",
+            "size": 2147483648,
+            "modified": 1699740800,
+            "hidden": false,
+            "extension": "bin"
+          },
+          {
+            "name": "c-sorted.txt",
+            "kind": "file",
+            "size": 1,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "old.txt",
+            "kind": "file",
+            "size": 3,
+            "modified": 1665440000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ],
+        "home/inner": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": null,
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "inside.txt",
+            "kind": "file",
+            "size": 6,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "inner",
+          "folder": "home/inner",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "select",
+          "panel": "left",
+          "names": [
+            ".."
+          ],
+          "folder": "home/inner",
+          "events": [],
+          "refusal": null
+        }
+      ]
+    },
+    {
+      "name": "folders come before files, each in name order",
+      "kind": "positive",
+      "actions": [
+        {
+          "id": "demo.peek",
+          "applies": "entry",
+          "key": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "name": {
+            "key": "demo.action.peek.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.peek.description",
+            "args": {}
+          }
+        }
+      ],
+      "keymap": [
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "previous"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "next"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Home",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "first"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "End",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "last"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-up"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-down"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Enter",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": "Tab",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "switch-panel"
+          }
+        },
+        {
+          "chord": {
+            "key": "Space",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "toggle-select"
+          }
+        },
+        {
+          "chord": {
+            "key": "Backspace",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": ",",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-settings"
+          }
+        },
+        {
+          "chord": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "run-action",
+            "action": "demo.peek"
+          }
+        }
+      ],
+      "folders": {
+        "home": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": null,
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": ".Trash",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": true,
+            "extension": null
+          },
+          {
+            "name": "inner",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "locked",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "projects",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "sorted-a",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "sorted-b",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "a-sorted.txt",
+            "kind": "file",
+            "size": 1,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "big.bin",
+            "kind": "file",
+            "size": 2147483648,
+            "modified": 1699740800,
+            "hidden": false,
+            "extension": "bin"
+          },
+          {
+            "name": "c-sorted.txt",
+            "kind": "file",
+            "size": 1,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "old.txt",
+            "kind": "file",
+            "size": 3,
+            "modified": 1665440000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": []
+    },
+    {
+      "name": "a folder is opened and left by its parent row",
+      "kind": "positive",
+      "actions": [
+        {
+          "id": "demo.peek",
+          "applies": "entry",
+          "key": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "name": {
+            "key": "demo.action.peek.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.peek.description",
+            "args": {}
+          }
+        }
+      ],
+      "keymap": [
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "previous"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "next"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Home",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "first"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "End",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "last"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-up"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-down"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Enter",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": "Tab",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "switch-panel"
+          }
+        },
+        {
+          "chord": {
+            "key": "Space",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "toggle-select"
+          }
+        },
+        {
+          "chord": {
+            "key": "Backspace",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": ",",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-settings"
+          }
+        },
+        {
+          "chord": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "run-action",
+            "action": "demo.peek"
+          }
+        }
+      ],
+      "folders": {
+        "home": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": null,
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": ".Trash",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": true,
+            "extension": null
+          },
+          {
+            "name": "inner",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "locked",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "projects",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "sorted-a",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "sorted-b",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "a-sorted.txt",
+            "kind": "file",
+            "size": 1,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "big.bin",
+            "kind": "file",
+            "size": 2147483648,
+            "modified": 1699740800,
+            "hidden": false,
+            "extension": "bin"
+          },
+          {
+            "name": "c-sorted.txt",
+            "kind": "file",
+            "size": 1,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "old.txt",
+            "kind": "file",
+            "size": 3,
+            "modified": 1665440000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ],
+        "home/projects": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": null,
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "plan.txt",
+            "kind": "file",
+            "size": 4,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "panel": "right",
+          "name": "projects",
+          "folder": "home/projects",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "parent",
+          "panel": "right",
+          "folder": "home",
+          "events": [],
+          "refusal": null
+        }
+      ]
+    },
+    {
+      "name": "sizes and ages are shown as the case gives them",
+      "kind": "positive",
+      "actions": [
+        {
+          "id": "demo.peek",
+          "applies": "entry",
+          "key": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "name": {
+            "key": "demo.action.peek.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.peek.description",
+            "args": {}
+          }
+        }
+      ],
+      "keymap": [
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "previous"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "next"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Home",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "first"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "End",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "last"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-up"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-down"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Enter",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": "Tab",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "switch-panel"
+          }
+        },
+        {
+          "chord": {
+            "key": "Space",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "toggle-select"
+          }
+        },
+        {
+          "chord": {
+            "key": "Backspace",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": ",",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-settings"
+          }
+        },
+        {
+          "chord": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "run-action",
+            "action": "demo.peek"
+          }
+        }
+      ],
+      "folders": {
+        "home": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": null,
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": ".Trash",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": true,
+            "extension": null
+          },
+          {
+            "name": "inner",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "locked",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "projects",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "sorted-a",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "sorted-b",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "a-sorted.txt",
+            "kind": "file",
+            "size": 1,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "big.bin",
+            "kind": "file",
+            "size": 2147483648,
+            "modified": 1699740800,
+            "hidden": false,
+            "extension": "bin"
+          },
+          {
+            "name": "c-sorted.txt",
+            "kind": "file",
+            "size": 1,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "old.txt",
+            "kind": "file",
+            "size": 3,
+            "modified": 1665440000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "cursor",
+          "panel": "left",
+          "name": "big.bin",
+          "folder": "home",
+          "events": [],
+          "refusal": null
+        }
+      ]
+    }
+  ]
+}

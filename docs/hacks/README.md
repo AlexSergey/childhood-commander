@@ -51,9 +51,11 @@ Every place where the code takes a shortcut or makes a non-obvious decision, and
 
 ## No file operations until plan 005
 
-- **What:** the app plugs `NoOperations` into the engine's operations port; every operation is answered `Unavailable`.
-- **Where:** `app/tauri/src/adapters.rs`, `app/tauri/src/compose.rs`.
-- **Why:** plan 002 creates no operations crate; the real adapter arrives with the file operations in plan 005.
+- **What:** the app plugs `NoOperations` behind `GuardedOperations`; every operation is checked by the reach, then
+  answered `Unavailable` (a dry run is answered by the guard itself).
+- **Where:** `app/tauri/src/adapters.rs`, `app/tauri/src/compose.rs`, `crates/operations/src/guarded.rs`.
+- **Why:** `commander-operations` holds the reach, the dry run, the Trash port and `GuardedOperations`, but not yet
+  the executor (copy, move, delete); it comes with the file operations in plan 005.
 - **If cleaned up:** removing the stand-in leaves the engine without an operations port and the app does not build;
   replacing it earlier needs the single deletion point first.
 

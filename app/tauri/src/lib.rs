@@ -6,31 +6,70 @@ mod adapters;
 mod commands;
 mod compose;
 mod events;
+mod mode;
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 use commander_engine::Engine;
-use commander_store::DataFolder;
 use tauri::{Manager, RunEvent};
 
-use crate::compose::{ComposeError, Paths};
+pub use crate::compose::{ComposeError, Composition, Host, Mode, Paths, compose, module_ids};
+use crate::compose::{Places, compose_choice};
 use crate::events::EventForwarder;
+use crate::mode::{Build, check_identity, choose};
 
-/// Opens the app's data folder at `path`; a path that is a file, a link or relative is refused.
-pub fn open_data_folder(path: PathBuf) -> Result<DataFolder, ComposeError> {
-    Ok(DataFolder::open(path)?)
-}
-
-/// Builds the engine and the event forwarder and hands both to Tauri as state.
+/// Checks the identity, chooses the mode once, composes it and hands the build's mode, the engine and the event
+/// forwarder to Tauri as state. A refused start returns its error: Tauri stops and `main` tells it on stderr.
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    let data_folder = open_data_folder(app.path().app_data_dir()?)?;
+    check_identity(Build::CURRENT, &app.config().identifier)?;
+    let choice = choose(Build::CURRENT, sandbox_variable());
     #[expect(clippy::disallowed_methods, reason = "the one lookup of the home folder (deletion-safety.md)")]
     let home = app.path().home_dir()?;
-    let engine = compose::engine(Paths::macos(data_folder, home))?;
-    let forwarder = EventForwarder::start(engine.subscribe()).map_err(ComposeError::from)?;
-    app.manage(engine);
+    let places = Places::macos(app.path().app_data_dir()?, home, dev_runs_folder());
+    let composition = compose_choice(choice, places, Host::system())?;
+    let forwarder = EventForwarder::start(composition.engine.subscribe()).map_err(ComposeError::from)?;
+    app.manage(composition.build);
+    app.manage(composition.engine);
     app.manage(forwarder);
     Ok(())
+}
+
+/// The sandbox named at the start; only a debug build reads it.
+#[cfg(debug_assertions)]
+fn sandbox_variable() -> Option<OsString> {
+    std::env::var_os(mode::SANDBOX_VARIABLE)
+}
+
+/// A release build never reads the sandbox variable.
+#[cfg(not(debug_assertions))]
+fn sandbox_variable() -> Option<OsString> {
+    None
+}
+
+/// `<repository>/NO_COMMIT/dev-runs`: two folders above `CARGO_MANIFEST_DIR` (`app/tauri`), made canonical because
+/// the run's log refuses a link anywhere above its folder. A repository that cannot be found is told on stderr and
+/// leaves the dry run without a log.
+#[cfg(debug_assertions)]
+fn dev_runs_folder() -> Option<PathBuf> {
+    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let Some(repository) = manifest.ancestors().nth(2) else {
+        compose::tell_no_log(&"the repository is not found");
+        return None;
+    };
+    match std::fs::canonicalize(repository) {
+        Ok(repository) => Some(repository.join("NO_COMMIT").join("dev-runs")),
+        Err(error) => {
+            compose::tell_no_log(&format_args!("the repository is not found: {error}"));
+            None
+        }
+    }
+}
+
+/// A release build writes no dry run's log, and never carries the build machine's paths.
+#[cfg(not(debug_assertions))]
+fn dev_runs_folder() -> Option<PathBuf> {
+    None
 }
 
 /// Builds and runs the app until its window is closed.
@@ -65,21 +104,4 @@ pub fn run() -> Result<(), tauri::Error> {
         }
     });
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    mod negative {
-        use crate::compose::ComposeError;
-        use crate::open_data_folder;
-
-        #[test]
-        fn a_data_folder_that_is_a_file_is_refused() {
-            let tree = commander_testing::FixtureTree::build(&[commander_testing::Node::File("data", 1)]).unwrap();
-
-            let result = open_data_folder(tree.root().join("data"));
-
-            assert!(matches!(result, Err(ComposeError::DataFolder(_))));
-        }
-    }
 }

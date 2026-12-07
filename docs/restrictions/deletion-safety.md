@@ -57,6 +57,21 @@ to be confirmed by the user.
   call through the `ffi` of `commander-macos`, an async file system crate) are held by review; the file-operations
   plan widens the lint and adds a test that only the deletion point deletes.
 
+## A development build writes only inside a sandbox
+
+- **Rule:** a development (debug) build never changes the real disk. Started with `COMMANDER_SANDBOX=<folder>`, it
+  acts only strictly inside the sandbox's `home` (`<folder>/home`) and never on the sandbox's own files (its marker,
+  its data folder, its Trash); started without it, it runs a dry run that checks and logs every operation and does
+  nothing. A folder that is not a valid sandbox stops the start; it never falls back to another mode.
+- **Why:** a development build runs unfinished code; a mistake in it must land on a throw-away tree, never on the
+  developer's own files.
+- **Enforced by (now):** `Reach` in `commander-operations`: its `RealDisk` variant exists only in a release build
+  (`#[cfg(not(debug_assertions))]`), so a debug build cannot even name the real disk; `Reach::Sandbox` admits a path
+  only strictly below the sandbox's `home`, with no link on the way and a valid marker read again before every act.
+  The app composes `GuardedOperations` in front of the executor in every mode (`app/tauri/src/compose.rs`), so no
+  operation reaches the executor without the reach's check; a debug build under the released app's identifier refuses
+  to start (`app/tauri/src/mode.rs`).
+
 ## Tests never touch the real home folder
 
 - **Rule:** a test works on fixture trees it builds in a temporary folder and never on the developer's real home. The
@@ -64,7 +79,8 @@ to be confirmed by the user.
 - **Why:** a test of a destructive operation that reaches the real home can delete the developer's own files.
 - **Enforced by (now):** Clippy `disallowed-methods` in `clippy.toml` forbids `std::env::home_dir` and Tauri's
   `PathResolver::home_dir`; the fixture trees are built by `commander-testing`. That a test never builds a path to the
-  home by other means is held by review.
+  home by other means is held by review. The sandboxes' runner (`crates/e2e/tests/sandboxes.rs`) makes every sandbox
+  in a temporary folder, next to an outside canary it checks unchanged after every case.
 
 ## No administrator rights
 

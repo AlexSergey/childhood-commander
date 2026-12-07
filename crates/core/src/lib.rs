@@ -23,6 +23,7 @@ mod module;
 mod module_texts;
 mod operation;
 mod panel;
+mod sandbox_marker;
 mod settings;
 mod size;
 mod source;
@@ -32,7 +33,7 @@ mod texts;
 mod view;
 mod zone;
 
-pub use app_info::AppInfo;
+pub use app_info::{AppInfo, BuildMode};
 pub use cancel::CancelToken;
 pub use clock::Clock;
 pub use command::{
@@ -57,6 +58,9 @@ pub use operation::{
     ProgressSink,
 };
 pub use panel::{CursorAt, CursorMove, EntryView, ListingState, PanelView, RowWindow, Sort, SortDirection, SortKey};
+pub use sandbox_marker::{
+    MarkerError, SANDBOX_MARKER, SANDBOX_MARKER_LIMIT, SANDBOX_SIGNATURE, SandboxMarker, is_feature_name,
+};
 pub use settings::{
     CoreSection, DEFAULT_THEME, DIVIDER_SETTING, LOCALE_SETTING, ModuleSettings, ResolvedSettings, SYSTEM_LOCALE,
     SchemaError, SettingDescriptor, SettingError, SettingKey, SettingKind, SettingProblem, SettingSection,

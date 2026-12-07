@@ -2,6 +2,7 @@
 
 #![cfg(test)]
 
+#[expect(dead_code, reason = "a shared test module; this crate uses part of it")]
 mod support;
 
 use commander_core::{CommandError, DIVIDER_SETTING, LOCALE_SETTING, SettingUpdate, SettingValue, SettingsFile};

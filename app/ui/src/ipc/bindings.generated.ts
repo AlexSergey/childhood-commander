@@ -11,7 +11,20 @@ name: string,
 /**
  * The version of the workspace the app was built from.
  */
-version: string, };
+version: string, 
+/**
+ * How this build reaches the disk.
+ */
+build: BuildMode, };
+
+/**
+ * How this build reaches the disk, as the window's banner says it.
+ */
+export type BuildMode = { "kind": "release" } | { "kind": "dry-run" } | { "kind": "sandbox", 
+/**
+ * The sandbox's canonical folder.
+ */
+path: string, };
 
 /**
  * One of the two panels.
@@ -429,7 +442,11 @@ itemsDone: number,
 /**
  * One text per failed item, in order.
  */
-failures: Array<Text>, };
+failures: Array<Text>, 
+/**
+ * Checked and logged, nothing done: a development build outside a sandbox.
+ */
+dryRun: boolean, };
 
 /**
  * How an operation ended, as the UI is told.

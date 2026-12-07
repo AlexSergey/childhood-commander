@@ -32,5 +32,16 @@ A file manager sees every folder the user opens. These rules keep what it sees o
 - **Rule:** the app's own data (settings, panel state) is stored only in its own folder under
   `~/Library/Application Support/`. Logs never contain file contents.
 - **Why:** the user's data stays on the user's Mac, in one place the user can find and remove.
-- **Enforced by:** review today; the planned `commander-store` crate is to be the only one that touches the app's data
-  folder.
+- **Enforced by:** review today; the `commander-store` crate is the only one that touches the app's data folder.
+
+## The dry run's log
+
+- **Rule:** a development build in a dry run writes one JSON line per operation it was asked for to
+  `NO_COMMIT/dev-runs/<run>.jsonl` at the repository's root: the operation, the real paths it named and the reach's
+  answer, never a file's contents. A release build writes no such log.
+- **Why:** the log shows a developer what the build would have done; real paths are what it is for, so it stays on
+  the developer's Mac.
+- **Enforced by:** the log folder is given only by a debug build (`dev_runs_folder` in `app/tauri/src/lib.rs` is
+  `None` in a release build, so no build machine's path is compiled into the release binary); `NO_COMMIT/` is
+  git-ignored, so a log is never committed; the record (`DryRunRecord` in `commander-operations`) has no field for
+  contents.

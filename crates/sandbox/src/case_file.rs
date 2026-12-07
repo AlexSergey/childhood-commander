@@ -1,0 +1,696 @@
+//! The case file: the cases of one feature, read from `<feature>.toml` and checked before anything is written.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use commander_core::is_feature_name;
+use serde::{Deserialize, Serialize};
+
+use crate::case_checks;
+
+const EXTENSION: &str = "toml";
+
+/// The cases of one feature; `feature` is the file's stem.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct CaseFile {
+    /// The feature's name, the same as the file's stem.
+    pub feature: String,
+    /// The cases, negatives first.
+    #[serde(rename = "case")]
+    pub cases: Vec<Case>,
+}
+
+/// One case: a tree to lay out, steps to run and the tree expected after.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct Case {
+    /// The case's name, unique in its file.
+    pub name: String,
+    /// Whether the case shows something refused or kept (negative) or something done (positive).
+    pub kind: CaseKind,
+    /// The folders to make.
+    #[serde(default, rename = "dir")]
+    pub dirs: Vec<DirSpec>,
+    /// The files to write.
+    #[serde(default, rename = "file")]
+    pub files: Vec<FileSpec>,
+    /// The symbolic links to make.
+    #[serde(default, rename = "link")]
+    pub links: Vec<LinkSpec>,
+    /// The steps a test runs.
+    #[serde(default, rename = "step")]
+    pub steps: Vec<Step>,
+    /// The tree after the steps.
+    pub expect: Expect,
+}
+
+/// Whether a case is a negative or a positive one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CaseKind {
+    /// Something is refused or kept.
+    Negative,
+    /// Something is done.
+    Positive,
+}
+
+/// A folder to make.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct DirSpec {
+    /// The path under `home/`.
+    pub path: String,
+    /// The permission bits, up to `0o777`.
+    pub mode: Option<u32>,
+    /// How long before the sandbox's "now" it was changed: `<n><s|m|h|d>`.
+    pub age: Option<String>,
+}
+
+/// A file to write; with neither text nor size, an empty file.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct FileSpec {
+    /// The path under `home/`.
+    pub path: String,
+    /// The content.
+    pub text: Option<String>,
+    /// The logical size in bytes, written as a sparse file.
+    pub size: Option<u64>,
+    /// The permission bits, up to `0o777`.
+    pub mode: Option<u32>,
+    /// How long before the sandbox's "now" it was changed: `<n><s|m|h|d>`.
+    pub age: Option<String>,
+}
+
+/// A symbolic link to make, never followed.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct LinkSpec {
+    /// The path under `home/`.
+    pub path: String,
+    /// A relative target that stays inside the sandbox; it may be dangling.
+    pub target: String,
+}
+
+/// One step of a case, run on the app.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "do", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Step {
+    /// Open the entry `name` of the panel's listing.
+    Open {
+        /// The panel.
+        panel: Side,
+        /// The entry's name.
+        name: String,
+    },
+    /// Go up.
+    Parent {
+        /// The panel.
+        panel: Side,
+    },
+    /// Put the cursor on `name`.
+    Cursor {
+        /// The panel.
+        panel: Side,
+        /// The entry's name.
+        name: String,
+    },
+    /// Toggle each name's selection, in order.
+    Select {
+        /// The panel.
+        panel: Side,
+        /// The entries' names.
+        names: Vec<String>,
+    },
+    /// Activate the entry under the cursor.
+    Activate {
+        /// The panel.
+        panel: Side,
+    },
+    /// Run an action.
+    Run {
+        /// The panel.
+        panel: Side,
+        /// The action's id, `<module>.<name>`.
+        action: String,
+    },
+}
+
+/// A panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Side {
+    /// The left panel.
+    Left,
+    /// The right panel.
+    Right,
+}
+
+/// What a case expects after its steps.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct Expect {
+    /// The paths to check.
+    #[serde(default)]
+    pub after: Vec<Expected>,
+}
+
+/// One expectation: a path and exactly one thing about it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct Expected {
+    /// The path under `home/`; it may name the Trash.
+    pub path: String,
+    /// A file with this content.
+    pub text: Option<String>,
+    /// A file of this size.
+    pub size: Option<u64>,
+    /// A folder; only `true` says something.
+    pub folder: Option<bool>,
+    /// A symbolic link with this target.
+    pub link: Option<String>,
+    /// Nothing there; only `true` says something.
+    pub absent: Option<bool>,
+}
+
+/// Why a case file is refused.
+#[derive(Debug, thiserror::Error)]
+pub enum CaseFileError {
+    /// The file or the folder cannot be read.
+    #[error("cannot read {path}: {source}")]
+    Read {
+        /// What was read.
+        path: PathBuf,
+        /// The reason.
+        source: std::io::Error,
+    },
+    /// The text is not a case file; an unknown key lands here.
+    #[error("{feature}.toml is not a case file: {message}")]
+    Parse {
+        /// The feature asked for.
+        feature: String,
+        /// The parser's message.
+        message: String,
+    },
+    /// The name is not kebab-case ASCII.
+    #[error("`{feature}` is not a feature's name")]
+    BadFeature {
+        /// The name.
+        feature: String,
+    },
+    /// The file names another feature than its own.
+    #[error("{file}.toml names the feature `{feature}`")]
+    FeatureMismatch {
+        /// The file's stem.
+        file: String,
+        /// The feature the file names.
+        feature: String,
+    },
+    /// No case at all.
+    #[error("the case file holds no case")]
+    NoCases,
+    /// Two cases of one name.
+    #[error("two cases are named `{name}`")]
+    DuplicateName {
+        /// The name.
+        name: String,
+    },
+    /// A negative case after a positive one.
+    #[error("the negative case `{name}` comes after a positive one")]
+    NegativeAfterPositive {
+        /// The case's name.
+        name: String,
+    },
+    /// A path that is not a plain path under `home/`.
+    #[error("`{case}`: `{path}` is not a plain path under home/")]
+    BadPath {
+        /// The case's name.
+        case: String,
+        /// The path.
+        path: String,
+    },
+    /// A path in the sandbox's Trash.
+    #[error("`{case}`: `{path}` is in the sandbox's Trash")]
+    InTrash {
+        /// The case's name.
+        case: String,
+        /// The path.
+        path: String,
+    },
+    /// Two cases writing one path.
+    #[error("`{path}` is written by `{first}` and by `{second}`")]
+    PathTwice {
+        /// The path.
+        path: String,
+        /// The case that named it first.
+        first: String,
+        /// The case that named it again.
+        second: String,
+    },
+    /// A path below a file or a link.
+    #[error("`{case}`: `{path}` is below the file `{file}`")]
+    UnderAFile {
+        /// The case's name.
+        case: String,
+        /// The path.
+        path: String,
+        /// The file or link above it.
+        file: String,
+    },
+    /// A file with both a text and a size.
+    #[error("`{case}`: `{path}` has both a text and a size")]
+    TextAndSize {
+        /// The case's name.
+        case: String,
+        /// The path.
+        path: String,
+    },
+    /// An age that is not `<n><s|m|h|d>`.
+    #[error("`{case}`: `{age}` is not an age")]
+    BadAge {
+        /// The case's name.
+        case: String,
+        /// The age.
+        age: String,
+    },
+    /// A mode above `0o777`.
+    #[error("`{case}`: mode {mode:o} is more than 0o777")]
+    BadMode {
+        /// The case's name.
+        case: String,
+        /// The mode.
+        mode: u32,
+    },
+    /// A link whose target leaves the sandbox.
+    #[error("`{case}`: the link `{path}` points out of the sandbox")]
+    LinkOutside {
+        /// The case's name.
+        case: String,
+        /// The link's path.
+        path: String,
+    },
+    /// An expectation that does not say exactly one thing.
+    #[error("`{case}`: the expectation of `{path}` must say one thing")]
+    ExpectationShape {
+        /// The case's name.
+        case: String,
+        /// The expectation's path.
+        path: String,
+    },
+}
+
+impl CaseFile {
+    /// Reads and checks `<folder>/<feature>.toml`.
+    pub fn read(folder: &Path, feature: &str) -> Result<CaseFile, CaseFileError> {
+        if !is_feature_name(feature) {
+            return Err(CaseFileError::BadFeature { feature: feature.to_owned() });
+        }
+        let path = folder.join(format!("{feature}.{EXTENSION}"));
+        let text = fs::read_to_string(&path).map_err(|source| CaseFileError::Read { path, source })?;
+        Self::parse(feature, &text)
+    }
+
+    /// Parses and checks `text` as the case file of `feature`.
+    pub fn parse(feature: &str, text: &str) -> Result<CaseFile, CaseFileError> {
+        let file: CaseFile = toml::from_str(text)
+            .map_err(|error| CaseFileError::Parse { feature: feature.to_owned(), message: error.to_string() })?;
+        case_checks::check(feature, &file)?;
+        Ok(file)
+    }
+
+    /// Every feature with a case file in `folder`, sorted; subfolders and other files are skipped.
+    pub fn features(folder: &Path) -> Result<Vec<String>, CaseFileError> {
+        let read = |source| CaseFileError::Read { path: folder.to_path_buf(), source };
+        let mut features = Vec::new();
+        for entry in fs::read_dir(folder).map_err(read)? {
+            let entry = entry.map_err(read)?;
+            let path = entry.path();
+            if !entry.file_type().map_err(read)?.is_file() || path.extension().is_none_or(|ext| ext != EXTENSION) {
+                continue;
+            }
+            if let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) {
+                features.push(stem.to_owned());
+            }
+        }
+        features.sort();
+        Ok(features)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    mod negative {
+        use super::super::*;
+        use crate::case_path::age_seconds;
+
+        const EMPTY_EXPECT: &str = "[case.expect]\n";
+
+        fn one_case(body: &str) -> String {
+            format!("feature = \"demo\"\n[[case]]\nname = \"one\"\nkind = \"positive\"\n{body}\n{EMPTY_EXPECT}")
+        }
+
+        fn refused(text: &str) -> CaseFileError {
+            CaseFile::parse("demo", text).unwrap_err()
+        }
+
+        #[test]
+        fn rejects_an_unknown_key() {
+            let error = refused(&one_case("colour = \"red\"\n"));
+            assert!(
+                matches!(&error, CaseFileError::Parse { feature, message } if feature == "demo" && message.contains("colour")),
+                "{error}"
+            );
+        }
+
+        #[test]
+        fn rejects_a_feature_that_does_not_match_its_file() {
+            let error = CaseFile::parse("demo", &one_case("").replace("\"demo\"", "\"panels\"")).unwrap_err();
+            assert!(
+                matches!(error, CaseFileError::FeatureMismatch { file, feature } if file == "demo" && feature == "panels")
+            );
+        }
+
+        #[test]
+        fn rejects_a_file_without_cases() {
+            assert!(matches!(refused("feature = \"demo\"\ncase = []\n"), CaseFileError::NoCases));
+        }
+
+        #[test]
+        fn rejects_two_cases_of_one_name() {
+            let text = format!("{}{}", one_case(""), "[[case]]\nname = \"one\"\nkind = \"positive\"\n[case.expect]\n");
+            assert!(matches!(refused(&text), CaseFileError::DuplicateName { name } if name == "one"));
+        }
+
+        #[test]
+        fn rejects_a_negative_case_after_a_positive_one() {
+            let text = format!("{}{}", one_case(""), "[[case]]\nname = \"two\"\nkind = \"negative\"\n[case.expect]\n");
+            assert!(matches!(refused(&text), CaseFileError::NegativeAfterPositive { name } if name == "two"));
+        }
+
+        #[test]
+        fn rejects_an_absolute_path() {
+            assert!(matches!(
+                refused(&one_case("[[case.file]]\npath = \"/etc/hosts\"\n")),
+                CaseFileError::BadPath { .. }
+            ));
+        }
+
+        #[test]
+        fn rejects_a_path_that_climbs_out() {
+            assert!(matches!(
+                refused(&one_case("[[case.file]]\npath = \"home/../x\"\n")),
+                CaseFileError::BadPath { .. }
+            ));
+        }
+
+        #[test]
+        fn rejects_a_path_outside_home() {
+            assert!(matches!(
+                refused(&one_case("[[case.file]]\npath = \"left/a.txt\"\n")),
+                CaseFileError::BadPath { .. }
+            ));
+        }
+
+        #[test]
+        fn rejects_a_bad_path_in_an_expectation() {
+            let text =
+                one_case("").replace(EMPTY_EXPECT, "[case.expect]\nafter = [{ path = \"../x\", absent = true }]\n");
+            assert!(matches!(refused(&text), CaseFileError::BadPath { .. }));
+        }
+
+        #[test]
+        fn rejects_a_path_in_the_trash() {
+            let error = refused(&one_case("[[case.file]]\npath = \"home/.Trash/a\"\n"));
+            assert!(matches!(error, CaseFileError::InTrash { path, .. } if path == "home/.Trash/a"));
+        }
+
+        #[test]
+        fn rejects_two_cases_writing_one_path() {
+            let file = "[[case.file]]\npath = \"home/a.txt\"\n";
+            let text =
+                format!("{}[[case]]\nname = \"two\"\nkind = \"positive\"\n{file}[case.expect]\n", one_case(file));
+            assert!(matches!(
+                refused(&text),
+                CaseFileError::PathTwice { path, first, second } if path == "home/a.txt" && first == "one" && second == "two"
+            ));
+        }
+
+        #[test]
+        fn rejects_one_case_naming_a_path_twice() {
+            let file = "[[case.file]]\npath = \"home/a.txt\"\n[[case.file]]\npath = \"home/a.txt\"\n";
+            assert!(matches!(
+                refused(&one_case(file)),
+                CaseFileError::PathTwice { first, second, .. } if first == "one" && second == "one"
+            ));
+        }
+
+        #[test]
+        fn rejects_a_folder_made_implicitly_by_two_cases() {
+            let text = format!(
+                "{}[[case]]\nname = \"two\"\nkind = \"positive\"\n[[case.file]]\npath = \"home/left/b.txt\"\n[case.expect]\n",
+                one_case("[[case.file]]\npath = \"home/left/a.txt\"\n")
+            );
+            assert!(matches!(refused(&text), CaseFileError::PathTwice { path, .. } if path == "home/left"));
+        }
+
+        #[test]
+        fn rejects_a_path_below_a_file() {
+            let body = "[[case.file]]\npath = \"home/a\"\n[[case.file]]\npath = \"home/a/b\"\n";
+            assert!(matches!(refused(&one_case(body)), CaseFileError::UnderAFile { file, .. } if file == "home/a"));
+        }
+
+        #[test]
+        fn rejects_a_text_and_a_size() {
+            let body = "[[case.file]]\npath = \"home/a\"\ntext = \"x\"\nsize = 1\n";
+            assert!(matches!(refused(&one_case(body)), CaseFileError::TextAndSize { .. }));
+        }
+
+        #[test]
+        fn rejects_an_age_without_a_unit() {
+            let body = "[[case.file]]\npath = \"home/a\"\nage = \"3\"\n";
+            assert!(matches!(refused(&one_case(body)), CaseFileError::BadAge { age, .. } if age == "3"));
+            assert_eq!(age_seconds("3"), None);
+        }
+
+        #[test]
+        fn rejects_a_mode_above_0o777() {
+            let body = "[[case.dir]]\npath = \"home/a\"\nmode = 0o1000\n";
+            assert!(matches!(refused(&one_case(body)), CaseFileError::BadMode { mode: 0o1000, .. }));
+        }
+
+        #[test]
+        fn rejects_a_link_out_of_the_sandbox() {
+            for target in ["../../x", "/etc"] {
+                let body = format!("[[case.link]]\npath = \"home/l\"\ntarget = \"{target}\"\n");
+                assert!(
+                    matches!(refused(&one_case(&body)), CaseFileError::LinkOutside { path, .. } if path == "home/l")
+                );
+            }
+        }
+
+        #[test]
+        fn rejects_a_link_that_climbs_out_through_another_link() {
+            let body = "[[case.link]]\npath = \"home/up\"\ntarget = \"..\"\n\
+                        [[case.link]]\npath = \"home/out\"\ntarget = \"up/../..\"\n";
+            assert!(matches!(refused(&one_case(body)), CaseFileError::LinkOutside { path, .. } if path == "home/out"));
+        }
+
+        #[test]
+        fn rejects_an_expected_link_out_of_the_sandbox() {
+            let text = one_case("")
+                .replace(EMPTY_EXPECT, "[case.expect]\nafter = [{ path = \"home/l\", link = \"../../x\" }]\n");
+            assert!(matches!(refused(&text), CaseFileError::LinkOutside { .. }));
+        }
+
+        #[test]
+        fn rejects_an_expectation_saying_two_things() {
+            for said in
+                ["text = \"a\", size = 1", "folder = false", "absent = false", "text = \"a\", folder = true", ""]
+            {
+                let after = format!("[case.expect]\nafter = [{{ path = \"home/a\", {said} }}]\n");
+                let text = one_case("").replace(EMPTY_EXPECT, &after);
+                assert!(matches!(refused(&text), CaseFileError::ExpectationShape { .. }), "{said}");
+            }
+        }
+
+        #[test]
+        fn rejects_a_bad_feature_name_before_reading() {
+            let error = CaseFile::read(Path::new("/nonexistent"), "../x").unwrap_err();
+            assert!(matches!(error, CaseFileError::BadFeature { feature } if feature == "../x"));
+        }
+
+        #[test]
+        fn rejects_a_missing_file() {
+            let error = CaseFile::read(Path::new("/nonexistent"), "demo").unwrap_err();
+            assert!(matches!(error, CaseFileError::Read { .. }));
+            assert!(matches!(CaseFile::features(Path::new("/nonexistent")), Err(CaseFileError::Read { .. })));
+        }
+    }
+
+    mod positive {
+        use super::super::*;
+        use commander_testing::{FixtureTree, Node};
+
+        #[test]
+        fn every_case_file_of_the_repository_is_valid() {
+            let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sandboxes");
+            let features = CaseFile::features(&folder).unwrap();
+            assert_eq!(features, ["demo", "panels"]);
+            for feature in &features {
+                CaseFile::read(&folder, feature).unwrap();
+            }
+        }
+
+        // The design's example, its second case laid out in a folder of its own: two cases may not share `home/left`.
+        const DESIGN_EXAMPLE: &str = r#"
+feature = "demo"
+
+[[case]]                                   # negative cases first
+name = "a copy onto an existing file never replaces it without asking"
+kind = "negative"
+[[case.file]]
+path = "home/left/report.txt"
+text = "new"
+[[case.file]]
+path = "home/right/report.txt"
+text = "old"
+[case.expect]
+after = [{ path = "home/right/report.txt", text = "old" }]
+
+[[case]]
+name = "a folder is copied with its contents"
+kind = "positive"
+[[case.dir]]
+path = "home/pictures/photos"
+[[case.file]]
+path = "home/pictures/photos/a.jpg"
+size = 2048
+[case.expect]
+after = [{ path = "home/right/photos/a.jpg", size = 2048 }]
+"#;
+
+        fn spec(path: &str) -> FileSpec {
+            FileSpec { path: path.to_owned(), text: None, size: None, mode: None, age: None }
+        }
+
+        fn expected(path: &str) -> Expected {
+            Expected { path: path.to_owned(), text: None, size: None, folder: None, link: None, absent: None }
+        }
+
+        #[test]
+        fn reads_the_design_example() {
+            let file = CaseFile::parse("demo", DESIGN_EXAMPLE).unwrap();
+
+            let first = Case {
+                name: "a copy onto an existing file never replaces it without asking".to_owned(),
+                kind: CaseKind::Negative,
+                dirs: vec![],
+                files: vec![
+                    FileSpec { text: Some("new".to_owned()), ..spec("home/left/report.txt") },
+                    FileSpec { text: Some("old".to_owned()), ..spec("home/right/report.txt") },
+                ],
+                links: vec![],
+                steps: vec![],
+                expect: Expect {
+                    after: vec![Expected { text: Some("old".to_owned()), ..expected("home/right/report.txt") }],
+                },
+            };
+            let second = Case {
+                name: "a folder is copied with its contents".to_owned(),
+                kind: CaseKind::Positive,
+                dirs: vec![DirSpec { path: "home/pictures/photos".to_owned(), mode: None, age: None }],
+                files: vec![FileSpec { size: Some(2048), ..spec("home/pictures/photos/a.jpg") }],
+                links: vec![],
+                steps: vec![],
+                expect: Expect { after: vec![Expected { size: Some(2048), ..expected("home/right/photos/a.jpg") }] },
+            };
+            assert_eq!(file, CaseFile { feature: "demo".to_owned(), cases: vec![first, second] });
+        }
+
+        #[test]
+        fn reads_an_age_in_each_unit() {
+            use crate::case_path::age_seconds;
+            for (age, seconds) in [("90s", 90), ("2m", 120), ("3h", 10_800), ("3d", 259_200)] {
+                assert_eq!(age_seconds(age), Some(seconds));
+            }
+            let text = "feature = \"demo\"\n[[case]]\nname = \"a\"\nkind = \"positive\"\n[[case.file]]\npath = \"home/a\"\nage = \"3d\"\nmode = 0o000\n[case.expect]\n";
+            let file = CaseFile::parse("demo", text).unwrap();
+            assert_eq!(file.cases[0].files[0].age.as_deref(), Some("3d"));
+            assert_eq!(file.cases[0].files[0].mode, Some(0));
+        }
+
+        #[test]
+        fn lists_the_features_of_a_folder_sorted() {
+            let tree = FixtureTree::build(&[
+                Node::File("panels.toml", 0),
+                Node::File("demo.toml", 0),
+                Node::File("notes.md", 0),
+                Node::File("golden/x.toml", 0),
+            ])
+            .unwrap();
+
+            assert_eq!(CaseFile::features(tree.root()).unwrap(), ["demo", "panels"]);
+        }
+
+        #[test]
+        fn a_dangling_link_inside_is_accepted() {
+            let text = "feature = \"demo\"\n[[case]]\nname = \"a\"\nkind = \"positive\"\n[[case.link]]\npath = \"home/l\"\ntarget = \"missing\"\n[case.expect]\nafter = [{ path = \"home/l\", link = \"missing\" }, { path = \"home/.Trash\", folder = true }]\n";
+            let file = CaseFile::parse("demo", text).unwrap();
+            assert_eq!(file.cases[0].links[0].target, "missing");
+        }
+
+        #[test]
+        fn one_case_may_name_a_folder_and_its_child() {
+            let body = "[[case.dir]]\npath = \"home/a\"\n[[case.file]]\npath = \"home/a/b\"\n[[case.file]]\npath = \"home/a/c\"\n";
+            let text =
+                format!("feature = \"demo\"\n[[case]]\nname = \"a\"\nkind = \"positive\"\n{body}[case.expect]\n");
+            assert!(CaseFile::parse("demo", &text).is_ok());
+        }
+
+        #[test]
+        fn reads_every_step() {
+            let text = r#"
+feature = "demo"
+[[case]]
+name = "a"
+kind = "positive"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "docs"
+[[case.step]]
+do = "parent"
+panel = "left"
+[[case.step]]
+do = "cursor"
+panel = "right"
+name = "a.txt"
+[[case.step]]
+do = "select"
+panel = "left"
+names = [".."]
+[[case.step]]
+do = "activate"
+panel = "right"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "demo.hello"
+[case.expect]
+"#;
+            let steps = CaseFile::parse("demo", text).unwrap().cases[0].steps.clone();
+            assert_eq!(
+                steps,
+                vec![
+                    Step::Open { panel: Side::Left, name: "docs".to_owned() },
+                    Step::Parent { panel: Side::Left },
+                    Step::Cursor { panel: Side::Right, name: "a.txt".to_owned() },
+                    Step::Select { panel: Side::Left, names: vec!["..".to_owned()] },
+                    Step::Activate { panel: Side::Right },
+                    Step::Run { panel: Side::Left, action: "demo.hello".to_owned() },
+                ]
+            );
+        }
+    }
+}

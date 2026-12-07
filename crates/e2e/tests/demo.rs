@@ -11,18 +11,14 @@
 mod lines;
 mod support;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
-use std::time::Duration;
 
-use commander_core::{ActionId, CommandError, CursorMove, EntryId, Event, ListingState, PanelId, Snapshot};
+use commander_core::{ActionId, CommandError, CursorMove, EntryId, Event, ListingState, PanelId};
 use commander_engine::Engine;
 use commander_testing::{FixtureTree, Node};
 use lines::{Names, event_line, remember};
-use support::engine;
-
-/// How long a wait for an event may take before the test fails: a guard, never a timing assumption.
-const GUARD: Duration = Duration::from_secs(10);
+use support::{GUARD, assert_golden, engine, settle, wait_for};
 
 const HOME: &[Node<'static>] =
     &[Node::File("photos/a.jpg", 2_048), Node::File("photos/b.jpg", 4_096), Node::File("notes.txt", 12)];
@@ -84,47 +80,13 @@ impl Setup {
     }
 }
 
-/// Waits until both panels are `Ready` and everything published so far has been received. The two listings run on
-/// two threads, so the order of their events is not fixed; this returns only after the state is settled.
-fn settle(engine: &Engine, events: &Receiver<Event>) -> Snapshot {
-    loop {
-        let snapshot = engine.snapshot().expect("a snapshot");
-        if snapshot.left.listing == ListingState::Ready && snapshot.right.listing == ListingState::Ready {
-            break;
-        }
-        events.recv_timeout(GUARD).expect("a panel to become ready within the guard");
-    }
-    // Events reach the receiver in the order they were queued: once the barrier arrives, every earlier one has.
-    engine.activate_panel(PanelId::Left).expect("the left panel activates");
-    wait_for(events, |event| matches!(event, Event::ActivePanelChanged { .. }));
-    engine.snapshot().expect("a snapshot")
-}
-
-/// The first event `wanted` accepts, skipping the others; fails the test after the guard.
-fn wait_for(events: &Receiver<Event>, wanted: impl Fn(&Event) -> bool) -> Event {
-    loop {
-        let event = events.recv_timeout(GUARD).expect("the awaited event within the guard");
-        if wanted(&event) {
-            return event;
-        }
-    }
-}
-
-fn assert_golden(actual: &str, file: &str) {
-    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/golden").join(file);
-    if std::env::var_os("UPDATE_GOLDEN").is_some() {
-        std::fs::write(&golden, actual).unwrap();
-    }
-    assert_eq!(actual, std::fs::read_to_string(&golden).unwrap());
-}
-
 mod negative {
     use super::*;
 
     #[test]
     fn peek_on_a_file_shows_not_a_folder() {
         let mut setup = setup();
-        assert_golden(&setup.peek("notes.txt"), "demo-peek-file.txt");
+        assert_golden(&setup.peek("notes.txt"), "golden/demo-peek-file.txt");
     }
 
     #[test]
@@ -149,7 +111,7 @@ mod positive {
     #[test]
     fn peek_shows_the_folder_entries() {
         let mut setup = setup();
-        assert_golden(&setup.peek("photos"), "demo-peek.txt");
+        assert_golden(&setup.peek("photos"), "golden/demo-peek.txt");
     }
 
     #[test]

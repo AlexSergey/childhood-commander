@@ -17,4 +17,6 @@ is nothing to show yet.
 ## What doing it needs
 
 A `logic/` hook that resolves the outcome's text, drawn by every kit (the notice or the kit's `Progress` slot), with
-unit tests and a case in the kit-swap test; the first operation of plan 005 shows it end to end.
+unit tests and a case in the kit-swap test; the first operation of plan 005 shows it end to end. A report with
+`dryRun` ends with `core.operation.dry-run`, and a refused outcome shows its reason (the reach's texts,
+`core.operation.refused.*`).

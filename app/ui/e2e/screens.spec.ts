@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { pushEvent, windowed } from './core-mock';
-import { openFailed } from './fixtures/browse';
+import { appInfo, openFailed } from './fixtures/browse';
 import { HUGE } from './fixtures/huge-folder';
 import {
   confirmation,
@@ -201,6 +201,22 @@ test.describe('positive cases', () => {
     await expect(left(page).locator('.mk-status')).toHaveText('4 items, 2 selected');
 
     await expect(page).toHaveScreenshot(['modern', 'main-window-selection.png']);
+  });
+
+  test("the dry run's banner looks the same", async ({ page }) => {
+    await openBrowse(page, { appInfo: { ...appInfo, build: { kind: 'dry-run' } } });
+
+    await expect(page.getByRole('note')).toBeVisible();
+    await expect(page).toHaveScreenshot(['modern', 'banner-dry-run.png']);
+  });
+
+  test("a sandbox's banner looks the same", async ({ page }) => {
+    const build = { kind: 'sandbox', path: '/Users/me/Projects/childhood-commander/sandbox/demo' } as const;
+
+    await openBrowse(page, { appInfo: { ...appInfo, build } });
+
+    await expect(page.getByRole('note')).toBeVisible();
+    await expect(page).toHaveScreenshot(['modern', 'banner-sandbox.png']);
   });
 
   test("the frame's notice looks the same", async ({ page }) => {

@@ -1,14 +1,19 @@
-//! The composition root: the registry and the real adapters, built into one engine.
+//! The composition root: the registry and the real adapters, built into one engine whose operations pass the reach.
 
-use std::path::PathBuf;
+use std::fmt;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use commander_core::DescriptorError;
+use commander_core::{BuildMode, Clock, DescriptorError, ModuleId, Operations};
 use commander_engine::{Engine, EngineConfig, EngineError, Ports, Registry, RegistryError};
+use commander_operations::{
+    DryRun, GuardedOperations, JsonlRunLog, Reach, RunId, RunLogError, SandboxError, SandboxRoot,
+};
 use commander_store::{DataFolder, DataFolderError, FileSettingsStore};
-use commander_system::{LocalZones, SystemClock, SystemProbe};
+use commander_system::{LocalZones, SystemClock, SystemProbe, VolumeProbe};
 
 use crate::adapters::NoOperations;
+use crate::mode::Choice;
 
 /// Why the app could not be put together.
 #[derive(Debug, thiserror::Error)]
@@ -28,49 +33,189 @@ pub enum ComposeError {
     /// The thread that forwards events could not start.
     #[error("the event thread did not start: {0}")]
     EventThread(#[from] std::io::Error),
+    /// The folder named as the sandbox is not one.
+    #[error("the sandbox was refused: {0}")]
+    Sandbox(#[from] SandboxError),
+    /// A development build was started under the released app's identifier.
+    #[error("a development build may not run as the released app; start it with `npm run dev`")]
+    ReleaseIdentity,
+    /// A development build was asked for the real disk.
+    #[cfg(debug_assertions)]
+    #[error("a development build cannot reach the real disk")]
+    ReleaseInDebug,
 }
 
 /// The places on the system the app reads and writes; the binary builds the real ones once, tests pass fixtures.
 #[derive(Debug)]
-pub(crate) struct Paths {
+pub struct Paths {
     /// The app's own data folder.
-    pub(crate) data_folder: DataFolder,
-    /// The user's home folder, where both panels start.
-    pub(crate) home: PathBuf,
+    pub data_folder: DataFolder,
+    /// The home folder, where both panels start.
+    pub home: PathBuf,
     /// The folder that lists the mounted volumes.
-    pub(crate) volumes: PathBuf,
+    pub volumes: PathBuf,
     /// The startup disk's root.
-    pub(crate) startup_root: PathBuf,
+    pub startup_root: PathBuf,
 }
 
-impl Paths {
-    /// The macOS conventions: volumes in `/Volumes`, the startup disk at `/`.
-    pub(crate) fn macos(data_folder: DataFolder, home: PathBuf) -> Self {
-        Self { data_folder, home, volumes: PathBuf::from("/Volumes"), startup_root: PathBuf::from("/") }
+/// The system's answers a test replaces: the volumes' probe and the clock.
+pub struct Host {
+    /// Tells a volume's name, capacity and kind.
+    pub probe: Arc<dyn VolumeProbe>,
+    /// The current time.
+    pub clock: Arc<dyn Clock>,
+}
+
+impl fmt::Debug for Host {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Host").finish_non_exhaustive()
     }
 }
 
-/// Builds the engine from the real adapters over `paths`: the registry (the demo module in debug builds only), the
-/// startup disk, the system clock, the settings file in the data folder, and no file operations yet. A volumes
-/// folder that cannot be watched is told on stderr: the zones are listed, without live updates.
-pub(crate) fn engine(paths: Paths) -> Result<Engine, ComposeError> {
-    let zones = Arc::new(LocalZones::new(paths.volumes, paths.startup_root, Arc::new(SystemProbe)));
+impl Host {
+    /// The real system: `SystemProbe` and `SystemClock`.
+    pub fn system() -> Host {
+        Host { probe: Arc::new(SystemProbe), clock: Arc::new(SystemClock) }
+    }
+}
+
+/// How the composition reaches the disk.
+#[derive(Debug)]
+pub enum Mode {
+    /// Every operation is checked and logged, nothing is done.
+    DryRun {
+        /// Where the checked operations are written; `None` writes nowhere.
+        log: Option<JsonlRunLog>,
+    },
+    /// Every operation acts only strictly inside the sandbox.
+    Sandbox {
+        /// The opened sandbox.
+        root: SandboxRoot,
+    },
+    /// The real disk; only a release build has it.
+    #[cfg(not(debug_assertions))]
+    Release,
+}
+
+/// The composed app: the engine, the operations port it was given and the build's mode.
+pub struct Composition {
+    /// The engine.
+    pub engine: Engine,
+    /// The engine's operations port: `GuardedOperations` in front of the stand-in executor.
+    pub operations: Arc<dyn Operations>,
+    /// How this build reaches the disk, as `app_info` tells the UI.
+    pub build: BuildMode,
+}
+
+impl fmt::Debug for Composition {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Composition").field("engine", &self.engine).field("build", &self.build).finish_non_exhaustive()
+    }
+}
+
+/// The engine over `paths` and `host`: the registry (the demo module in a debug build only), `LocalZones` over
+/// `paths.volumes` and `paths.startup_root` with `host.probe`, `host.clock`, the settings file in the data folder,
+/// and `GuardedOperations` with the reach made from `mode` in front of `NoOperations` as the operations port. A
+/// volumes folder that cannot be watched is told on stderr: the zones are listed, without live updates. The
+/// composition's build names `mode`: a sandbox by its canonical folder.
+pub fn compose(paths: Paths, host: Host, mode: Mode) -> Result<Composition, ComposeError> {
+    let (reach, build) = match mode {
+        Mode::DryRun { log } => (Reach::DryRun(DryRun::new(log, tell_log_stopped)), BuildMode::DryRun),
+        Mode::Sandbox { root } => {
+            let build = BuildMode::Sandbox { path: root.path().display().to_string() };
+            (Reach::Sandbox(root), build)
+        }
+        #[cfg(not(debug_assertions))]
+        Mode::Release => (Reach::RealDisk, BuildMode::Release),
+    };
+    let operations: Arc<dyn Operations> = Arc::new(GuardedOperations::new(reach, Arc::new(NoOperations)));
+    let zones = Arc::new(LocalZones::new(paths.volumes, paths.startup_root, host.probe));
     let ports = Ports {
         zones: Arc::clone(&zones) as _,
-        clock: Arc::new(SystemClock),
-        operations: Arc::new(NoOperations),
+        clock: host.clock,
+        operations: Arc::clone(&operations),
         settings: Arc::new(FileSettingsStore::new(paths.data_folder)),
     };
     let engine = Engine::new(registry()?, ports, EngineConfig { home: paths.home })?;
     if !zones.live() {
-        report_unwatched_volumes();
+        tell("the volumes folder is not watched: mounted and ejected volumes show up after the next listing");
     }
-    Ok(engine)
+    Ok(Composition { engine, operations, build })
 }
 
-#[expect(clippy::print_stderr, reason = "the app has no log yet; a volumes folder not watched is told on stderr")]
-fn report_unwatched_volumes() {
-    eprintln!("the volumes folder is not watched: mounted and ejected volumes show up after the next listing");
+/// The ids of the modules this build's registry registers, in order (`["demo"]` in a debug build, none in a release).
+pub fn module_ids() -> Result<Vec<ModuleId>, ComposeError> {
+    Ok(registry()?.modules().map(|module| module.descriptor().id().clone()).collect())
+}
+
+/// What `setup` reads from Tauri and the build: the data folder (the development identifier's in a debug build), the
+/// home, the volumes' folder, the startup disk's root, and where a dry run's log goes (`None` in a release build).
+pub(crate) struct Places {
+    pub(crate) data_folder: PathBuf,
+    pub(crate) home: PathBuf,
+    pub(crate) volumes: PathBuf,
+    pub(crate) startup_root: PathBuf,
+    pub(crate) dev_runs: Option<PathBuf>,
+}
+
+impl Places {
+    /// The macOS conventions: volumes in `/Volumes`, the startup disk at `/`.
+    pub(crate) fn macos(data_folder: PathBuf, home: PathBuf, dev_runs: Option<PathBuf>) -> Places {
+        Places { data_folder, home, volumes: PathBuf::from("/Volumes"), startup_root: PathBuf::from("/"), dev_runs }
+    }
+}
+
+/// Composes `choice` over `places`: the real disk (refused by a debug build), the dry run with its log, or the
+/// sandbox, opened before anything else so a refused one stops the start and never falls back to the dry run.
+pub(crate) fn compose_choice(choice: Choice, places: Places, host: Host) -> Result<Composition, ComposeError> {
+    let Places { data_folder, home, volumes, startup_root, dev_runs } = places;
+    let (paths, mode) = match choice {
+        #[cfg(debug_assertions)]
+        Choice::Release => return Err(ComposeError::ReleaseInDebug),
+        #[cfg(not(debug_assertions))]
+        Choice::Release => {
+            (Paths { data_folder: DataFolder::open(data_folder)?, home, volumes, startup_root }, Mode::Release)
+        }
+        Choice::DryRun => {
+            let log = dev_runs.and_then(|folder| dry_run_log(&folder, host.clock.as_ref()));
+            (Paths { data_folder: DataFolder::open(data_folder)?, home, volumes, startup_root }, Mode::DryRun { log })
+        }
+        Choice::Sandbox(path) => {
+            let root = SandboxRoot::open(&path)?;
+            let paths =
+                Paths { data_folder: DataFolder::open(root.data_folder())?, home: root.home(), volumes, startup_root };
+            (paths, Mode::Sandbox { root })
+        }
+    };
+    compose(paths, host, mode)
+}
+
+/// The dry run's log in `folder`, named by the start's time and the process; one that cannot be made is told on
+/// stderr and the dry run goes on without it.
+fn dry_run_log(folder: &Path, clock: &dyn Clock) -> Option<JsonlRunLog> {
+    match JsonlRunLog::create(folder, &RunId::new(clock.now(), std::process::id())) {
+        Ok(log) => Some(log),
+        Err(error) => {
+            tell_no_log(&error);
+            None
+        }
+    }
+}
+
+/// The app's one output function: a warning told on stderr.
+#[expect(clippy::print_stderr, reason = "the app has no log yet; its warnings are told on stderr")]
+fn tell(warning: &str) {
+    eprintln!("{warning}");
+}
+
+/// A dry run that goes on without its log, and why.
+pub(crate) fn tell_no_log(reason: &dyn fmt::Display) {
+    tell(&format!("the dry run has no log: {reason}"));
+}
+
+/// The dry run's `log_stopped`.
+fn tell_log_stopped(error: &RunLogError) {
+    tell(&format!("the dry run's log stopped: {error}"));
 }
 
 #[cfg_attr(not(debug_assertions), expect(unused_mut, reason = "no module is registered in a release build"))]
@@ -80,3 +225,12 @@ fn registry() -> Result<Registry, ComposeError> {
     registry.register(Box::new(commander_module_demo::DemoModule::new()?))?;
     Ok(registry)
 }
+
+/// The tests' host: `SystemProbe` (the app's tests assert no zone) and `FakeClock::at(1_700_000_000)`.
+#[cfg(test)]
+pub(crate) fn test_host() -> Host {
+    Host { probe: Arc::new(SystemProbe), clock: Arc::new(commander_testing::FakeClock::at(1_700_000_000)) }
+}
+
+#[cfg(test)]
+mod tests;

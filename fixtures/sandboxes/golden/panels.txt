@@ -1,0 +1,33 @@
+feature panels
+case 1 negative: a folder that cannot be read keeps the panel where it was
+  step 1 open left locked
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. old.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. old.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=10, selected=0)
+    open-failed panel=Left reason=core.source.permission-denied()
+  tree unchanged
+case 2 negative: the parent row cannot be selected
+  step 1 open left inner
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. old.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/inner total=2 rows=0..2 [.. .. inside.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 select left ..
+    panel-changed panel=Left folder=/home/inner total=2 rows=0..2 [.. .. inside.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  after home/inner/inside.txt text "inside": ok
+case 3 positive: folders come before files, each in name order
+  tree unchanged
+  after home/sorted-a folder: ok
+  after home/a-sorted.txt text "a": ok
+case 4 positive: a folder is opened and left by its parent row
+  step 1 open right projects
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. old.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/projects total=2 rows=0..2 [.. .. plan.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 parent right
+    panel-changed panel=Right folder=/home/projects total=2 rows=0..2 [.. .. plan.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. old.txt] cursor=projects@4 selected=0 listing=Ready status=core.panel.summary(count=10, selected=0)
+  tree unchanged
+  after home/projects/plan.txt text "plan": ok
+case 5 positive: sizes and ages are shown as the case gives them
+  step 1 cursor left big.bin
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. old.txt] cursor=big.bin@8 selected=0 listing=Ready status=core.panel.summary(count=10, selected=0)
+  tree unchanged
+  after home/big.bin size 2147483648: ok

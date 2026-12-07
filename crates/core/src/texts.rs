@@ -40,6 +40,22 @@ catalog! {
     OPERATION_UNAVAILABLE = "core.operation.unavailable";
     /// An operation's place is gone.
     OPERATION_ZONE_GONE = "core.operation.zone-gone";
+    /// The reach refused a path that is not plain; argument `path`.
+    OPERATION_REFUSED_NOT_PLAIN = "core.operation.refused.not-plain";
+    /// The reach refused a path outside the sandbox; argument `path`.
+    OPERATION_REFUSED_OUTSIDE_SANDBOX = "core.operation.refused.outside-sandbox";
+    /// The reach refused one of the sandbox's own paths; argument `path`.
+    OPERATION_REFUSED_SANDBOX_OWN = "core.operation.refused.sandbox-own";
+    /// The reach refused a path reached through a link; argument `path`.
+    OPERATION_REFUSED_THROUGH_LINK = "core.operation.refused.through-link";
+    /// The reach refused a path that is not there; argument `path`.
+    OPERATION_REFUSED_MISSING = "core.operation.refused.missing";
+    /// The reach refused a path it could not check; argument `path`.
+    OPERATION_REFUSED_UNREADABLE = "core.operation.refused.unreadable";
+    /// The reach refused every act: the sandbox's marker is missing or damaged.
+    OPERATION_REFUSED_SANDBOX_MARKER = "core.operation.refused.sandbox-marker";
+    /// A dry run: everything was checked and nothing was changed.
+    OPERATION_DRY_RUN = "core.operation.dry-run";
     /// `CommandError::UnknownEntry`; argument `entry`.
     ERROR_UNKNOWN_ENTRY = "core.error.unknown-entry";
     /// `CommandError::UnknownZone`; argument `zone`.

@@ -63,6 +63,12 @@ describe('Screen', () => {
       expect(screen.getByRole('heading')).toBeEmptyDOMElement();
     });
 
+    it('draws no banner in a release build', () => {
+      show(started());
+
+      expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    });
+
     it('draws no progress while no operation runs', () => {
       show();
 
@@ -173,6 +179,15 @@ describe('Screen', () => {
       show(store);
 
       expect(screen.getByRole('heading')).toHaveTextContent('Childhood Commander');
+    });
+
+    it("the screen passes the build's banner to the frame", () => {
+      const store = createCoreStore();
+
+      store.dispatch({ info: { ...appInfo, build: { kind: 'dry-run' } }, type: 'app-info-loaded' });
+      show(store);
+
+      expect(screen.getByRole('note')).toHaveTextContent('Development build · nothing is written outside a sandbox');
     });
 
     it('draws the notice of a theme that failed', () => {

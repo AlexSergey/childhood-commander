@@ -1,0 +1,202 @@
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use commander_core::{DeleteMode, Location, Operation, Timestamp, ZoneId};
+use commander_testing::{FixtureTree, Node};
+
+use super::{ActRecord, Check, DryRun, DryRunRecord, OperationKind, WouldBe, operation_kind, would_be_acts};
+use crate::{JsonlRunLog, RunId, RunLogError};
+
+fn run() -> RunId {
+    RunId::new(Timestamp::from_secs(1), 1)
+}
+
+fn at(path: &str) -> Location {
+    Location { zone: ZoneId::new(1), path: PathBuf::from(path) }
+}
+
+fn tree() -> (FixtureTree, PathBuf) {
+    let tree = FixtureTree::build(&[Node::Folder("home")]).unwrap();
+    let root = fs::canonicalize(tree.root()).unwrap();
+    (tree, root)
+}
+
+fn copy_record(seq: u64, from: &str, to: &str) -> DryRunRecord {
+    DryRunRecord {
+        seq,
+        operation: OperationKind::Copy,
+        acts: vec![ActRecord {
+            act: OperationKind::Copy,
+            from: Some(from.to_owned()),
+            to: Some(to.to_owned()),
+            check: Check::Ok,
+            reason: None,
+        }],
+    }
+}
+
+mod negative {
+    use super::*;
+
+    #[test]
+    fn a_failing_log_does_not_stop_the_dry_run() {
+        static STOPPED: AtomicUsize = AtomicUsize::new(0);
+        static WRITE_ERRORS: AtomicUsize = AtomicUsize::new(0);
+        let (_tree, root) = tree();
+        let path = root.join("home").join("log.jsonl");
+        fs::write(&path, "").unwrap();
+        let read_only = fs::OpenOptions::new().read(true).open(&path).unwrap();
+        let log = JsonlRunLog::over(read_only, path.clone());
+        let dry_run = DryRun::new(Some(log), |error| {
+            STOPPED.fetch_add(1, Ordering::SeqCst);
+            if matches!(error, RunLogError::Write { .. }) {
+                WRITE_ERRORS.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+
+        dry_run.record(&copy_record(1, "/a", "/b/a"));
+        dry_run.record(&copy_record(2, "/a", "/b/a"));
+
+        assert_eq!(STOPPED.load(Ordering::SeqCst), 1);
+        assert_eq!(WRITE_ERRORS.load(Ordering::SeqCst), 1);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "");
+    }
+
+    #[test]
+    fn a_dry_run_without_a_log_records_nothing_and_tells_no_one() {
+        static STOPPED: AtomicUsize = AtomicUsize::new(0);
+        let dry_run = DryRun::new(None, |_| {
+            STOPPED.fetch_add(1, Ordering::SeqCst);
+        });
+
+        dry_run.record(&copy_record(1, "/a", "/b/a"));
+
+        assert_eq!(STOPPED.load(Ordering::SeqCst), 0);
+    }
+}
+
+mod positive {
+    use super::*;
+
+    #[test]
+    fn writes_one_line_per_operation_in_sequence() {
+        let (_tree, root) = tree();
+        let log = JsonlRunLog::create(&root.join("logs"), &run()).unwrap();
+        let path = log.path().to_path_buf();
+        let first = DryRun::new(Some(log), |_| {});
+        let second = first.clone();
+        let from = root.join("a.txt").to_string_lossy().into_owned();
+        let to = root.join("b").join("a.txt").to_string_lossy().into_owned();
+
+        let (one, two) = (first.next_seq(), second.next_seq());
+        first.record(&copy_record(one, &from, &to));
+        second.record(&DryRunRecord { seq: two, operation: OperationKind::Trash, acts: vec![] });
+
+        assert_eq!((one, two), (1, 2));
+        let text = fs::read_to_string(path).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(
+            lines[0],
+            format!(
+                r#"{{"seq":1,"operation":"copy","acts":[{{"act":"copy","from":"{from}","to":"{to}","check":"ok"}}]}}"#
+            )
+        );
+        assert_eq!(lines[1], r#"{"seq":2,"operation":"trash","acts":[]}"#);
+    }
+
+    #[test]
+    fn a_refused_act_carries_its_reason_and_no_empty_paths() {
+        let record = DryRunRecord {
+            seq: 3,
+            operation: OperationKind::DeletePermanently,
+            acts: vec![ActRecord {
+                act: OperationKind::DeletePermanently,
+                from: Some("/a".to_owned()),
+                to: None,
+                check: Check::Refused,
+                reason: Some("missing".to_owned()),
+            }],
+        };
+
+        assert_eq!(
+            serde_json::to_string(&record).unwrap(),
+            r#"{"seq":3,"operation":"delete-permanently","acts":[{"act":"delete-permanently","from":"/a","check":"refused","reason":"missing"}]}"#
+        );
+    }
+
+    #[test]
+    fn the_record_names_each_operations_kind() {
+        let make = Operation::MakeFolder { parent: at("/h"), name: "new".to_owned() };
+        let copy = Operation::Copy { items: vec![at("/h/a")], to: at("/d") };
+        let moved = Operation::Move { items: vec![at("/h/a")], to: at("/d") };
+        let trash = Operation::Delete { items: vec![at("/h/a")], mode: DeleteMode::Trash };
+        let permanent = Operation::Delete { items: vec![at("/h/a")], mode: DeleteMode::Permanent };
+        let named = |operation: &Operation| serde_json::to_value(operation_kind(operation)).unwrap();
+
+        assert_eq!(named(&make), "make-folder");
+        assert_eq!(named(&copy), "copy");
+        assert_eq!(named(&moved), "move");
+        assert_eq!(named(&trash), "trash");
+        assert_eq!(named(&permanent), "delete-permanently");
+    }
+
+    #[test]
+    fn would_be_acts_of_each_operation() {
+        let make = Operation::MakeFolder { parent: at("/h"), name: "new".to_owned() };
+        let copy = Operation::Copy { items: vec![at("/h/a"), at("/h/b")], to: at("/d") };
+        let moved = Operation::Move { items: vec![at("/h/a")], to: at("/d") };
+        let trash = Operation::Delete { items: vec![at("/h/a")], mode: DeleteMode::Trash };
+        let permanent = Operation::Delete { items: vec![at("/h/a")], mode: DeleteMode::Permanent };
+        let nameless = Operation::Copy { items: vec![at("/")], to: at("/d") };
+        let act = |act, from: Option<&str>, to: Option<&str>| WouldBe {
+            act,
+            from: from.map(PathBuf::from),
+            to: to.map(PathBuf::from),
+        };
+
+        assert_eq!(would_be_acts(&make), vec![act(OperationKind::MakeFolder, None, Some("/h/new"))]);
+        assert_eq!(
+            would_be_acts(&copy),
+            vec![
+                act(OperationKind::Copy, Some("/h/a"), Some("/d/a")),
+                act(OperationKind::Copy, Some("/h/b"), Some("/d/b")),
+            ]
+        );
+        assert_eq!(would_be_acts(&moved), vec![act(OperationKind::Move, Some("/h/a"), Some("/d/a"))]);
+        assert_eq!(would_be_acts(&trash), vec![act(OperationKind::Trash, Some("/h/a"), None)]);
+        assert_eq!(would_be_acts(&permanent), vec![act(OperationKind::DeletePermanently, Some("/h/a"), None)]);
+        assert_eq!(would_be_acts(&nameless), vec![act(OperationKind::Copy, Some("/"), None)]);
+    }
+
+    #[test]
+    fn a_record_carries_paths_never_contents() {
+        let (_tree, root) = tree();
+        fs::write(root.join("home").join("secret.txt"), "secret-words").unwrap();
+        let log = JsonlRunLog::create(&root.join("logs"), &run()).unwrap();
+        let path = log.path().to_path_buf();
+        let dry_run = DryRun::new(Some(log), |_| {});
+        let from = root.join("home").join("secret.txt");
+        let copy = Operation::Copy {
+            items: vec![Location { zone: ZoneId::new(1), path: from.clone() }],
+            to: Location { zone: ZoneId::new(1), path: root.join("home") },
+        };
+        let acts = would_be_acts(&copy)
+            .into_iter()
+            .map(|a| ActRecord {
+                act: a.act,
+                from: a.from.map(|p| p.to_string_lossy().into_owned()),
+                to: a.to.map(|p| p.to_string_lossy().into_owned()),
+                check: Check::Ok,
+                reason: None,
+            })
+            .collect();
+
+        dry_run.record(&DryRunRecord { seq: dry_run.next_seq(), operation: OperationKind::Copy, acts });
+
+        let line = fs::read_to_string(path).unwrap();
+        assert!(line.contains(&from.to_string_lossy().into_owned()));
+        assert!(!line.contains("secret-words"));
+    }
+}

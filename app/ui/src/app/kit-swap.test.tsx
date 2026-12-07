@@ -126,6 +126,12 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
   });
 
   describe('positive cases', () => {
+    it('draws the banner of a sandbox', async () => {
+      await show(kit, { appInfo: () => ({ ...appInfo, build: { kind: 'sandbox', path: '/s' } }) });
+
+      expect(await screen.findByRole('note')).toHaveTextContent('Sandbox · /s');
+    });
+
     it('draws every element of the contract', async () => {
       await show(kit, { runAction: () => refuse('action-gone', text('demo.error.failed')) });
 

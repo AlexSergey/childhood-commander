@@ -109,7 +109,7 @@ export const demoDictionary: Dictionary = {
   'demo.view.title': 'Demo',
 };
 
-export const appInfo: AppInfo = { name: 'Childhood Commander', version: '0.1.0' };
+export const appInfo: AppInfo = { build: { kind: 'release' }, name: 'Childhood Commander', version: '0.1.0' };
 
 /** The settings the core reports at start: theme, locale, the hidden divider and a toggle with a problem. */
 export const settingsView: SettingsView = {
@@ -204,7 +204,7 @@ export const events = {
   openFailed: { panel: 'left', reason: text('core.source.permission-denied'), type: 'open-failed' },
   operationFinished: {
     operation: 3,
-    outcome: { kind: 'done', report: { failures: [], itemsDone: 4 } },
+    outcome: { kind: 'done', report: { dryRun: false, failures: [], itemsDone: 4 } },
     type: 'operation-finished',
   },
   operationProgress: { operation: 3, progress, type: 'operation-progress' },

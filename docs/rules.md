@@ -37,8 +37,10 @@ place the user set up, such as an FTP server (the user, 2026-12-04). Settings an
 
 ## 6. Tested to the bar
 
-Coverage is at least 90 % of lines in the Rust crates and in the UI. Negative tests come before positive ones. Details:
-[`testing.md`](./testing.md).
+Coverage is at least 90 % of lines in the Rust crates and in the UI. Negative tests come before positive ones. Every
+module and every feature of the core with behaviour a person can try ships its case file,
+`fixtures/sandboxes/<feature>.toml`, negatives first, with its golden report; a registered module without one fails the
+sandboxes' test. Details: [`testing.md`](./testing.md).
 
 ## 7. Third-party code in the app only under permissive licences
 

@@ -112,6 +112,8 @@ pub struct OperationReport {
     pub items_done: u64,
     /// One text per failed item, in order.
     pub failures: Vec<Text>,
+    /// Checked and logged, nothing done: a development build outside a sandbox.
+    pub dry_run: bool,
 }
 
 /// Why a run did not finish.
@@ -133,6 +135,12 @@ pub enum OperationError {
         reason: Text,
         /// What was done before it stopped.
         report: OperationReport,
+    },
+    /// Never started: a path was refused before anything was done.
+    #[error("the operation was refused")]
+    Refused {
+        /// Why it did not start.
+        reason: Text,
     },
 }
 
@@ -170,6 +178,7 @@ impl From<Result<OperationReport, OperationError>> for OperationOutcome {
             Ok(report) => Self::Done { report },
             Err(OperationError::Cancelled { report }) => Self::Cancelled { report },
             Err(OperationError::Failed { reason, report }) => Self::Failed { reason, report },
+            Err(OperationError::Refused { reason }) => Self::Refused { reason },
             Err(OperationError::Unavailable) => {
                 Self::Refused { reason: texts::core_text(texts::OPERATION_UNAVAILABLE) }
             }
@@ -189,7 +198,7 @@ mod tests {
     }
 
     fn report(items_done: u64) -> OperationReport {
-        OperationReport { items_done, failures: Vec::new() }
+        OperationReport { items_done, failures: Vec::new(), dry_run: false }
     }
 
     fn reason() -> Text {
@@ -224,6 +233,12 @@ mod tests {
             let outcome = OperationOutcome::from(Err(OperationError::Unavailable));
             let expected = Text::new(TextKey::new("core.operation.unavailable").unwrap());
             assert_eq!(outcome, OperationOutcome::Refused { reason: expected });
+        }
+
+        #[test]
+        fn a_refused_run_becomes_a_refused_outcome() {
+            let outcome = OperationOutcome::from(Err(OperationError::Refused { reason: reason() }));
+            assert_eq!(outcome, OperationOutcome::Refused { reason: reason() });
         }
 
         #[test]
@@ -282,9 +297,19 @@ mod tests {
         #[test]
         fn outcome_serializes_tagged_kebab() {
             let json = serde_json::to_value(OperationOutcome::Done { report: report(4) }).unwrap();
-            assert_eq!(json, serde_json::json!({ "kind": "done", "report": { "itemsDone": 4, "failures": [] } }));
+            assert_eq!(
+                json,
+                serde_json::json!({ "kind": "done", "report": { "itemsDone": 4, "failures": [], "dryRun": false } })
+            );
             let refused = serde_json::to_value(OperationOutcome::Refused { reason: reason() }).unwrap();
             assert_eq!(refused["kind"], "refused");
+        }
+
+        #[test]
+        fn a_report_serializes_dry_run_as_camel_case() {
+            let report = OperationReport { items_done: 0, failures: Vec::new(), dry_run: true };
+            let json = serde_json::to_value(report).unwrap();
+            assert_eq!(json, serde_json::json!({ "itemsDone": 0, "failures": [], "dryRun": true }));
         }
 
         #[test]

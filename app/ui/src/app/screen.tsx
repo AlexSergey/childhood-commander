@@ -6,6 +6,7 @@ import { useI18n } from '../i18n';
 import { useKit } from '../kit';
 import {
   useActionBar,
+  useBuildBanner,
   useDivider,
   useKeymap,
   useModuleViews,
@@ -24,6 +25,7 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
   const { t } = useI18n();
   const info = useCore((state) => state.appInfo);
   const actions = useActionBar();
+  const banner = useBuildBanner();
   const divider = useDivider();
   const notice = useNotice() ?? themeNotice;
   const operation = useOperation();
@@ -37,6 +39,7 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
   return (
     <kit.Frame
       actionBar={<kit.ActionBar actions={actions} />}
+      banner={banner}
       divider={divider}
       left={<PanelSlot id="left" />}
       notice={notice}

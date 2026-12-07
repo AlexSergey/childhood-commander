@@ -11,24 +11,23 @@
 mod lines;
 #[path = "browse/probe.rs"]
 mod probe;
+#[expect(dead_code, reason = "a shared test module; this crate uses part of it")]
+mod support;
 
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
-use std::time::Duration;
 
-use commander_core::{CursorMove, EntryId, Event, ListingState, PanelId, PanelView, Snapshot};
+use commander_core::{CursorMove, EntryId, Event, ListingState, PanelId, PanelView};
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_store::{DataFolder, FileSettingsStore};
 use commander_system::LocalZones;
 use commander_testing::{FakeClock, FixtureTree, Node, RecordingOperations};
 use lines::{Names, event_line, remember};
 use probe::Probe;
-
-/// How long a wait for an event may take before the test fails: a guard, never a timing assumption.
-const GUARD: Duration = Duration::from_secs(10);
+use support::{GUARD, assert_golden, settle};
 
 /// The engine on `disk` (the startup disk), both panels in `home`, the zones from `volumes`, the real settings file in
 /// `data`; no module.
@@ -153,26 +152,6 @@ fn is_ready(event: &Event, folder: &[&str]) -> bool {
         if view.listing == ListingState::Ready && view.folder.segments == folder)
 }
 
-/// Waits until both panels are `Ready` and everything published so far has been received.
-fn settle(engine: &Engine, events: &Receiver<Event>) -> Snapshot {
-    loop {
-        let snapshot = engine.snapshot().expect("a snapshot");
-        if snapshot.left.listing == ListingState::Ready && snapshot.right.listing == ListingState::Ready {
-            break;
-        }
-        events.recv_timeout(GUARD).expect("a panel to become ready within the guard");
-    }
-    // Events reach the receiver in the order they were queued: once the barrier arrives, every earlier one has.
-    engine.activate_panel(PanelId::Left).expect("the left panel activates");
-    loop {
-        let event = events.recv_timeout(GUARD).expect("the barrier within the guard");
-        if matches!(event, Event::ActivePanelChanged { .. }) {
-            break;
-        }
-    }
-    engine.snapshot().expect("a snapshot")
-}
-
 mod negative {
     use super::*;
 
@@ -193,7 +172,7 @@ mod negative {
         let view = setup.until_cursor(1);
 
         assert_eq!(view.folder.segments, ["Users", "me"]);
-        assert_golden(&setup.log(), "browse-open-failed.txt");
+        assert_golden(&setup.log(), "golden/browse-open-failed.txt");
     }
 
     #[test]
@@ -246,7 +225,7 @@ mod positive {
 
         assert_eq!(down.rows.entries.first().map(|entry| entry.name.as_str()), Some(".."));
         assert_eq!(up.cursor.map(|at| setup.names[&at.entry].clone()), Some("Photos".to_owned()));
-        assert_golden(&setup.log(), "browse-down-up.txt");
+        assert_golden(&setup.log(), "golden/browse-down-up.txt");
     }
 
     #[test]
@@ -258,7 +237,7 @@ mod positive {
         let up = setup.until_ready(&["Users"]);
 
         assert_eq!(up.cursor.map(|at| setup.names[&at.entry].clone()), Some("me".to_owned()));
-        assert_golden(&setup.log(), "browse-ancestor.txt");
+        assert_golden(&setup.log(), "golden/browse-ancestor.txt");
     }
 
     #[test]
@@ -273,7 +252,7 @@ mod positive {
         let second = setup.until_cursor(126);
 
         assert_eq!((first.cursor.map(|at| at.index), second.cursor.map(|at| at.index)), (Some(63), Some(126)));
-        assert_golden(&setup.log(), "browse-window.txt");
+        assert_golden(&setup.log(), "golden/browse-window.txt");
     }
 
     #[test]
@@ -299,12 +278,4 @@ mod positive {
         let listed: Vec<_> = zones.iter().map(|zone| (zone.name.as_str(), zone.space)).collect();
         assert_eq!(listed, [("Disk", Some(Probe::space())), ("USB", Some(Probe::space()))]);
     }
-}
-
-fn assert_golden(actual: &str, file: &str) {
-    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/golden").join(file);
-    if std::env::var_os("UPDATE_GOLDEN").is_some() {
-        fs::write(&golden, actual).unwrap();
-    }
-    assert_eq!(actual, fs::read_to_string(&golden).unwrap());
 }

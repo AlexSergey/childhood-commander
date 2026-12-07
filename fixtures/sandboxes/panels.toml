@@ -1,0 +1,80 @@
+feature = "panels"
+
+[[case]]
+name = "a folder that cannot be read keeps the panel where it was"
+kind = "negative"
+[[case.dir]]
+path = "home/locked"
+mode = 0o000
+[[case.step]]
+do = "open"
+panel = "left"
+name = "locked"
+[case.expect]
+
+[[case]]
+name = "the parent row cannot be selected"
+kind = "negative"
+[[case.file]]
+path = "home/inner/inside.txt"
+text = "inside"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "inner"
+[[case.step]]
+do = "select"
+panel = "left"
+names = [".."]
+[case.expect]
+after = [{ path = "home/inner/inside.txt", text = "inside" }]
+
+[[case]]
+name = "folders come before files, each in name order"
+kind = "positive"
+[[case.dir]]
+path = "home/sorted-b"
+[[case.dir]]
+path = "home/sorted-a"
+[[case.file]]
+path = "home/c-sorted.txt"
+text = "c"
+[[case.file]]
+path = "home/a-sorted.txt"
+text = "a"
+[case.expect]
+after = [{ path = "home/sorted-a", folder = true }, { path = "home/a-sorted.txt", text = "a" }]
+
+[[case]]
+name = "a folder is opened and left by its parent row"
+kind = "positive"
+[[case.file]]
+path = "home/projects/plan.txt"
+text = "plan"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "projects"
+[[case.step]]
+do = "parent"
+panel = "right"
+[case.expect]
+after = [{ path = "home/projects/plan.txt", text = "plan" }]
+
+[[case]]
+name = "sizes and ages are shown as the case gives them"
+kind = "positive"
+[[case.file]]
+path = "home/big.bin"
+size = 2147483648
+age = "3d"
+[[case.file]]
+path = "home/old.txt"
+text = "old"
+age = "400d"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "big.bin"
+[case.expect]
+after = [{ path = "home/big.bin", size = 2147483648 }]

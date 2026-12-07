@@ -25,20 +25,21 @@ Before planning or implementing anything, read:
 
 ## Repository map
 
-| Folder       | What                                                                | Stack                   |
-| ------------ | ------------------------------------------------------------------- | ----------------------- |
-| `crates/`    | the Rust core: domain, engine, OS adapters, store, test helpers     | Rust (Cargo workspace)  |
-| `modules/`   | the feature modules: one crate each (`commander-module-<id>`)       | Rust (Cargo workspace)  |
-| `app/tauri/` | the Tauri 2 shell: thin commands that call the core                 | Rust                    |
-| `app/ui/`    | the user interface                                                  | TypeScript, React, Vite |
-| `fixtures/`  | golden files and fixture data used by tests                         | —                       |
-| `scripts/`   | repository guards run by the git hooks                              | TypeScript (Node)       |
-| `docs/`      | ALL documentation: goal, rules, architecture, plans                 | Markdown                |
-| `NO_COMMIT/` | local experiments and scratch work; ignored by git, never committed | anything                |
+| Folder       | What                                                                 | Stack                   |
+| ------------ | -------------------------------------------------------------------- | ----------------------- |
+| `crates/`    | the Rust core: domain, engine, OS adapters, store, test helpers      | Rust (Cargo workspace)  |
+| `modules/`   | the feature modules: one crate each (`commander-module-<id>`)        | Rust (Cargo workspace)  |
+| `app/tauri/` | the Tauri 2 shell: thin commands that call the core                  | Rust                    |
+| `app/ui/`    | the user interface                                                   | TypeScript, React, Vite |
+| `fixtures/`  | golden files and fixture data used by tests                          | —                       |
+| `scripts/`   | repository guards run by the git hooks                               | TypeScript (Node)       |
+| `docs/`      | ALL documentation: goal, rules, architecture, plans                  | Markdown                |
+| `sandbox/`   | sandboxes made by `npm run sandbox`; ignored by git, never committed | —                       |
+| `NO_COMMIT/` | local experiments and scratch work; ignored by git, never committed  | anything                |
 
 The layout is created by plan [001](./docs/plans/001-repository-setup/readme.md) and filled by plan
-[002](./docs/plans/002-base-architecture/readme.md): `crates/` holds core, engine, store, system, testing and e2e,
-`modules/` the demo module; `commander-macos` and `commander-operations` are still planned
+[002](./docs/plans/002-base-architecture/readme.md): `crates/` holds core, engine, operations, sandbox, store, system,
+testing and e2e, `modules/` the demo module; `commander-macos` is still planned
 ([`docs/architecture/`](./docs/architecture/README.md)).
 
 ## Language

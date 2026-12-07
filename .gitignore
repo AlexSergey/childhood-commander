@@ -81,5 +81,8 @@ npm-debug.log*
 # Local experiments: never committed
 NO_COMMIT/
 
+# Sandboxes made by `npm run sandbox`, never committed
+/sandbox/
+
 # Local worktrees of agents (one per plan or step), never committed
 .claude/worktrees/

@@ -1,6 +1,6 @@
 # 001 — Repository setup: design
 
-**Status:** ✅ approved · **Version:** 0.0.1 · **Date:** 2026-12-04 · **Modules:** repo, ci, core, testing, e2e, app,
+**Status:** ✔️ done · **Version:** 0.0.1 · **Date:** 2026-12-04 · **Modules:** repo, ci, core, testing, e2e, app,
 ui, docs
 
 ## Intent

@@ -22,6 +22,7 @@ const columnsOf = (fraction: number, steps: number): CSSProperties => {
  */
 export function Frame({
   actionBar,
+  banner,
   divider,
   left,
   notice,
@@ -56,6 +57,11 @@ export function Frame({
           <Icon name="gear" />
         </button>
       </header>
+      {banner === null ? null : (
+        <p className="mk-build-banner" role="note" title={banner}>
+          {banner}
+        </p>
+      )}
       <main
         className="mk-frame-panels"
         data-covered={covered ? '' : undefined}

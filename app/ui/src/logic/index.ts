@@ -1,4 +1,5 @@
 export { useActionBar } from './use-action-bar';
+export { useBuildBanner } from './use-build-banner';
 export { useDivider } from './use-divider';
 export { useKeymap } from './use-keymap';
 export { useModuleViews } from './use-module-views';
