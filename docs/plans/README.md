@@ -39,6 +39,11 @@ measured, decided, learned) and the user has looked at its result.
 Rows are in priority order: the order they are implemented in. The 📝 drafts below them are listed by number; their
 order is set when they are approved.
 
+**The agreed order next** (the user, 2026-12-07): 006 → 005 → 009 → 007 → 023. Plan 006 also does the deferred
+[test of the command arguments](../deferred/ipc-argument-names-test.md) (its `answer_question` takes `for_all`);
+plan 005 does the deferred [exact names](../deferred/non-utf8-names.md) and
+[operation outcome](../deferred/operation-outcome-in-ui.md). The other drafts are ordered when 023 is reached.
+
 | #   | Global plan                                                                              | Status         | Version | Modules                                                                    |
 | --- | ---------------------------------------------------------------------------------------- | -------------- | ------- | -------------------------------------------------------------------------- |
 | 001 | [Repository setup](./001-repository-setup/readme.md)                                     | ✔️ done        | 0.0.1   | repo, ci, core, testing, e2e, app, ui, docs                                |
