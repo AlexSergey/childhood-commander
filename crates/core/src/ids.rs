@@ -62,6 +62,10 @@ session_id!(
     /// A running operation.
     OperationId
 );
+session_id!(
+    /// A question the engine shows; never reused within a session.
+    QuestionId
+);
 
 /// Why an id was refused.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -97,7 +101,7 @@ pub(crate) fn is_kebab_case(text: &str) -> bool {
             .all(|word| !word.is_empty() && word.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()))
 }
 
-fn check_kebab(text: &str) -> Result<(), IdError> {
+pub(crate) fn check_kebab(text: &str) -> Result<(), IdError> {
     if text.is_empty() {
         Err(IdError::Empty)
     } else if is_kebab_case(text) {

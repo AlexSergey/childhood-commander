@@ -1,9 +1,10 @@
-//! The core's own settings: the theme, the language and the divider's position.
+//! The core's own settings: the theme, the language, the divider's position and the confirmations a user may skip.
 
 use super::{
     CoreSection, DEFAULT_THEME, DIVIDER_SETTING, LOCALE_SETTING, SYSTEM_LOCALE, SettingDescriptor, SettingKey,
     SettingKind, SettingValue, THEME_SETTING,
 };
+use crate::confirmations::Confirmation;
 use crate::locale::shipped_locales;
 
 /// The shipped themes, in the order the settings screen lists them.
@@ -13,7 +14,8 @@ pub const THEMES: &[&str] = &["modern"];
 const DEFAULT_DIVIDER: u32 = 500;
 
 /// `core.ui.theme` (a choice of `THEMES`, default `modern`), `core.ui.locale` (`system` and every shipped locale,
-/// default `system`) and `core.ui.divider` (a number from 200 to 800, default 500, not shown on the settings screen).
+/// default `system`), `core.ui.divider` (a number from 200 to 800, default 500, not shown on the settings screen) and
+/// the four toggles `core.confirm.trash|copy|move|drop` (on by default, in `Confirmations`).
 pub fn core_settings() -> Vec<SettingDescriptor> {
     let choice = |key: &str, options: Vec<String>, default: &str| {
         let key = SettingKey::new(key).ok()?;
@@ -30,8 +32,16 @@ pub fn core_settings() -> Vec<SettingDescriptor> {
             .ok()
             .map(|descriptor| descriptor.in_section(CoreSection::Panels).hidden())
     });
+    let confirmation = |confirmation: Confirmation| {
+        let key = SettingKey::new(confirmation.setting()?).ok()?;
+        SettingDescriptor::new(key, SettingKind::Toggle, SettingValue::Toggle(true))
+            .ok()
+            .map(|descriptor| descriptor.in_section(CoreSection::Confirmations))
+    };
+    let confirmations = [Confirmation::Trash, Confirmation::Copy, Confirmation::Move, Confirmation::Drop];
     [choice(THEME_SETTING, themes, DEFAULT_THEME), choice(LOCALE_SETTING, locales.collect(), SYSTEM_LOCALE), divider]
         .into_iter()
+        .chain(confirmations.map(confirmation))
         .flatten()
         .collect()
 }
@@ -59,9 +69,20 @@ mod tests {
         }
 
         #[test]
-        fn the_core_declares_the_theme_the_locale_and_the_divider() {
+        fn the_core_declares_its_settings_in_order() {
             let keys: Vec<String> = core_settings().iter().map(|d| d.key().as_str().to_owned()).collect();
-            assert_eq!(keys, [THEME_SETTING, LOCALE_SETTING, DIVIDER_SETTING]);
+            assert_eq!(
+                keys,
+                [
+                    THEME_SETTING,
+                    LOCALE_SETTING,
+                    DIVIDER_SETTING,
+                    "core.confirm.trash",
+                    "core.confirm.copy",
+                    "core.confirm.move",
+                    "core.confirm.drop",
+                ]
+            );
         }
 
         fn section_of(key: &str) -> Option<CoreSection> {

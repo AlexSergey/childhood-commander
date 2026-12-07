@@ -3,8 +3,8 @@
 #![expect(clippy::needless_pass_by_value, reason = "Tauri passes state and inputs by value")]
 
 use commander_core::{
-    ActionId, AppInfo, BuildMode, CommandError, CursorMove, Dictionary, EntryId, Event, OperationId, PanelId, Refusal,
-    SettingUpdate, SettingsView, Snapshot, ViewId, ZoneId,
+    ActionId, AnswerKey, AppInfo, BuildMode, CommandError, CursorMove, Dictionary, EntryId, Event, FieldAnswer,
+    OperationId, PanelId, QuestionId, Refusal, SettingUpdate, SettingsView, Snapshot, ViewId, ZoneId,
 };
 use commander_engine::Engine;
 use tauri::State;
@@ -118,11 +118,23 @@ pub(crate) fn cancel_operation(engine: State<'_, Engine>, operation: OperationId
     engine.cancel_operation(operation).map_err(|error| error.refusal())
 }
 
+/// Answers the question shown.
+#[tauri::command(async)]
+pub(crate) fn answer_question(
+    engine: State<'_, Engine>,
+    id: QuestionId,
+    answer: AnswerKey,
+    for_all: bool,
+    values: Vec<FieldAnswer>,
+) -> Result<(), Refusal> {
+    engine.answer_question(id, answer, for_all, values).map_err(|error| error.refusal())
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
-    use commander_core::{Event, ListingState, PanelView, Snapshot};
+    use commander_core::{Event, ListingState, PanelView, Snapshot, TextArg};
     use commander_engine::Engine;
     use commander_store::DataFolder;
     use commander_testing::{FixtureTree, Node};
@@ -176,12 +188,14 @@ mod tests {
     }
 
     mod negative {
-        use commander_core::{CursorMove, EntryId, OperationId, PanelId, SettingUpdate, SettingValue, ViewId};
+        use commander_core::{
+            AnswerKey, CursorMove, EntryId, OperationId, PanelId, QuestionId, SettingUpdate, SettingValue, ViewId,
+        };
 
         use super::*;
         use crate::commands::{
-            cancel_operation, close_view, get_dictionary, move_cursor, open_entry, run_action, toggle_select,
-            update_setting,
+            answer_question, cancel_operation, close_view, get_dictionary, move_cursor, open_entry, run_action,
+            toggle_select, update_setting,
         };
 
         #[test]
@@ -238,6 +252,20 @@ mod tests {
         }
 
         #[test]
+        fn answering_no_question_is_refused() {
+            let setup = setup();
+
+            let refusal =
+                answer_question(setup.app.state::<Engine>(), QuestionId::new(7), AnswerKey::Confirm, false, Vec::new())
+                    .unwrap_err();
+
+            assert_eq!(refusal.code, "unknown-question");
+            assert_eq!(refusal.text.key().as_str(), "core.error.unknown-question");
+            assert_eq!(refusal.text.args().get("question"), Some(&TextArg::Count(7)));
+            assert_eq!(refusal.fields.len(), 0);
+        }
+
+        #[test]
         fn closing_a_view_never_shown_is_refused() {
             let setup = setup();
 
@@ -257,12 +285,44 @@ mod tests {
     }
 
     mod positive {
-        use commander_core::{BuildMode, CursorMove, PanelId, SettingUpdate, SettingValue};
+        use commander_core::{
+            AnswerKey, BuildMode, CursorMove, FieldAnswer, FieldId, FieldValue, PanelId, QuestionId, Secret,
+            SettingUpdate, SettingValue,
+        };
 
         use super::*;
         use crate::commands::{
             app_info, get_settings, move_cursor, open_entry, open_parent, show_rows, update_setting,
         };
+
+        /// The four parameters of `answer_question`, read the way Tauri reads the arguments the UI sends.
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct AnswerArguments {
+            id: QuestionId,
+            answer: AnswerKey,
+            for_all: bool,
+            values: Vec<FieldAnswer>,
+        }
+
+        #[test]
+        fn the_arguments_the_ui_sends_deserialize() {
+            let sent = r#"{"id":1,"answer":"keep-both","forAll":true,"values":[
+                {"field":"name","value":{"kind":"text","value":"a"}},
+                {"field":"password","value":{"kind":"secret","value":"x"}},
+                {"field":"open","value":{"kind":"check","value":true}}]}"#;
+
+            let arguments: AnswerArguments = serde_json::from_str(sent).unwrap();
+
+            assert_eq!(arguments.id, QuestionId::new(1));
+            assert_eq!(arguments.answer, AnswerKey::KeepBoth);
+            assert!(arguments.for_all);
+            assert_eq!(arguments.values.len(), 3);
+            let (name, password, open) = (&arguments.values[0], &arguments.values[1], &arguments.values[2]);
+            assert_eq!(name.value, FieldValue::Text("a".to_owned()));
+            assert!(matches!(&password.value, FieldValue::Secret(secret) if secret.expose() == "x"));
+            assert_eq!(open.value, FieldValue::Check(true));
+        }
 
         #[test]
         fn app_info_carries_the_build_mode() {
@@ -416,6 +476,62 @@ mod tests {
                 }
             };
             assert!(shown.contains("demo.peek.title"), "{shown}");
+        }
+
+        #[cfg(debug_assertions)]
+        #[test]
+        fn answer_question_reaches_the_engine() {
+            use std::sync::mpsc::channel;
+
+            use tauri::ipc::{Channel, InvokeResponseBody};
+
+            use crate::commands::{answer_question, run_action};
+            use crate::events::EventForwarder;
+
+            let setup = setup();
+            ready_snapshot(&setup);
+            let forwarder = EventForwarder::start(setup.app.state::<Engine>().subscribe()).unwrap();
+            let (received, seen) = channel();
+            forwarder.replace(Channel::new(move |body| {
+                if let InvokeResponseBody::Json(json) = body {
+                    let _ = received.send(json);
+                }
+                Ok(())
+            }));
+            let next_event = |kind: &str| -> serde_json::Value {
+                loop {
+                    let json = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+                    let event: serde_json::Value = serde_json::from_str(&json).unwrap();
+                    if event["type"] == kind {
+                        return event;
+                    }
+                }
+            };
+
+            run_action(setup.app.state::<Engine>(), "demo.ask".to_owned(), PanelId::Left).unwrap();
+            let asked = next_event("question-asked");
+            let id: QuestionId = serde_json::from_value(asked["question"]["id"].clone()).unwrap();
+            let value = |field: &str, value| FieldAnswer { field: FieldId::new(field).unwrap(), value };
+            let values = vec![
+                value("name", FieldValue::Text("albums".to_owned())),
+                value("kind", FieldValue::Choice("file".to_owned())),
+                value("password", FieldValue::Secret(Secret::new("canary-1f3e".to_owned()))),
+                value("open", FieldValue::Check(true)),
+            ];
+
+            answer_question(setup.app.state::<Engine>(), id, AnswerKey::Confirm, false, values).unwrap();
+
+            next_event("question-closed");
+            let shown = next_event("module-shows").to_string();
+            for key in [
+                "demo.ask.result.name",
+                "demo.ask.result.kind.file",
+                "demo.ask.result.password.given",
+                "demo.ask.result.open.on",
+            ] {
+                assert!(shown.contains(key), "{key} in {shown}");
+            }
+            assert!(!shown.contains("canary-1f3e"), "{shown}");
         }
     }
 }

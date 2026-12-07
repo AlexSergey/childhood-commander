@@ -18,6 +18,75 @@ action = "demo.peek"
 after = [{ path = "home/notes.txt", text = "notes" }]
 
 [[case]]
+name = "an empty name is refused under its field and nothing is shown"
+kind = "negative"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "demo.ask"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "" }
+[case.expect]
+after = [{ path = "home/notes.txt", text = "notes" }]
+
+[[case]]
+name = "a taken name is refused, case ignored"
+kind = "negative"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "demo.ask"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "Photos" }
+[case.expect]
+after = [{ path = "home/photos", folder = true }]
+
+[[case]]
+name = "a name with a slash is refused"
+kind = "negative"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "demo.ask"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "a/b" }
+[case.expect]
+after = [{ path = "home/notes.txt", text = "notes" }]
+
+[[case]]
+name = "Cancel ends the form with nothing shown"
+kind = "negative"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "demo.ask"
+[[case.step]]
+do = "answer"
+answer = "cancel"
+[case.expect]
+after = [{ path = "home/notes.txt", text = "notes" }]
+
+[[case]]
+name = "a valid form shows its values but never the password"
+kind = "positive"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "demo.ask"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "albums", kind = "file", password = "canary-1f3e", open = true }
+[case.expect]
+after = [{ path = "home/notes.txt", text = "notes" }]
+
+[[case]]
 name = "a peek lists a folder's entries with their sizes"
 kind = "positive"
 [[case.file]]

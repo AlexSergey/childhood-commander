@@ -8,11 +8,12 @@ use commander_core::{CancelToken, CommandError, Event, PanelId, PanelView, Space
 use crate::ids::IdCounter;
 use crate::operations::RunningOperation;
 use crate::panels::Panels;
+use crate::questions::QuestionQueue;
 use crate::settings::SettingsState;
 use crate::zones::ZoneTable;
 
-/// The zones, the panels, the settings, the session ids, the running listings, action and operation, the open views and the
-/// events not yet sent.
+/// The zones, the panels, the settings, the session ids, the running listings, action and operation, the open views, the
+/// questions and the events not yet sent.
 #[derive(Debug)]
 pub(crate) struct State {
     pub(crate) zones: ZoneTable,
@@ -30,6 +31,9 @@ pub(crate) struct State {
     pub(crate) operation_ids: IdCounter,
     /// The module views shown and not yet closed.
     pub(crate) views: BTreeSet<ViewId>,
+    /// The window's questions: one shown, the others waiting.
+    pub(crate) questions: QuestionQueue,
+    pub(crate) question_ids: IdCounter,
     /// Set by `shutdown`: no new work starts.
     pub(crate) shut_down: bool,
     /// Events in the order the state changed; sent outside the lock by one sender at a time.
@@ -52,6 +56,8 @@ impl State {
             operation: None,
             operation_ids: IdCounter::new(),
             views: BTreeSet::new(),
+            questions: QuestionQueue::default(),
+            question_ids: IdCounter::new(),
             shut_down: false,
             outbox: Vec::new(),
             sending: false,

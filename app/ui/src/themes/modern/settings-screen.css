@@ -204,6 +204,15 @@
   letter-spacing: var(--type-footnote-tracking);
 }
 
+[data-theme='modern'] .mk-setting-always {
+  color: var(--text-secondary);
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
+  font-weight: var(--type-footnote-weight);
+  letter-spacing: var(--type-footnote-tracking);
+  white-space: nowrap;
+}
+
 [data-theme='modern'] .mk-settings-row-problem {
   display: flex;
   align-items: flex-start;

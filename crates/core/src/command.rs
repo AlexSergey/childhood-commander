@@ -3,11 +3,13 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::confirmations::AlwaysAskedView;
 use crate::ids::{ActionId, PanelId};
 use crate::keymap::{KeyBinding, KeyChord};
 use crate::locale::Locale;
 use crate::module::Applies;
 use crate::panel::PanelView;
+use crate::question::QuestionView;
 use crate::settings::{SettingKind, SettingValue};
 use crate::text::Text;
 use crate::texts::{
@@ -36,6 +38,8 @@ pub struct Snapshot {
     pub locale: Locale,
     /// The current theme.
     pub theme: String,
+    /// The question shown now, if any.
+    pub question: Option<QuestionView>,
 }
 
 /// An action as the action bar shows it.
@@ -178,6 +182,8 @@ pub struct SettingsView {
     pub sections: Vec<SettingSectionView>,
     /// Every setting.
     pub settings: Vec<SettingView>,
+    /// The questions no setting may skip, after the Confirmations section's settings.
+    pub always_asked: Vec<AlwaysAskedView>,
 }
 
 /// What the UI sends to change a setting.
@@ -265,8 +271,10 @@ mod tests {
                 actions: Vec::new(),
                 locale: Locale::parse("en").unwrap(),
                 theme: "classic".to_owned(),
+                question: None,
             };
             let json = serde_json::to_value(&snapshot).unwrap();
+            assert!(json["question"].is_null());
             assert_eq!(json["active"], "left");
             assert_eq!(json["left"]["zone"], 1);
             assert_eq!(json["theme"], "classic");
@@ -315,6 +323,7 @@ mod tests {
                         shown: true,
                     },
                 ],
+                always_asked: crate::always_asked_views(),
             };
             let json = serde_json::to_value(&view).unwrap();
             assert_eq!(json["file"], "newer-version");
@@ -332,6 +341,7 @@ mod tests {
             assert_eq!(flag["problem"]["code"], "wrong-type");
             assert_eq!(flag["description"]["key"], "demo.flag.description");
             assert_eq!(flag["section"], "module.demo");
+            assert_eq!(json["alwaysAsked"][0]["id"], "permanent-delete");
         }
 
         #[test]

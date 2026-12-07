@@ -26,4 +26,6 @@ thiserror.workspace = true
 [dev-dependencies]
 commander-testing = { path = "../../crates/testing" }
 tauri = { version = "=2.12.5", features = ["test"] }
+serde.workspace = true
+serde_json.workspace = true
 ts-rs.workspace = true

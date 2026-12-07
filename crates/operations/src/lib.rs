@@ -10,6 +10,7 @@
 
 mod dry_run;
 mod guarded;
+mod prefix;
 mod reach;
 mod run_log;
 mod sandbox_root;
@@ -19,6 +20,7 @@ mod trash;
 
 pub use dry_run::{ActRecord, Check, DryRun, DryRunRecord, OperationKind, WouldBe, would_be_acts};
 pub use guarded::GuardedOperations;
+pub use prefix::{PrefixError, is_prefix_of};
 pub use reach::{Admitted, Reach, ReachError, Role};
 pub use run_log::{JsonlRunLog, RunId, RunLogError};
 pub use sandbox_root::{SandboxError, SandboxRoot};

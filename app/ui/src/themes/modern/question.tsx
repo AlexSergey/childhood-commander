@@ -1,0 +1,167 @@
+import { type ReactElement, type RefObject, useEffect, useId, useRef } from 'react';
+
+import type { QuestionProps } from '../../kit';
+import type { AnswerModel } from '../../logic/models';
+
+import { useI18n } from '../../i18n';
+import { nextFocus } from '../../kit';
+import { Dialog } from './dialog';
+import { Icon } from './icons';
+import { QuestionBody } from './question-body';
+import { QuestionFields } from './question-fields';
+
+const CONTROLS = 'button, input, select, textarea';
+
+const variantOf = (answer: AnswerModel): 'danger' | 'primary' | 'secondary' => {
+  if (answer.tone === 'danger') {
+    return 'danger';
+  }
+
+  return answer.default ? 'primary' : 'secondary';
+};
+
+// Tab and Shift+Tab cycle through the dialog's enabled controls, its close button included.
+const trapTab = (event: KeyboardEvent, within: Element | null): void => {
+  const dialog = within?.closest('dialog');
+
+  if (dialog === null || dialog === undefined) {
+    return;
+  }
+  const controls = [...dialog.querySelectorAll<HTMLElement>(CONTROLS)].filter(
+    (control) => !control.matches(':disabled'),
+  );
+  const current = controls.indexOf(document.activeElement as HTMLElement);
+
+  event.preventDefault();
+  controls[nextFocus(controls.length, current, event.shiftKey)]?.focus();
+};
+
+/** The question in the kit's dialog: message, body, fields, danger, answers and "for all". */
+export function Question({ question }: QuestionProps): ReactElement {
+  const messageId = useId();
+  const dangerId = useId();
+  const ref = useRef<HTMLDivElement>(null);
+  const lastFocusRef = useRef<HTMLElement | null>(null);
+
+  useFocusAfterWait(question.pending, ref, lastFocusRef);
+  const { danger, forAll, message, pending } = question;
+  const described = [message === null ? null : messageId, danger === null ? null : dangerId].filter(
+    (id) => id !== null,
+  );
+
+  return (
+    <Dialog
+      busy={pending}
+      key={question.id}
+      {...(described.length === 0 ? {} : { describedBy: described.join(' ') })}
+      onClose={question.cancel}
+      onKeyDown={(event) => {
+        if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+          trapTab(event, ref.current);
+
+          return;
+        }
+        question.onKeyDown(event);
+      }}
+      role={danger === null ? 'dialog' : 'alertdialog'}
+      title={question.title}
+    >
+      <div
+        className="mk-question"
+        data-danger={danger === null ? undefined : ''}
+        onFocus={(event) => {
+          lastFocusRef.current = event.target;
+        }}
+        ref={ref}
+      >
+        {message === null ? null : (
+          <p className="mk-question-size" id={messageId}>
+            {message}
+          </p>
+        )}
+        <QuestionBody body={question.body} />
+        <QuestionFields disabled={pending} fields={question.fields} />
+        {danger === null ? null : (
+          <p className="mk-question-danger" id={dangerId}>
+            <Icon name="alert" />
+            {danger}
+          </p>
+        )}
+        <div className="mk-question-answers">
+          {question.answers.map((answer) => (
+            <button
+              aria-keyshortcuts={answer.letter ?? undefined}
+              className="mk-button"
+              data-default={answer.default ? '' : undefined}
+              data-variant={variantOf(answer)}
+              disabled={pending}
+              key={answer.key}
+              onClick={answer.choose}
+              type="button"
+            >
+              {answer.label}
+              {answer.letter === null ? null : <Letter letter={answer.letter} />}
+            </button>
+          ))}
+        </div>
+        {forAll === null ? null : (
+          <label className="mk-question-for-all">
+            <input
+              aria-keyshortcuts={forAll.letter}
+              checked={forAll.on}
+              disabled={pending}
+              onChange={forAll.toggle}
+              type="checkbox"
+            />
+            {forAll.label}
+            <Letter letter={forAll.letter} />
+          </label>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+function Letter({ letter }: { readonly letter: string }): ReactElement {
+  const { t } = useI18n();
+
+  return (
+    <kbd
+      aria-hidden="true"
+      className="mk-question-key"
+      title={t('ui.question.press', { key: { kind: 'text', value: letter } })}
+    >
+      {letter}
+    </kbd>
+  );
+}
+
+/**
+ * A control disabled while an answer is in flight loses the focus; when the wait ends it goes to the first refused
+ * field, else back to the control that had it.
+ */
+function useFocusAfterWait(
+  pending: boolean,
+  ref: RefObject<HTMLDivElement | null>,
+  lastFocusRef: RefObject<HTMLElement | null>,
+): void {
+  const waitedRef = useRef(false);
+
+  useEffect(() => {
+    if (pending) {
+      waitedRef.current = true;
+
+      return;
+    }
+    if (!waitedRef.current) {
+      return;
+    }
+    waitedRef.current = false;
+    const refused = ref.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    const target = refused ?? lastFocusRef.current;
+
+    if (target?.isConnected === true) {
+      target.focus();
+    }
+  }, [pending, ref, lastFocusRef]);
+}

@@ -2,11 +2,10 @@ import type { ReactElement } from 'react';
 
 import type { ModuleViewProps } from '../../kit';
 
-import { Confirm } from './confirm';
 import { Dialog } from './dialog';
 import { Progress } from './progress';
 
-/** A module view in a dialog: text, list, progress or confirm. */
+/** A module view in a dialog: text, list or progress. */
 export function ModuleView({ view }: ModuleViewProps): ReactElement {
   const { body } = view;
 
@@ -23,16 +22,6 @@ export function ModuleView({ view }: ModuleViewProps): ReactElement {
       ) : null}
       {body.kind === 'progress' ? (
         <Progress done={body.done} label={body.label} onCancel={null} total={body.total} />
-      ) : null}
-      {body.kind === 'confirm' ? (
-        <Confirm
-          confirm={body.confirm}
-          items={body.items}
-          onCancel={view.close}
-          onConfirm={body.answer}
-          question={body.question}
-          tone={body.tone}
-        />
       ) : null}
     </Dialog>
   );

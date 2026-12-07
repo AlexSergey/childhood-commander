@@ -1,6 +1,6 @@
 import { type CSSProperties, type KeyboardEvent, type ReactElement, useRef } from 'react';
 
-import type { ChoiceControl, ToggleControl } from '../../logic/models';
+import type { AlwaysControl, ChoiceControl, ToggleControl } from '../../logic/models';
 
 import { Icon } from './icons';
 
@@ -21,10 +21,14 @@ export function SettingControl({
   describedBy,
   labelId,
 }: {
-  readonly control: ChoiceControl | ToggleControl;
+  readonly control: AlwaysControl | ChoiceControl | ToggleControl;
   readonly describedBy: string | undefined;
   readonly labelId: string;
 }): ReactElement {
+  if (control.kind === 'always') {
+    return <span className="mk-setting-always">{control.text}</span>;
+  }
+
   if (control.kind === 'toggle') {
     return <Switch control={control} describedBy={describedBy} labelId={labelId} />;
   }

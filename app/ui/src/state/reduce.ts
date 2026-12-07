@@ -66,7 +66,12 @@ export const reduce = (state: CoreState, action: Action): CoreState => {
     case 'command-done':
       return { ...state, notice: state.notice === action.before ? null : state.notice, refusal: null };
     case 'command-refused':
-      return { ...state, notice: action.refusal.text, refusal: action.refusal };
+      // A refused field is said under the field in its dialog; the notice line does not say it again.
+      return {
+        ...state,
+        notice: action.refusal.code === 'invalid-fields' ? state.notice : action.refusal.text,
+        refusal: action.refusal,
+      };
     case 'dictionary-loaded':
       return { ...state, dictionary: action.dictionary };
     case 'locale-changed':
@@ -84,12 +89,16 @@ export const reduce = (state: CoreState, action: Action): CoreState => {
       return { ...state, operation: { id: action.operation, progress: action.progress } };
     case 'panel-changed':
       return withSnapshot(state, (snapshot) => ({ ...snapshot, [action.panel]: action.view }));
+    case 'question-asked':
+      return state.snapshot === null ? state : { ...state, question: action.question };
+    case 'question-closed':
+      return state.question?.id === action.question ? { ...state, question: null } : state;
     case 'setting-changed':
       return withSetting(state, action.key, action.value);
     case 'settings-loaded':
       return { ...state, settings: action.settings };
     case 'snapshot-loaded':
-      return { ...state, snapshot: action.snapshot };
+      return { ...state, question: action.snapshot.question, snapshot: action.snapshot };
     case 'theme-changed':
       return withSnapshot(state, (snapshot) => ({ ...snapshot, theme: action.theme }));
     case 'view-closed':

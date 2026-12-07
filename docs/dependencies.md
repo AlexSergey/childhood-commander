@@ -19,8 +19,8 @@ Direct dependencies of the workspace. All are taken from `[workspace.dependencie
 | ------------ | ------- | -------------------------------------------------- | ---------------------------------------------------------- |
 | `notify`     | 8.2.2   | CC0-1.0                                            | system (mounts and ejects); feature `macos_fsevent` only   |
 | `rustix`     | 1.1.6   | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | system (`statfs`, for the free space); feature `fs`        |
-| `serde`      | 1.0.229 | MIT OR Apache-2.0                                  | core, store, sandbox, operations; e2e (tests)              |
-| `serde_json` | 1.0.157 | MIT OR Apache-2.0                                  | core, store, operations; e2e (tests)                       |
+| `serde`      | 1.0.229 | MIT OR Apache-2.0                                  | core, store, sandbox, operations; e2e, app (tests)         |
+| `serde_json` | 1.0.157 | MIT OR Apache-2.0                                  | core, store, operations; engine, e2e, app (tests)          |
 | `tauri`      | 2.12.5  | Apache-2.0 OR MIT                                  | app                                                        |
 | `tempfile`   | 3.27.0  | MIT OR Apache-2.0                                  | store; testing                                             |
 | `thiserror`  | 2.0.21  | MIT OR Apache-2.0                                  | core, engine, store, testing, sandbox, operations, app     |

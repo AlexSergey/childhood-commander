@@ -412,6 +412,8 @@ dependencies = [
  "commander-store",
  "commander-system",
  "commander-testing",
+ "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "thiserror 2.0.21",
@@ -452,6 +454,7 @@ version = "0.1.0"
 dependencies = [
  "commander-core",
  "commander-testing",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 

@@ -16,7 +16,7 @@ mod cli;
 mod generate;
 
 pub use case_file::{
-    Case, CaseFile, CaseFileError, CaseKind, DirSpec, Expect, Expected, FileSpec, LinkSpec, Side, Step,
+    Case, CaseFile, CaseFileError, CaseKind, CaseValue, DirSpec, Expect, Expected, FileSpec, LinkSpec, Side, Step,
 };
 pub use checklist::checklist;
 pub use cli::{Line, Run, run};

@@ -26,34 +26,8 @@ const shimShowModal = (): void => {
   };
 };
 
-const showConfirm = (tone: 'danger' | 'normal'): void => {
-  shimShowModal();
-  show(
-    <ModuleView
-      view={{
-        body: { answer: vi.fn(), confirm: 'Copy', items: ['a'], kind: 'confirm', question: 'Go?', tone },
-        close: vi.fn(),
-        id: 1,
-        title: 'T',
-      }}
-    />,
-  );
-};
-
 describe('modern kit', () => {
   describe('negative cases', () => {
-    it('a danger confirm never makes its confirm button the default', () => {
-      showConfirm('danger');
-
-      expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
-    });
-
-    it('its confirm button is a danger button, not a primary one', () => {
-      showConfirm('danger');
-
-      expect(screen.getByRole('button', { name: 'Copy' })).toHaveAttribute('data-variant', 'danger');
-    });
-
     it('the dialog stays open on a key other than Escape', () => {
       const onClose = vi.fn();
       show(
@@ -63,6 +37,25 @@ describe('modern kit', () => {
       );
 
       fireEvent.keyDown(screen.getByText('body'), { key: 'a' });
+
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('a key prevented by onKeyDown does not close', () => {
+      const onClose = vi.fn();
+      show(
+        <Dialog
+          onClose={onClose}
+          onKeyDown={(event) => {
+            event.preventDefault();
+          }}
+          title="Title"
+        >
+          body
+        </Dialog>,
+      );
+
+      fireEvent.keyDown(screen.getByText('body'), { key: 'Escape' });
 
       expect(onClose).not.toHaveBeenCalled();
     });
@@ -89,6 +82,7 @@ describe('modern kit', () => {
           left={null}
           notice="N"
           operation={null}
+          question={null}
           right={null}
           settings={null}
           settingsButton={settingsButton}
@@ -112,6 +106,7 @@ describe('modern kit', () => {
           left={null}
           notice={null}
           operation={null}
+          question={null}
           right={null}
           settings={null}
           settingsButton={settingsButton}
@@ -132,6 +127,7 @@ describe('modern kit', () => {
           left={null}
           notice={null}
           operation={null}
+          question={null}
           right={null}
           settings={null}
           settingsButton={settingsButton}
@@ -152,6 +148,7 @@ describe('modern kit', () => {
           left={null}
           notice="Refused"
           operation={null}
+          question={null}
           right={null}
           settings={null}
           settingsButton={settingsButton}
@@ -173,6 +170,7 @@ describe('modern kit', () => {
           left={<p>left</p>}
           notice={null}
           operation={null}
+          question={null}
           right={null}
           settings={settings}
           settingsButton={settingsButton}
@@ -223,6 +221,7 @@ describe('modern kit', () => {
           left={null}
           notice={null}
           operation={null}
+          question={null}
           right={null}
           settings={<p>screen</p>}
           settingsButton={{ label: 'Settings', press, pressed: true }}
@@ -252,6 +251,7 @@ describe('modern kit', () => {
             left={null}
             notice={null}
             operation={null}
+            question={null}
             right={null}
             settings={null}
             settingsButton={{
@@ -277,13 +277,8 @@ describe('modern kit', () => {
       expect(screen.getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-pressed', 'true');
     });
 
-    it('a normal confirm focuses its confirm button', () => {
-      showConfirm('normal');
-
-      expect(screen.getByRole('button', { name: 'Copy' })).toHaveFocus();
-    });
-
     it('closing the dialog returns the focus to where it was', () => {
+      shimShowModal();
       render(<button type="button">opener</button>);
       screen.getByRole('button', { name: 'opener' }).focus();
       const { unmount } = show(
@@ -315,7 +310,7 @@ describe('modern kit', () => {
       expect(run).toHaveBeenCalledOnce();
     });
 
-    it('the module view draws text, list, progress and confirm', () => {
+    it('the module view draws text, list and progress', () => {
       const base = { close: vi.fn(), id: 1, title: 'View' };
       const view = (body: React.ComponentProps<typeof ModuleView>['view']['body']): React.ReactElement => (
         <ModuleView view={{ ...base, body }} />
@@ -331,18 +326,6 @@ describe('modern kit', () => {
       const { unmount: third } = show(view({ done: 1, kind: 'progress', label: '1 of 4 done', total: 4 }));
       expect(screen.getByText('1 of 4 done')).toBeTruthy();
       third();
-
-      const answer = vi.fn();
-      show(view({ answer, confirm: 'Yes', items: ['f'], kind: 'confirm', question: 'Sure?', tone: 'normal' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
-      expect(answer).toHaveBeenCalledOnce();
-    });
-
-    it("a normal confirm's button is primary and Cancel secondary", () => {
-      showConfirm('normal');
-
-      expect(screen.getByRole('button', { name: 'Copy' })).toHaveAttribute('data-variant', 'primary');
-      expect(screen.getByRole('button', { name: 'Cancel' })).toHaveAttribute('data-variant', 'secondary');
     });
 
     it("a dialog's close is an icon button named Close", () => {
@@ -364,6 +347,7 @@ describe('modern kit', () => {
           left={null}
           notice={null}
           operation={null}
+          question={null}
           right={null}
           settings={null}
           settingsButton={settingsButton}
@@ -402,6 +386,36 @@ describe('modern kit', () => {
       expect(onClose).toHaveBeenCalledTimes(2);
     });
 
+    it('Dialog takes a role, a description and busy', () => {
+      const keys = vi.fn();
+      show(
+        <Dialog busy describedBy="said" onClose={vi.fn()} onKeyDown={keys} role="alertdialog" title="Title">
+          <p id="said">What it is about</p>
+        </Dialog>,
+      );
+      const dialog = screen.getByRole('alertdialog', { name: 'Title' });
+
+      fireEvent.keyDown(screen.getByText('What it is about'), { key: 'x' });
+
+      expect(dialog).toHaveAccessibleDescription('What it is about');
+      expect(dialog).toHaveAttribute('aria-busy', 'true');
+      expect(keys).toHaveBeenCalledOnce();
+      expect(keys.mock.calls[0]?.[0]).toBeInstanceOf(KeyboardEvent);
+    });
+
+    it('Dialog without the new props draws as before', () => {
+      show(
+        <Dialog onClose={vi.fn()} title="Title">
+          body
+        </Dialog>,
+      );
+      const dialog = screen.getByRole('dialog', { name: 'Title' });
+
+      expect(dialog).not.toHaveAttribute('role');
+      expect(dialog).not.toHaveAttribute('aria-busy');
+      expect(dialog).not.toHaveAttribute('aria-describedby');
+    });
+
     it('the zone tabs mark the current zone', () => {
       const tab = (id: number, current: boolean): ZoneTabModel => ({
         current,
@@ -435,6 +449,7 @@ describe('modern kit', () => {
           left={null}
           notice={null}
           operation={<p>running</p>}
+          question={null}
           right={null}
           settings={null}
           settingsButton={settingsButton}
@@ -458,6 +473,7 @@ describe('modern kit', () => {
           left={null}
           notice={null}
           operation={null}
+          question={null}
           right={null}
           settings={null}
           settingsButton={settingsButton}
@@ -487,6 +503,7 @@ describe('modern kit', () => {
           left={null}
           notice={null}
           operation={null}
+          question={null}
           right={null}
           settings={null}
           settingsButton={settingsButton}
@@ -518,6 +535,7 @@ describe('modern kit', () => {
           left={null}
           notice={null}
           operation={null}
+          question={null}
           right={null}
           settings={null}
           settingsButton={settingsButton}
@@ -540,6 +558,7 @@ describe('modern kit', () => {
           left={null}
           notice="Refused"
           operation={null}
+          question={null}
           right={null}
           settings={null}
           settingsButton={settingsButton}
@@ -564,6 +583,7 @@ describe('modern kit', () => {
           left={null}
           notice="Refused"
           operation={null}
+          question={null}
           right={null}
           settings={null}
           settingsButton={settingsButton}

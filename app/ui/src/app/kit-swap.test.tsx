@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act as actOn, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { Dictionary, Snapshot } from '../ipc/bindings.generated';
+import type { Dictionary, QuestionView, Snapshot } from '../ipc/bindings.generated';
 import type { ThemeKit } from '../kit';
 
 import { calls, type CoreAnswers, mockCore, pushEvents, type RecordedCall, refuse } from '../ipc/mock';
@@ -20,6 +20,16 @@ import {
 } from '../test/fixtures';
 import { withLayout } from '../test/layout';
 import { plainKit } from '../test/plain-kit';
+import {
+  conflictQuestion,
+  copyQuestion,
+  errorQuestion,
+  formQuestion,
+  permanentQuestion,
+  protectedQuestion,
+  questionDictionary,
+  trashQuestion,
+} from '../test/questions';
 import { modernKit } from '../themes/modern';
 import { App } from './app';
 
@@ -54,12 +64,15 @@ const withKeys: Snapshot = {
 const words: Dictionary = {
   ...dictionary,
   ...demoDictionary,
+  ...questionDictionary,
+  'core.field.problem.taken': 'That name is taken.',
   'demo.action.peek.description': 'Peek at the entry',
   'demo.action.peek.name': 'Peek',
 };
 
 const answers: Partial<CoreAnswers> = {
   activatePanel: () => undefined,
+  answerQuestion: () => undefined,
   appInfo: () => appInfo,
   closeView: () => undefined,
   getDictionary: () => words,
@@ -93,6 +106,17 @@ const show = async (kit: ThemeKit, over: Partial<CoreAnswers> = {}): Promise<() 
   return unmount;
 };
 
+type DialogRole = 'alertdialog' | 'dialog';
+
+// The core asks `question`; the dialog is there once it is drawn.
+const asked = async (question: QuestionView, role: DialogRole = 'dialog'): Promise<HTMLElement> => {
+  pushEvents({ question, type: 'question-asked' });
+
+  return screen.findByRole(role);
+};
+
+const answersSent = (): readonly RecordedCall[] => sent().filter((call) => call.command === 'answer_question');
+
 let restoreLayout: () => void = () => undefined;
 
 beforeEach(() => {
@@ -123,9 +147,79 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
 
       expect(sent()).toEqual([]);
     });
+
+    it('Enter on a permanent delete sends Cancel', async () => {
+      await show(kit);
+      const dialog = await asked(permanentQuestion(), 'alertdialog');
+
+      fireEvent.keyDown(dialog, { key: 'Enter' });
+
+      await waitFor(() => {
+        expect(answersSent()).toHaveLength(1);
+      });
+      expect(answersSent()[0]?.args).toEqual({ answer: 'cancel', forAll: false, id: 1, values: [] });
+    });
+
+    it('a second Enter after an answer sends nothing until its question closes', async () => {
+      let settle: () => void = () => undefined;
+      const pending = new Promise<undefined>((resolve) => {
+        settle = (): void => {
+          resolve(undefined);
+        };
+      });
+      await show(kit, { answerQuestion: () => pending });
+      const dialog = await asked(trashQuestion(['a.txt']));
+
+      fireEvent.keyDown(dialog, { key: 'Enter' });
+      await waitFor(() => {
+        expect(answersSent()).toHaveLength(1);
+      });
+      fireEvent.keyDown(dialog, { key: 'Enter' });
+      fireEvent.keyDown(dialog, { key: 'Enter' });
+      await actOn(async () => {
+        settle();
+        await pending;
+      });
+      // An accepted answer keeps its dialog busy until the core closes the question.
+      expect(dialog).toHaveAttribute('aria-busy', 'true');
+      fireEvent.keyDown(dialog, { key: 'Enter' });
+      pushEvents({ question: 1, type: 'question-closed' });
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+
+      expect(answersSent()).toHaveLength(1);
+    });
+
+    it('a refused form keeps its values and shows the problem under its field', async () => {
+      await show(kit, {
+        answerQuestion: () =>
+          refuse('invalid-fields', undefined, [{ field: 'name', text: text('core.field.problem.taken') }]),
+      });
+      const dialog = within(await asked(formQuestion()));
+
+      fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'Photos' } });
+      fireEvent.click(dialog.getByRole('button', { name: 'Show' }));
+
+      expect(await dialog.findByText('That name is taken.')).toBeInTheDocument();
+      expect(dialog.getByLabelText(/^Name/u)).toHaveValue('Photos');
+    });
   });
 
   describe('positive cases', () => {
+    it('Escape sends Cancel with no value', async () => {
+      await show(kit);
+      const dialog = await asked(formQuestion());
+
+      fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Photos' } });
+      fireEvent.keyDown(dialog, { key: 'Escape' });
+
+      await waitFor(() => {
+        expect(answersSent()).toHaveLength(1);
+      });
+      expect(answersSent()[0]?.args).toEqual({ answer: 'cancel', forAll: false, id: 1, values: [] });
+    });
+
     it('draws the banner of a sandbox', async () => {
       await show(kit, { appInfo: () => ({ ...appInfo, build: { kind: 'sandbox', path: '/s' } }) });
 
@@ -201,7 +295,7 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
       });
     });
 
-    it('draws a list, a progress and a confirm body of a module view', async () => {
+    it('draws a list and a progress body of a module view', async () => {
       await show(kit);
 
       pushEvents({
@@ -222,21 +316,6 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
         type: 'module-shows',
         view: 2,
       });
-      pushEvents({
-        content: {
-          body: {
-            confirm: text('demo.yes'),
-            items: [],
-            kind: 'confirm',
-            question: text('demo.question'),
-            tone: 'normal',
-          },
-          title: text('demo.title.confirm'),
-        },
-        module: 'demo',
-        type: 'module-shows',
-        view: 3,
-      });
 
       expect(
         await within(await screen.findByRole('dialog', { name: 'demo.title.list' })).findAllByText('demo.item.a'),
@@ -246,12 +325,6 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
           name: 'demo.label',
         }),
       ).toHaveAttribute('max', '2');
-      const confirm = within(await screen.findByRole('dialog', { name: 'demo.title.confirm' }));
-      expect(confirm.getByText('demo.question')).toBeInTheDocument();
-      fireEvent.click(confirm.getByRole('button', { name: 'demo.yes' }));
-      await waitFor(() => {
-        expect(sent().map((call) => call.command)).toEqual(['close_view']);
-      });
     });
 
     it('a module view pushed by the core is drawn and closed', async () => {
@@ -430,6 +503,109 @@ describe('the kits together', () => {
         title: 'General',
       });
       expect(drawn[1]).toEqual(drawn[0]);
+    });
+
+    it('each kind of question is answered with the same command', async () => {
+      const cases: readonly (readonly [
+        string,
+        QuestionView,
+        DialogRole,
+        (dialog: HTMLElement) => void,
+        Record<string, unknown>,
+      ])[] = [
+        [
+          'trash, by its letter',
+          trashQuestion(['a.txt']),
+          'dialog',
+          (dialog): void => {
+            fireEvent.keyDown(dialog, { key: 't' });
+          },
+          { answer: 'confirm', forAll: false, id: 1, values: [] },
+        ],
+        [
+          'permanent delete',
+          permanentQuestion(),
+          'alertdialog',
+          (dialog): void => {
+            fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+          },
+          { answer: 'confirm', forAll: false, id: 1, values: [] },
+        ],
+        [
+          'copy',
+          copyQuestion(),
+          'dialog',
+          (dialog): void => {
+            fireEvent.click(within(dialog).getByRole('button', { name: 'Copy' }));
+          },
+          { answer: 'confirm', forAll: false, id: 1, values: [] },
+        ],
+        [
+          'conflict with for all on',
+          conflictQuestion(),
+          'dialog',
+          (dialog): void => {
+            fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Do the same for the remaining items' }));
+            fireEvent.click(within(dialog).getByRole('button', { name: /Keep both/u }));
+          },
+          { answer: 'keep-both', forAll: true, id: 1, values: [] },
+        ],
+        [
+          'error with Skip all',
+          errorQuestion(true),
+          'dialog',
+          (dialog): void => {
+            fireEvent.click(within(dialog).getByRole('button', { name: /Skip all/u }));
+          },
+          { answer: 'skip-all', forAll: false, id: 1, values: [] },
+        ],
+        [
+          'protected item',
+          protectedQuestion('read-only'),
+          'dialog',
+          (dialog): void => {
+            fireEvent.click(within(dialog).getByRole('button', { name: /^Skip/u }));
+          },
+          { answer: 'skip', forAll: false, id: 1, values: [] },
+        ],
+        [
+          'form with four values',
+          formQuestion(),
+          'dialog',
+          (dialog): void => {
+            const form = within(dialog);
+
+            fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Photos' } });
+            fireEvent.click(form.getByRole('radio', { name: 'File' }));
+            fireEvent.change(form.getByLabelText('Password'), { target: { value: 'pw' } });
+            fireEvent.click(form.getByLabelText('Open it after'));
+            fireEvent.click(form.getByRole('button', { name: 'Show' }));
+          },
+          {
+            answer: 'confirm',
+            forAll: false,
+            id: 1,
+            values: [
+              { field: 'name', value: { kind: 'text', value: 'Photos' } },
+              { field: 'kind', value: { kind: 'choice', value: 'file' } },
+              { field: 'password', value: { kind: 'secret', value: 'pw' } },
+              { field: 'open', value: { kind: 'check', value: true } },
+            ],
+          },
+        ],
+      ];
+
+      for (const [label, question, role, act, expected] of cases) {
+        const [modern, plain] = await sentByEachKit(async () => {
+          act(await asked(question, role));
+          await waitFor(() => {
+            expect(answersSent()).toHaveLength(1);
+          });
+        });
+
+        expect([label, modern?.at(-1)?.args]).toEqual([label, expected]);
+        expect(plain).toEqual(modern);
+      }
     });
 
     it('a module view pushed by the core is drawn and closed the same way', async () => {

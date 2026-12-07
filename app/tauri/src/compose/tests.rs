@@ -6,7 +6,7 @@ use commander_core::{
     CancelToken, ListingState, Location, Operation, OperationError, OperationProgress, OperationReport, SANDBOX_MARKER,
     SandboxMarker, Snapshot, Timestamp, ZoneId,
 };
-use commander_testing::{FixtureTree, Node, tree_report};
+use commander_testing::{FixtureTree, Node, ScriptedQuestions, tree_report};
 
 use super::{Composition, Places, compose_choice, test_host};
 use crate::mode::Choice;
@@ -68,7 +68,7 @@ fn make_folder(parent: PathBuf) -> Operation {
 
 fn run(composition: &Composition, operation: &Operation) -> Result<OperationReport, OperationError> {
     let mut progress: Vec<OperationProgress> = Vec::new();
-    composition.operations.run(operation, &CancelToken::new(), &mut progress)
+    composition.operations.run(operation, &CancelToken::new(), &mut progress, &ScriptedQuestions::new(Vec::new()))
 }
 
 /// The key of the refusal's reason; `None` when the run was not refused.

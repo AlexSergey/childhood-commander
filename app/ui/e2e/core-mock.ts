@@ -22,6 +22,11 @@ export const answering = (answer: unknown, pushes: readonly Event[]): Scripted =
   scripted: true,
 });
 
+type Holding = { readonly holding: true };
+
+/** A command the core takes and never answers: the UI stays waiting (an answer in flight). */
+export const holding = (): Holding => ({ holding: true });
+
 export type Sequenced = { readonly sequence: readonly Scripted[]; readonly sequenced: true };
 
 /** A command answered by each answer in turn; once they are used up, the last one again. */
@@ -104,6 +109,7 @@ export const mockCore = async (page: Page, answers: Answers): Promise<void> => {
               | null
               | Script
               | undefined
+              | { holding: true }
               | { panel: string; view: { total: number }; windowed: true }
               | { sequence: Script[]; sequenced: true };
             let answer = given;
@@ -153,6 +159,10 @@ export const mockCore = async (page: Page, answers: Answers): Promise<void> => {
               }, 0);
 
               return Promise.resolve(null);
+            }
+
+            if (typeof answer === 'object' && answer !== null && 'holding' in answer) {
+              return new Promise(() => undefined);
             }
 
             if (typeof answer !== 'object' || answer === null || !('scripted' in answer)) {

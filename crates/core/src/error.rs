@@ -3,7 +3,8 @@
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::ids::{ActionId, EntryId, OperationId, ViewId, ZoneId};
+use crate::form::{AnswerError, FieldProblem};
+use crate::ids::{ActionId, EntryId, OperationId, QuestionId, ViewId, ZoneId};
 use crate::settings::SettingProblem;
 use crate::source::SourceError;
 use crate::text::{Text, TextArg};
@@ -84,6 +85,21 @@ pub enum CommandError {
     /// Anything the core did not expect.
     #[error("internal error")]
     Internal,
+    /// Not the shown question, or already answered.
+    #[error("unknown question {question:?}")]
+    UnknownQuestion {
+        /// The question.
+        question: QuestionId,
+    },
+    /// An answer not offered, "for all" not offered, or values that do not fit the fields.
+    #[error("the answer does not fit the question")]
+    BadAnswer,
+    /// The values were checked and some refused.
+    #[error("some fields were refused")]
+    InvalidFields {
+        /// The problem under each refused field.
+        problems: Vec<FieldProblem>,
+    },
 }
 
 /// What the UI gets when a command is refused: the code for tests and logic, the core's text to show.
@@ -94,6 +110,8 @@ pub struct Refusal {
     pub code: String,
     /// The core's text to show.
     pub text: Text,
+    /// The problem under each refused field; empty but for `invalid-fields`.
+    pub fields: Vec<FieldProblem>,
 }
 
 impl CommandError {
@@ -114,6 +132,9 @@ impl CommandError {
         "setting",
         "settings-read-only",
         "internal",
+        "unknown-question",
+        "bad-answer",
+        "invalid-fields",
     ];
 
     /// The kebab-case code of the refusal.
@@ -134,6 +155,9 @@ impl CommandError {
             Self::Setting(_) => "setting",
             Self::SettingsReadOnly => "settings-read-only",
             Self::Internal => "internal",
+            Self::UnknownQuestion { .. } => "unknown-question",
+            Self::BadAnswer => "bad-answer",
+            Self::InvalidFields { .. } => "invalid-fields",
         }
     }
 
@@ -165,12 +189,32 @@ impl CommandError {
             Self::Setting(problem) => Text::new(problem.text()),
             Self::SettingsReadOnly => texts::core_text(texts::ERROR_SETTINGS_READ_ONLY),
             Self::Internal => texts::core_text(texts::ERROR_INTERNAL),
+            Self::UnknownQuestion { question } => {
+                texts::core_text(texts::ERROR_UNKNOWN_QUESTION).with("question", count(question.get()))
+            }
+            Self::BadAnswer => texts::core_text(texts::ERROR_BAD_ANSWER),
+            Self::InvalidFields { .. } => texts::core_text(texts::ERROR_INVALID_FIELDS),
         }
     }
 
-    /// The refusal the UI receives: the code and the text.
+    /// The refusal the UI receives: the code, the text and, for `invalid-fields`, the problem under each field.
     pub fn refusal(&self) -> Refusal {
-        Refusal { code: self.code().to_owned(), text: self.text() }
+        let fields = match self {
+            Self::InvalidFields { problems } => problems.clone(),
+            _ => Vec::new(),
+        };
+        Refusal { code: self.code().to_owned(), text: self.text(), fields }
+    }
+}
+
+impl From<AnswerError> for CommandError {
+    fn from(error: AnswerError) -> Self {
+        match error {
+            AnswerError::NotOffered { .. } | AnswerError::ForAllNotOffered | AnswerError::BadValues { .. } => {
+                Self::BadAnswer
+            }
+            AnswerError::Fields { problems } => Self::InvalidFields { problems },
+        }
     }
 }
 
@@ -198,7 +242,15 @@ mod tests {
             CommandError::Setting(SettingProblem::WrongType { key: "a.b".to_owned() }),
             CommandError::SettingsReadOnly,
             CommandError::Internal,
+            CommandError::UnknownQuestion { question: QuestionId::new(6) },
+            CommandError::BadAnswer,
+            CommandError::InvalidFields { problems: vec![name_problem()] },
         ]
+    }
+
+    fn name_problem() -> FieldProblem {
+        let text = Text::new(TextKey::new("core.field.problem.empty").unwrap());
+        FieldProblem { field: crate::form::FieldId::new("name").unwrap(), text }
     }
 
     mod negative {
@@ -227,6 +279,13 @@ mod tests {
                 let key = error.text().key().as_str().to_owned();
                 assert_eq!(TextKey::new(&key).unwrap().as_str(), key);
                 assert!(key != "core.error.source" && key != "core.error.setting");
+            }
+        }
+
+        #[test]
+        fn every_other_refusal_has_no_fields() {
+            for error in every_error().into_iter().filter(|error| error.code() != "invalid-fields") {
+                assert!(error.refusal().fields.is_empty(), "{} carries fields", error.code());
             }
         }
     }
@@ -273,6 +332,30 @@ mod tests {
             let refusal = CommandError::NotListed.refusal();
             assert_eq!(refusal.code, "not-listed");
             assert_eq!(refusal.text.key().as_str(), "core.error.not-listed");
+        }
+
+        #[test]
+        fn an_invalid_fields_refusal_carries_its_fields() {
+            let refusal = CommandError::InvalidFields { problems: vec![name_problem()] }.refusal();
+            assert_eq!(refusal.code, "invalid-fields");
+            assert_eq!(refusal.text.key().as_str(), "core.error.invalid-fields");
+            assert_eq!(refusal.fields, [name_problem()]);
+        }
+
+        #[test]
+        fn an_answer_error_becomes_its_refusal() {
+            let not_offered = CommandError::from(AnswerError::NotOffered { answer: crate::AnswerKey::Replace });
+            assert_eq!(not_offered.refusal().code, "bad-answer");
+            let fields = CommandError::from(AnswerError::Fields { problems: vec![name_problem()] });
+            assert_eq!(fields.refusal().code, "invalid-fields");
+            assert_eq!(fields.refusal().fields, [name_problem()]);
+        }
+
+        #[test]
+        fn unknown_question_names_the_question() {
+            let text = CommandError::UnknownQuestion { question: QuestionId::new(3) }.text();
+            assert_eq!(text.key().as_str(), "core.error.unknown-question");
+            assert_eq!(text.args().get("question"), Some(&TextArg::Count(3)));
         }
     }
 }

@@ -27,9 +27,6 @@ const readLocale = (path: string): Dictionary =>
 export const dictionary = (): Dictionary => ({
   ...readLocale('../../../../crates/core/locales/en.json'),
   ...readLocale('../../../../modules/demo/locales/en.json'),
-  'demo.confirm.confirm': 'Move to the Trash',
-  'demo.confirm.question': 'Move these items to the Trash?',
-  'demo.confirm.title': 'Move to the Trash',
   'demo.flag.description': 'A setting only the tests have.',
   'demo.flag.label': 'Demo flag',
   'demo.module.description': 'What the demo module does.',
@@ -133,6 +130,7 @@ export const browseSnapshot = (
   keymap: KEYMAP,
   left: over.left ?? panelView({ cursor, entries: HOME_ENTRIES }),
   locale: 'en',
+  question: null,
   right: over.right ?? panelView({ cursor: null, entries: HOME_ENTRIES }),
   theme: 'modern',
   zones: [...ZONES],
@@ -162,7 +160,11 @@ export const brokenSettings = (): SettingsView => ({
 });
 
 /** The core's refusal of an update it cannot write. */
-export const localeRefused: Refusal = { code: 'settings-read-only', text: text('core.error.settings-read-only') };
+export const localeRefused: Refusal = {
+  code: 'settings-read-only',
+  fields: [],
+  text: text('core.error.settings-read-only'),
+};
 
 const changed = (panel: PanelId, view: PanelView): Event => ({ panel, type: 'panel-changed', view });
 

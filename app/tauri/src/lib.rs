@@ -93,7 +93,8 @@ pub fn run() -> Result<(), tauri::Error> {
             commands::activate_panel,
             commands::run_action,
             commands::close_view,
-            commands::cancel_operation
+            commands::cancel_operation,
+            commands::answer_question
         ])
         .build(tauri::generate_context!())?;
     app.run(|handle, event| {

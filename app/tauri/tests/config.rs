@@ -3,7 +3,7 @@
 
 #[cfg(test)]
 mod support {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::fs;
     use std::path::Path;
 
@@ -59,10 +59,147 @@ mod support {
         permissions().iter().filter_map(|id| id.strip_prefix("allow-")).map(|name| name.replace('-', "_")).collect()
     }
 
+    /// `COMMANDS` of the UI's `ipc/commands.ts`: each key with its Rust name.
+    fn ui_command_names() -> BTreeMap<String, String> {
+        let ui = read("../ui/src/ipc/commands.ts");
+        between(&ui, "export const COMMANDS = {", "} as const")
+            .lines()
+            .filter_map(|line| line.split_once(':'))
+            .map(|(key, rust)| (key.trim().to_owned(), quoted(rust, '\'').remove(0)))
+            .collect()
+    }
+
     /// The right-hand sides of `COMMANDS` in the UI's `ipc/commands.ts`.
     pub(crate) fn ui_commands() -> BTreeSet<String> {
-        let ui = read("../ui/src/ipc/commands.ts");
-        quoted(between(&ui, "export const COMMANDS = {", "} as const"), '\'').into_iter().collect()
+        ui_command_names().into_values().collect()
+    }
+
+    /// `snake_case` as the camelCase argument Tauri expects.
+    fn camel_case(snake: &str) -> String {
+        let mut words = snake.split('_');
+        let first = words.next().unwrap_or_default().to_owned();
+        words.fold(first, |mut name, word| {
+            let mut letters = word.chars();
+            name.extend(letters.next().map(|letter| letter.to_ascii_uppercase()));
+            name.push_str(letters.as_str());
+            name
+        })
+    }
+
+    /// The text of `text` that follows its first `open` up to the matching `close`, nesting counted.
+    fn balanced(text: &str, open: char, close: char) -> String {
+        let mut depth = 0_usize;
+        let mut inside = String::new();
+        for letter in text.chars().skip_while(|letter| *letter != open) {
+            if letter == close && depth == 1 {
+                return inside;
+            }
+            if depth > 0 {
+                inside.push(letter);
+            }
+            if letter == open {
+                depth += 1;
+            } else if letter == close {
+                depth -= 1;
+            }
+        }
+        // A source that never closes its bracket is not one of the repository's files.
+        Vec::<String>::new().pop().expect("the bracket is closed")
+    }
+
+    /// The pieces of `list` between the commas that are outside any bracket, trimmed, none empty.
+    fn top_level(list: &str) -> Vec<String> {
+        let mut depth = 0_usize;
+        let mut pieces = vec![String::new()];
+        for letter in list.chars() {
+            match letter {
+                '<' | '(' | '{' | '[' => depth += 1,
+                '>' | ')' | '}' | ']' => depth = depth.saturating_sub(1),
+                ',' if depth == 0 => {
+                    pieces.push(String::new());
+                    continue;
+                }
+                _ => {}
+            }
+            pieces.last_mut().expect("a piece is open").push(letter);
+        }
+        pieces.into_iter().map(|piece| piece.trim().to_owned()).filter(|piece| !piece.is_empty()).collect()
+    }
+
+    /// Each `pub(crate) fn` of `rust` (its signature joined over lines until its parentheses close) with its
+    /// parameters but those whose type starts with `State<`, each turned into camelCase.
+    pub(crate) fn parameters_of(rust: &str) -> BTreeMap<String, BTreeSet<String>> {
+        rust.split("pub(crate) fn ")
+            .skip(1)
+            .map(|rest| {
+                let (name, signature) = rest.split_once('(').expect("a command has parameters");
+                let parameters = balanced(&format!("({signature}"), '(', ')');
+                let taken = top_level(&parameters)
+                    .iter()
+                    .filter_map(|parameter| parameter.split_once(':'))
+                    .filter(|(_, kind)| !kind.trim().starts_with("State<"))
+                    .map(|(parameter, _)| camel_case(parameter.trim()))
+                    .collect();
+                (name.trim().to_owned(), taken)
+            })
+            .collect()
+    }
+
+    /// The parameters of every command in `src/commands.rs`, in camelCase.
+    pub(crate) fn command_parameters() -> BTreeMap<String, BTreeSet<String>> {
+        parameters_of(&read("src/commands.rs"))
+    }
+
+    /// Each `call('<key>'` of `ts` with the keys of its `{ … }` (a `key: value` gives `key`, a shorthand gives
+    /// itself; no object: none), keyed by the command's Rust name through `commands`.
+    pub(crate) fn arguments_of(ts: &str, commands: &BTreeMap<String, String>) -> BTreeMap<String, BTreeSet<String>> {
+        ts.split("call('")
+            .skip(1)
+            .map(|rest| {
+                let (key, after) = rest.split_once('\'').expect("a call names its command");
+                let sent = after
+                    .split_once('{')
+                    .filter(|(before, _)| !before.contains(')'))
+                    .map(|(_, object)| balanced(&format!("{{{object}"), '{', '}'))
+                    .map(|object| {
+                        top_level(&object)
+                            .into_iter()
+                            .map(|entry| entry.split(':').next().unwrap_or_default().trim().to_owned())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                (commands.get(key).cloned().unwrap_or_else(|| key.to_owned()), sent)
+            })
+            .collect()
+    }
+
+    /// The arguments the UI's `ipc/index.ts` sends with each command.
+    pub(crate) fn ui_arguments() -> BTreeMap<String, BTreeSet<String>> {
+        arguments_of(&read("../ui/src/ipc/index.ts"), &ui_command_names())
+    }
+
+    /// One line per argument a command takes and the UI does not send, or the UI sends and the command does not
+    /// take, sorted.
+    pub(crate) fn argument_differences(
+        rust: &BTreeMap<String, BTreeSet<String>>,
+        ui: &BTreeMap<String, BTreeSet<String>>,
+    ) -> Vec<String> {
+        let none = BTreeSet::new();
+        let mut lines = Vec::new();
+        for command in rust.keys().chain(ui.keys()).collect::<BTreeSet<_>>() {
+            let (taken, sent) = (rust.get(command).unwrap_or(&none), ui.get(command).unwrap_or(&none));
+            lines.extend(
+                taken
+                    .difference(sent)
+                    .map(|name| format!("{command}: the command takes {name}, the UI does not send it")),
+            );
+            lines.extend(
+                sent.difference(taken)
+                    .map(|name| format!("{command}: the UI sends {name}, the command does not take it")),
+            );
+        }
+        lines.sort();
+        lines
     }
 
     /// The names of the UI's `ThemeName` union.
@@ -73,9 +210,12 @@ mod support {
 
 #[cfg(test)]
 mod negative {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
-    use crate::support::{config, granted, handler, manifest, permissions, ui_commands, ui_themes};
+    use crate::support::{
+        argument_differences, arguments_of, config, granted, handler, manifest, parameters_of, permissions,
+        ui_commands, ui_themes,
+    };
 
     /// One line per name that some place lacks, naming the name and the place.
     fn differences(places: &[(&str, BTreeSet<String>)]) -> Vec<String> {
@@ -124,6 +264,34 @@ mod negative {
     }
 
     #[test]
+    fn a_made_up_difference_is_named() {
+        let rust = parameters_of(
+            "pub(crate) fn answer_question(engine: State<'_, Engine>, for_all: bool) -> Result<(), Refusal> {",
+        );
+        let commands = BTreeMap::from([("answerQuestion".to_owned(), "answer_question".to_owned())]);
+        let ui = arguments_of("call('answerQuestion', { for_all })", &commands);
+
+        assert_eq!(
+            argument_differences(&rust, &ui),
+            [
+                "answer_question: the UI sends for_all, the command does not take it",
+                "answer_question: the command takes forAll, the UI does not send it",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_state_parameter_is_never_an_argument() {
+        let rust = parameters_of(
+            "pub(crate) fn subscribe(forwarder: State<'_, EventForwarder>, channel: Channel<Event>) {}\n\
+             pub(crate) fn app_info(build: State<'_, BuildMode>) -> AppInfo {",
+        );
+
+        assert_eq!(rust["subscribe"], BTreeSet::from(["channel".to_owned()]));
+        assert!(rust["app_info"].is_empty());
+    }
+
+    #[test]
     fn every_command_is_in_the_handler_the_manifest_the_capability_and_the_ui() {
         let places = [
             ("the handler (src/lib.rs)", handler()),
@@ -133,7 +301,7 @@ mod negative {
         ];
 
         assert_eq!(differences(&places), Vec::<String>::new());
-        assert_eq!(handler().len(), 17);
+        assert_eq!(handler().len(), 18);
     }
 
     #[test]
@@ -146,7 +314,23 @@ mod negative {
 
 #[cfg(test)]
 mod positive {
-    use crate::support::identifier;
+    use std::collections::BTreeSet;
+
+    use crate::support::{argument_differences, command_parameters, identifier, ui_arguments};
+
+    fn names(names: &[&str]) -> BTreeSet<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    #[test]
+    fn every_command_takes_the_arguments_the_ui_sends() {
+        let rust = command_parameters();
+
+        assert_eq!(argument_differences(&rust, &ui_arguments()), Vec::<String>::new());
+        assert_eq!(rust["answer_question"], names(&["answer", "forAll", "id", "values"]));
+        assert_eq!(rust["subscribe"], names(&["channel"]));
+        assert!(rust["app_info"].is_empty());
+    }
 
     #[test]
     fn the_development_identifier_is_the_release_one_dot_dev() {

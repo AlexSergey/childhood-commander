@@ -1,0 +1,420 @@
+//! A question as data: what it is about, the answers it offers and the rules every question keeps. The engine asks
+//! it, the UI draws its view.
+
+use serde::Serialize;
+use ts_rs::TS;
+
+use crate::answer::{Answer, AnswerKey, ForAll, cancel_answer};
+use crate::confirmations::Confirmation;
+use crate::conflict::{ItemFacts, Newer};
+use crate::form::{AnswerError, Field, FieldAnswer, FieldProblem, FieldView, Reply, Values, check_values};
+use crate::ids::QuestionId;
+use crate::operation::DeleteMode;
+use crate::run_policies::Why;
+use crate::size::ByteSize;
+use crate::text::{Text, TextArg};
+use crate::texts::{
+    ANSWER_COPY_KEY, ANSWER_COPY_LABEL, ANSWER_DELETE_KEY, ANSWER_DELETE_LABEL, ANSWER_MOVE_KEY, ANSWER_MOVE_LABEL,
+    ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, QUESTION_COPY_TITLE, QUESTION_DELETE_DANGER, QUESTION_DELETE_TITLE,
+    QUESTION_DROP_COPY_TITLE, QUESTION_DROP_MOVE_TITLE, QUESTION_MORE_NAMES, QUESTION_MOVE_TITLE, QUESTION_SIZE,
+    QUESTION_TRASH_TITLE, core_text,
+};
+use crate::view::Tone;
+
+/// How many names a question lists before "and N more".
+pub const FIRST_NAMES: usize = 10;
+
+/// What a copy or a move is: a drop is one of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum Transfer {
+    /// A copy.
+    Copy,
+    /// A move.
+    Move,
+    /// A copy by dropping.
+    DropCopy,
+    /// A move by dropping.
+    DropMove,
+}
+
+/// What the question is about, drawn by every kit; the facts are data, the wording is the core's texts.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum QuestionBody {
+    /// Before a delete: the count, the total size when known and the first names.
+    Delete {
+        /// Trash or permanent.
+        mode: DeleteMode,
+        /// How many items.
+        #[ts(type = "number")]
+        count: u64,
+        /// Their total size, when known.
+        size: Option<ByteSize>,
+        /// The first names, at most `FIRST_NAMES`.
+        names: Vec<String>,
+        /// "and {count} more" when names were left out; `None` when every name is listed.
+        more: Option<Text>,
+    },
+    /// Before a copy or a move: the same facts; the destination is a field.
+    Transfer {
+        /// Which of the four.
+        transfer: Transfer,
+        /// How many items.
+        #[ts(type = "number")]
+        count: u64,
+        /// Their total size, when known.
+        size: Option<ByteSize>,
+        /// The first names, at most `FIRST_NAMES`.
+        names: Vec<String>,
+        /// "and {count} more" when names were left out; `None` when every name is listed.
+        more: Option<Text>,
+    },
+    /// A failure on one item: its path and the reason in the core's words.
+    Error {
+        /// The item's path.
+        item: String,
+        /// Why it failed.
+        reason: Text,
+    },
+    /// A name already taken at the destination: the two items and which is newer.
+    Conflict {
+        /// What is there.
+        existing: ItemFacts,
+        /// What comes in.
+        incoming: ItemFacts,
+        /// Which is newer; `None` when a date is unknown.
+        newer: Option<Newer>,
+    },
+    /// An item that is locked, read-only or another user's.
+    Protected {
+        /// The item's path.
+        item: String,
+        /// Why it is protected.
+        why: Why,
+    },
+    /// Only the fields.
+    Form,
+}
+
+/// What a question is made of.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QuestionParts {
+    /// What it is about.
+    pub body: QuestionBody,
+    /// The question itself.
+    pub title: Text,
+    /// A line under the title.
+    pub message: Option<Text>,
+    /// The danger said in words (a permanent delete: "This cannot be undone."); `None` for no danger.
+    pub danger: Option<Text>,
+    /// The offered answers, in order.
+    pub answers: Vec<Answer>,
+    /// The answer Enter chooses.
+    pub default: AnswerKey,
+    /// The "for all" check box, when offered.
+    pub for_all: Option<ForAll>,
+    /// The fields the user fills in.
+    pub fields: Vec<Field>,
+}
+
+/// Why a question was refused.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum QuestionError {
+    /// No answer is offered.
+    #[error("a question offers no answer")]
+    NoAnswers,
+    /// An answer is offered twice.
+    #[error("`{key:?}` is offered twice")]
+    AnswerTwice {
+        /// The repeated key.
+        key: AnswerKey,
+    },
+    /// Cancel is not offered.
+    #[error("a question must offer Cancel")]
+    NoCancel,
+    /// The default is not among the answers.
+    #[error("the default `{key:?}` is not offered")]
+    DefaultNotOffered {
+        /// The default.
+        key: AnswerKey,
+    },
+    /// The default writes over an item or permanently deletes.
+    #[error("the default `{key:?}` is destructive")]
+    DestructiveDefault {
+        /// The default.
+        key: AnswerKey,
+    },
+    /// "For all" on a question that is not a conflict or a protected item.
+    #[error("\"for all\" is offered on a question that is not a conflict or a protected item")]
+    ForAllHere,
+    /// A field is declared twice.
+    #[error("the field `{field}` is declared twice")]
+    FieldTwice {
+        /// The repeated id.
+        field: String,
+    },
+    /// A choice selects an option it does not have.
+    #[error("the choice `{field}` selects an option it does not have")]
+    BadSelection {
+        /// The choice's id.
+        field: String,
+    },
+}
+
+/// A question as the engine keeps it: the view's data and the fields' rules, which never cross the IPC.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Question {
+    parts: QuestionParts,
+    problems: Vec<FieldProblem>,
+}
+
+/// The checks of `Question::new`, shared with `built` and the builders' test.
+fn invariants(parts: &QuestionParts) -> Result<(), QuestionError> {
+    if parts.answers.is_empty() {
+        return Err(QuestionError::NoAnswers);
+    }
+    for (at, answer) in parts.answers.iter().enumerate() {
+        if parts.answers[..at].iter().any(|earlier| earlier.key == answer.key) {
+            return Err(QuestionError::AnswerTwice { key: answer.key });
+        }
+    }
+    if !parts.answers.iter().any(|answer| answer.key == AnswerKey::Cancel) {
+        return Err(QuestionError::NoCancel);
+    }
+    let key = parts.default;
+    if !parts.answers.iter().any(|answer| answer.key == key) {
+        return Err(QuestionError::DefaultNotOffered { key });
+    }
+    let permanent = matches!(parts.body, QuestionBody::Delete { mode: DeleteMode::Permanent, .. });
+    if key.writes_over() || (permanent && key == AnswerKey::Confirm) {
+        return Err(QuestionError::DestructiveDefault { key });
+    }
+    let per_item = matches!(parts.body, QuestionBody::Conflict { .. } | QuestionBody::Protected { .. });
+    if parts.for_all.is_some() && !per_item {
+        return Err(QuestionError::ForAllHere);
+    }
+    for (at, field) in parts.fields.iter().enumerate() {
+        if parts.fields[..at].iter().any(|earlier| earlier.id == field.id) {
+            return Err(QuestionError::FieldTwice { field: field.id.as_str().to_owned() });
+        }
+        if !field.selection_is_offered() {
+            return Err(QuestionError::BadSelection { field: field.id.as_str().to_owned() });
+        }
+    }
+    Ok(())
+}
+
+impl Question {
+    /// Checks, in this order: answers not empty, each key once, Cancel among them, the default offered, the default
+    /// neither writing over an item nor the confirm of a permanent delete, "for all" only where it belongs, each field
+    /// once, a choice selecting one of its options.
+    pub fn new(parts: QuestionParts) -> Result<Self, QuestionError> {
+        invariants(&parts)?;
+        Ok(Self { parts, problems: Vec::new() })
+    }
+
+    /// A builder's question: the same checks in a debug build only; never fails.
+    pub(crate) fn built(parts: QuestionParts) -> Self {
+        debug_assert_eq!(invariants(&parts), Ok(()));
+        Self { parts, problems: Vec::new() }
+    }
+
+    /// The same question with refusals preset under its fields (a check that needs IO, made by the asker).
+    #[must_use]
+    pub fn with_problems(self, problems: Vec<FieldProblem>) -> Self {
+        Self { problems, ..self }
+    }
+
+    /// What the question is about.
+    pub fn body(&self) -> &QuestionBody {
+        &self.parts.body
+    }
+
+    /// Which confirmation the question is: a delete to the Trash is `Trash`, a permanent one `PermanentDelete`, a
+    /// copy `Copy`, a move `Move`, a dropped copy or move `Drop`, a conflict `Conflict`, a protected item
+    /// `Protected`; an error and a form are none.
+    pub fn confirmation(&self) -> Option<Confirmation> {
+        match &self.parts.body {
+            QuestionBody::Delete { mode: DeleteMode::Trash, .. } => Some(Confirmation::Trash),
+            QuestionBody::Delete { mode: DeleteMode::Permanent, .. } => Some(Confirmation::PermanentDelete),
+            QuestionBody::Transfer { transfer: Transfer::Copy, .. } => Some(Confirmation::Copy),
+            QuestionBody::Transfer { transfer: Transfer::Move, .. } => Some(Confirmation::Move),
+            QuestionBody::Transfer { transfer: Transfer::DropCopy | Transfer::DropMove, .. } => {
+                Some(Confirmation::Drop)
+            }
+            QuestionBody::Conflict { .. } => Some(Confirmation::Conflict),
+            QuestionBody::Protected { .. } => Some(Confirmation::Protected),
+            QuestionBody::Error { .. } | QuestionBody::Form => None,
+        }
+    }
+
+    /// The offered answers, in order.
+    pub fn answers(&self) -> &[Answer] {
+        &self.parts.answers
+    }
+
+    /// The answer Enter chooses.
+    pub fn default(&self) -> AnswerKey {
+        self.parts.default
+    }
+
+    /// What the UI draws.
+    pub fn view(&self, id: QuestionId) -> QuestionView {
+        let parts = self.parts.clone();
+        QuestionView {
+            id,
+            body: parts.body,
+            title: parts.title,
+            message: parts.message,
+            danger: parts.danger,
+            answers: parts.answers,
+            default: parts.default,
+            for_all: parts.for_all,
+            fields: parts.fields.iter().map(Field::view).collect(),
+            problems: self.problems.clone(),
+        }
+    }
+
+    /// The answer the UI sent, checked. In this order: `NotOffered`; `ForAllNotOffered` (`for_all` set and none
+    /// offered); Cancel → a `Reply` with no value, no field checked; `BadValues` (an unknown field, one sent twice, a
+    /// value of the wrong kind, a choice not among its options); then each field's rule in field order → `Fields` with
+    /// every problem. On success `values` holds every field: as sent, or as shown when not sent.
+    pub fn check(&self, answer: AnswerKey, for_all: bool, values: Vec<FieldAnswer>) -> Result<Reply, AnswerError> {
+        if !self.parts.answers.iter().any(|offered| offered.key == answer) {
+            return Err(AnswerError::NotOffered { answer });
+        }
+        if for_all && self.parts.for_all.is_none() {
+            return Err(AnswerError::ForAllNotOffered);
+        }
+        if answer == AnswerKey::Cancel {
+            return Ok(Reply { answer, for_all, values: Values::default() });
+        }
+        let values = check_values(&self.parts.fields, values)?;
+        Ok(Reply { answer, for_all, values })
+    }
+
+    /// The texts its asker wrote: the title, the message, the danger, each field's label, hint, placeholder and option
+    /// labels, and every answer's label but Cancel's.
+    pub fn own_texts(&self) -> Vec<&Text> {
+        let parts = &self.parts;
+        let mut texts = vec![&parts.title];
+        texts.extend(parts.message.as_ref());
+        texts.extend(parts.danger.as_ref());
+        texts.extend(parts.fields.iter().flat_map(Field::texts));
+        texts.extend(parts.answers.iter().filter(|answer| answer.key != AnswerKey::Cancel).map(|answer| &answer.label));
+        texts
+    }
+}
+
+/// The view of the question the UI draws.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct QuestionView {
+    /// Which question.
+    pub id: QuestionId,
+    /// What it is about.
+    pub body: QuestionBody,
+    /// The question itself.
+    pub title: Text,
+    /// A line under the title.
+    pub message: Option<Text>,
+    /// The danger said in words.
+    pub danger: Option<Text>,
+    /// The offered answers, in order.
+    pub answers: Vec<Answer>,
+    /// The answer Enter chooses.
+    pub default: AnswerKey,
+    /// The "for all" check box, when offered.
+    pub for_all: Option<ForAll>,
+    /// The fields, with no rule and no secret.
+    pub fields: Vec<FieldView>,
+    /// The refusals preset under the fields.
+    pub problems: Vec<FieldProblem>,
+}
+
+/// The first `FIRST_NAMES` names and "and {count} more" for the rest.
+fn first_names(count: u64, mut names: Vec<String>) -> (Vec<String>, Option<Text>) {
+    names.truncate(FIRST_NAMES);
+    let left_out = count.saturating_sub(names.len() as u64);
+    let more = (left_out > 0).then(|| core_text(QUESTION_MORE_NAMES).with("count", TextArg::Count(left_out)));
+    (names, more)
+}
+
+/// Before a delete. The names are cut to the first `FIRST_NAMES` and the rest said as "and {count} more"; the size, when
+/// known, is said in the message. To the Trash the default is to move; a permanent delete's default is Cancel and its
+/// danger is said in words.
+pub fn delete_question(mode: DeleteMode, count: u64, size: Option<ByteSize>, names: Vec<String>) -> Question {
+    let (kept, left_out) = first_names(count, names);
+    let (title, danger, confirm, default) = match mode {
+        DeleteMode::Trash => (
+            QUESTION_TRASH_TITLE,
+            None,
+            Answer {
+                key: AnswerKey::Confirm,
+                label: core_text(ANSWER_TRASH_LABEL),
+                letter: Some(core_text(ANSWER_TRASH_KEY)),
+                tone: Tone::Normal,
+            },
+            AnswerKey::Confirm,
+        ),
+        DeleteMode::Permanent => (
+            QUESTION_DELETE_TITLE,
+            Some(core_text(QUESTION_DELETE_DANGER)),
+            Answer {
+                key: AnswerKey::Confirm,
+                label: core_text(ANSWER_DELETE_LABEL),
+                letter: Some(core_text(ANSWER_DELETE_KEY)),
+                tone: Tone::Danger,
+            },
+            AnswerKey::Cancel,
+        ),
+    };
+    Question::built(QuestionParts {
+        body: QuestionBody::Delete { mode, count, size, names: kept, more: left_out },
+        title: core_text(title).with("count", TextArg::Count(count)),
+        message: size.map(|size| core_text(QUESTION_SIZE).with("size", TextArg::Size(size))),
+        danger,
+        answers: vec![confirm, cancel_answer()],
+        default,
+        for_all: None,
+        fields: Vec::new(),
+    })
+}
+
+/// Before a copy or a move: as `delete_question` for the names, `more` and the size; the answers are Confirm (Copy for
+/// a copy and a drop copy, Move for the others) and Cancel, the default Confirm; the fields as given (the destination).
+pub fn transfer_question(
+    transfer: Transfer,
+    count: u64,
+    size: Option<ByteSize>,
+    names: Vec<String>,
+    fields: Vec<Field>,
+) -> Result<Question, QuestionError> {
+    let (title, label, letter) = match transfer {
+        Transfer::Copy => (QUESTION_COPY_TITLE, ANSWER_COPY_LABEL, ANSWER_COPY_KEY),
+        Transfer::DropCopy => (QUESTION_DROP_COPY_TITLE, ANSWER_COPY_LABEL, ANSWER_COPY_KEY),
+        Transfer::Move => (QUESTION_MOVE_TITLE, ANSWER_MOVE_LABEL, ANSWER_MOVE_KEY),
+        Transfer::DropMove => (QUESTION_DROP_MOVE_TITLE, ANSWER_MOVE_LABEL, ANSWER_MOVE_KEY),
+    };
+    let (kept, left_out) = first_names(count, names);
+    let confirm = Answer {
+        key: AnswerKey::Confirm,
+        label: core_text(label),
+        letter: Some(core_text(letter)),
+        tone: Tone::Normal,
+    };
+    Question::new(QuestionParts {
+        body: QuestionBody::Transfer { transfer, count, size, names: kept, more: left_out },
+        title: core_text(title).with("count", TextArg::Count(count)),
+        message: size.map(|size| core_text(QUESTION_SIZE).with("size", TextArg::Size(size))),
+        danger: None,
+        answers: vec![confirm, cancel_answer()],
+        default: AnswerKey::Confirm,
+        for_all: None,
+        fields,
+    })
+}
+
+#[cfg(test)]
+mod tests;

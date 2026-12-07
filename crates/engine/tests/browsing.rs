@@ -1,6 +1,7 @@
 //! Browsing through the engine's public API, on the fakes of the ports.
 
 #[cfg(test)]
+#[expect(dead_code, reason = "a shared test module; this crate uses part of it")]
 mod support;
 
 use std::path::Path;
@@ -15,7 +16,7 @@ use commander_core::{
 use commander_engine::{Engine, EngineConfig, EngineError, Registry};
 use commander_testing::{FakeFolderSource, FakeZones, Node};
 use helpers::*;
-use support::{GUARD, Setup, engine_denying, engine_on, home, next_event, ports};
+use support::{GUARD, Setup, assert_no_event_before_the_barrier, engine_denying, engine_on, home, next_event, ports};
 
 #[cfg(test)]
 mod helpers {
@@ -138,14 +139,6 @@ mod helpers {
             setup.engine.open_zone(panel, stick).unwrap();
             panel_event(&setup.events, panel, |view| view.zone == stick && view.listing == ListingState::Ready);
         }
-    }
-
-    /// A command that did nothing sent no event: a harmless command's own event is the next one (commands publish in
-    /// order, so anything the earlier command sent would come first).
-    pub(crate) fn assert_no_event_before_the_barrier(setup: &Setup) {
-        setup.engine.activate_panel(PanelId::Right).unwrap();
-        let next = setup.events.recv_timeout(GUARD).unwrap();
-        assert!(matches!(next, Event::ActivePanelChanged { panel: PanelId::Right }), "{next:?}");
     }
 
     /// A source whose every listing panics.

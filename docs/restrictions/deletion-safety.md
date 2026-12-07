@@ -17,10 +17,13 @@ to be confirmed by the user.
 - **Enforced by (now):** the core's listed check (`commander-core`, used by the engine and the module harness): an
   operation a module requests names only the selection, else the cursor's entry, and only the two shown folders as a
   destination; anything else is refused before the `Operations` port.
-  **Not covered yet:** nothing asks the user between a module's request and the port until plan 006's confirmation
-  dialogs exist, so real operations must not be wired before plan 006 (the build order is 006, then 005). A name that
-  is not valid UTF-8 gets a wrong path ([known issue](../known-issues/system-non-utf8-names.md)); it must be fixed
-  before plan 005 wires real operations.
+  The core's `delete_question` names the items (the first ten and "and N more") and their size, and `Question::new`
+  refuses any question whose default writes over an item or is a permanent delete's confirm.
+  The engine queues and shows every question an operation asks through its `Questions` port, and Escape or Cancel
+  answers it without acting.
+  **Not covered yet:** no executor asks the delete's question yet: plan 005's asks it before its first act. A name
+  that is not valid UTF-8 gets a wrong path ([known issue](../known-issues/system-non-utf8-names.md)); it must be
+  fixed before plan 005 wires real operations.
 
 ## Trash first
 
@@ -28,7 +31,9 @@ to be confirmed by the user.
   its own confirmation that says it cannot be undone; it is never a setting that turns the default into it. A volume
   with no Trash is reported, and the item is never deleted permanently instead.
 - **Why:** a mistake must be recoverable.
-- **Enforced by:** review, until the file-operations plan.
+- **Enforced by:** review, until the file-operations plan. The permanent delete's question is not a setting at all
+  (`ALWAYS_ASKED`), so no stored value skips it; only the Trash's, a copy's, a move's and a drop's may be turned off,
+  and the engine, not the executor, answers those (`EngineQuestions::ask`).
 
 ## Overwrite is asked, never assumed
 
@@ -36,7 +41,10 @@ to be confirmed by the user.
   keep both, for this item or the rest); it never replaces by default. A rename onto an existing name is refused or
   asked the same way.
 - **Why:** an overwrite is a delete of the item replaced.
-- **Enforced by:** review, until the file-operations plan.
+- **Enforced by:** the core offers only the answers that fit a pair (an item of another kind is never replaced),
+  defaults to Skip, and `RunPolicies` applies an answer "for all" per item, skipping with its reason an item the rule
+  does not fit (`crates/core/src/conflict.rs`, `run_policies.rs`); plan 005's executor asks it. The conflict's and the
+  protected item's questions are not settings at all (`ALWAYS_ASKED`), so no stored value skips them.
 
 ## Never follow a link out
 
@@ -87,4 +95,5 @@ to be confirmed by the user.
 - **Rule:** the app never elevates: no privileged helper, no launch daemon, no password prompt, no `sudo`. An item the
   user may not change is reported with the reason, never forced.
 - **Why:** a file manager with administrator rights could break macOS or another user's data with one wrong selection.
-- **Enforced by:** review, until the file-operations plan.
+- **Enforced by:** a `NotOwner` item is skipped without a question and never offered Replace
+  (`RunPolicies::protected`); otherwise review, until the file-operations plan.

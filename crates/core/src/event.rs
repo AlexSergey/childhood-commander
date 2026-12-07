@@ -3,10 +3,11 @@
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::ids::{ActionId, ModuleId, OperationId, PanelId, ViewId};
+use crate::ids::{ActionId, ModuleId, OperationId, PanelId, QuestionId, ViewId};
 use crate::locale::Locale;
 use crate::operation::{OperationOutcome, OperationProgress};
 use crate::panel::PanelView;
+use crate::question::QuestionView;
 use crate::settings::SettingValue;
 use crate::text::Text;
 use crate::view::ModuleView;
@@ -104,6 +105,19 @@ pub enum Event {
         /// The new theme.
         theme: String,
     },
+    /// A question is shown; it stays until `QuestionClosed`.
+    #[serde(rename_all = "camelCase")]
+    QuestionAsked {
+        /// What the UI draws.
+        // Boxed, so the shown question does not size every event; it serializes as the view itself.
+        question: Box<QuestionView>,
+    },
+    /// The shown question was answered, cancelled or ended with its run.
+    #[serde(rename_all = "camelCase")]
+    QuestionClosed {
+        /// The question.
+        question: QuestionId,
+    },
 }
 
 #[cfg(test)]
@@ -156,6 +170,19 @@ mod tests {
             assert_eq!(json["type"], "action-failed");
             assert_eq!(json["action"], "demo.peek");
             assert_eq!(json["reason"]["key"], "core.error.internal");
+        }
+
+        #[test]
+        fn question_events_serialize_tagged() {
+            let question = crate::delete_question(crate::DeleteMode::Trash, 1, None, vec!["a".to_owned()]);
+            let asked = Event::QuestionAsked { question: Box::new(question.view(QuestionId::new(4))) };
+            let json = serde_json::to_value(&asked).unwrap();
+            assert_eq!(json["type"], "question-asked");
+            assert_eq!(json["question"]["id"], 4);
+            assert_eq!(json["question"]["body"]["kind"], "delete");
+
+            let closed = Event::QuestionClosed { question: QuestionId::new(4) };
+            assert_eq!(serde_json::to_string(&closed).unwrap(), r#"{"type":"question-closed","question":4}"#);
         }
     }
 }

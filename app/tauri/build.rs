@@ -19,6 +19,7 @@ const COMMANDS: &[&str] = &[
     "run_action",
     "close_view",
     "cancel_operation",
+    "answer_question",
 ];
 
 fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {

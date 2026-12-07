@@ -13,6 +13,8 @@ import type {
 } from '../ipc/bindings.generated';
 import type { OpenView, RunningOperation } from '../state/core-state';
 
+import { formQuestion } from './questions';
+
 // What the core would send in a test: a two-panel snapshot and the events that follow it.
 
 export const text = (key: string): Text => ({ args: {}, key });
@@ -73,18 +75,35 @@ export const snapshot: Snapshot = {
   keymap: [{ chord: { key: ',', modifiers: ['command'] }, command: { kind: 'open-settings' } }],
   left: leftPanel,
   locale: 'en',
+  question: null,
   right: rightPanel,
   theme: 'modern',
   zones: [...ZONES],
 };
 
 export const dictionary: Dictionary = {
+  'core.confirm.always.conflict.label': 'When an item already exists',
+  'core.confirm.always.conflict.reason': 'Writing over an item is never assumed.',
+  'core.confirm.always.permanent-delete.label': 'Before deleting permanently',
+  'core.confirm.always.permanent-delete.reason': 'A permanent delete cannot be undone, so it is always asked.',
+  'core.confirm.always.protected.label': 'Before changing a locked or read-only item',
+  'core.confirm.always.protected.reason': 'A protected item is changed only on your answer.',
+  'core.confirm.copy.description': 'Ask before items are copied, with the destination to check.',
+  'core.confirm.copy.label': 'Before copying',
+  'core.confirm.drop.description': 'Ask before dropped items are copied or moved.',
+  'core.confirm.drop.label': 'Before a drag and drop',
+  'core.confirm.move.description': 'Ask before items are moved, with the destination to check.',
+  'core.confirm.move.label': 'Before moving',
+  'core.confirm.trash.description': 'Ask before items are moved to the Trash.',
+  'core.confirm.trash.label': 'Before moving to the Trash',
   'core.files.count.one': '{count} file',
   'core.files.count.other': '{count} files',
   'core.files.empty': 'Empty',
   'core.setting.file.newer-version.title': 'The settings were saved by a newer version of the app',
   'core.setting.file.read-only.text': 'The settings cannot be changed now. Restart or update the app, then try again.',
   'core.setting.problem.wrong-type': 'The stored value has the wrong type',
+  'core.setting.section.confirmations.description': 'The questions the app asks before it acts. Some are always asked.',
+  'core.setting.section.confirmations.title': 'Confirmations',
   'core.setting.section.general.description': 'How the app looks and which language it speaks.',
   'core.setting.section.general.title': 'General',
   'core.ui.divider.description': 'Where the line between the panels sits; drag it to move it.',
@@ -113,6 +132,12 @@ export const appInfo: AppInfo = { build: { kind: 'release' }, name: 'Childhood C
 
 /** The settings the core reports at start: theme, locale, the hidden divider and a toggle with a problem. */
 export const settingsView: SettingsView = {
+  alwaysAsked: ['permanent-delete', 'conflict', 'protected'].map((id) => ({
+    id,
+    label: text(`core.confirm.always.${id}.label`),
+    reason: text(`core.confirm.always.${id}.reason`),
+    section: 'confirmations',
+  })),
   file: 'loaded',
   notice: null,
   readOnly: false,
@@ -122,6 +147,12 @@ export const settingsView: SettingsView = {
       id: 'general',
       kind: 'core',
       title: text('core.setting.section.general.title'),
+    },
+    {
+      description: text('core.setting.section.confirmations.description'),
+      id: 'confirmations',
+      kind: 'core',
+      title: text('core.setting.section.confirmations.title'),
     },
     {
       description: text('demo.module.description'),
@@ -166,6 +197,50 @@ export const settingsView: SettingsView = {
       section: 'panels',
       shown: false,
       value: 500,
+    },
+    {
+      description: text('core.confirm.trash.description'),
+      key: 'core.confirm.trash',
+      kind: { kind: 'toggle' },
+      label: text('core.confirm.trash.label'),
+      options: [],
+      problem: null,
+      section: 'confirmations',
+      shown: true,
+      value: true,
+    },
+    {
+      description: text('core.confirm.copy.description'),
+      key: 'core.confirm.copy',
+      kind: { kind: 'toggle' },
+      label: text('core.confirm.copy.label'),
+      options: [],
+      problem: null,
+      section: 'confirmations',
+      shown: true,
+      value: true,
+    },
+    {
+      description: text('core.confirm.move.description'),
+      key: 'core.confirm.move',
+      kind: { kind: 'toggle' },
+      label: text('core.confirm.move.label'),
+      options: [],
+      problem: null,
+      section: 'confirmations',
+      shown: true,
+      value: true,
+    },
+    {
+      description: text('core.confirm.drop.description'),
+      key: 'core.confirm.drop',
+      kind: { kind: 'toggle' },
+      label: text('core.confirm.drop.label'),
+      options: [],
+      problem: null,
+      section: 'confirmations',
+      shown: true,
+      value: true,
     },
     {
       description: text('demo.flag.description'),
@@ -213,6 +288,8 @@ export const events = {
     type: 'panel-changed',
     view: { ...leftPanel, cursor: { entry: FILE_ENTRIES[0]?.id ?? 0, index: 2 } },
   },
+  questionAsked: { question: formQuestion(5), type: 'question-asked' },
+  questionClosed: { question: 5, type: 'question-closed' },
   themeChanged: { theme: 'dark', type: 'theme-changed' },
   viewClosed: { type: 'view-closed', view: 7 },
   zonesChanged: { type: 'zones-changed', zones: [ZONE_STARTUP] },

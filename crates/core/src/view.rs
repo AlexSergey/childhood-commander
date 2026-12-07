@@ -34,8 +34,6 @@ pub enum ViewBody {
     },
     /// A progress bar.
     Progress(ProgressView),
-    /// A question the user answers.
-    Confirm(ConfirmView),
 }
 
 /// One line of a list view.
@@ -60,27 +58,13 @@ pub struct ProgressView {
     pub total: Option<u64>,
 }
 
-/// Drawn by every kit; its answers are plan 006's questions, until then both buttons close the view.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct ConfirmView {
-    /// The question.
-    pub question: Text,
-    /// The items the question is about, by name.
-    pub items: Vec<Text>,
-    /// The label of the confirming button.
-    pub confirm: Text,
-    /// How the confirmation is drawn.
-    pub tone: Tone,
-}
-
-/// How a confirmation is drawn.
+/// How an answer of a question is drawn: `Danger` for one that writes over or removes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "kebab-case")]
 pub enum Tone {
-    /// An ordinary question.
+    /// An ordinary answer.
     Normal,
-    /// A question about something destructive.
+    /// An answer that writes over or removes something.
     Danger,
 }
 
@@ -182,16 +166,6 @@ mod tests {
             assert_eq!(json["body"]["done"], 2);
             assert!(json["body"]["total"].is_null());
             assert_eq!(json["title"]["key"], "demo.view.title");
-
-            let confirm = ViewBody::Confirm(ConfirmView {
-                question: text("demo.view.question"),
-                items: vec![],
-                confirm: text("demo.view.confirm"),
-                tone: Tone::Danger,
-            });
-            let json = serde_json::to_value(&confirm).unwrap();
-            assert_eq!(json["kind"], "confirm");
-            assert_eq!(json["tone"], "danger");
         }
     }
 }

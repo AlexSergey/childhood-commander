@@ -1,10 +1,11 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
-import { pushEvent, windowed } from './core-mock';
+import { trashQuestion } from '../src/test/questions';
+import { answering, holding, pushEvent, refusing, windowed } from './core-mock';
 import { appInfo, openFailed } from './fixtures/browse';
 import { HUGE } from './fixtures/huge-folder';
+import { closed, nameTaken, openAsking, questions, titles } from './fixtures/questions';
 import {
-  confirmation,
   DEEP_SEGMENTS,
   emptyFolder,
   failedFolder,
@@ -139,9 +140,9 @@ test.describe('negative cases', () => {
     expect(await blursAboveZero(flag)).toEqual([]);
 
     await page.getByRole('button', { name: 'Back to the panels' }).click();
-    await pushEvent(page, confirmation('normal'));
+    await pushEvent(page, { question: trashQuestion(['Photos', 'notes.txt']), type: 'question-asked' });
     const primary = page
-      .getByRole('dialog', { name: 'Move to the Trash' })
+      .getByRole('dialog', { name: 'Move 2 items to the Trash?' })
       .getByRole('button', { name: 'Move to the Trash' });
     await expect(primary).toHaveAttribute('data-variant', 'primary');
     expect(await blursAboveZero(primary)).toEqual([]);
@@ -226,26 +227,6 @@ test.describe('positive cases', () => {
 
     await expect(page.getByRole('status').filter({ hasText: 'You may not open that folder.' })).toBeVisible();
     await expect(page).toHaveScreenshot(['modern', 'main-window-notice.png']);
-  });
-
-  test('a confirmation looks the same', async ({ page }) => {
-    await openBrowse(page);
-
-    await pushEvent(page, confirmation('normal'));
-
-    const dialog = page.getByRole('dialog', { name: 'Move to the Trash' });
-    await expect(dialog.getByRole('listitem')).toHaveText(['Photos', 'notes.txt']);
-    await expect(page).toHaveScreenshot(['modern', 'confirm.png']);
-  });
-
-  test('a dangerous confirmation looks the same', async ({ page }) => {
-    await openBrowse(page);
-
-    await pushEvent(page, confirmation('danger'));
-
-    const dialog = page.getByRole('dialog', { name: 'Move to the Trash' });
-    await expect(dialog.getByRole('button', { name: 'Move to the Trash' })).toHaveAttribute('data-variant', 'danger');
-    await expect(page).toHaveScreenshot(['modern', 'confirm-danger.png']);
   });
 
   test('a running operation looks the same', async ({ page }) => {
@@ -359,5 +340,73 @@ test.describe('the narrowest window', () => {
 
     expect(await expectDisjoint(left(page))).toEqual(['Name', 'Ext', 'Size', 'Modified']);
     expect(await expectDisjoint(right(page))).toEqual(['Name']);
+  });
+});
+
+test.describe('questions', () => {
+  const closing = { answerQuestion: answering(null, [closed(1)]) };
+
+  const shown: readonly (readonly [string, keyof typeof questions, string])[] = [
+    ['question-trash', 'trash', titles.trash],
+    ['question-trash-many', 'trashMany', titles.trashMany],
+    ['question-delete-permanent', 'deletePermanent', titles.deletePermanent],
+    ['question-copy', 'copy', titles.copy],
+    ['question-move', 'move', titles.move],
+    ['question-conflict', 'conflict', titles.conflict],
+    ['question-conflict-every-answer', 'conflictEveryAnswer', titles.conflict],
+    ['question-conflict-date-unknown', 'conflictDateUnknown', titles.conflict],
+    ['question-conflict-kind-differs', 'conflictKindDiffers', titles.conflict],
+    ['question-error', 'error', titles.error],
+    ['question-error-skip-all', 'errorSkipAll', titles.error],
+    ['question-protected-locked', 'protectedLocked', titles.protected],
+    ['question-protected-read-only', 'protectedReadOnly', titles.protected],
+    ['question-form', 'form', titles.form],
+  ];
+
+  for (const [image, key, title] of shown) {
+    test(`${image} looks the same`, async ({ page }) => {
+      const dialog = await openAsking(page, questions[key], title, closing);
+
+      await expect(dialog.getByRole('heading', { name: title })).toBeVisible();
+      await expect(page).toHaveScreenshot(['modern', `${image}.png`]);
+    });
+  }
+
+  test('question-conflict-for-all-on looks the same', async ({ page }) => {
+    const dialog = await openAsking(page, questions.conflict, titles.conflict, closing);
+
+    await page.keyboard.press('A');
+
+    await expect(dialog.getByRole('checkbox')).toBeChecked();
+    await expect(page).toHaveScreenshot(['modern', 'question-conflict-for-all-on.png']);
+  });
+
+  test('question-form-refused looks the same', async ({ page }) => {
+    const dialog = await openAsking(page, questions.form, titles.form, { answerQuestion: refusing(nameTaken) });
+
+    await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
+    await page.keyboard.type('Photos');
+    await page.keyboard.press('Enter');
+
+    await expect(dialog.getByText('“Photos” is already taken here.')).toBeVisible();
+    await expect(page).toHaveScreenshot(['modern', 'question-form-refused.png']);
+  });
+
+  test('question-pending looks the same', async ({ page }) => {
+    const dialog = await openAsking(page, questions.trash, titles.trash, { answerQuestion: holding() });
+
+    await page.keyboard.press('Enter');
+
+    await expect(dialog.getByRole('button', { name: 'Move to the Trash' })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await expect(page).toHaveScreenshot(['modern', 'question-pending.png']);
+  });
+
+  test('question-contrast-more looks the same', async ({ page }) => {
+    await page.emulateMedia({ contrast: 'more' });
+
+    await openAsking(page, questions.conflict, titles.conflict, closing);
+
+    await expect(page).toHaveScreenshot(['modern', 'question-contrast-more.png']);
   });
 });

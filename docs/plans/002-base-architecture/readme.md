@@ -84,8 +84,6 @@ run pre-push` passes.
 **Deferred**
 
 - [Showing an operation's outcome in the UI](../../deferred/operation-outcome-in-ui.md) — plan 005.
-- [A test that ties the UI's command arguments to the Rust parameters](../../deferred/ipc-argument-names-test.md) —
-  before the first two-word parameter.
 - [Exact names for entries whose name is not valid UTF-8](../../deferred/non-utf8-names.md) — plan 005 ([known
   issue](../../known-issues/system-non-utf8-names.md)).
 - About fifty minors of the step reviews stay with the plans that touch their code (none breaks a rule, safety or

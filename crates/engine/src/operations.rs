@@ -12,6 +12,7 @@ use commander_core::{
 
 use crate::engine::Inner;
 use crate::listing::{Arrival, prepare_listing, spawn_listing};
+use crate::questions::{Asker, EngineQuestions};
 use crate::state::State;
 
 /// The name of every operation thread.
@@ -73,25 +74,45 @@ pub(crate) fn launch(inner: &Arc<Inner>, launch: Launch) {
     }
 }
 
-/// Cancels the running operation `operation`; `NotRunning` when it is not the one running.
+/// Cancels the running operation `operation` and closes its question; `NotRunning` when it is not the one running.
 pub(crate) fn cancel(inner: &Inner, operation: OperationId) -> Result<(), CommandError> {
-    let state = inner.state.lock()?;
+    let mut state = inner.state.lock()?;
     match &state.operation {
-        Some(running) if running.id == operation => {
-            running.cancel.cancel();
-            Ok(())
-        }
-        _ => Err(CommandError::NotRunning { operation }),
+        Some(running) if running.id == operation => running.cancel.cancel(),
+        _ => return Err(CommandError::NotRunning { operation }),
+    }
+    close_question(&mut state, operation);
+    drop(state);
+    inner.send_events();
+    Ok(())
+}
+
+/// Under the lock: cancels the running operation when it is `id` (a Cancel answer to its question).
+pub(crate) fn cancel_asker(state: &State, id: OperationId) {
+    if let Some(running) = &state.operation
+        && running.id == id
+    {
+        running.cancel.cancel();
     }
 }
 
-/// Under the state lock: cancels the running operation when it touches a zone that is gone; it ends failed.
+/// Under the state lock: cancels the running operation when it touches a zone that is gone and closes its question;
+/// it ends failed. The events are queued; the caller sends them.
 pub(crate) fn zones_gone(state: &mut State, gone: &[ZoneId]) {
-    if let Some(running) = &mut state.operation
-        && gone.iter().any(|zone| running.zones.contains(zone))
-    {
-        running.zone_gone = true;
-        running.cancel.cancel();
+    let Some(running) = &mut state.operation else { return };
+    if !gone.iter().any(|zone| running.zones.contains(zone)) {
+        return;
+    }
+    running.zone_gone = true;
+    running.cancel.cancel();
+    let id = running.id;
+    close_question(state, id);
+}
+
+/// Under the state lock: wakes the operation `id`'s question `Cancelled` and queues what the window must show.
+fn close_question(state: &mut State, id: OperationId) {
+    for event in state.questions.purge(&Asker::Operation(id)) {
+        state.queue(event);
     }
 }
 
@@ -110,10 +131,13 @@ fn failed(items_done: u64) -> OperationError {
     }
 }
 
-/// The thread's work: runs the port, a panic of which ends the operation as failed.
+/// The thread's work: runs the port, asking through the engine's questions, a panic of which ends the operation as
+/// failed.
 fn run(inner: &Arc<Inner>, id: OperationId, operation: &Operation, cancel: &CancelToken) {
     let mut throttle = Throttle { inner, id, last_sent: None, unsent: None, items_done: 0 };
-    let ran = catch_unwind(AssertUnwindSafe(|| inner.ports.operations.run(operation, cancel, &mut throttle)));
+    let questions = EngineQuestions::new(Arc::downgrade(inner), Asker::Operation(id), cancel.clone());
+    let ran =
+        catch_unwind(AssertUnwindSafe(|| inner.ports.operations.run(operation, cancel, &mut throttle, &questions)));
     let result = ran.unwrap_or_else(|_| Err(failed(throttle.items_done)));
     end(inner, id, operation, throttle.unsent, result);
 }
@@ -211,12 +235,13 @@ impl ProgressSink for Throttle<'_> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc::Receiver;
-    use std::time::Duration;
+    use std::sync::mpsc::{Receiver, channel};
+    use std::time::{Duration, Instant};
 
     use commander_core::{
-        ByteSize, Clock, CursorMove, DeleteMode, ERROR_INTERNAL, ListingState, Module, Operations, Target, ZoneInfo,
-        ZoneKey, ZoneKind,
+        AnswerKey, ByteSize, Clock, CursorMove, DeleteMode, ERROR_INTERNAL, ListingState, Module, Operations, Question,
+        QuestionId, QuestionView, Questions, Target, Text, TextKey, ZoneInfo, ZoneKey, ZoneKind, delete_question,
+        form_question,
     };
     use commander_testing::{FakeClock, FakeFolderSource, Gate, Node, RecordingOperations};
 
@@ -334,6 +359,7 @@ mod tests {
             _: &Operation,
             _: &CancelToken,
             progress: &mut dyn ProgressSink,
+            _: &dyn Questions,
         ) -> Result<OperationReport, OperationError> {
             for (items_done, advance) in &self.steps {
                 progress.progress(step(*items_done));
@@ -352,10 +378,45 @@ mod tests {
             _: &Operation,
             cancel: &CancelToken,
             progress: &mut dyn ProgressSink,
+            _: &dyn Questions,
         ) -> Result<OperationReport, OperationError> {
             progress.progress(step(2));
             Gate::new().wait_or_cancel(cancel);
             Err(OperationError::Failed { reason: CommandError::Internal.text(), report: report(2) })
+        }
+    }
+
+    fn trash() -> Question {
+        delete_question(DeleteMode::Trash, 1, None, vec!["docs".to_owned()])
+    }
+
+    fn next_asked(events: &Receiver<Event>) -> QuestionView {
+        let Event::QuestionAsked { question } =
+            next_event(events, |event| matches!(event, Event::QuestionAsked { .. }))
+        else {
+            unreachable!("only asked questions are awaited")
+        };
+        *question
+    }
+
+    /// A port that reports 2 items, asks a question whatever its answer, then waits for its cancel.
+    struct AsksThenWaits;
+
+    impl Operations for AsksThenWaits {
+        fn run(
+            &self,
+            _: &Operation,
+            cancel: &CancelToken,
+            progress: &mut dyn ProgressSink,
+            questions: &dyn Questions,
+        ) -> Result<OperationReport, OperationError> {
+            progress.progress(step(2));
+            let _ = questions.ask(trash());
+            if Gate::new().wait_or_cancel(cancel) {
+                Ok(report(2))
+            } else {
+                Err(OperationError::Cancelled { report: report(2) })
+            }
         }
     }
 
@@ -513,6 +574,7 @@ mod tests {
                     _: &Operation,
                     _: &CancelToken,
                     progress: &mut dyn ProgressSink,
+                    _: &dyn Questions,
                 ) -> Result<OperationReport, OperationError> {
                     progress.progress(step(3));
                     std::panic::resume_unwind(Box::new("an adapter fails"))
@@ -545,6 +607,18 @@ mod tests {
         fn a_port_failing_after_its_zone_vanished_still_names_the_zone() {
             let (_, outcome) = vanish_during(Arc::new(FailsOnCancel));
             assert_eq!(outcome, OperationOutcome::Failed { reason: core_text(OPERATION_ZONE_GONE), report: report(2) });
+        }
+
+        #[test]
+        fn a_cancel_answer_cancels_the_operation() {
+            let setup = ready(delete_cursor(), Arc::new(AsksThenWaits));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            let (running, _) = next_progress(&setup.events);
+            let shown = next_asked(&setup.events);
+
+            setup.engine.answer_question(shown.id, AnswerKey::Cancel, false, Vec::new()).unwrap();
+            // Without the cancel the port would wait on its gate and no end would come within the guard.
+            assert_eq!(next_finished(&setup.events), (running, OperationOutcome::Cancelled { report: report(2) }));
         }
 
         #[test]
@@ -651,6 +725,68 @@ mod tests {
             }
             assert!(setup.engine.wait_idle(GUARD));
             assert_eq!(setup.source.listings(), before + 2);
+        }
+
+        #[test]
+        fn shutdown_wakes_an_operation_waiting_on_its_question() {
+            let operations = RecordingOperations::new().with_progress(vec![step(1)]).asking(vec![trash()]);
+            let setup = ready(delete_cursor(), Arc::new(operations));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            next_asked(&setup.events);
+
+            setup.engine.shutdown();
+            // A run still waiting on its question would hold its thread past the shutdown's limit.
+            assert_eq!(setup.engine.inner().workers.running(), 0);
+            assert!(!setup.events.try_iter().any(|event| matches!(event, Event::OperationFinished { .. })));
+        }
+
+        #[test]
+        fn a_module_form_waits_behind_an_operations_question() {
+            let text = |key: &str| Text::new(TextKey::new(key).unwrap());
+            let form = form_question(text("demo.form.title"), None, Vec::new(), text("demo.form.confirm")).unwrap();
+            let (sent, replies) = channel();
+            let module = TestModule::with_run(
+                descriptor("demo", &[("demo.go", None), ("demo.ask", None)]),
+                move |action, target, cx, out| {
+                    if action.name() == "ask" {
+                        let _ = sent.send(cx.questions.ask(form.clone()));
+                    } else {
+                        out.request(delete(target.cursor.iter().map(|entry| entry.location.clone()).collect()));
+                    }
+                    Ok(())
+                },
+            );
+            let operations = Arc::new(RecordingOperations::new().with_progress(vec![step(1)]).asking(vec![trash()]));
+            let setup = ready(vec![Box::new(module)], Arc::clone(&operations));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            let conflict = next_asked(&setup.events);
+
+            setup.engine.run_action(&ActionId::parse("demo.ask").unwrap(), PanelId::Left).unwrap();
+            let deadline = Instant::now() + GUARD;
+            while setup.engine.inner().state.lock_lenient().questions.waiting() == 0 {
+                assert!(Instant::now() < deadline, "the form is not queued after {GUARD:?}");
+                std::thread::yield_now();
+            }
+            let waiting = QuestionId::new(conflict.id.get() + 1);
+            assert_eq!(
+                setup.engine.answer_question(waiting, AnswerKey::Confirm, false, Vec::new()),
+                Err(CommandError::UnknownQuestion { question: waiting })
+            );
+            assert_eq!(setup.engine.snapshot().unwrap().question, Some(conflict.clone()));
+
+            setup.engine.answer_question(conflict.id, AnswerKey::Confirm, false, Vec::new()).unwrap();
+            // The first question shown after the operation's is the form, once the operation's is closed.
+            let closed = next_event(&setup.events, |event| {
+                matches!(event, Event::QuestionClosed { .. } | Event::QuestionAsked { .. })
+            });
+            assert_eq!(closed, Event::QuestionClosed { question: conflict.id });
+            let form = next_asked(&setup.events);
+            assert_eq!(form.id, waiting);
+
+            setup.engine.answer_question(form.id, AnswerKey::Confirm, false, Vec::new()).unwrap();
+            assert_eq!(replies.recv_timeout(GUARD).unwrap().unwrap().answer, AnswerKey::Confirm);
+            assert_eq!(next_finished(&setup.events).1, OperationOutcome::Done { report: report(0) });
+            assert_eq!(operations.replies().iter().map(|reply| reply.answer).collect::<Vec<_>>(), [AnswerKey::Confirm]);
         }
 
         #[test]

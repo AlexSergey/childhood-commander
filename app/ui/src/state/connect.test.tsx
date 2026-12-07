@@ -245,7 +245,7 @@ describe('send', () => {
     it('a successful row request keeps the notice', async () => {
       mockCore({ ...answers, activatePanel: () => undefined });
       const store = createCoreStore();
-      store.dispatch({ refusal: { code: 'x', text: text('core.error.x') }, type: 'command-refused' });
+      store.dispatch({ refusal: { code: 'x', fields: [], text: text('core.error.x') }, type: 'command-refused' });
 
       await send(store, () => activatePanel('left'), 'keeps');
 
@@ -268,7 +268,7 @@ describe('send', () => {
       mockCore({ ...answers, activatePanel: () => undefined });
       const store = createCoreStore();
 
-      store.dispatch({ refusal: { code: 'x', text: text('core.error.x') }, type: 'command-refused' });
+      store.dispatch({ refusal: { code: 'x', fields: [], text: text('core.error.x') }, type: 'command-refused' });
       await send(store, () => activatePanel('left'));
 
       expect(store.getState().notice).toBeNull();

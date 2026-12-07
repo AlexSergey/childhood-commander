@@ -5,7 +5,7 @@ use std::sync::{Arc, PoisonError};
 use commander_core::{
     CommandError, DEFAULT_THEME, Event, LOCALE_SETTING, Locale, ModuleId, ModuleSettings, ResolvedSettings,
     SYSTEM_LOCALE, SettingUpdate, SettingValue, SettingsFile, SettingsSchema, SettingsStore, SettingsView, StoreError,
-    StoredSettings, THEME_SETTING, shipped_locales,
+    StoredSettings, THEME_SETTING, always_asked_views, shipped_locales,
 };
 
 use crate::engine::Inner;
@@ -63,7 +63,13 @@ impl SettingsState {
             notice: self.file.notice(),
             sections: schema.sections(),
             settings: self.resolved.views(schema),
+            always_asked: always_asked_views(),
         }
+    }
+
+    /// False only when `setting` resolves to `Toggle(false)`; a missing or damaged value asks.
+    pub(crate) fn confirms(&self, setting: &str) -> bool {
+        !matches!(self.resolved.value(setting), Some(SettingValue::Toggle(false)))
     }
 
     /// What the file holds once `key` takes `value`; nothing changes yet.
@@ -190,6 +196,18 @@ mod tests {
         use super::*;
 
         #[test]
+        fn a_read_only_file_still_lists_the_always_asked() {
+            let setup = engine_with_settings(
+                &[Node::Folder("home")],
+                Vec::new(),
+                MemorySettingsStore::failing_load(StoreError::NewerVersion { found: 99 }),
+            );
+            let view = setup.engine.settings().unwrap();
+            assert!(view.read_only);
+            assert_eq!(view.always_asked.len(), 3);
+        }
+
+        #[test]
         fn a_wrong_type_is_refused_and_nothing_is_saved() {
             let setup = engine_on(&[Node::Folder("home")], Vec::new());
             let error = setup.engine.update_setting(update(THEME_SETTING, SettingValue::Toggle(true))).unwrap_err();
@@ -297,6 +315,30 @@ mod tests {
         use super::*;
 
         #[test]
+        fn the_view_lists_the_always_asked() {
+            let setup = engine_on(&[Node::Folder("home")], Vec::new());
+            let view = setup.engine.settings().unwrap();
+            let ids: Vec<&str> = view.always_asked.iter().map(|asked| asked.id.as_str()).collect();
+            assert_eq!(ids, ["permanent-delete", "conflict", "protected"]);
+            assert!(view.always_asked.iter().all(|asked| asked.section == "confirmations"));
+        }
+
+        #[test]
+        fn confirms_is_false_only_for_an_off_toggle() {
+            let schema = SettingsSchema::new(&[]).unwrap();
+            let with = |value: Option<SettingValue>| {
+                let mut stored = StoredSettings::default();
+                stored.values.extend(value.map(|value| ("core.confirm.trash".to_owned(), value)));
+                SettingsState { resolved: schema.resolve(&stored), file: SettingsFile::Loaded, languages: vec![] }
+            };
+            assert!(with(None).confirms("core.confirm.trash"));
+            assert!(with(Some(SettingValue::Toggle(true))).confirms("core.confirm.trash"));
+            assert!(with(Some(text("no"))).confirms("core.confirm.trash"));
+            assert!(!with(Some(SettingValue::Toggle(false))).confirms("core.confirm.trash"));
+            assert!(defaults().confirms("core.confirm.unknown"));
+        }
+
+        #[test]
         fn stored_values_are_applied_at_start() {
             let stored = StoredSettings { values: [(LOCALE_SETTING.to_owned(), text("en"))].into() };
             let setup = engine_with_settings(&[Node::Folder("home")], Vec::new(), MemorySettingsStore::with(stored));
@@ -370,11 +412,11 @@ mod tests {
         }
 
         #[test]
-        fn the_view_lists_general_and_not_the_empty_panels() {
+        fn the_view_lists_general_and_confirmations_and_not_the_empty_panels() {
             let setup = engine_on(&[Node::Folder("home")], Vec::new());
             let view = setup.engine.settings().unwrap();
             let ids: Vec<String> = view.sections.into_iter().map(|section| section.id).collect();
-            assert_eq!(ids, ["general"]);
+            assert_eq!(ids, ["general", "confirmations"]);
             assert!(!view.read_only);
             assert_eq!(view.notice, None);
         }
@@ -385,9 +427,9 @@ mod tests {
             let setup = engine_on(&[Node::Folder("home")], vec![Box::new(module)]);
             let sections = setup.engine.settings().unwrap().sections;
             let ids: Vec<&str> = sections.iter().map(|section| section.id.as_str()).collect();
-            assert_eq!(ids, ["general", "module.demo"]);
-            assert_eq!(sections[1].kind, SettingSectionKind::Module);
-            assert_eq!(sections[1].title.key().as_str(), "demo.module.name");
+            assert_eq!(ids, ["general", "confirmations", "module.demo"]);
+            assert_eq!(sections[2].kind, SettingSectionKind::Module);
+            assert_eq!(sections[2].title.key().as_str(), "demo.module.name");
         }
 
         #[test]

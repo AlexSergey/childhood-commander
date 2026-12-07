@@ -2,9 +2,11 @@
 
 use std::collections::{HashMap, HashSet};
 
-use commander_core::is_feature_name;
+use commander_core::{AnswerKey, is_feature_name};
+use serde::Deserialize;
+use serde::de::value::StrDeserializer;
 
-use crate::case_file::{Case, CaseFile, CaseFileError, CaseKind, Expected};
+use crate::case_file::{Case, CaseFile, CaseFileError, CaseKind, Expected, Step};
 use crate::case_path::{age_seconds, in_trash, link_stays_inside, plain_path};
 
 const MAX_MODE: u32 = 0o777;
@@ -20,6 +22,7 @@ pub(crate) fn check(feature: &str, file: &CaseFile) -> Result<(), CaseFileError>
     check_ages(file)?;
     check_modes(file)?;
     check_links(file)?;
+    check_answers(file)?;
     check_expectations(file)
 }
 
@@ -170,6 +173,18 @@ fn check_links(file: &CaseFile) -> Result<(), CaseFileError> {
             case.expect.after.iter().filter_map(|e| e.link.as_deref().map(|target| (e.path.as_str(), target)));
         if let Some((path, _)) = links.chain(expected).find(|(path, target)| !link_stays_inside(path, target)) {
             return Err(CaseFileError::LinkOutside { case: case.name.clone(), path: path.to_owned() });
+        }
+    }
+    Ok(())
+}
+
+fn check_answers(file: &CaseFile) -> Result<(), CaseFileError> {
+    for case in &file.cases {
+        for step in &case.steps {
+            let Step::Answer { answer, .. } = step else { continue };
+            if AnswerKey::deserialize(StrDeserializer::<serde::de::value::Error>::new(answer)).is_err() {
+                return Err(CaseFileError::BadAnswer { case: case.name.clone(), answer: answer.clone() });
+            }
         }
     }
     Ok(())

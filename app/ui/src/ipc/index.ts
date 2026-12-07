@@ -1,14 +1,17 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 
 import type {
+  AnswerKey,
   AppInfo,
   CursorMove,
   Dictionary,
   EntryId,
   Event,
+  FieldAnswer,
   Locale,
   OperationId,
   PanelId,
+  QuestionId,
   SettingsView,
   SettingUpdate,
   Snapshot,
@@ -71,3 +74,10 @@ export const runAction = (action: string, panel: PanelId): Promise<void> => call
 export const closeView = (view: ViewId): Promise<void> => call('closeView', { view });
 
 export const cancelOperation = (operation: OperationId): Promise<void> => call('cancelOperation', { operation });
+
+export const answerQuestion = (
+  id: QuestionId,
+  answer: AnswerKey,
+  forAll: boolean,
+  values: readonly FieldAnswer[],
+): Promise<void> => call('answerQuestion', { answer, forAll, id, values });

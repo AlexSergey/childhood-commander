@@ -3,7 +3,7 @@
 **Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** operations, core, engine, system,
 modules, testing, sandbox, app, ui, docs
 
-**Updated:** 2026-12-07 — additions from the feature catalogue.
+**Updated:** 2026-12-07 — additions from the feature catalogue; what plan 006 hands this plan.
 
 ## Intent
 
@@ -106,6 +106,35 @@ Added on 2026-12-07 from the feature catalogue:
 - Never through a link out of the selection; never into the source itself (copying a folder into its own child is
   refused).
 - In a development build only inside a sandbox (plan 004).
+
+### What plan 006 hands this plan
+
+Added on 2026-12-07 with plan 006's "Implementation" ([`../006-dialogs/00-design.md`](../006-dialogs/00-design.md),
+"What plan 005 wires"). Plan 006 is built first and leaves these interfaces, which this plan's executor and module
+use and does not redefine:
+
+- **The port**: `Operations::run` takes `questions: &dyn Questions`; `Questions::ask(Question) -> Result<Reply,
+  Unanswered>` blocks the operation's thread until the answer; Cancel ends the run `Cancelled` with its done part.
+- **The builders** (`commander-core`): `delete_question`, `transfer_question` (the destination, "Only files matching"
+  and "Verify" passed as its fields), `conflict_question`, `error_question`, `protected_question`, `form_question`;
+  `transfer_question` and `form_question` return `Result<Question, QuestionError>` (their fields are checked: a field
+  twice, a choice selecting no option). The engine skips a confirmation whose setting
+  (`core.confirm.trash|copy|move|drop`) is off; the permanent delete, the conflict and the protected item are always
+  asked.
+- **The destination's label**: plan 006 adds no text for the transfer's destination field, so this plan adds its key
+  to `crates/core/locales/en.json` (and the catalog of `texts.rs`) with the field; then the UI e2e's invented
+  `e2e.destination.label` (`app/ui/e2e/fixtures/questions.ts`, which builds the copy and move questions with it) is
+  replaced by that key.
+- **The policies**: `RunPolicies` (one per run) with `conflict`, `error` and `protected`, each taking the item, whether
+  more items remain (the "for all" box) and the port; `ConflictPair`, `ItemFacts`, `Prefix`, `ConflictDecision`,
+  `SkipReason::text` for the report; `is_prefix_of` (`commander-operations`) for Resume.
+- **The names**: `check_new_name` and `NameSet` (a text field's `TextRule::NewName { taken }`) for a new folder, a new
+  file and a rename; `free_name(name, kind, taken)` for "keep both" and "rename the existing" (`None` past
+  `name 9999` or past the longest name); `Question::with_problems` to ask again when a create finds the name taken.
+- **What stays this plan's**: reading flags and permissions in the plan step, applying Replace, Keep both, Rename the
+  existing and Resume (the prefix checked again right before the append), clearing the locked flag only on the item
+  answered and only after the answer, listing every skip in the report, and the sandbox cases on real files that
+  plan 006's design lists under "Testing".
 
 ### Repository
 

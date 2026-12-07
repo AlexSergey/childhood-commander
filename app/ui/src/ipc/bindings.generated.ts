@@ -333,9 +333,325 @@ command: KeyCommand, };
 export type Applies = "anywhere" | "entry" | "selection";
 
 /**
- * How a confirmation is drawn.
+ * How an answer of a question is drawn: `Danger` for one that writes over or removes.
  */
 export type Tone = "normal" | "danger";
+
+/**
+ * A question the engine shows; never reused within a session.
+ */
+export type QuestionId = number;
+
+/**
+ * What an answer means; the UI sends one of the question's offered keys, never a label.
+ */
+export type AnswerKey = "confirm" | "cancel" | "replace" | "skip" | "keep-both" | "rename-existing" | "replace-if-older" | "replace-if-size-differs" | "resume" | "compare" | "retry" | "skip-all";
+
+/**
+ * One offered answer: its key, its label and its letter as the core's texts, and how it is drawn.
+ */
+export type Answer = { 
+/**
+ * What choosing it means.
+ */
+key: AnswerKey, 
+/**
+ * The label of its button.
+ */
+label: Text, 
+/**
+ * The letter that chooses it, a one-character text of the dictionary; `None` for Cancel (Escape) and a form's
+ * confirm (Enter).
+ */
+letter: Text | null, 
+/**
+ * How it is drawn.
+ */
+tone: Tone, };
+
+/**
+ * The "for all" check box: its label and the letter that toggles it.
+ */
+export type ForAll = { 
+/**
+ * The label of the check box.
+ */
+label: Text, 
+/**
+ * The letter that toggles it.
+ */
+letter: Text, };
+
+/**
+ * What a copy or a move is: a drop is one of them.
+ */
+export type Transfer = "copy" | "move" | "drop-copy" | "drop-move";
+
+/**
+ * The Trash by default; a permanent delete is a separate, explicit choice.
+ */
+export type DeleteMode = "trash" | "permanent";
+
+/**
+ * What the user needs to know about one of the two items.
+ */
+export type ItemFacts = { 
+/**
+ * Its name.
+ */
+name: string, 
+/**
+ * What it is.
+ */
+kind: EntryKind, 
+/**
+ * Its size, when known.
+ */
+size: ByteSize | null, 
+/**
+ * Its last change, when known.
+ */
+modified: Timestamp | null, };
+
+/**
+ * Which of the two items was changed last.
+ */
+export type Newer = "existing" | "incoming" | "same";
+
+/**
+ * Why an item is protected.
+ */
+export type Why = "locked" | "read-only" | "not-owner";
+
+/**
+ * What the question is about, drawn by every kit; the facts are data, the wording is the core's texts.
+ */
+export type QuestionBody = { "kind": "delete", 
+/**
+ * Trash or permanent.
+ */
+mode: DeleteMode, 
+/**
+ * How many items.
+ */
+count: number, 
+/**
+ * Their total size, when known.
+ */
+size: ByteSize | null, 
+/**
+ * The first names, at most `FIRST_NAMES`.
+ */
+names: Array<string>, 
+/**
+ * "and {count} more" when names were left out; `None` when every name is listed.
+ */
+more: Text | null, } | { "kind": "transfer", 
+/**
+ * Which of the four.
+ */
+transfer: Transfer, 
+/**
+ * How many items.
+ */
+count: number, 
+/**
+ * Their total size, when known.
+ */
+size: ByteSize | null, 
+/**
+ * The first names, at most `FIRST_NAMES`.
+ */
+names: Array<string>, 
+/**
+ * "and {count} more" when names were left out; `None` when every name is listed.
+ */
+more: Text | null, } | { "kind": "error", 
+/**
+ * The item's path.
+ */
+item: string, 
+/**
+ * Why it failed.
+ */
+reason: Text, } | { "kind": "conflict", 
+/**
+ * What is there.
+ */
+existing: ItemFacts, 
+/**
+ * What comes in.
+ */
+incoming: ItemFacts, 
+/**
+ * Which is newer; `None` when a date is unknown.
+ */
+newer: Newer | null, } | { "kind": "protected", 
+/**
+ * The item's path.
+ */
+item: string, 
+/**
+ * Why it is protected.
+ */
+why: Why, } | { "kind": "form" };
+
+/**
+ * A text field's selection as the browser takes it (`setSelectionRange`), in UTF-16 code units.
+ */
+export type TextRange = { 
+/**
+ * Where it starts.
+ */
+start: number, 
+/**
+ * Where it ends.
+ */
+end: number, };
+
+/**
+ * One option of a choice.
+ */
+export type ChoiceOption = { 
+/**
+ * What the answer carries.
+ */
+value: string, 
+/**
+ * What the option is called.
+ */
+label: Text, };
+
+/**
+ * A field's id: kebab-case, unique within its question.
+ */
+export type FieldId = string;
+
+/**
+ * What a field holds, as the UI draws it.
+ */
+export type FieldViewKind = { "kind": "text", 
+/**
+ * The value shown first.
+ */
+value: string, 
+/**
+ * Shown while the value is empty.
+ */
+placeholder: Text | null, 
+/**
+ * What is selected when the dialog opens.
+ */
+selection: TextRange, } | { "kind": "choice", 
+/**
+ * The options, in order.
+ */
+options: Array<ChoiceOption>, 
+/**
+ * The `value` of the option chosen first.
+ */
+selected: string, } | { "kind": "secret" } | { "kind": "check", 
+/**
+ * Whether it is checked first.
+ */
+on: boolean, };
+
+/**
+ * The field as the UI draws it: a secret has no value, a rule is not sent.
+ */
+export type FieldView = { 
+/**
+ * Its id.
+ */
+id: FieldId, 
+/**
+ * What it is called.
+ */
+label: Text, 
+/**
+ * A line under it.
+ */
+hint: Text | null, 
+/**
+ * What it holds.
+ */
+kind: FieldViewKind, };
+
+/**
+ * A refusal under one field.
+ */
+export type FieldProblem = { 
+/**
+ * Which field.
+ */
+field: FieldId, 
+/**
+ * Why, in the core's words.
+ */
+text: Text, };
+
+/**
+ * A value of one field.
+ */
+export type FieldValue = { "kind": "text", "value": string } | { "kind": "choice", "value": string } | { "kind": "secret", "value": string } | { "kind": "check", "value": boolean };
+
+/**
+ * One value the UI sends back.
+ */
+export type FieldAnswer = { 
+/**
+ * Which field.
+ */
+field: FieldId, 
+/**
+ * What was typed or chosen.
+ */
+value: FieldValue, };
+
+/**
+ * The view of the question the UI draws.
+ */
+export type QuestionView = { 
+/**
+ * Which question.
+ */
+id: QuestionId, 
+/**
+ * What it is about.
+ */
+body: QuestionBody, 
+/**
+ * The question itself.
+ */
+title: Text, 
+/**
+ * A line under the title.
+ */
+message: Text | null, 
+/**
+ * The danger said in words.
+ */
+danger: Text | null, 
+/**
+ * The offered answers, in order.
+ */
+answers: Array<Answer>, 
+/**
+ * The answer Enter chooses.
+ */
+default: AnswerKey, 
+/**
+ * The "for all" check box, when offered.
+ */
+forAll: ForAll | null, 
+/**
+ * The fields, with no rule and no secret.
+ */
+fields: Array<FieldView>, 
+/**
+ * The refusals preset under the fields.
+ */
+problems: Array<FieldProblem>, };
 
 /**
  * One line of a list view.
@@ -364,27 +680,6 @@ done: number,
 total: number | null, };
 
 /**
- * Drawn by every kit; its answers are plan 006's questions, until then both buttons close the view.
- */
-export type ConfirmView = { 
-/**
- * The question.
- */
-question: Text, 
-/**
- * The items the question is about, by name.
- */
-items: Array<Text>, 
-/**
- * The label of the confirming button.
- */
-confirm: Text, 
-/**
- * How the confirmation is drawn.
- */
-tone: Tone, };
-
-/**
  * What a view shows.
  */
 export type ViewBody = { "kind": "text", 
@@ -395,7 +690,7 @@ text: Text, } | { "kind": "list",
 /**
  * The lines, in order.
  */
-items: Array<ListItem>, } | { "kind": "progress" } & ProgressView | { "kind": "confirm" } & ConfirmView;
+items: Array<ListItem>, } | { "kind": "progress" } & ProgressView;
 
 /**
  * A typed view from a closed set: every theme draws every one.
@@ -632,6 +927,27 @@ title: Text,
 text: Text, };
 
 /**
+ * An always-asked question as the settings screen lists it; built from `ALWAYS_ASKED`, never from the store.
+ */
+export type AlwaysAskedView = { 
+/**
+ * `permanent-delete`, `conflict` or `protected`.
+ */
+id: string, 
+/**
+ * The section it is listed in: `confirmations`.
+ */
+section: string, 
+/**
+ * `core.confirm.always.<id>.label`.
+ */
+label: Text, 
+/**
+ * `core.confirm.always.<id>.reason`: why it is always asked.
+ */
+reason: Text, };
+
+/**
  * The settings page.
  */
 export type SettingsView = { 
@@ -654,7 +970,11 @@ sections: Array<SettingSectionView>,
 /**
  * Every setting.
  */
-settings: Array<SettingView>, };
+settings: Array<SettingView>, 
+/**
+ * The questions no setting may skip, after the Confirmations section's settings.
+ */
+alwaysAsked: Array<AlwaysAskedView>, };
 
 /**
  * What the UI sends to change a setting.
@@ -729,7 +1049,11 @@ locale: Locale,
 /**
  * The current theme.
  */
-theme: string, };
+theme: string, 
+/**
+ * The question shown now, if any.
+ */
+question: QuestionView | null, };
 
 /**
  * Everything that goes up, through one channel.
@@ -814,7 +1138,15 @@ locale: Locale, } | { "type": "theme-changed",
 /**
  * The new theme.
  */
-theme: string, };
+theme: string, } | { "type": "question-asked", 
+/**
+ * What the UI draws.
+ */
+question: QuestionView, } | { "type": "question-closed", 
+/**
+ * The question.
+ */
+question: QuestionId, };
 
 /**
  * What the UI gets when a command is refused: the code for tests and logic, the core's text to show.
@@ -827,7 +1159,11 @@ code: string,
 /**
  * The core's text to show.
  */
-text: Text, };
+text: Text, 
+/**
+ * The problem under each refused field; empty but for `invalid-fields`.
+ */
+fields: Array<FieldProblem>, };
 
 /**
  * Text keys to strings, sorted.

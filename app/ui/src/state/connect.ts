@@ -1,14 +1,16 @@
-import type { Event } from '../ipc/bindings.generated';
+import type { Event, Refusal } from '../ipc/bindings.generated';
 import type { CoreStore } from './store';
 
 import { asRefusal, CommandRefused, getAppInfo, getDictionary, getSettings, hello, subscribe } from '../ipc';
 
-const refusedOrThrow = (store: CoreStore, error: unknown): void => {
+const refusedOrThrow = (store: CoreStore, error: unknown): Refusal => {
   if (!(error instanceof CommandRefused)) {
     throw error;
   }
 
   store.dispatch({ refusal: error.refusal, type: 'command-refused' });
+
+  return error.refusal;
 };
 
 /**
@@ -17,12 +19,15 @@ const refusedOrThrow = (store: CoreStore, error: unknown): void => {
  */
 export type NoticeRule = 'clears' | 'keeps';
 
-/** Sends a command, records its refusal or clears the last one. The only way `logic/` sends commands. */
+/**
+ * Sends a command, records its refusal or clears the last one, and returns this command's own refusal (null when it
+ * succeeded). The only way `logic/` sends commands.
+ */
 export const send = async (
   store: CoreStore,
   command: () => Promise<void>,
   notice: NoticeRule = 'clears',
-): Promise<void> => {
+): Promise<null | Refusal> => {
   const before = store.getState().notice;
 
   try {
@@ -30,8 +35,10 @@ export const send = async (
     if (notice === 'clears') {
       store.dispatch({ before, type: 'command-done' });
     }
+
+    return null;
   } catch (error) {
-    refusedOrThrow(store, error);
+    return refusedOrThrow(store, error);
   }
 };
 

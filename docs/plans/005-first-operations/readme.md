@@ -3,7 +3,9 @@
 **Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** operations, core, engine, system,
 modules, testing, sandbox, app, ui, docs
 
-**Updated:** 2026-12-07 — additions from the feature catalogue.
+**Updated:** 2026-12-07 — additions from the feature catalogue; plan 006 hands this plan the question port, the
+question builders, the run policies and the name checks ([`00-design.md`](./00-design.md), "What plan 006 hands this
+plan").
 
 ## Goal
 

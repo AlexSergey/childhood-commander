@@ -1,4 +1,4 @@
-import type { Refusal, Text } from './bindings.generated';
+import type { FieldProblem, Refusal, Text } from './bindings.generated';
 
 const INTERNAL_TEXT: Text = { args: {}, key: 'core.error.internal' };
 
@@ -18,6 +18,14 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const isRefusal = (value: unknown): value is Refusal =>
   isRecord(value) && typeof value.code === 'string' && isRecord(value.text) && typeof value.text.key === 'string';
 
-/** What a rejected command carried: the core's refusal as it is, anything else as an `internal` refusal. */
+const fieldsOf = (rejection: Record<string, unknown>): FieldProblem[] =>
+  Array.isArray(rejection.fields) ? (rejection.fields as FieldProblem[]) : [];
+
+/**
+ * What a rejected command carried: the core's refusal as it is (its `fields` when they are an array, else none),
+ * anything else as an `internal` refusal.
+ */
 export const asRefusal = (rejection: unknown): Refusal =>
-  isRefusal(rejection) ? { code: rejection.code, text: rejection.text } : { code: 'internal', text: INTERNAL_TEXT };
+  isRefusal(rejection)
+    ? { code: rejection.code, fields: fieldsOf(rejection), text: rejection.text }
+    : { code: 'internal', fields: [], text: INTERNAL_TEXT };

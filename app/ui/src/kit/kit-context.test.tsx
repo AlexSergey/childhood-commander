@@ -11,7 +11,6 @@ const nothing = (): null => null;
 
 const kit = {
   ActionBar: nothing,
-  Confirm: nothing,
   Dialog: nothing,
   EntryRow: nothing,
   Frame: nothing,
@@ -19,6 +18,7 @@ const kit = {
   name: 'modern',
   Panel: nothing,
   Progress: nothing,
+  Question: nothing,
   SettingsScreen: nothing,
   StatusBar: nothing,
   ZoneTabs: nothing,

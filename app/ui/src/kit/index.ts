@@ -1,17 +1,18 @@
 export type {
   ActionBarProps,
-  ConfirmProps,
   DialogProps,
   EntryRowProps,
   FrameProps,
   ModuleViewProps,
   PanelProps,
   ProgressProps,
+  QuestionProps,
   SettingsScreenProps,
   StatusBarProps,
   ThemeKit,
   ZoneTabsProps,
 } from './contract';
+export { nextFocus } from './focus-trap';
 export { KitProvider, useKit } from './kit-context';
 export type { ThemeName } from './theme-name';
 export { scrollToShow, visibleRange } from './virtual-range';

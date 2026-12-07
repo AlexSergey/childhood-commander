@@ -16,7 +16,7 @@ app/ui (React): ipc → state → logic → kit ← themes/<name>; app/ composes
       │  ▲
       │  └──────── events (one channel, one `Event` union) ─────────┐
       ▼  typed commands (generated types), `Result<_, Refusal>`     │
-app/tauri (commander-app): seventeen one-line commands, the composition root, the event forwarder
+app/tauri (commander-app): eighteen one-line commands, the composition root, the event forwarder
       │
       ▼
 commander-engine: the module registry, the event bus, the zones and the panels' model, settings in memory,
@@ -126,20 +126,34 @@ both put the cursor on the folder that was left.
 ### Modules and operations
 
 A module (`Module`: a `ModuleDescriptor` and `run`) reads through the ports of its `ModuleContext` and returns
-outcomes: a typed view (`ModuleView`: text, list, progress, confirm), an operation as data (`Operation`) or a
+outcomes: a typed view (`ModuleView`: text, list, progress), an operation as data (`Operation`) or a
 navigation. The engine checks every outcome before it reaches the UI or the operations port:
 
 - **Texts**: a module shows and fails only with keys of its own namespace (`<id>.*`), never a core key. A failing port
   is passed through as `ModuleError::Source(SourceError)`, and the engine words it with its `core.source.*` texts.
   The engine and the harness share one check, `crates/core/src/module_texts.rs` (`is_own_text`, `foreign_texts`,
-  `is_inside`).
+  `is_inside`, and `module_may_ask` for a question).
 - **Navigation** stays inside the root of the panel's zone.
 - **Operations**: one at a time, cancellable, each ending in a defined state (`OperationFinished`). An operation acts
   on the panel's selection when it is not empty, otherwise exactly on the cursor's entry; it is checked again against
   the panel's current listing when it starts (`check_listed`, `crates/core/src/listed.rs`, which the module harness
   applies too), and anything the panel does not list now is refused `not-listed`. The harness also refuses to run an
   action whose `Applies` the cursor and selection given do not meet, as the engine does. A run refused by the guard
-  (`GuardedOperations`) ends `Refused` with the reach's reason, and a dry run's report carries `dryRun`.
+  (`GuardedOperations`) ends `Refused` with the reach's reason, and a dry run's report carries `dryRun`. A run gets
+  the port `questions`: `GuardedOperations` passes it to the executor and its dry run never asks. A Cancel answer to
+  its question cancels the run (its token cancelled before the run wakes); cancelling the run (`cancel_operation`, its
+  zone gone, shutdown) closes its question and wakes it.
+
+An operation or a module asks the user through the port `Questions` (`crates/core/src/questions.rs`) and waits for a
+`Reply` or an `Unanswered`. Every question is built by the core (`delete_question`, `transfer_question`,
+`conflict_question`, `error_question`, `protected_question`, `form_question`), checked by `Question::new`, and its
+answer checked by `Question::check`; the answers given "for all" in a run live in `RunPolicies`.
+
+A module asks with `cx.ask(question)` and its action's thread waits for the answer; the UI's thread and the engine's
+lock never wait. The engine accepts from a module only a form whose texts are the module's own (the core's Cancel
+aside), as it checks the module's outcomes (`module_may_ask`); any other question is refused and the action fails
+with `core.module.failed`, and the module harness reports it as a contract problem (`AsksForbidden`). A question
+cancelled or ended by shutdown cancels the action.
 
 ### Texts
 
@@ -149,24 +163,34 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
 
 ## Events and commands
 
-- **Commands**: seventeen, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine:
+- **Commands**: eighteen, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine:
   `app_info`, `subscribe`, `hello`, `get_dictionary`, `get_settings`, `update_setting`, `open_zone`, `open_entry`,
-  `open_parent`, `open_ancestor`, `move_cursor`, `show_rows`, `toggle_select`, `activate_panel`, `run_action`, `close_view`, `cancel_operation`. Each returns
+  `open_parent`, `open_ancestor`, `move_cursor`, `show_rows`, `toggle_select`, `activate_panel`, `run_action`,
+  `close_view`, `cancel_operation`, `answer_question` (`id`, `answer`, `forAll`, `values`). Each returns
   `Result<_, Refusal>` (`app_info` and `subscribe` cannot be refused). `app_info` answers
   `AppInfo { name, version, build }`, the build being Tauri state the setup manages.
-- **`Refusal { code, text }`**: every `CommandError` becomes one shape at the edge, a kebab-case code for tests and
-  logic (`CommandError::CODES`) and the core's text to show; the UI shows the text, never an error's message.
+- **`Refusal { code, text, fields }`**: every `CommandError` becomes one shape at the edge, a kebab-case code for
+  tests and logic (`CommandError::CODES`) and the core's text to show; the UI shows the text, never an error's
+  message. `fields` holds the problem under each refused field of a question, empty but for `invalid-fields`.
 - **Events**: one `Event` enum (`#[serde(tag = "type")]`, a discriminated union in TypeScript) through the one channel
   `subscribe` opens: `PanelChanged`, `ActivePanelChanged`, `ZonesChanged`, `ModuleShows`, `ViewClosed`,
-  `ActionFailed`, `OperationProgress`, `OperationFinished`, `SettingChanged`, `LocaleChanged`, `ThemeChanged`, and
-  `OpenFailed` (an open that failed while the panel kept its folder).
+  `ActionFailed`, `OperationProgress`, `OperationFinished`, `SettingChanged`, `LocaleChanged`, `ThemeChanged`,
+  `OpenFailed` (an open that failed while the panel kept its folder), `QuestionAsked` and `QuestionClosed`.
+- **Questions**: the engine keeps one queue per window (`crates/engine/src/questions.rs`): one question shown, the
+  others waiting in the order asked. The shown one is published with `QuestionAsked` and is in the snapshot
+  (`Snapshot.question`); an answer the question refuses leaves it shown (`bad-answer`, or `invalid-fields` with its
+  `fields`), an accepted one or Cancel closes it (`QuestionClosed`) and shows the next; an answer to a question that
+  is not shown (one still waiting, one already answered) is refused `unknown-question`, so nothing is done twice.
+  Every asker is woken: on its answer, on Cancel (its run cancelled too), on its operation cancelled or its zone gone
+  (its questions purged and closed) and on shutdown, which empties the queue and sends no `QuestionClosed`.
 - **The keymap** is the core's (`KeyBinding`s in the snapshot); the UI resolves a key to a `KeyCommand` and sends its
   command. One command never reaches the core: `OpenSettings` (`⌘,`) opens the settings screen, which is the UI's own
   state.
 - Every command is listed in `app/tauri/build.rs` (`COMMANDS`) and granted in `app/tauri/capabilities/default.json`;
   the one other permission is Tauri's own `core:window:allow-start-dragging`, for the window's drag region; nothing
   else is granted: no network, no shell, no file system. `app/tauri/tests/config.rs` fails when the handler,
-  the manifest, the capability and the UI's `COMMANDS` differ.
+  the manifest, the capability and the UI's `COMMANDS` differ, and when a command's parameters (in camelCase) and
+  the arguments the UI's `ipc/index.ts` sends differ.
 - The types the IPC carries are generated from the core's Rust types with `ts-rs` into
   `app/ui/src/ipc/bindings.generated.ts` by `app/tauri/tests/bindings.rs` (`UPDATE_BINDINGS=1` rewrites it). The
   file lists every IPC type of the core, and a test refuses a listed type that names an unlisted one.
@@ -193,21 +217,28 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   atomically. The schema is typed in the core (`SettingKey`, `SettingKind`, `SettingValue`, `SettingDescriptor`); the
   core's settings are `core.ui.theme` (default `modern`), `core.ui.locale` (default `system`) and `core.ui.divider`
   (the place of the divider between the panels in per mille, a number from 200 to 800, default 500, hidden: not shown
-  on the settings screen), and a module declares its own as `<id>.<name>`.
+  on the settings screen), and a module declares its own as `<id>.<name>`. The core also declares the confirmations a
+  user may skip: `core.confirm.trash`, `core.confirm.copy`, `core.confirm.move` and `core.confirm.drop`, on by
+  default, in the section `Confirmations` (after `Panels`). The questions that are always asked (the permanent delete,
+  the conflict, the protected item: `ALWAYS_ASKED`) are not settings at all, so no stored value can skip them. The
+  engine answers a confirmation whose setting is off itself (`EngineQuestions::ask`, after the module check, through
+  the question's own `check`, so a refused field still shows it), so no executor reads a setting.
+  `SettingsView.alwaysAsked` lists the three always-asked questions with their reason, built from `ALWAYS_ASKED` and
+  never from the store; the settings screen shows them after the section's switches with "Always asked".
 - **Sections and descriptions**: a core setting declares its section, a `CoreSection` (`General`: the theme and the
-  language; `Panels`: the hidden divider), and the schema refuses one without; a module's settings are listed in the
-  module's own section (`SettingSection::Module`) and may not be placed in a core one. `SettingsSchema::sections` lists
-  the sections that hold a shown setting, the core's in their order and then the modules', so a section with nothing
-  shown (today `Panels`) is not listed. Every setting has a description, `<key>.description`; a module with a shown
-  setting ships `<id>.module.name` and `<id>.module.description` for its section.
+  language; `Panels`: the hidden divider; `Confirmations`: the four switches), and the schema refuses one without; a
+  module's settings are listed in the module's own section (`SettingSection::Module`) and may not be placed in a core
+  one. `SettingsSchema::sections` lists the sections that hold a shown setting, the core's in their order and then the
+  modules', so a section with nothing shown (today `Panels`) is not listed. Every setting has a description,
+  `<key>.description`; a module with a shown setting ships `<id>.module.name` and `<id>.module.description` for its
+  section.
 - **A setting's view carries its resolved texts**: `get_settings` returns a `SettingView` per setting with its value,
   its label, its description and its options' labels as the core's `Text`, its problem, the id of its section, and
-  whether it is shown. The `SettingsView` carries the ordered sections that list a shown setting (General, Panels,
-  then the modules) with their titles and descriptions, `readOnly`, and the file's `notice` in the core's words, so
-  the UI lists and words nothing of its own. A file that may not be written (`newer-version`, `unreadable`) is
-  `readOnly`, and the settings screen disables every control; a broken one stays editable, its notice saying the
-  defaults are in use. The UI reads them once after `hello`; `SettingChanged` keeps its copy
-  fresh.
+  whether it is shown. The `SettingsView` carries the ordered sections that list a shown setting (General,
+  Confirmations, then the modules) with their titles and descriptions, `readOnly`, and the file's `notice` in the
+  core's words, so the UI lists and words nothing of its own. A file that may not be written (`newer-version`,
+  `unreadable`) is `readOnly`, and the settings screen disables every control; a broken one stays editable, its notice
+  saying the defaults are in use. The UI reads them once after `hello`; `SettingChanged` keeps its copy fresh.
 - **One bad value never costs the others**: it falls back to its default and is reported (`SettingProblem`). A file
   that fails the full decode, or holds a value that was skipped, is kept aside as `settings.broken.json` before
   anything overwrites it. An older file is migrated in memory; a file from a newer version is never written.
@@ -257,7 +288,7 @@ the stand-in `NoOperations`), so every operation passes the reach first.
 | `ipc/`    | the only module that calls the Tauri API: `COMMANDS`, one typed function per command, `CommandRefused` | —                                                              |
 | `i18n/`   | `t()`, plural forms, formats, the dictionary's context                                                 | any other layer (the generated types excepted)                 |
 | `state/`  | the client's copy of the core: a store fed by the events, `send` for commands (records a refusal)      | a theme, `app/`                                                |
-| `logic/`  | theme-free hooks (`usePanel`, `useKeymap`, `useActionBar`, `useSettingsModel`, …): models, callbacks   | a theme, `app/`                                                |
+| `logic/`  | theme-free hooks (`usePanel`, `useKeymap`, `useQuestion`, `useSettingsModel`, …): models, callbacks    | a theme, `app/`                                                |
 | `kit/`    | the contract: `ThemeKit`, the props of every component a theme draws, `KitProvider`, `useKit()`        | `ipc/`, `state/`, `app/`, `themes/`; `logic/` but as types     |
 | `themes/` | one folder per kit (`modern/`): its components and tokens in layers (`tokens/primitive`, `semantic`, `motion`, `base/typography`; colours only in `primitive.css`); a theme only draws | `ipc/`, `state/`, `app/`, another theme; `logic/` but as types |
 | `app/`    | the composition: picks the kit by the theme setting, lays out the screen through it                    | —                                                              |
@@ -267,7 +298,8 @@ the stand-in `NoOperations`), so every operation passes the reach first.
 - Only `ipc/` talks to the Tauri API; the generated IPC types may be imported as types everywhere, never as values.
 - **The notice** shows the last refusal or failure. A user's command that succeeds clears it; a row request the list
   makes as it scrolls or resizes (`show_rows`, sent with the rule `keeps`) does not, as the user did nothing the
-  notice was about. A refusal of either kind is shown.
+  notice was about. A refusal of either kind is shown, but an `invalid-fields` refusal of an answer, which the
+  question's dialog shows under its fields instead (the notice line would sit behind the dialog).
 - **Theme loaders are injected**: `THEME_LOADERS` holds one lazy chunk per theme, and `App` takes its loaders as a
   prop, so a test adds a kit. A theme that fails to load falls back to `modern` and the screen shows a notice
   (`ui.app.theme-failed`); when no kit loads at all, the app shows only the failure.
@@ -289,9 +321,26 @@ the stand-in `NoOperations`), so every operation passes the reach first.
   ignored, and the found runs are marked. `Escape` with a query clears it and focuses the search field, wherever the
   focus is on the screen; Back or `Escape` with an empty query closes it and gives the focus back to what had it (the
   body after `⌘,`, see the known issues).
+- **The question**: the core's shown question (`CoreState.question`) is drawn by `ThemeKit.Question` in the frame's slot
+  `FrameProps.question`, over everything, inside the kit's own `Dialog` (its `DialogProps` take `busy`, `describedBy`,
+  `onKeyDown` and the `alertdialog` role; one dialog element, one focus and close logic). `useQuestion`
+  (`logic/use-question.ts`) builds the model with the pure `logic/question-model.ts`: every text, letter, the size line,
+  "and N more" and a text field's selection are the core's, resolved, never computed; it keeps only the values typed,
+  the "for all" box, whether an answer is in flight (from the answer until its question closes, or until the core
+  refuses it: the answers and fields disabled, a second answer sends nothing) and the problems the core's
+  `invalid-fields` refusal put under the fields until the next answer. Cancel sends no value. The keys are the pure
+  `logic/question-keys.ts`: Escape is Cancel, Enter the default (a focused button's own, a focused check box toggled), a
+  letter its answer or the "for all" box, case ignored, unless the focus types in a field (an input, a select, an
+  editable text), an input method composes or a modifier other than Shift is held. What was typed, a secret included, is
+  dropped once its question closes or another is shown; a secret input is set as the element's property only, never as
+  its `value` attribute; it stays only across a refusal of the same question, after which the focus goes to the first
+  refused field, else back. On open the first field takes the focus with the core's selection, else the default answer,
+  which is never the destructive one; on close it goes back. While a question is shown the keymap is paused, so no panel
+  key reaches the core.
 - **The virtual list**: the panel's list is a scroller with a block of `total` rows' height; it draws only the rows of
   the core's window, shifted into place. `kit/virtual-range.ts` (pure arithmetic every kit may share) turns the scroll
-  offset into the range of rows to ask for, and the kit sends `show_rows` on every change of it.
+  offset into the range of rows to ask for, and the kit sends `show_rows` on every change of it. Beside it,
+  `kit/focus-trap.ts` (`nextFocus`) cycles Tab and Shift+Tab through a dialog's enabled controls.
 - **The modern kit's tokens in two layers**: `tokens/primitive.css` holds every colour value, `tokens/semantic.css` the
   tokens the components read (surfaces, text, lines, the `--list-*` group of the file list with its row lines and every
   other row's stripe, sizes) and the depth: the sheen laid over raised fills, the elevation triplets

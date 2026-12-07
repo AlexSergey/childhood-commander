@@ -18,7 +18,8 @@ export const matches = (event: KeyboardEvent, chord: KeyChord): boolean =>
   event.key === (chord.key === 'Space' ? ' ' : chord.key) &&
   (Object.keys(HELD) as Modifier[]).every((modifier) => HELD[modifier](event) === chord.modifiers.includes(modifier));
 
-const isTextField = (target: EventTarget | null): boolean =>
+/** Whether the key goes into a field that types: an input, a text area, a select or an editable text. */
+export const isTextField = (target: EventTarget | null): boolean =>
   target instanceof HTMLInputElement ||
   target instanceof HTMLTextAreaElement ||
   target instanceof HTMLSelectElement ||

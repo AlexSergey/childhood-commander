@@ -3,11 +3,13 @@ import { fileURLToPath } from 'node:url';
 
 import type {
   ActionView,
+  AnswerKey,
   EntryView,
   Event,
   KeyBinding,
   PanelId,
   PanelView,
+  QuestionView,
   Refusal,
   Snapshot,
 } from '../src/ipc/bindings.generated';
@@ -29,22 +31,32 @@ export type SandboxCase = {
 
 export type SandboxCases = { readonly cases: readonly SandboxCase[]; readonly feature: string; readonly now: number };
 
-export type SandboxStep = StepCore &
-  (
-    | { readonly action: string; readonly do: 'run' }
-    | { readonly do: 'activate' }
-    | { readonly do: 'cursor'; readonly name: string }
-    | { readonly do: 'open'; readonly name: string }
-    | { readonly do: 'parent' }
-    | { readonly do: 'select'; readonly names: readonly string[] }
-  );
+/** The steps about a panel: every one but an answer. */
+export type SandboxPanelStep = Extract<SandboxStep, PanelStep>;
+
+export type SandboxStep = (
+  | (PanelStep & { readonly action: string; readonly do: 'run' })
+  | (PanelStep & { readonly do: 'activate' })
+  | (PanelStep & { readonly do: 'cursor'; readonly name: string })
+  | (PanelStep & { readonly do: 'open'; readonly name: string })
+  | (PanelStep & { readonly do: 'parent' })
+  | (PanelStep & { readonly do: 'select'; readonly names: readonly string[] })
+  | {
+      readonly answer: AnswerKey;
+      readonly do: 'answer';
+      readonly 'for-all': boolean;
+      readonly values: Readonly<Record<string, boolean | string>>;
+    }
+) &
+  StepCore;
+
+type PanelStep = { readonly panel: PanelId };
 
 type SandboxEntry = Omit<EntryView, 'id' | 'selected'>;
 
 type StepCore = {
   readonly events: readonly Event[];
   readonly folder: string;
-  readonly panel: PanelId;
   readonly refusal: null | Refusal;
 };
 
@@ -102,21 +114,34 @@ export const caseSnapshot = (sandboxCase: SandboxCase): Snapshot => ({
 const scripted = (step: SandboxStep, events: readonly Event[]): Scripted =>
   step.refusal === null ? answering(null, events) : refusing(step.refusal);
 
-const listed = (sandboxCase: SandboxCase, step: SandboxStep): Event => ({
+const listed = (sandboxCase: SandboxCase, step: SandboxPanelStep): Event => ({
   panel: step.panel,
   type: 'panel-changed',
   view: folderView(sandboxCase, step.folder),
 });
 
+/** The question shown before `step`: the last `question-asked` of the case's earlier steps. */
+export const questionBefore = (sandboxCase: SandboxCase, step: SandboxStep): QuestionView => {
+  const events = sandboxCase.steps.slice(0, sandboxCase.steps.indexOf(step)).flatMap((earlier) => earlier.events);
+  const question = events.findLast((event) => event.type === 'question-asked');
+
+  if (question === undefined) {
+    throw new Error(`The case "${sandboxCase.name}" shows no question before an answer`);
+  }
+
+  return question.question;
+};
+
 /**
  * The answers of the case's steps, a sequence per command in step order: `openEntry` (`open`), `openParent`
  * (`parent`), `toggleSelect` (one per name of `select`), `runAction` (`run`) — each a refused step's
  * `refusing(refusal)`, an `open` or `parent` `answering(null, [panel-changed of folderView(step.folder), …events])`,
- * the others `answering(null, events)`. `moveCursor` and `activatePanel` are answered `null` every time: a click on a
+ * the others `answering(null, events)`; `answerQuestion` (`answer`) the same. `moveCursor` and `activatePanel` are answered `null` every time: a click on a
  * row also sends both.
  */
 export const caseAnswers = (sandboxCase: SandboxCase): Parameters<typeof mockCore>[1] => {
-  const opened = (step: SandboxStep): Scripted[] => [scripted(step, [listed(sandboxCase, step), ...step.events])];
+  const opened = (step: SandboxStep): Scripted[] =>
+    step.do === 'answer' ? [] : [scripted(step, [listed(sandboxCase, step), ...step.events])];
   const ran = (step: SandboxStep): Scripted[] => [scripted(step, step.events)];
   const selected = (step: SandboxStep): Scripted[] =>
     step.do === 'select' ? step.names.map((_name, index) => scripted(step, index === 0 ? step.events : [])) : [];
@@ -132,6 +157,7 @@ export const caseAnswers = (sandboxCase: SandboxCase): Parameters<typeof mockCor
     ['openEntry', turns('open', opened)],
     ['openParent', turns('parent', opened)],
     ['runAction', turns('run', ran)],
+    ['answerQuestion', turns('answer', ran)],
     ['toggleSelect', turns('select', selected)],
   ] as const) {
     if (sequenced !== undefined) {

@@ -77,4 +77,4 @@ None (plan 07 rewrites "IPC").
 - The review found `subscribe` sending `onEvent` where the Rust parameter is `channel`; fixed, and `COMMANDS` moved to
   `ipc/commands.ts` so the mock imports it without a cycle.
 - Every argument of a command is one word today, so Tauri's camelCase conversion changes nothing; a test tying the UI's
-  argument names to the Rust parameters is deferred ([deferred](../../../deferred/ipc-argument-names-test.md)).
+  argument names to the Rust parameters was deferred (done by plan 006).

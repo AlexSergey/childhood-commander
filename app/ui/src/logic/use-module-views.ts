@@ -9,19 +9,8 @@ import { useSend } from './use-send';
 
 type Resolve = ReturnType<typeof useI18n>['tText'];
 
-const bodyModel = (body: ViewBody, tText: Resolve, close: () => void): ViewBodyModel => {
+const bodyModel = (body: ViewBody, tText: Resolve): ViewBodyModel => {
   switch (body.kind) {
-    case 'confirm': {
-      return {
-        // Until plan 006 both buttons close the view.
-        answer: close,
-        confirm: tText(body.confirm),
-        items: body.items.map(tText),
-        kind: 'confirm',
-        question: tText(body.question),
-        tone: body.tone,
-      };
-    }
     case 'list': {
       return { items: body.items.map((item) => tText(item.text)), kind: 'list' };
     }
@@ -45,6 +34,6 @@ export const useModuleViews = (): readonly ModuleViewModel[] => {
       send(() => closeView(view.id));
     };
 
-    return { body: bodyModel(view.content.body, tText, close), close, id: view.id, title: tText(view.content.title) };
+    return { body: bodyModel(view.content.body, tText), close, id: view.id, title: tText(view.content.title) };
   });
 };

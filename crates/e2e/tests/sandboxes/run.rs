@@ -10,8 +10,8 @@ use std::sync::mpsc::Receiver;
 
 use commander_app::{Host, Mode, Paths, compose};
 use commander_core::{
-    ActionId, ActionView, ByteSize, CommandError, CursorMove, EntryId, EntryKind, EntryView, Event, KeyBinding,
-    ListingState, PanelId, PanelView, Refusal, Timestamp,
+    ActionId, ActionView, AnswerKey, ByteSize, CommandError, CursorMove, EntryId, EntryKind, EntryView, Event,
+    KeyBinding, ListingState, PanelId, PanelView, QuestionView, Refusal, Timestamp,
 };
 use commander_engine::Engine;
 use commander_operations::SandboxRoot;
@@ -20,7 +20,8 @@ use commander_store::DataFolder;
 use commander_testing::{FakeClock, FixtureTree, Node, TreeSnapshot};
 use serde::Serialize;
 
-use crate::lines::{Names, event_line, remember};
+use crate::answer::{answer_words, key, masked, secrets, typed};
+use crate::lines::{Names, event_line, remember, text_line};
 use crate::probe::Probe;
 use crate::support::{GUARD, settle};
 
@@ -62,7 +63,7 @@ struct UiCases {
 /// What the core answered to one case.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct UiCase {
+pub(crate) struct UiCase {
     name: String,
     kind: CaseKind,
     actions: Vec<ActionView>,
@@ -201,7 +202,7 @@ impl Drop for Restore {
 }
 
 /// One case in a fresh temporary folder: its lines after the case's own and what the core answered, or why it failed.
-fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>, UiCase), String> {
+pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>, UiCase), String> {
     let tree = FixtureTree::build(&[Node::Folder("sandbox"), Node::File("outside/canary.txt", 6)])
         .map_err(|error| error.to_string())?;
     let folder = tree.root().join("sandbox");
@@ -250,19 +251,26 @@ fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>, UiCase), 
     let canary = TreeSnapshot::take(&outside).map_err(|error| error.to_string())?;
 
     let mut ui_steps = Vec::new();
+    let mut kept_secret = Vec::new();
     for (index, step) in case.steps.iter().enumerate() {
         let number = index + 1;
-        player.lines.push(format!("  step {number} {}", step_words(step)));
+        let question = player.shown_question()?;
+        player.lines.push(format!("  step {number} {}", step_words(step, question.as_ref())));
         player.step_events.clear();
         player.refusal = None;
-        player.play(step).map_err(|failure| format!("step {number}: {failure}"))?;
-        let folder = player.folder(panel_of(step_side(step)))?.join("/");
+        player.play(step, question.as_ref()).map_err(|failure| format!("step {number}: {failure}"))?;
+        kept_secret.extend(secrets(step, question.as_ref()));
+        let folder = player.folder(player.panel_for(step_side(step))?)?.join("/");
         let (events, refusal) = (std::mem::take(&mut player.step_events), player.refusal.take());
-        ui_steps.push(UiStep { step: step.clone(), folder, events, refusal });
+        ui_steps.push(UiStep { step: masked(step, question.as_ref()), folder, events, refusal });
     }
     let serialized = serde_json::to_string(&ui_steps).map_err(|error| error.to_string())?;
     if [tree.root(), sandbox.as_path()].iter().any(|path| serialized.contains(&*path.to_string_lossy())) {
         return Err("a golden would hold a path of this machine".to_owned());
+    }
+    let report = player.lines.join("\n");
+    if kept_secret.iter().any(|secret| serialized.contains(secret) || report.contains(secret)) {
+        return Err("a golden would hold a secret".to_owned());
     }
     let ui_case = UiCase {
         name: case.name.clone(),
@@ -288,7 +296,7 @@ fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>, UiCase), 
 }
 
 /// A step as its report line writes it: `open left photos`, `select left a, b`, `run left demo.peek`.
-fn step_words(step: &Step) -> String {
+fn step_words(step: &Step, question: Option<&QuestionView>) -> String {
     match step {
         Step::Open { panel, name } => format!("open {} {name}", side_word(*panel)),
         Step::Parent { panel } => format!("parent {}", side_word(*panel)),
@@ -296,17 +304,20 @@ fn step_words(step: &Step) -> String {
         Step::Select { panel, names } => format!("select {} {}", side_word(*panel), names.join(", ")),
         Step::Activate { panel } => format!("activate {}", side_word(*panel)),
         Step::Run { panel, action } => format!("run {} {action}", side_word(*panel)),
+        Step::Answer { answer, for_all, values } => answer_words(answer, *for_all, values, question),
     }
 }
 
-fn step_side(step: &Step) -> Side {
+/// The panel a step is about; an answer is about the question, not a panel.
+fn step_side(step: &Step) -> Option<Side> {
     match step {
         Step::Open { panel, .. }
         | Step::Parent { panel }
         | Step::Cursor { panel, .. }
         | Step::Select { panel, .. }
         | Step::Activate { panel }
-        | Step::Run { panel, .. } => *panel,
+        | Step::Run { panel, .. } => Some(*panel),
+        Step::Answer { .. } => None,
     }
 }
 
@@ -330,8 +341,11 @@ enum End {
     Nothing,
     /// The panel's listing `Ready` on a folder other than `from`, or its `open-failed`.
     Listed { panel: PanelId, from: Vec<String> },
-    /// A module's view, an action's failure or an operation's end.
+    /// A module's view, an action's failure, an operation's end or a question.
     ActionDone,
+    /// A question's end: its `QuestionClosed` when cancelled; else what follows it, a next question, a module's
+    /// view, an action's failure or an operation's end.
+    Answered { cancel: bool },
     /// The panel's own `active-panel-changed`.
     Activated { panel: PanelId },
 }
@@ -349,7 +363,18 @@ impl End {
             },
             End::ActionDone => matches!(
                 event,
-                Event::ModuleShows { .. } | Event::ActionFailed { .. } | Event::OperationFinished { .. }
+                Event::ModuleShows { .. }
+                    | Event::ActionFailed { .. }
+                    | Event::OperationFinished { .. }
+                    | Event::QuestionAsked { .. }
+            ),
+            End::Answered { cancel: true } => matches!(event, Event::QuestionClosed { .. }),
+            End::Answered { cancel: false } => matches!(
+                event,
+                Event::QuestionAsked { .. }
+                    | Event::ModuleShows { .. }
+                    | Event::ActionFailed { .. }
+                    | Event::OperationFinished { .. }
             ),
             End::Activated { panel } => {
                 matches!(event, Event::ActivePanelChanged { panel: activated } if activated == panel)
@@ -374,7 +399,7 @@ struct Player<'a> {
 }
 
 impl Player<'_> {
-    fn play(&mut self, step: &Step) -> Result<(), String> {
+    fn play(&mut self, step: &Step, question: Option<&QuestionView>) -> Result<(), String> {
         match step {
             Step::Open { panel, name } => {
                 let panel = panel_of(*panel);
@@ -414,6 +439,13 @@ impl Player<'_> {
                 let result = self.engine.run_action(&id, panel_of(*panel));
                 self.finish(result, &End::ActionDone)
             }
+            Step::Answer { answer, for_all, values } => {
+                let question = question.ok_or("no question is shown")?;
+                let answer = key(answer)?;
+                let values = typed(values, question)?;
+                let result = self.engine.answer_question(question.id, answer, *for_all, values);
+                self.finish(result, &End::Answered { cancel: answer == AnswerKey::Cancel })
+            }
         }
     }
 
@@ -441,6 +473,19 @@ impl Player<'_> {
             .ok_or_else(|| format!("`{name}` is not in the {} panel's rows", panel_word(panel)))
     }
 
+    /// The question shown now, if any.
+    fn shown_question(&self) -> Result<Option<QuestionView>, String> {
+        Ok(self.engine.snapshot().map_err(|error| error.to_string())?.question)
+    }
+
+    /// The panel of a step: its own, or the active one for a step about no panel.
+    fn panel_for(&self, side: Option<Side>) -> Result<PanelId, String> {
+        match side {
+            Some(side) => Ok(panel_of(side)),
+            None => Ok(self.engine.snapshot().map_err(|error| error.to_string())?.active),
+        }
+    }
+
     /// The folder `panel` shows now, by its segments below the zone's root.
     fn folder(&self, panel: PanelId) -> Result<Vec<String>, String> {
         let snapshot = self.engine.snapshot().map_err(|error| error.to_string())?;
@@ -457,7 +502,7 @@ impl Player<'_> {
         match result {
             Err(error) => {
                 let refusal = error.refusal();
-                self.lines.push(format!("    refused {}", refusal.code));
+                self.lines.push(format!("    {}", refusal_line(&refusal, self.root)));
                 self.refusal = Some(refusal);
             }
             Ok(()) if !matches!(end, End::Nothing) => while !end.reached(&self.record()?) {},
@@ -495,6 +540,15 @@ impl Player<'_> {
         }
         self.lines.push(format!("    {}", event_line(event, &self.names, self.root)));
     }
+}
+
+/// A refused command: `refused <code>`, then ` <field>=<text>` for each problem under a field.
+pub(crate) fn refusal_line(refusal: &Refusal, root: &Path) -> String {
+    let mut words = vec![format!("refused {}", refusal.code)];
+    words.extend(
+        refusal.fields.iter().map(|problem| format!("{}={}", problem.field.as_str(), text_line(&problem.text, root))),
+    );
+    words.join(" ")
 }
 
 fn panel_word(panel: PanelId) -> &'static str {

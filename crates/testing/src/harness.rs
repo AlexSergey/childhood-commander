@@ -6,12 +6,12 @@ use std::path::{Path, PathBuf};
 
 use commander_core::{
     ActionDescriptor, ActionId, CancelToken, Dictionary, Entry, EntryId, EntryRef, FolderSource, Location, Module,
-    ModuleContext, ModuleError, ModuleSettings, ModuleView, Operation, Outcome, PanelId, SettingValue, SourceError,
-    Target, Text, TextArg, TextProblem, ViewBody, ZoneId, check_listed, foreign_texts, is_inside, is_own_text,
-    shipped_locales, sort_for_panel,
+    ModuleContext, ModuleError, ModuleSettings, ModuleView, Operation, Outcome, PanelId, Question, SettingValue,
+    SourceError, Target, Text, TextArg, TextProblem, ViewBody, ZoneId, check_listed, foreign_texts, is_inside,
+    is_own_text, module_may_ask, shipped_locales, sort_for_panel,
 };
 
-use crate::{FakeClock, FakeFolderSource};
+use crate::{FakeClock, FakeFolderSource, ScriptedQuestions, ScriptedReply};
 
 /// Why a run could not start; the harness is library code, so none of these panics.
 #[derive(Debug, thiserror::Error)]
@@ -49,6 +49,8 @@ pub struct HarnessRun {
     pub outcomes: Vec<Outcome>,
     /// How the action ended.
     pub result: Result<(), ModuleError>,
+    /// Every question the action asked, in order.
+    pub questions: Vec<Question>,
 }
 
 impl HarnessRun {
@@ -87,6 +89,7 @@ pub struct ModuleHarness<'m> {
     clock: FakeClock,
     cancelled: bool,
     listing_error: Option<SourceError>,
+    replies: Vec<ScriptedReply>,
 }
 
 impl fmt::Debug for ModuleHarness<'_> {
@@ -114,6 +117,7 @@ impl<'m> ModuleHarness<'m> {
             clock: FakeClock::at(0),
             cancelled: false,
             listing_error: None,
+            replies: Vec::new(),
         }
     }
 
@@ -152,6 +156,14 @@ impl<'m> ModuleHarness<'m> {
         self
     }
 
+    /// The replies the action's questions get, in order (`ScriptedQuestions`); without it every question is
+    /// `Cancelled`.
+    #[must_use]
+    pub fn answering(mut self, replies: Vec<ScriptedReply>) -> Self {
+        self.replies = replies;
+        self
+    }
+
     /// Sets the clock to `secs` seconds since the Unix epoch.
     #[must_use]
     pub fn clock(self, secs: u64) -> Self {
@@ -187,17 +199,25 @@ impl<'m> ModuleHarness<'m> {
             Some(source) => source,
             None => &self.source,
         };
-        let cx = ModuleContext::new(&self.clock, folders, &settings, &cancel);
+        let questions = ScriptedQuestions::new(self.replies.clone());
+        let cx = ModuleContext::new(&self.clock, folders, &settings, &cancel, &questions);
         let mut outcomes: Vec<Outcome> = Vec::new();
         let result = self.module.run(&id, &target, &cx, &mut outcomes);
-        Ok(HarnessRun { outcomes, result })
+        Ok(HarnessRun { outcomes, result, questions: questions.questions() })
     }
 
     /// What the engine would refuse in `run`'s outcomes: a text outside the module's namespace, a panel sent outside
     /// the source's root or to another zone, an operation on anything but what the core's `check_listed` allows (the
-    /// harness has one panel, so its folder stands for the other panel's too). `run` calls this itself.
+    /// harness has one panel, so its folder stands for the other panel's too), a question the core's `module_may_ask`
+    /// refuses. `run` calls this itself.
     pub fn check_outcomes(&self, run: &HarnessRun) -> Vec<ContractProblem> {
         let mut problems = check_outcome_texts(self.module, run);
+        let id = self.module.descriptor().id();
+        for question in run.questions.iter().filter(|question| !module_may_ask(id, question)) {
+            // The first of a question's own texts is its title.
+            let title = question.own_texts().first().map(|text| text.key().as_str().to_owned()).unwrap_or_default();
+            problems.push(ContractProblem::AsksForbidden { title });
+        }
         let target = self.target().ok();
         for outcome in &run.outcomes {
             match outcome {
@@ -299,6 +319,11 @@ pub enum ContractProblem {
         /// The operation.
         operation: Operation,
     },
+    /// A question that is not a form in the module's own texts: the engine refuses it with `Unanswered::Refused`.
+    AsksForbidden {
+        /// The key of the question's title.
+        title: String,
+    },
 }
 
 /// Checks the contract a module must keep; empty when it does. The text rules are the core's, the ones the registry
@@ -352,13 +377,6 @@ fn report_view(report: &mut String, view: &ModuleView) {
             let total = progress.total.map_or_else(|| "?".to_owned(), |total| total.to_string());
             push_line(report, 1, &format!("progress {} {}/{total}", show_text(&progress.label), progress.done));
         }
-        ViewBody::Confirm(confirm) => {
-            push_line(report, 1, &format!("confirm {:?} {}", confirm.tone, show_text(&confirm.question)));
-            for item in &confirm.items {
-                push_line(report, 2, &show_text(item));
-            }
-            push_line(report, 1, &format!("button {}", show_text(&confirm.confirm)));
-        }
     }
 }
 
@@ -396,8 +414,9 @@ fn show_arg(arg: &TextArg) -> String {
 #[cfg(test)]
 mod tests {
     use commander_core::{
-        Applies, DeleteMode, Locales, ModuleDescriptor, ModuleId, Outcomes, SettingDescriptor, SettingKey, SettingKind,
-        TextKey, TextProblem, core_keys,
+        AnswerKey, Applies, DeleteMode, Field, FieldAnswer, FieldId, FieldKind, FieldValue, Locales, ModuleDescriptor,
+        ModuleId, Outcomes, Selection, SettingDescriptor, SettingKey, SettingKind, TextKey, TextProblem, TextRule,
+        core_keys, delete_question, form_question,
     };
 
     use super::*;
@@ -426,6 +445,21 @@ mod tests {
                     SourceError::Cancelled => ModuleError::Cancelled,
                     other => ModuleError::Source(other),
                 });
+            }
+            if action.name() == "ask" {
+                let reply = cx.ask(name_form())?;
+                let name = reply.values.text("name").unwrap_or_default().to_owned();
+                let body = text("demo.view.body").with("name", TextArg::Text(name));
+                out.show(ModuleView { title: text("demo.view.title"), body: ViewBody::Text { text: body } });
+                return Ok(());
+            }
+            if let Some(question) = match action.name() {
+                "ask-trash" => Some(delete_question(DeleteMode::Trash, 1, None, vec!["a.txt".to_owned()])),
+                "ask-stray" => Some(stray_form()),
+                _ => None,
+            } {
+                cx.ask(question)?;
+                return Ok(());
             }
             if action.name() == "erase" {
                 let a = Location { zone: ZoneId::new(1), path: "/fixture/a.txt".into() };
@@ -460,7 +494,41 @@ mod tests {
         }
     }
 
-    const KEYS: [&str; 20] = [
+    /// The form the action `ask` asks: one required name.
+    fn name_form() -> Question {
+        let text = |key: &str| Text::new(TextKey::new(key).unwrap());
+        let kind = FieldKind::Text {
+            value: String::new(),
+            placeholder: None,
+            select: Selection::End,
+            rule: TextRule::Required,
+        };
+        let name = Field { id: FieldId::new("name").unwrap(), label: text("demo.view.body"), hint: None, kind };
+        form_question(text("demo.view.title"), None, vec![name], text("demo.view.title")).unwrap()
+    }
+
+    /// A form whose field speaks in the core's namespace.
+    fn stray_form() -> Question {
+        let text = |key: &str| Text::new(TextKey::new(key).unwrap());
+        let kind = FieldKind::Check { on: false };
+        let check =
+            Field { id: FieldId::new("check").unwrap(), label: Text::new(core_keys().remove(0)), hint: None, kind };
+        form_question(text("demo.view.title"), None, vec![check], text("demo.view.title")).unwrap()
+    }
+
+    fn named(name: &str) -> ScriptedReply {
+        let values =
+            vec![FieldAnswer { field: FieldId::new("name").unwrap(), value: FieldValue::Text(name.to_owned()) }];
+        ScriptedReply::Answer { answer: AnswerKey::Confirm, for_all: false, values }
+    }
+
+    const KEYS: [&str; 26] = [
+        "demo.action.ask.name",
+        "demo.action.ask.description",
+        "demo.action.ask-trash.name",
+        "demo.action.ask-trash.description",
+        "demo.action.ask-stray.name",
+        "demo.action.ask-stray.description",
         "demo.action.erase.name",
         "demo.action.erase.description",
         "demo.action.touch.name",
@@ -514,7 +582,9 @@ mod tests {
     }
 
     fn all_actions() -> Vec<ActionDescriptor> {
-        ["peek", "list", "stray", "wander", "go", "erase", "touch"].map(action).to_vec()
+        ["peek", "list", "stray", "wander", "go", "erase", "touch", "ask", "ask-trash", "ask-stray"]
+            .map(action)
+            .to_vec()
     }
 
     fn complete() -> Demo {
@@ -539,6 +609,15 @@ mod tests {
 
     mod negative {
         use super::*;
+
+        #[test]
+        fn a_question_without_a_reply_is_cancelled() {
+            let module = complete();
+            let run = harness(&module).run("ask").unwrap();
+            assert!(matches!(run.result, Err(ModuleError::Cancelled)), "{:?}", run.result);
+            assert_eq!(run.questions, [name_form()]);
+            assert_eq!(run.outcomes, []);
+        }
 
         #[test]
         fn a_listing_that_fails_reaches_the_action_while_the_panel_still_lists() {
@@ -614,6 +693,16 @@ mod tests {
         }
 
         #[test]
+        fn run_refuses_a_question_the_engine_would_refuse_from_a_module() {
+            let module = complete();
+            for (name, title) in [("ask-trash", "core.question.trash.title"), ("ask-stray", "demo.view.title")] {
+                let error = harness(&module).run(name).unwrap_err();
+                let HarnessError::Contract(problems) = error else { unreachable!("a contract error") };
+                assert_eq!(problems, [ContractProblem::AsksForbidden { title: title.to_owned() }], "{name}");
+            }
+        }
+
+        #[test]
         fn run_refuses_an_operation_on_an_entry_that_is_not_the_cursor_or_the_selection() {
             let module = complete();
             let a = Location { zone: ZoneId::new(1), path: "/fixture/a.txt".into() };
@@ -661,6 +750,15 @@ mod tests {
 
     mod positive {
         use super::*;
+
+        #[test]
+        fn answering_replies_and_records_the_questions() {
+            let module = complete();
+            let run = harness(&module).answering(vec![named(""), named("Photos")]).run("ask").unwrap();
+            assert!(run.result.is_ok(), "{:?}", run.result);
+            assert_eq!(run.questions, [name_form()]);
+            assert_eq!(shown_body(&run).args().get("name"), Some(&TextArg::Text("Photos".to_owned())));
+        }
 
         #[test]
         fn a_complete_module_has_no_problems() {

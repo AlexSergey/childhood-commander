@@ -9,6 +9,7 @@ import { KitProvider } from '../kit';
 import { CoreContext, createCoreStore } from '../state/store';
 import { appInfo, dictionary, events, settingsView, snapshot } from '../test/fixtures';
 import { plainKit } from '../test/plain-kit';
+import { trashQuestion } from '../test/questions';
 import { modernKit } from '../themes/modern';
 import { Screen } from './screen';
 
@@ -143,6 +144,20 @@ describe('Screen', () => {
       expect(screen.getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-pressed', 'false');
     });
 
+    it('keys do not reach the core while a question is shown', () => {
+      mockCore({});
+      const store = started();
+      show(store, null, modernKit);
+      act(() => {
+        store.dispatch({ question: trashQuestion(['notes.txt']), type: 'question-asked' });
+      });
+
+      fireEvent.keyDown(document.body, { key: 'F2' });
+      fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+
+      expect(calls()).toEqual([]);
+    });
+
     it('Escape in a module view over the settings closes the view and leaves the settings open', () => {
       mockCore({ closeView: () => undefined });
       const store = started();
@@ -172,6 +187,33 @@ describe('Screen', () => {
   });
 
   describe('positive cases', () => {
+    it('the question slot draws the shown question', () => {
+      const store = started();
+      show(store);
+      act(() => {
+        store.dispatch({ question: trashQuestion(['notes.txt']), type: 'question-asked' });
+      });
+
+      expect(within(screen.getByRole('dialog')).getByText('notes.txt')).toBeInTheDocument();
+    });
+
+    it('the keys come back when the question closes', () => {
+      mockCore({ moveCursor: () => undefined });
+      const store = started();
+      show(store, null, modernKit);
+      act(() => {
+        store.dispatch({ question: trashQuestion(['notes.txt']), type: 'question-asked' });
+      });
+      fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+      act(() => {
+        store.dispatch({ question: 1, type: 'question-closed' });
+      });
+
+      fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+
+      expect(calls().map((call) => call.command)).toEqual(['move_cursor']);
+    });
+
     it('draws the title once the app info is in', () => {
       const store = createCoreStore();
 

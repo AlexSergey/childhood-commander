@@ -1,12 +1,12 @@
 import type { ComponentType, ReactNode } from 'react';
 
-import type { Tone } from '../ipc/bindings.generated';
 import type {
   ActionModel,
   DividerModel,
   EntryModel,
   ModuleViewModel,
   PanelModel,
+  QuestionModel,
   SettingsScreenModel,
   ZoneTabModel,
 } from '../logic/models';
@@ -14,16 +14,20 @@ import type { ThemeName } from './theme-name';
 
 export type ActionBarProps = { readonly actions: readonly ActionModel[] };
 
-export type ConfirmProps = {
-  readonly confirm: string;
-  readonly items: readonly string[];
-  readonly onCancel: () => void;
-  readonly onConfirm: () => void;
-  readonly question: string;
-  readonly tone: Tone;
+export type DialogProps = {
+  /** `aria-busy` while an answer is in flight. */
+  readonly busy?: boolean;
+  readonly children: ReactNode;
+  /** The ids of the message and the danger (`aria-describedby`). */
+  readonly describedBy?: string;
+  /** Escape (not prevented by `onKeyDown`), the `cancel` event and the close button. */
+  readonly onClose: () => void;
+  /** Called on every key inside the dialog before the dialog's own Escape; a handled key calls `preventDefault`. */
+  readonly onKeyDown?: (event: KeyboardEvent) => void;
+  /** `alertdialog` when the question states a danger; `dialog` by default. */
+  readonly role?: 'alertdialog' | 'dialog';
+  readonly title: string;
 };
-
-export type DialogProps = { readonly children: ReactNode; readonly onClose: () => void; readonly title: string };
 
 export type EntryRowProps = {
   readonly entry: EntryModel;
@@ -47,6 +51,8 @@ export type FrameProps = {
   /** The core's text of a refused command or a failed action, drawn by every kit. */
   readonly notice: null | string;
   readonly operation: ReactNode;
+  /** The shown question, drawn over everything; `null` when none. */
+  readonly question: ReactNode;
   readonly right: ReactNode;
   /** The settings screen while it is open, drawn in place of the panels and the action bar; `null` while closed. */
   readonly settings: ReactNode;
@@ -69,17 +75,18 @@ export type ProgressProps = {
   readonly total: null | number;
 };
 
+export type QuestionProps = { readonly question: QuestionModel };
+
 export type SettingsScreenProps = { readonly model: SettingsScreenModel };
 
 export type StatusBarProps = { readonly text: string };
 
 /**
  * Every component a theme provides. A kit is complete in itself: its `Panel` draws rows with its own `EntryRow`,
- * its `ModuleView` draws a `confirm` body with its own `Confirm` and a `progress` body with its own `Progress`.
+ * its `ModuleView` draws a `progress` body with its own `Progress`, its `Question` is drawn inside its own `Dialog`.
  */
 export type ThemeKit = {
   readonly ActionBar: ComponentType<ActionBarProps>;
-  readonly Confirm: ComponentType<ConfirmProps>;
   readonly Dialog: ComponentType<DialogProps>;
   readonly EntryRow: ComponentType<EntryRowProps>;
   readonly Frame: ComponentType<FrameProps>;
@@ -87,6 +94,7 @@ export type ThemeKit = {
   readonly name: ThemeName;
   readonly Panel: ComponentType<PanelProps>;
   readonly Progress: ComponentType<ProgressProps>;
+  readonly Question: ComponentType<QuestionProps>;
   readonly SettingsScreen: ComponentType<SettingsScreenProps>;
   readonly StatusBar: ComponentType<StatusBarProps>;
   readonly ZoneTabs: ComponentType<ZoneTabsProps>;

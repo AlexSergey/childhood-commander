@@ -106,6 +106,8 @@ pub enum CoreSection {
     General,
     /// How the two panels show folders.
     Panels,
+    /// The questions the app asks before it acts.
+    Confirmations,
 }
 
 /// The section of a listed setting.
@@ -133,6 +135,7 @@ impl SettingSection {
         match self {
             SettingSection::Core(CoreSection::General) => "general".to_owned(),
             SettingSection::Core(CoreSection::Panels) => "panels".to_owned(),
+            SettingSection::Core(CoreSection::Confirmations) => "confirmations".to_owned(),
             SettingSection::Module(module) => format!("module.{}", module.as_str()),
         }
     }
@@ -142,6 +145,9 @@ impl SettingSection {
         match self {
             SettingSection::Core(CoreSection::General) => TextKey::core(texts::SETTING_SECTION_GENERAL_TITLE.as_str()),
             SettingSection::Core(CoreSection::Panels) => TextKey::core(texts::SETTING_SECTION_PANELS_TITLE.as_str()),
+            SettingSection::Core(CoreSection::Confirmations) => {
+                TextKey::core(texts::SETTING_SECTION_CONFIRMATIONS_TITLE.as_str())
+            }
             SettingSection::Module(module) => TextKey::derived(format!("{}.module.name", module.as_str())),
         }
     }
@@ -154,6 +160,9 @@ impl SettingSection {
             }
             SettingSection::Core(CoreSection::Panels) => {
                 TextKey::core(texts::SETTING_SECTION_PANELS_DESCRIPTION.as_str())
+            }
+            SettingSection::Core(CoreSection::Confirmations) => {
+                TextKey::core(texts::SETTING_SECTION_CONFIRMATIONS_DESCRIPTION.as_str())
             }
             SettingSection::Module(module) => TextKey::derived(format!("{}.module.description", module.as_str())),
         }
@@ -760,10 +769,11 @@ mod tests {
         }
 
         #[test]
-        fn section_ids_are_general_panels_and_module_dot_id() {
+        fn section_ids_are_general_panels_confirmations_and_module_dot_id() {
             let demo = SettingSection::Module(ModuleId::new("demo").unwrap());
             assert_eq!(SettingSection::Core(CoreSection::General).id(), "general");
             assert_eq!(SettingSection::Core(CoreSection::Panels).id(), "panels");
+            assert_eq!(SettingSection::Core(CoreSection::Confirmations).id(), "confirmations");
             assert_eq!(demo.id(), "module.demo");
         }
 
@@ -778,6 +788,9 @@ mod tests {
                 SettingSection::Core(CoreSection::Panels).description_key().as_str(),
                 "core.setting.section.panels.description"
             );
+            let confirmations = SettingSection::Core(CoreSection::Confirmations);
+            assert_eq!(confirmations.title_key().as_str(), "core.setting.section.confirmations.title");
+            assert_eq!(confirmations.description_key().as_str(), "core.setting.section.confirmations.description");
             assert_eq!(demo.title_key().as_str(), "demo.module.name");
             assert_eq!(demo.description_key().as_str(), "demo.module.description");
         }

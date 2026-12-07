@@ -1,6 +1,7 @@
 // The Rust names of the commands (`#[tauri::command]` in app/tauri), the only place they are spelled.
 export const COMMANDS = {
   activatePanel: 'activate_panel',
+  answerQuestion: 'answer_question',
   appInfo: 'app_info',
   cancelOperation: 'cancel_operation',
   closeView: 'close_view',

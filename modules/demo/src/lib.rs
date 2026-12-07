@@ -3,6 +3,8 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod ask;
+
 use commander_core::{
     ActionDescriptor, ActionId, Applies, ByteSize, DescriptorError, ERROR_INTERNAL, Entry, EntryKind, KeyChord,
     ListItem, Locales, Module, ModuleContext, ModuleDescriptor, ModuleError, ModuleId, ModuleView, Outcomes,
@@ -10,17 +12,39 @@ use commander_core::{
 };
 
 const PEEK: &str = "peek";
-const TEXTS: [&str; 5] =
-    ["demo.peek.title", "demo.peek.item", "demo.peek.item-with-size", "demo.peek.empty", "demo.peek.not-a-folder"];
+const ASK: &str = "ask";
+const TEXTS: [&str; 20] = [
+    "demo.peek.title",
+    "demo.peek.item",
+    "demo.peek.item-with-size",
+    "demo.peek.empty",
+    "demo.peek.not-a-folder",
+    "demo.ask.title",
+    "demo.ask.confirm",
+    "demo.ask.name.label",
+    "demo.ask.kind.label",
+    "demo.ask.kind.folder",
+    "demo.ask.kind.file",
+    "demo.ask.password.label",
+    "demo.ask.open.label",
+    "demo.ask.result.name",
+    "demo.ask.result.kind.folder",
+    "demo.ask.result.kind.file",
+    "demo.ask.result.password.given",
+    "demo.ask.result.password.none",
+    "demo.ask.result.open.on",
+    "demo.ask.result.open.off",
+];
 
-/// Peeks into the folder under the cursor.
+/// Peeks into the folder under the cursor and asks a form of four fields.
 #[derive(Debug)]
 pub struct DemoModule {
     descriptor: ModuleDescriptor,
 }
 
 impl DemoModule {
-    /// The id `demo`, one action `demo.peek` (applies to an `Entry`, default key `F2`), no settings, its texts.
+    /// The id `demo`, the actions `demo.peek` (applies to an `Entry`, default key `F2`) and `demo.ask` (applies
+    /// `Anywhere`, no key), no settings, its texts.
     pub fn new() -> Result<Self, DescriptorError> {
         // The ids and the chord are literals that are well formed; a refusal would be a name outside the namespace.
         let outside = |id: &str| DescriptorError::OutsideNamespace { id: id.to_owned() };
@@ -30,8 +54,13 @@ impl DemoModule {
             applies: Applies::Entry,
             default_key: Some(KeyChord::new("F2", &[]).map_err(|_| outside("F2"))?),
         };
+        let ask = ActionDescriptor {
+            id: ActionId::new(&id, ASK).map_err(|_| outside("demo.ask"))?,
+            applies: Applies::Anywhere,
+            default_key: None,
+        };
         let locales = Locales::new(include_str!("../locales/en.json"));
-        Ok(Self { descriptor: ModuleDescriptor::new(id, vec![peek], Vec::new(), &TEXTS, locales)? })
+        Ok(Self { descriptor: ModuleDescriptor::new(id, vec![peek, ask], Vec::new(), &TEXTS, locales)? })
     }
 }
 
@@ -42,33 +71,41 @@ impl Module for DemoModule {
 
     fn run(
         &self,
-        _action: &ActionId,
+        action: &ActionId,
         target: &Target,
         cx: &ModuleContext<'_>,
         out: &mut dyn Outcomes,
     ) -> Result<(), ModuleError> {
-        let Some(cursor) = target.cursor.as_ref() else {
-            return Err(ModuleError::Failed { reason: text("demo.peek.not-a-folder")? });
-        };
-        let title = text("demo.peek.title")?.with("name", TextArg::Text(cursor.name.clone()));
-        if cursor.kind != EntryKind::Folder {
-            out.show(ModuleView { title, body: ViewBody::Text { text: text("demo.peek.not-a-folder")? } });
-            return Ok(());
+        match action.name() {
+            PEEK => peek(target, cx, out),
+            ASK => ask::ask(target, cx, out),
+            _ => Err(ModuleError::Failed { reason: core_text(ERROR_INTERNAL) }),
         }
-        let mut entries: Vec<Entry> = Vec::new();
-        cx.folders.list(&cursor.location.path, cx.cancel, &mut entries).map_err(|error| match error {
-            SourceError::Cancelled => ModuleError::Cancelled,
-            other => ModuleError::Source(other),
-        })?;
-        sort_for_panel(&mut entries);
-        let items = if entries.is_empty() {
-            vec![ListItem { text: text("demo.peek.empty")? }]
-        } else {
-            entries.iter().map(item).collect::<Result<_, _>>()?
-        };
-        out.show(ModuleView { title, body: ViewBody::List { items } });
-        Ok(())
     }
+}
+
+fn peek(target: &Target, cx: &ModuleContext<'_>, out: &mut dyn Outcomes) -> Result<(), ModuleError> {
+    let Some(cursor) = target.cursor.as_ref() else {
+        return Err(ModuleError::Failed { reason: text("demo.peek.not-a-folder")? });
+    };
+    let title = text("demo.peek.title")?.with("name", TextArg::Text(cursor.name.clone()));
+    if cursor.kind != EntryKind::Folder {
+        out.show(ModuleView { title, body: ViewBody::Text { text: text("demo.peek.not-a-folder")? } });
+        return Ok(());
+    }
+    let mut entries: Vec<Entry> = Vec::new();
+    cx.folders.list(&cursor.location.path, cx.cancel, &mut entries).map_err(|error| match error {
+        SourceError::Cancelled => ModuleError::Cancelled,
+        other => ModuleError::Source(other),
+    })?;
+    sort_for_panel(&mut entries);
+    let items = if entries.is_empty() {
+        vec![ListItem { text: text("demo.peek.empty")? }]
+    } else {
+        entries.iter().map(item).collect::<Result<_, _>>()?
+    };
+    out.show(ModuleView { title, body: ViewBody::List { items } });
+    Ok(())
 }
 
 fn item(entry: &Entry) -> Result<ListItem, ModuleError> {
@@ -89,8 +126,10 @@ fn text(key: &str) -> Result<Text, ModuleError> {
 mod tests {
     use std::path::PathBuf;
 
-    use commander_core::Outcome;
-    use commander_testing::{FakeFolderSource, HarnessError, ModuleHarness, Node, check_module, check_outcome_texts};
+    use commander_core::{AnswerKey, FieldAnswer, FieldId, FieldValue, Outcome};
+    use commander_testing::{
+        FakeFolderSource, HarnessError, ModuleHarness, Node, ScriptedReply, check_module, check_outcome_texts,
+    };
 
     use super::*;
 
@@ -206,14 +245,27 @@ mod tests {
             assert_eq!(check_module(&module()), []);
         }
 
+        fn declared(module: &DemoModule, id: &str) -> ActionDescriptor {
+            let found = module.descriptor().actions().iter().find(|action| String::from(action.id.clone()) == id);
+            found.cloned().unwrap_or_else(|| unreachable!("`{id}` is declared"))
+        }
+
         #[test]
         fn the_peek_is_declared_on_f2_for_an_entry() {
             let module = module();
-            let [action] = module.descriptor().actions() else { unreachable!("one action") };
-            assert_eq!(String::from(action.id.clone()), "demo.peek");
+            let action = declared(&module, "demo.peek");
             assert_eq!(action.applies, Applies::Entry);
             assert_eq!(action.default_key, Some(KeyChord::new("F2", &[]).unwrap()));
             assert_eq!(module.descriptor().settings(), []);
+        }
+
+        #[test]
+        fn the_ask_is_declared_anywhere_without_a_key() {
+            let module = module();
+            assert_eq!(module.descriptor().actions().len(), 2);
+            let action = declared(&module, "demo.ask");
+            assert_eq!(action.applies, Applies::Anywhere);
+            assert_eq!(action.default_key, None);
         }
 
         #[test]
@@ -276,6 +328,12 @@ mod tests {
                 let run = ModuleHarness::new(&module, source(&nodes), &root()).cursor(cursor).run("peek").unwrap();
                 assert_eq!(check_outcome_texts(&module, &run), []);
             }
+            let values = [("name", FieldValue::Text("new".to_owned())), ("open", FieldValue::Check(true))]
+                .map(|(field, value)| FieldAnswer { field: FieldId::new(field).unwrap(), value })
+                .to_vec();
+            let reply = ScriptedReply::Answer { answer: AnswerKey::Confirm, for_all: false, values };
+            let run = ModuleHarness::new(&module, source(&nodes), &root()).answering(vec![reply]).run("ask").unwrap();
+            assert_eq!(check_outcome_texts(&module, &run), []);
         }
     }
 }

@@ -8,9 +8,10 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use commander_core::{
-    ActionId, ActionView, CancelToken, Clock, CommandError, CursorMove, Dictionary, EntryId, Event, KeyBinding, Locale,
-    Location, OperationId, Operations, PanelId, SettingUpdate, SettingsSchema, SettingsStore, SettingsView, Snapshot,
-    SourceError, ViewId, ZoneId, ZoneKey, Zones, core_dictionary, shipped_locales,
+    ActionId, ActionView, AnswerKey, CancelToken, Clock, CommandError, CursorMove, Dictionary, EntryId, Event,
+    FieldAnswer, KeyBinding, Locale, Location, OperationId, Operations, PanelId, QuestionId, SettingUpdate,
+    SettingsSchema, SettingsStore, SettingsView, Snapshot, SourceError, ViewId, ZoneId, ZoneKey, Zones,
+    core_dictionary, shipped_locales,
 };
 
 use crate::actions::start_action;
@@ -21,6 +22,7 @@ use crate::ids::IdCounter;
 use crate::listing::{Arrival, prepare_listing, spawn_listing, start_listing};
 use crate::operations;
 use crate::panels::{Panel, Panels};
+use crate::questions::Asker;
 use crate::registry::Registry;
 use crate::settings::{self, SettingsState};
 use crate::state::{SharedState, State};
@@ -306,6 +308,45 @@ impl Engine {
         operations::cancel(&self.inner, operation)
     }
 
+    /// Answers the shown question: `UnknownQuestion` unless `id` is the one shown, `BadAnswer` for an answer it does
+    /// not offer or values that do not fit its fields, `InvalidFields` with the problem under each refused field (the
+    /// question stays shown). On Cancel the asker's run is cancelled too. Publishes `QuestionClosed` and the next
+    /// `QuestionAsked`.
+    pub fn answer_question(
+        &self,
+        id: QuestionId,
+        answer: AnswerKey,
+        for_all: bool,
+        values: Vec<FieldAnswer>,
+    ) -> Result<(), CommandError> {
+        let mut state = self.inner.state.lock()?;
+        let (answered, events) = state.questions.answer(id, answer, for_all, values)?;
+        for event in events {
+            state.queue(event);
+        }
+        // The run is cancelled before its asker wakes, so a woken run sees its token cancelled.
+        if answer == AnswerKey::Cancel {
+            match answered.asker() {
+                Asker::Operation(id) => operations::cancel_asker(&state, *id),
+                Asker::Action(_) => {
+                    if let Some(action) = &state.action {
+                        action.cancel();
+                    }
+                }
+            }
+        }
+        answered.wake();
+        drop(state);
+        self.inner.send_events();
+        Ok(())
+    }
+
+    /// The engine's shared part, for the unit tests that reach into the state.
+    #[cfg(test)]
+    pub(crate) fn inner(&self) -> &Arc<Inner> {
+        &self.inner
+    }
+
     /// Waits until no thread of the engine runs, at most `limit`.
     #[cfg(test)]
     pub(crate) fn wait_idle(&self, limit: Duration) -> bool {
@@ -324,6 +365,7 @@ impl Engine {
                 running.cancel();
             }
             operations::shut_down(&mut state);
+            state.questions.shut_down();
             if let Some(running) = state.action.take() {
                 running.cancel();
             }
@@ -362,6 +404,7 @@ fn snapshot_of(state: &State, keymap: Vec<KeyBinding>, actions: Vec<ActionView>)
         actions,
         locale: state.settings.locale(&shipped_locales()),
         theme: state.settings.theme(),
+        question: state.questions.view(),
     }
 }
 

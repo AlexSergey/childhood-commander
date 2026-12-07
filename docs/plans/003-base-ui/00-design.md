@@ -221,7 +221,7 @@ impl Zones for LocalZones { .. }
 
 - Three commands more, seventeen in all: `open_parent(panel)`, `open_ancestor(panel, depth)`,
   `show_rows(panel, first, count)`. Every parameter is one word, so the deferred
-  [argument-name test](../../deferred/ipc-argument-names-test.md) is still not due.
+  argument-name test is still not due.
 - The capability grants one permission of Tauri's own besides the commands: `core:window:allow-start-dragging` (the
   drag region). `tests/config.rs` allows exactly that one.
 - `tauri.conf.json` and `tauri.dev.conf.json`: `"titleBarStyle": "Overlay"`, `"hiddenTitle": true`,

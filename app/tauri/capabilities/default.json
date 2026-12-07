@@ -21,6 +21,7 @@
     "allow-run-action",
     "allow-close-view",
     "allow-cancel-operation",
+    "allow-answer-question",
     "core:window:allow-start-dragging"
   ]
 }

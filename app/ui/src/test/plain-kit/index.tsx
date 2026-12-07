@@ -1,7 +1,14 @@
-import { Fragment, type ReactElement } from 'react';
+import { Fragment, type ReactElement, useId } from 'react';
 
 import type { ThemeKit } from '../../kit';
-import type { SettingRowModel, TextPart } from '../../logic/models';
+import type {
+  FieldModel,
+  ItemModel,
+  QuestionBodyModel,
+  QuestionModel,
+  SettingRowModel,
+  TextPart,
+} from '../../logic/models';
 
 import { useI18n } from '../../i18n';
 
@@ -22,31 +29,23 @@ export const plainKit = {
       </div>
     );
   },
-  Confirm: ({ confirm, items, onCancel, onConfirm, question }): ReactElement => {
+  Dialog: ({ busy, children, describedBy, onClose, onKeyDown, role, title }): ReactElement => {
     const { t } = useI18n();
 
     return (
-      <div>
-        <p>{question}</p>
-        <ul>
-          {items.map((item) => (
-            <li key={item}>{item}</li>
-          ))}
-        </ul>
-        <button onClick={onCancel} type="button">
-          {t('ui.kit.cancel')}
-        </button>
-        <button onClick={onConfirm} type="button">
-          {confirm}
-        </button>
-      </div>
-    );
-  },
-  Dialog: ({ children, onClose, title }): ReactElement => {
-    const { t } = useI18n();
-
-    return (
-      <section aria-label={title} role="dialog">
+      // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- a dialog takes its question's keys
+      <section
+        aria-busy={busy}
+        aria-describedby={describedBy}
+        aria-label={title}
+        onKeyDown={(event) => {
+          onKeyDown?.(event.nativeEvent);
+          if (event.key === 'Escape' && !event.nativeEvent.defaultPrevented) {
+            onClose();
+          }
+        }}
+        role={role ?? 'dialog'}
+      >
         <button onClick={onClose} type="button">
           {t('ui.kit.close')}
         </button>
@@ -75,6 +74,7 @@ export const plainKit = {
     left,
     notice,
     operation,
+    question,
     right,
     settings,
     settingsButton,
@@ -97,6 +97,7 @@ export const plainKit = {
         <div hidden={covered}>{left}</div>
         <div hidden={covered}>{right}</div>
         {views}
+        {question}
       </div>
     );
   },
@@ -126,17 +127,6 @@ export const plainKit = {
           >
             {body.label}
           </progress>
-        ) : null}
-        {body.kind === 'confirm' ? (
-          <div>
-            <p>{body.question}</p>
-            <button onClick={view.close} type="button">
-              {t('ui.kit.cancel')}
-            </button>
-            <button onClick={body.answer} type="button">
-              {body.confirm}
-            </button>
-          </div>
         ) : null}
       </section>
     );
@@ -190,6 +180,7 @@ export const plainKit = {
       {label}
     </progress>
   ),
+  Question: ({ question }): ReactElement => <PlainQuestion question={question} />,
   SettingsScreen: ({ model }): ReactElement => {
     const { t } = useI18n();
     const { page, search } = model;
@@ -265,6 +256,107 @@ export const plainKit = {
   },
 } satisfies ThemeKit;
 
+function PlainBody({ body }: { readonly body: QuestionBodyModel }): null | ReactElement {
+  const { t } = useI18n();
+
+  switch (body.kind) {
+    case 'conflict': {
+      return (
+        <ul>
+          <PlainItem heading={t('ui.question.existing')} item={body.existing} />
+          <PlainItem heading={t('ui.question.incoming')} item={body.incoming} />
+        </ul>
+      );
+    }
+    case 'delete':
+    case 'transfer': {
+      return <PlainNames more={body.more} names={body.names} />;
+    }
+    case 'error': {
+      return (
+        <>
+          <PlainNames more={null} names={[body.item]} />
+          <p>{body.reason}</p>
+        </>
+      );
+    }
+    case 'form': {
+      return null;
+    }
+    case 'protected': {
+      return <PlainNames more={null} names={[body.item]} />;
+    }
+  }
+}
+
+function PlainField({ disabled, field }: { readonly disabled: boolean; readonly field: FieldModel }): ReactElement {
+  const problem = field.problem === null ? null : <p>{field.problem}</p>;
+
+  switch (field.kind) {
+    case 'check': {
+      return (
+        <label>
+          <input checked={field.on} disabled={disabled} onChange={field.toggle} type="checkbox" />
+          {field.label}
+          {problem}
+        </label>
+      );
+    }
+    case 'choice': {
+      return (
+        <fieldset disabled={disabled}>
+          <legend>{field.label}</legend>
+          {field.options.map((option) => (
+            <label key={option.value}>
+              <input
+                checked={option.value === field.selected}
+                name={field.id}
+                onChange={() => {
+                  field.choose(option.value);
+                }}
+                type="radio"
+              />
+              {option.label}
+            </label>
+          ))}
+          {problem}
+        </fieldset>
+      );
+    }
+    case 'secret':
+    case 'text': {
+      const { change } = field;
+
+      return (
+        <label>
+          {field.label}
+          <input
+            aria-invalid={field.problem === null ? undefined : true}
+            disabled={disabled}
+            onChange={(event) => {
+              change(event.target.value);
+            }}
+            type={field.kind === 'secret' ? 'password' : 'text'}
+            value={field.value}
+          />
+          {problem}
+        </label>
+      );
+    }
+  }
+}
+
+function PlainItem({ heading, item }: { readonly heading: string; readonly item: ItemModel }): ReactElement {
+  const { t } = useI18n();
+
+  return (
+    <li>
+      <span>{heading}</span> <span>{item.name}</span> <span>{item.size}</span> <span>{item.modified}</span>
+      {item.newer ? <span> {t('ui.question.newer')}</span> : null}
+    </li>
+  );
+}
+
 function PlainMarked({ parts }: { readonly parts: readonly TextPart[] }): ReactElement {
   return (
     <>
@@ -273,6 +365,71 @@ function PlainMarked({ parts }: { readonly parts: readonly TextPart[] }): ReactE
         part.mark ? <mark key={index}>{part.text}</mark> : <Fragment key={index}>{part.text}</Fragment>,
       )}
     </>
+  );
+}
+
+function PlainNames({
+  more,
+  names,
+}: {
+  readonly more: null | string;
+  readonly names: readonly string[];
+}): ReactElement {
+  return (
+    <>
+      <ul>
+        {names.map((name, index) => (
+          // eslint-disable-next-line @eslint-react/no-array-index-key -- names may repeat
+          <li key={`${index}-${name}`}>{name}</li>
+        ))}
+      </ul>
+      {more === null ? null : <p>{more}</p>}
+    </>
+  );
+}
+
+function PlainQuestion({ question }: { readonly question: QuestionModel }): ReactElement {
+  const { danger, forAll, message, pending } = question;
+  const messageId = useId();
+  const dangerId = useId();
+  const described = [message === null ? null : messageId, danger === null ? null : dangerId].filter(
+    (id) => id !== null,
+  );
+
+  return (
+    <plainKit.Dialog
+      busy={pending}
+      key={question.id}
+      {...(described.length === 0 ? {} : { describedBy: described.join(' ') })}
+      onClose={question.cancel}
+      onKeyDown={question.onKeyDown}
+      role={danger === null ? 'dialog' : 'alertdialog'}
+      title={question.title}
+    >
+      {message === null ? null : <p id={messageId}>{message}</p>}
+      <PlainBody body={question.body} />
+      {question.fields.map((field) => (
+        <PlainField disabled={pending} field={field} key={field.id} />
+      ))}
+      {danger === null ? null : <p id={dangerId}>{danger}</p>}
+      {question.answers.map((answer) => (
+        <button
+          aria-keyshortcuts={answer.letter ?? undefined}
+          disabled={pending}
+          key={answer.key}
+          onClick={answer.choose}
+          type="button"
+        >
+          {answer.label}
+        </button>
+      ))}
+      {forAll === null ? null : (
+        <label>
+          <input checked={forAll.on} disabled={pending} onChange={forAll.toggle} type="checkbox" />
+          {forAll.label}
+        </label>
+      )}
+    </plainKit.Dialog>
   );
 }
 
@@ -288,7 +445,9 @@ function PlainRow({ row }: { readonly row: SettingRowModel }): ReactElement {
       <p>
         <PlainMarked parts={row.description} />
       </p>
-      {control.kind === 'toggle' ? (
+      {control.kind === 'always' ? (
+        <span>{control.text}</span>
+      ) : control.kind === 'toggle' ? (
         <input
           aria-label={label}
           checked={control.value}

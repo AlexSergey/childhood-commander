@@ -1,4 +1,4 @@
-import type { EntryKind, PanelId, Tone, ZoneKind } from '../ipc/bindings.generated';
+import type { AnswerKey, DeleteMode, EntryKind, PanelId, Tone, ZoneKind } from '../ipc/bindings.generated';
 
 export type ActionModel = {
   readonly description: string;
@@ -7,6 +7,21 @@ export type ActionModel = {
   readonly key: null | string;
   readonly name: string;
   readonly run: () => void;
+};
+
+/** An always-asked question's row: it has nothing to change. */
+export type AlwaysControl = { readonly kind: 'always'; readonly text: string };
+
+/** One answer of the shown question. */
+export type AnswerModel = {
+  readonly choose: () => void;
+  /** The core's default: Enter chooses it; the kit marks it `data-default` and focuses it. */
+  readonly default: boolean;
+  readonly key: AnswerKey;
+  readonly label: string;
+  /** The resolved letter (`core.answer.<key>.key`); `null` for Cancel and a form's confirm. */
+  readonly letter: null | string;
+  readonly tone: Tone;
 };
 
 export type ChoiceControl = {
@@ -41,6 +56,36 @@ export type EntryModel = {
   readonly modified: string;
   readonly name: string;
   readonly selected: boolean;
+  readonly size: string;
+};
+
+/** One field of the shown question, with what is typed or chosen so far. */
+export type FieldModel = FieldCore &
+  (
+    | { readonly change: (value: string) => void; readonly kind: 'secret'; readonly value: string }
+    | {
+        readonly change: (value: string) => void;
+        readonly kind: 'text';
+        readonly placeholder: null | string;
+        /** What is selected when the dialog opens: the core's `selection` as `[start, end]`; the UI computes none. */
+        readonly selection: readonly [number, number];
+        readonly value: string;
+      }
+    | {
+        readonly choose: (value: string) => void;
+        readonly kind: 'choice';
+        readonly options: readonly { readonly label: string; readonly value: string }[];
+        readonly selected: string;
+      }
+    | { readonly kind: 'check'; readonly on: boolean; readonly toggle: () => void }
+  );
+
+/** One of the two items of a conflict. */
+export type ItemModel = {
+  readonly kind: EntryKind;
+  readonly modified: string;
+  readonly name: string;
+  readonly newer: boolean;
   readonly size: string;
 };
 
@@ -93,8 +138,46 @@ export type PathSegmentModel = {
   readonly open: () => void;
 };
 
+/** What the question is about; the size is in the question's `message`, `more` is the core's text resolved. */
+export type QuestionBodyModel =
+  | { readonly existing: ItemModel; readonly incoming: ItemModel; readonly kind: 'conflict' }
+  | { readonly item: string; readonly kind: 'error'; readonly reason: string }
+  | { readonly item: string; readonly kind: 'protected' }
+  | {
+      readonly kind: 'delete';
+      readonly mode: DeleteMode;
+      readonly more: null | string;
+      readonly names: readonly string[];
+    }
+  | { readonly kind: 'form' }
+  | { readonly kind: 'transfer'; readonly more: null | string; readonly names: readonly string[] };
+
+/** The question the core shows, its texts resolved and its answers bound. */
+export type QuestionModel = {
+  readonly answers: readonly AnswerModel[];
+  readonly body: QuestionBodyModel;
+  /** Escape and the dialog's own cancel: the Cancel answer. */
+  readonly cancel: () => void;
+  readonly danger: null | string;
+  readonly fields: readonly FieldModel[];
+  /** The core's `forAll`, its label and letter resolved; `null` when the core offers none. */
+  readonly forAll: null | {
+    readonly label: string;
+    readonly letter: string;
+    readonly on: boolean;
+    readonly toggle: () => void;
+  };
+  readonly id: number;
+  readonly message: null | string;
+  /** Answers each key the question takes; the kit attaches it to the dialog (`event.nativeEvent`). */
+  readonly onKeyDown: (event: KeyboardEvent) => void;
+  /** An answer was sent and not yet settled: the answers and fields are disabled. */
+  readonly pending: boolean;
+  readonly title: string;
+};
+
 export type SettingRowModel = {
-  readonly control: ChoiceControl | ToggleControl;
+  readonly control: AlwaysControl | ChoiceControl | ToggleControl;
   /** One unmarked part when no query is active. */
   readonly description: readonly TextPart[];
   readonly key: string;
@@ -145,14 +228,6 @@ export type ToggleControl = {
 };
 
 export type ViewBodyModel =
-  | {
-      readonly answer: () => void;
-      readonly confirm: string;
-      readonly items: readonly string[];
-      readonly kind: 'confirm';
-      readonly question: string;
-      readonly tone: Tone;
-    }
   | { readonly done: number; readonly kind: 'progress'; readonly label: string; readonly total: null | number }
   | { readonly items: readonly string[]; readonly kind: 'list' }
   | { readonly kind: 'text'; readonly text: string };
@@ -163,6 +238,13 @@ export type ZoneTabModel = {
   readonly kind: ZoneKind;
   readonly name: string;
   readonly open: () => void;
+};
+
+type FieldCore = {
+  readonly hint: null | string;
+  readonly id: string;
+  readonly label: string;
+  readonly problem: null | string;
 };
 
 type SettingsSearchModel = {

@@ -5,6 +5,7 @@ import type {
   OperationId,
   OperationOutcome,
   OperationProgress,
+  QuestionView,
   Refusal,
   SettingsView,
   Snapshot,
@@ -24,6 +25,8 @@ export type CoreState = {
    */
   readonly notice: null | Text;
   readonly operation: null | RunningOperation;
+  /** The question the core shows now; plan 03 draws it. */
+  readonly question: null | QuestionView;
   /** The last refused command, until the next command succeeds. */
   readonly refusal: null | Refusal;
   /** The settings as the core reports them; `null` until loaded. */
@@ -44,6 +47,7 @@ export const initialState: CoreState = {
   lastOutcome: null,
   notice: null,
   operation: null,
+  question: null,
   refusal: null,
   settings: null,
   snapshot: null,

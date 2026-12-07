@@ -16,3 +16,4 @@ thiserror.workspace = true
 
 [dev-dependencies]
 commander-testing = { path = "../testing" }
+serde_json.workspace = true

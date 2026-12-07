@@ -4,10 +4,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use commander_core::{
-    CancelToken, DeleteMode, Location, Operation, OperationError, OperationProgress, OperationReport, Operations,
-    SANDBOX_MARKER, Timestamp, ZoneId,
+    AnswerKey, CancelToken, DeleteMode, Location, Operation, OperationError, OperationProgress, OperationReport,
+    Operations, SANDBOX_MARKER, Timestamp, ZoneId, delete_question,
 };
-use commander_testing::RecordingOperations;
+use commander_testing::{RecordingOperations, ScriptedQuestions, ScriptedReply};
 
 use super::{GuardedOperations, each_path};
 use crate::test_sandbox::{TestSandbox, test_sandbox};
@@ -37,7 +37,7 @@ fn dry_run(sandbox: &TestSandbox) -> (GuardedOperations, Arc<RecordingOperations
 }
 
 fn run(operations: &GuardedOperations, operation: &Operation) -> Result<OperationReport, OperationError> {
-    operations.run(operation, &CancelToken::new(), &mut Vec::new())
+    operations.run(operation, &CancelToken::new(), &mut Vec::new(), &ScriptedQuestions::new(Vec::new()))
 }
 
 fn copy(from: PathBuf, to: PathBuf) -> Operation {
@@ -131,11 +131,27 @@ mod negative {
         let mut progress: Vec<OperationProgress> = Vec::new();
 
         let operation = copy(sandbox.path("home/a.txt"), sandbox.path("home/docs"));
-        let result = operations.run(&operation, &cancel, &mut progress);
+        let result = operations.run(&operation, &cancel, &mut progress, &ScriptedQuestions::new(Vec::new()));
 
         assert_eq!(result, Ok(OperationReport { items_done: 0, failures: Vec::new(), dry_run: true }));
         assert_eq!(executor.recorded(), Vec::new());
         assert_eq!(progress, Vec::new());
+    }
+
+    #[test]
+    fn a_dry_run_never_asks() {
+        let sandbox = test_sandbox();
+        let executor = RecordingOperations::new().asking(vec![delete_question(DeleteMode::Trash, 1, None, Vec::new())]);
+        let folder = sandbox.root.path().with_file_name("logs");
+        let log = JsonlRunLog::create(&folder, &RunId::new(Timestamp::from_secs(1), 1)).unwrap();
+        let operations = GuardedOperations::new(Reach::DryRun(DryRun::new(Some(log), |_| {})), Arc::new(executor));
+        let script = ScriptedQuestions::new(vec![ScriptedReply::key(AnswerKey::Confirm)]);
+
+        let operation = Operation::Delete { items: vec![at(sandbox.path("home/a.txt"))], mode: DeleteMode::Trash };
+        let result = operations.run(&operation, &CancelToken::new(), &mut Vec::new(), &script);
+
+        assert_eq!(result, Ok(OperationReport { items_done: 0, failures: Vec::new(), dry_run: true }));
+        assert_eq!(script.questions(), []);
     }
 
     #[test]
@@ -212,6 +228,24 @@ mod positive {
 
         assert_eq!(result, answer);
         assert_eq!(executor.recorded(), vec![operation]);
+    }
+
+    #[test]
+    fn the_executor_gets_the_questions_port() {
+        let sandbox = test_sandbox();
+        let question = delete_question(DeleteMode::Trash, 1, None, vec!["a.txt".to_owned()]);
+        let executor = Arc::new(RecordingOperations::new().asking(vec![question.clone()]));
+        let port: Arc<dyn Operations> = Arc::<RecordingOperations>::clone(&executor);
+        let operations = GuardedOperations::new(Reach::Sandbox(sandbox.root.clone()), port);
+        let script = ScriptedQuestions::new(vec![ScriptedReply::key(AnswerKey::Confirm)]);
+
+        let operation = Operation::Delete { items: vec![at(sandbox.path("home/a.txt"))], mode: DeleteMode::Trash };
+        let result = operations.run(&operation, &CancelToken::new(), &mut Vec::new(), &script);
+
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(executor.recorded(), vec![operation]);
+        assert_eq!(executor.replies().iter().map(|reply| reply.answer).collect::<Vec<_>>(), [AnswerKey::Confirm]);
+        assert_eq!(script.questions(), [question]);
     }
 
     #[test]

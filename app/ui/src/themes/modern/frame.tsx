@@ -17,8 +17,9 @@ const columnsOf = (fraction: number, steps: number): CSSProperties => {
 };
 
 /**
- * The screen: title and gear, both panels, the notice line, the operation, the action bar and the views. The settings
- * screen takes the panels' area while it is open; the panels and the action bar stay laid out, `inert` and hidden.
+ * The screen: title and gear, both panels, the notice line, the operation, the action bar, the views and the question
+ * over everything. The settings screen takes the panels' area while it is open; the panels and the action bar stay
+ * laid out, `inert` and hidden.
  */
 export function Frame({
   actionBar,
@@ -27,6 +28,7 @@ export function Frame({
   left,
   notice,
   operation,
+  question,
   right,
   settings,
   settingsButton,
@@ -84,6 +86,7 @@ export function Frame({
       </div>
       {covered ? <div className="mk-frame-settings">{settings}</div> : null}
       {views}
+      {question}
     </div>
   );
 }

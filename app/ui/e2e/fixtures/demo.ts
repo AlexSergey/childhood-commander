@@ -98,6 +98,7 @@ export const demoSnapshot = (cursor: number = PHOTOS.id): Snapshot => ({
   keymap: KEYMAP,
   left: panel(1, [PHOTOS, NOTES], cursor, ['Users', 'me']),
   locale: 'en',
+  question: null,
   right: panel(2, [], null, ['Volumes', 'Backup']),
   theme: 'modern',
   zones: [...ZONES],
@@ -134,5 +135,6 @@ export const viewClosed: Event = { type: 'view-closed', view: 7 };
 /** The core's refusal of an action that does not apply. */
 export const notApplicable: Refusal = {
   code: 'not-applicable',
+  fields: [],
   text: text('core.error.not-applicable', { action: { kind: 'text', value: 'demo.peek' } }),
 };

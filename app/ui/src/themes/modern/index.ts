@@ -5,7 +5,6 @@ import './tokens/semantic.css';
 import './tokens/motion.css';
 import './base/typography.css';
 import { ActionBar } from './action-bar';
-import { Confirm } from './confirm';
 import { Dialog } from './dialog';
 import { EntryRow } from './entry-row';
 import { Frame } from './frame';
@@ -16,6 +15,7 @@ import './settings-screen.css';
 import { ModuleView } from './module-view';
 import { Panel } from './panel';
 import { Progress } from './progress';
+import { Question } from './question';
 import { SettingsScreen } from './settings-screen';
 import { StatusBar } from './status-bar';
 import { ZoneTabs } from './zone-tabs';
@@ -23,7 +23,6 @@ import { ZoneTabs } from './zone-tabs';
 /** The first kit: a dark, plain list layout. */
 export const modernKit = {
   ActionBar,
-  Confirm,
   Dialog,
   EntryRow,
   Frame,
@@ -31,6 +30,7 @@ export const modernKit = {
   name: 'modern',
   Panel,
   Progress,
+  Question,
   SettingsScreen,
   StatusBar,
   ZoneTabs,

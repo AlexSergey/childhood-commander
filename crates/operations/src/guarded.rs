@@ -4,7 +4,7 @@ use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
 
-use commander_core::{CancelToken, Operation, OperationError, OperationReport, Operations, ProgressSink};
+use commander_core::{CancelToken, Operation, OperationError, OperationReport, Operations, ProgressSink, Questions};
 
 use crate::dry_run::operation_kind;
 use crate::{ActRecord, Check, DryRun, DryRunRecord, OperationKind, Reach, ReachError, Role, WouldBe, would_be_acts};
@@ -27,12 +27,13 @@ impl GuardedOperations {
         operation: &Operation,
         cancel: &CancelToken,
         progress: &mut dyn ProgressSink,
+        questions: &dyn Questions,
     ) -> Result<OperationReport, OperationError> {
         for act in would_be_acts(operation) {
             each_path(&act, |path, role| self.reach.admit(path, role).map(drop))
                 .map_err(|error| OperationError::Refused { reason: error.text() })?;
         }
-        self.executor.run(operation, cancel, progress)
+        self.executor.run(operation, cancel, progress, questions)
     }
 
     /// Checks every act, logs them as one record and does nothing.
@@ -68,12 +69,13 @@ impl Operations for GuardedOperations {
         operation: &Operation,
         cancel: &CancelToken,
         progress: &mut dyn ProgressSink,
+        questions: &dyn Questions,
     ) -> Result<OperationReport, OperationError> {
         match &self.reach {
-            Reach::Sandbox(_) => self.admitted_run(operation, cancel, progress),
+            Reach::Sandbox(_) => self.admitted_run(operation, cancel, progress, questions),
             Reach::DryRun(dry_run) => Ok(self.dry_run(dry_run, operation)),
             #[cfg(not(debug_assertions))]
-            Reach::RealDisk => self.admitted_run(operation, cancel, progress),
+            Reach::RealDisk => self.admitted_run(operation, cancel, progress, questions),
         }
     }
 }

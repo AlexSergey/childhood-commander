@@ -5,6 +5,7 @@ import { type CoreState, initialState } from './core-state';
 import { reduce } from './reduce';
 
 const loaded: CoreState = { ...initialState, snapshot };
+const formQuestion = events.questionAsked.question;
 
 describe('reduce', () => {
   describe('negative cases', () => {
@@ -13,6 +14,18 @@ describe('reduce', () => {
       expect(reduce(initialState, events.activePanelChanged)).toBe(initialState);
       expect(reduce(initialState, events.zonesChanged)).toBe(initialState);
       expect(reduce(initialState, events.themeChanged)).toBe(initialState);
+    });
+
+    it('ignores a question event before the snapshot', () => {
+      expect(reduce(initialState, events.questionAsked)).toBe(initialState);
+      expect(reduce(initialState, events.questionClosed)).toBe(initialState);
+    });
+
+    it('a closed question that is not shown changes nothing', () => {
+      const asked = reduce(loaded, events.questionAsked);
+
+      expect(reduce(loaded, events.questionClosed)).toBe(loaded);
+      expect(reduce(asked, { question: 6, type: 'question-closed' })).toBe(asked);
     });
 
     it('a setting-changed before the settings are loaded changes nothing', () => {
@@ -34,7 +47,7 @@ describe('reduce', () => {
     });
 
     it('keeps the snapshot when a command is refused and records the refusal and its notice', () => {
-      const refusal = { code: 'unknown-entry', text: text('core.error.unknown-entry') };
+      const refusal = { code: 'unknown-entry', fields: [], text: text('core.error.unknown-entry') };
 
       const next = reduce(loaded, { refusal, type: 'command-refused' });
 
@@ -43,8 +56,20 @@ describe('reduce', () => {
       expect(next.notice).toBe(refusal.text);
     });
 
+    it('leaves the notice alone when a field is refused, and records the refusal for its dialog', () => {
+      const refusal = { code: 'invalid-fields', fields: [], text: text('core.error.invalid-fields') };
+
+      const next = reduce(loaded, { refusal, type: 'command-refused' });
+
+      expect(next.refusal).toBe(refusal);
+      expect(next.notice).toBe(loaded.notice);
+    });
+
     it('keeps a notice set after the command was sent and clears the refusal', () => {
-      const refused = reduce(loaded, { refusal: { code: 'x', text: text('core.error.x') }, type: 'command-refused' });
+      const refused = reduce(loaded, {
+        refusal: { code: 'x', fields: [], text: text('core.error.x') },
+        type: 'command-refused',
+      });
       const before = refused.notice;
       const failed = reduce(refused, events.actionFailed);
 
@@ -56,6 +81,23 @@ describe('reduce', () => {
   });
 
   describe('positive cases', () => {
+    it('stores the asked question', () => {
+      expect(reduce(loaded, events.questionAsked).question).toBe(formQuestion);
+    });
+
+    it('clears the question when it is closed', () => {
+      const asked = reduce(loaded, events.questionAsked);
+
+      expect(reduce(asked, events.questionClosed).question).toBeNull();
+    });
+
+    it('takes the question of the snapshot', () => {
+      const next = reduce(initialState, { snapshot: { ...snapshot, question: formQuestion }, type: 'snapshot-loaded' });
+
+      expect(next.question).toBe(formQuestion);
+      expect(reduce(next, { snapshot, type: 'snapshot-loaded' }).question).toBeNull();
+    });
+
     it('settings-loaded keeps the settings', () => {
       expect(reduce(loaded, { settings: settingsView, type: 'settings-loaded' }).settings).toBe(settingsView);
     });

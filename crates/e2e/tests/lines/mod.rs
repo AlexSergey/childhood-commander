@@ -4,7 +4,10 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use commander_core::{EntryId, EntryView, Event, ModuleView, PanelView, Text, TextArg, ViewBody};
+use commander_core::{
+    AnswerKey, EntryId, EntryView, Event, FieldViewKind, ModuleView, PanelView, QuestionBody, QuestionView, Text,
+    TextArg, ViewBody,
+};
 
 /// The names of the entries seen so far, by id.
 pub(crate) type Names = BTreeMap<EntryId, String>;
@@ -54,8 +57,55 @@ pub(crate) fn event_line(event: &Event, names: &Names, root: &Path) -> String {
             action.name(),
             text_line(reason, root)
         ),
+        Event::QuestionAsked { question } => question_line(question, root),
+        Event::QuestionClosed { question } => format!("question-closed id={}", question.get()),
         other => format!("{other:?}"),
     }
+}
+
+/// A shown question: `question-asked id kind title fields=[<id>:<kind> ..] answers=[<key>[*] ..]`, the default marked.
+fn question_line(question: &QuestionView, root: &Path) -> String {
+    let kind = match question.body {
+        QuestionBody::Delete { .. } => "delete",
+        QuestionBody::Transfer { .. } => "transfer",
+        QuestionBody::Error { .. } => "error",
+        QuestionBody::Conflict { .. } => "conflict",
+        QuestionBody::Protected { .. } => "protected",
+        QuestionBody::Form => "form",
+    };
+    let fields: Vec<String> = question
+        .fields
+        .iter()
+        .map(|field| {
+            let kind = match field.kind {
+                FieldViewKind::Text { .. } => "text",
+                FieldViewKind::Choice { .. } => "choice",
+                FieldViewKind::Secret => "secret",
+                FieldViewKind::Check { .. } => "check",
+            };
+            format!("{}:{kind}", field.id.as_str())
+        })
+        .collect();
+    let answers: Vec<String> = question
+        .answers
+        .iter()
+        .map(|answer| {
+            let mark = if answer.key == question.default { "*" } else { "" };
+            format!("{}{mark}", answer_word(answer.key))
+        })
+        .collect();
+    format!(
+        "question-asked id={} kind={kind} title={} fields=[{}] answers=[{}]",
+        question.id.get(),
+        text_line(&question.title, root),
+        fields.join(" "),
+        answers.join(" ")
+    )
+}
+
+/// An answer's kebab name, the case file's.
+fn answer_word(key: AnswerKey) -> String {
+    serde_json::to_value(key).ok().and_then(|word| word.as_str().map(str::to_owned)).unwrap_or_default()
 }
 
 fn view_line(view: &ModuleView, root: &Path) -> String {
@@ -65,12 +115,12 @@ fn view_line(view: &ModuleView, root: &Path) -> String {
             let lines: Vec<String> = items.iter().map(|item| text_line(&item.text, root)).collect();
             format!("list [{}]", lines.join(" | "))
         }
-        other => format!("{other:?}"),
+        ViewBody::Progress(progress) => format!("{progress:?}"),
     };
     format!("title={} body={body}", text_line(&view.title, root))
 }
 
-fn text_line(text: &Text, root: &Path) -> String {
+pub(crate) fn text_line(text: &Text, root: &Path) -> String {
     let args: Vec<String> = text
         .args()
         .iter()

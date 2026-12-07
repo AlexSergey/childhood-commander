@@ -21,6 +21,19 @@
             "key": "demo.action.peek.description",
             "args": {}
           }
+        },
+        {
+          "id": "demo.ask",
+          "applies": "anywhere",
+          "key": null,
+          "name": {
+            "key": "demo.action.ask.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.ask.description",
+            "args": {}
+          }
         }
       ],
       "keymap": [
@@ -305,6 +318,19 @@
           },
           "description": {
             "key": "demo.action.peek.description",
+            "args": {}
+          }
+        },
+        {
+          "id": "demo.ask",
+          "applies": "anywhere",
+          "key": null,
+          "name": {
+            "key": "demo.action.ask.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.ask.description",
             "args": {}
           }
         }
@@ -612,6 +638,19 @@
             "key": "demo.action.peek.description",
             "args": {}
           }
+        },
+        {
+          "id": "demo.ask",
+          "applies": "anywhere",
+          "key": null,
+          "name": {
+            "key": "demo.action.ask.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.ask.description",
+            "args": {}
+          }
         }
       ],
       "keymap": [
@@ -878,6 +917,19 @@
           },
           "description": {
             "key": "demo.action.peek.description",
+            "args": {}
+          }
+        },
+        {
+          "id": "demo.ask",
+          "applies": "anywhere",
+          "key": null,
+          "name": {
+            "key": "demo.action.ask.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.ask.description",
             "args": {}
           }
         }
@@ -1180,6 +1232,19 @@
           },
           "description": {
             "key": "demo.action.peek.description",
+            "args": {}
+          }
+        },
+        {
+          "id": "demo.ask",
+          "applies": "anywhere",
+          "key": null,
+          "name": {
+            "key": "demo.action.ask.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.ask.description",
             "args": {}
           }
         }

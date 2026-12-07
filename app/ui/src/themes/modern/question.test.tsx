@@ -1,0 +1,332 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import type { QuestionView } from '../../ipc/bindings.generated';
+import type { QuestionActions, QuestionLocal } from '../../logic/question-model';
+
+import { I18nProvider } from '../../i18n';
+import { modelOf, questionWords, recordedActions } from '../../test/question-models';
+import {
+  conflictVariants,
+  formQuestion,
+  permanentQuestion,
+  protectedQuestion,
+  trashQuestion,
+} from '../../test/questions';
+import { modernKit } from './index';
+
+const { Question } = modernKit;
+
+const show = (
+  view: QuestionView,
+  over: Partial<QuestionLocal> = {},
+): { readonly actions: QuestionActions; readonly unmount: () => void } => {
+  const actions = recordedActions();
+  const { unmount } = render(
+    <I18nProvider core={questionWords} locale="en">
+      <Question question={modelOf(view, over, actions)} />
+    </I18nProvider>,
+  );
+
+  return { actions, unmount };
+};
+
+// Draws `view` again with what the UI keeps changed, as the hook would on each state change.
+const drawing =
+  (view: QuestionView, actions: QuestionActions = recordedActions()) =>
+  (over: Partial<QuestionLocal>): React.ReactElement => (
+    <I18nProvider core={questionWords} locale="en">
+      <Question question={modelOf(view, over, actions)} />
+    </I18nProvider>
+  );
+
+const selectedName = (): QuestionView => {
+  const view = formQuestion();
+
+  return {
+    ...view,
+    fields: view.fields.map((field) =>
+      field.id === 'name'
+        ? { ...field, kind: { kind: 'text', placeholder: null, selection: { end: 5, start: 0 }, value: 'notes.txt' } }
+        : field,
+    ),
+  };
+};
+
+beforeEach(() => {
+  // happy-dom has no modal dialog: showModal opens it and focuses its first control, as a browser does.
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement): void {
+    this.setAttribute('open', '');
+    within(this).getAllByRole('button', { hidden: true })[0]?.focus();
+  };
+});
+
+describe('Question (modern)', () => {
+  describe('negative cases', () => {
+    it('a permanent delete never makes delete the default', () => {
+      show(permanentQuestion());
+      const cancel = screen.getByRole('button', { name: 'Cancel' });
+      const remove = screen.getByRole('button', { name: 'Delete' });
+
+      expect(cancel).toHaveAttribute('data-default');
+      expect(cancel).toHaveFocus();
+      expect(remove).not.toHaveAttribute('data-default');
+      expect(remove).toHaveAttribute('data-variant', 'danger');
+    });
+
+    it('no alertdialog without danger', () => {
+      show(trashQuestion(['a']));
+
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('the buttons are disabled while pending', () => {
+      show(trashQuestion(['a']), { pending: true });
+
+      expect(screen.getByRole('button', { name: 'Move to the Trash' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+      expect(screen.getByRole('dialog')).toHaveAttribute('aria-busy', 'true');
+    });
+
+    it('Tab never leaves the dialog', () => {
+      show(trashQuestion(['a']));
+      const close = screen.getByRole('button', { name: 'Close' });
+      const cancel = screen.getByRole('button', { name: 'Cancel' });
+
+      cancel.focus();
+      fireEvent.keyDown(cancel, { key: 'Tab' });
+      expect(close).toHaveFocus();
+
+      fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+      expect(cancel).toHaveFocus();
+    });
+
+    it('there is one dialog element', () => {
+      show(trashQuestion(['a']));
+
+      // eslint-disable-next-line testing-library/no-node-access -- the count of an element has no role query
+      expect(document.querySelectorAll('dialog')).toHaveLength(1);
+    });
+
+    it('a kind that differs offers no Replace button', () => {
+      show(conflictVariants.kindDiffers());
+
+      expect(screen.queryByRole('button', { name: /^Replace/u })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Keep both/u })).toBeInTheDocument();
+    });
+
+    it('a secret field shows no value from the core and its typed value is no attribute', () => {
+      const view = formQuestion();
+      const canary = 'hunter2-canary';
+      const actions = recordedActions();
+      const model = (values: Record<string, boolean | string>): React.ReactElement => (
+        <I18nProvider core={questionWords} locale="en">
+          <Question question={modelOf(view, { values }, actions)} />
+        </I18nProvider>
+      );
+      const { rerender } = render(model({}));
+      const secret = screen.getByLabelText<HTMLInputElement>('Password');
+
+      expect(secret).toHaveValue('');
+      expect(secret).toHaveAttribute('type', 'password');
+      expect(secret).toHaveAttribute('autocomplete', 'off');
+      fireEvent.change(secret, { target: { value: canary } });
+      // The wrapper does what the hook does: it keeps the typed value and draws again.
+      rerender(model({ password: canary }));
+
+      expect(screen.getByLabelText('Password')).toHaveValue(canary);
+      expect(screen.getByLabelText('Password')).not.toHaveAttribute('value');
+      // eslint-disable-next-line testing-library/no-node-access -- every attribute of every element is checked
+      for (const element of document.body.querySelectorAll('*')) {
+        for (const attribute of element.attributes) {
+          expect(attribute.value).not.toContain(canary);
+        }
+      }
+      expect(document.body.innerHTML).not.toContain(canary);
+
+      rerender(model({}));
+      expect(screen.getByLabelText('Password')).toHaveValue('');
+      expect(modelOf(view).fields.find((field) => field.id === 'password')).toMatchObject({ value: '' });
+    });
+
+    it('a choice and a check box are disabled while pending', () => {
+      show(formQuestion(), { pending: true });
+
+      expect(screen.getByRole('radio', { name: 'Folder' })).toBeDisabled();
+      expect(screen.getByRole('switch', { name: 'Open it after' })).toBeDisabled();
+    });
+  });
+
+  describe('positive cases', () => {
+    it('a trash question focuses its default', () => {
+      show(trashQuestion(['notes.txt']));
+      const move = screen.getByRole('button', { name: 'Move to the Trash' });
+
+      expect(move).toHaveFocus();
+      expect(move).toHaveAttribute('data-variant', 'primary');
+      expect(screen.getByText('notes.txt')).toBeInTheDocument();
+    });
+
+    it('alertdialog on danger and the danger in words', () => {
+      show(permanentQuestion());
+
+      expect(screen.getByRole('alertdialog')).toHaveTextContent('This cannot be undone.');
+    });
+
+    it('labelled by the title and described by message and danger', () => {
+      show(permanentQuestion());
+      const dialog = screen.getByRole('alertdialog', { name: 'Delete 1 item permanently?' });
+
+      expect(dialog).toHaveAccessibleDescription('2.05 MB in all This cannot be undone.');
+    });
+
+    it('each letter is a kbd and a keyshortcut', () => {
+      show(trashQuestion(['a']));
+      const move = screen.getByRole('button', { name: 'Move to the Trash' });
+      // eslint-disable-next-line testing-library/no-node-access -- the kbd is hidden from the accessibility tree
+      const kbd = move.querySelector('kbd');
+
+      expect(move).toHaveAttribute('aria-keyshortcuts', 'T');
+      expect(kbd).toHaveTextContent('T');
+      expect(kbd).toHaveAttribute('aria-hidden', 'true');
+      expect(kbd).toHaveAttribute('title', 'Press T');
+      expect(screen.getByRole('button', { name: 'Cancel' })).not.toHaveAttribute('aria-keyshortcuts');
+    });
+
+    it('a form focuses its first field with its selection', () => {
+      show(selectedName());
+      const name = screen.getByRole<HTMLInputElement>('textbox', { name: 'Name' });
+
+      expect(name).toHaveFocus();
+      expect([name.selectionStart, name.selectionEnd]).toEqual([0, 5]);
+    });
+
+    it('a field problem is described and invalid', () => {
+      show(formQuestion(), { problems: [{ field: 'name', text: { args: {}, key: 'core.answer.skip.label' } }] });
+      const name = screen.getByRole('textbox', { name: 'Name' });
+
+      expect(name).toHaveAttribute('aria-invalid', 'true');
+      expect(name).toHaveAccessibleDescription('Skip');
+    });
+
+    it('Escape calls cancel', () => {
+      const { actions } = show(trashQuestion(['a']));
+
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Move to the Trash' }), { key: 'Escape' });
+
+      expect(actions.answer).toHaveBeenCalledExactlyOnceWith('cancel');
+    });
+
+    it('the close button calls cancel', () => {
+      const { actions } = show(trashQuestion(['a']));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+      expect(actions.answer).toHaveBeenCalledExactlyOnceWith('cancel');
+    });
+
+    it('the focus comes back when a refusal ends the wait', () => {
+      const draw = drawing(trashQuestion(['a']));
+      const { rerender } = render(draw({}));
+      const move = screen.getByRole('button', { name: 'Move to the Trash' });
+
+      // A browser drops the focus of a control that becomes disabled.
+      move.blur();
+      rerender(draw({ pending: true }));
+      expect(move).not.toHaveFocus();
+      rerender(draw({ pending: false }));
+
+      expect(move).toHaveFocus();
+    });
+
+    it('the first refused field takes the focus when the wait ends', () => {
+      const draw = drawing(formQuestion());
+      const { rerender } = render(draw({}));
+      const name = screen.getByRole('textbox', { name: 'Name' });
+      screen.getByRole('button', { name: 'Show' }).focus();
+
+      screen.getByRole('button', { name: 'Show' }).blur();
+      rerender(draw({ pending: true }));
+      rerender(
+        draw({ pending: false, problems: [{ field: 'name', text: { args: {}, key: 'core.answer.skip.label' } }] }),
+      );
+
+      expect(name).toHaveFocus();
+    });
+
+    it('the focus returns on close', () => {
+      render(<button type="button">opener</button>);
+      const opener = screen.getByRole('button', { name: 'opener' });
+      opener.focus();
+      const { unmount } = show(trashQuestion(['a']));
+
+      expect(opener).not.toHaveFocus();
+      unmount();
+
+      expect(opener).toHaveFocus();
+    });
+
+    it('the conflict draws Existing and Incoming side by side with Newer in words', () => {
+      show(conflictVariants.incomingNewer());
+      const existing = screen.getByRole('group', { name: 'Existing' });
+      const incoming = screen.getByRole('group', { name: 'Incoming' });
+
+      expect(within(existing).getByText('notes.txt')).toBeInTheDocument();
+      expect(within(existing).getByText('120 bytes')).toBeInTheDocument();
+      expect(within(existing).queryByText('Newer')).not.toBeInTheDocument();
+      expect(within(incoming).getByText('Newer')).toBeInTheDocument();
+    });
+
+    it("every answer of a pair is drawn in the core's order with its letter", () => {
+      show(conflictVariants.everyAnswer());
+      const names = within(screen.getByRole('dialog'))
+        .getAllByRole('button', { name: /^[A-Z]/u })
+        .filter((button) => button.hasAttribute('aria-keyshortcuts') || button.textContent === 'Cancel')
+        .map((button) => button.getAttribute('aria-keyshortcuts') ?? 'Cancel');
+
+      expect(names).toEqual(['R', 'K', 'E', 'O', 'Z', 'U', 'S', 'Cancel']);
+    });
+
+    it('a choice is a segmented control and chooses', () => {
+      const { actions } = show(formQuestion());
+
+      expect(screen.getByRole('radio', { name: 'Folder' })).toHaveAttribute('aria-checked', 'true');
+      fireEvent.click(screen.getByRole('radio', { name: 'File' }));
+
+      expect(actions.setValue).toHaveBeenCalledExactlyOnceWith('kind', 'file');
+    });
+
+    it('Enter on a focused choice segment is left to the segment, not the default answer', () => {
+      const { actions } = show(formQuestion());
+      const file = screen.getByRole('radio', { name: 'File' });
+
+      file.focus();
+      // fireEvent returns false when the key was prevented; the segment's own activation must stay.
+      expect(fireEvent.keyDown(file, { key: 'Enter' })).toBe(true);
+
+      expect(actions.answer).not.toHaveBeenCalled();
+    });
+
+    it('a check box is a switch and toggles', () => {
+      const { actions } = show(formQuestion());
+
+      fireEvent.click(screen.getByRole('switch', { name: 'Open it after' }));
+
+      expect(actions.setValue).toHaveBeenCalledExactlyOnceWith('open', true);
+    });
+
+    it('a secret is a password input that types', () => {
+      show(formQuestion(), { values: { password: 'abc' } });
+
+      expect(screen.getByLabelText('Password')).toHaveValue('abc');
+    });
+
+    it('the protected item shows its path and why', () => {
+      show(protectedQuestion('read-only'));
+
+      expect(screen.getByText('/Users/me/notes.txt')).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toHaveAccessibleDescription('It is read-only.');
+    });
+  });
+});

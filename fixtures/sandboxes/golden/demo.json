@@ -21,6 +21,19 @@
             "key": "demo.action.peek.description",
             "args": {}
           }
+        },
+        {
+          "id": "demo.ask",
+          "applies": "anywhere",
+          "key": null,
+          "name": {
+            "key": "demo.action.ask.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.ask.description",
+            "args": {}
+          }
         }
       ],
       "keymap": [
@@ -256,6 +269,1882 @@
       ]
     },
     {
+      "name": "an empty name is refused under its field and nothing is shown",
+      "kind": "negative",
+      "actions": [
+        {
+          "id": "demo.peek",
+          "applies": "entry",
+          "key": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "name": {
+            "key": "demo.action.peek.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.peek.description",
+            "args": {}
+          }
+        },
+        {
+          "id": "demo.ask",
+          "applies": "anywhere",
+          "key": null,
+          "name": {
+            "key": "demo.action.ask.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.ask.description",
+            "args": {}
+          }
+        }
+      ],
+      "keymap": [
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "previous"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "next"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Home",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "first"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "End",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "last"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-up"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-down"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Enter",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": "Tab",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "switch-panel"
+          }
+        },
+        {
+          "chord": {
+            "key": "Space",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "toggle-select"
+          }
+        },
+        {
+          "chord": {
+            "key": "Backspace",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": ",",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-settings"
+          }
+        },
+        {
+          "chord": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "run-action",
+            "action": "demo.peek"
+          }
+        }
+      ],
+      "folders": {
+        "home": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": null,
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": ".Trash",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": true,
+            "extension": null
+          },
+          {
+            "name": "photos",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "notes.txt",
+            "kind": "file",
+            "size": 5,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "run",
+          "panel": "left",
+          "action": "demo.ask",
+          "folder": "home",
+          "events": [
+            {
+              "type": "question-asked",
+              "question": {
+                "id": 1,
+                "body": {
+                  "kind": "form"
+                },
+                "title": {
+                  "key": "demo.ask.title",
+                  "args": {}
+                },
+                "message": null,
+                "danger": null,
+                "answers": [
+                  {
+                    "key": "confirm",
+                    "label": {
+                      "key": "demo.ask.confirm",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  },
+                  {
+                    "key": "cancel",
+                    "label": {
+                      "key": "core.answer.cancel.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  }
+                ],
+                "default": "confirm",
+                "forAll": null,
+                "fields": [
+                  {
+                    "id": "name",
+                    "label": {
+                      "key": "demo.ask.name.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "text",
+                      "value": "",
+                      "placeholder": null,
+                      "selection": {
+                        "start": 0,
+                        "end": 0
+                      }
+                    }
+                  },
+                  {
+                    "id": "kind",
+                    "label": {
+                      "key": "demo.ask.kind.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "choice",
+                      "options": [
+                        {
+                          "value": "folder",
+                          "label": {
+                            "key": "demo.ask.kind.folder",
+                            "args": {}
+                          }
+                        },
+                        {
+                          "value": "file",
+                          "label": {
+                            "key": "demo.ask.kind.file",
+                            "args": {}
+                          }
+                        }
+                      ],
+                      "selected": "folder"
+                    }
+                  },
+                  {
+                    "id": "password",
+                    "label": {
+                      "key": "demo.ask.password.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "secret"
+                    }
+                  },
+                  {
+                    "id": "open",
+                    "label": {
+                      "key": "demo.ask.open.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "check",
+                      "on": false
+                    }
+                  }
+                ],
+                "problems": []
+              }
+            }
+          ],
+          "refusal": null
+        },
+        {
+          "do": "answer",
+          "answer": "confirm",
+          "for-all": false,
+          "values": {
+            "name": ""
+          },
+          "folder": "home",
+          "events": [],
+          "refusal": {
+            "code": "invalid-fields",
+            "text": {
+              "key": "core.error.invalid-fields",
+              "args": {}
+            },
+            "fields": [
+              {
+                "field": "name",
+                "text": {
+                  "key": "core.field.problem.empty",
+                  "args": {}
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "a taken name is refused, case ignored",
+      "kind": "negative",
+      "actions": [
+        {
+          "id": "demo.peek",
+          "applies": "entry",
+          "key": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "name": {
+            "key": "demo.action.peek.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.peek.description",
+            "args": {}
+          }
+        },
+        {
+          "id": "demo.ask",
+          "applies": "anywhere",
+          "key": null,
+          "name": {
+            "key": "demo.action.ask.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.ask.description",
+            "args": {}
+          }
+        }
+      ],
+      "keymap": [
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "previous"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "next"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Home",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "first"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "End",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "last"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-up"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-down"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Enter",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": "Tab",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "switch-panel"
+          }
+        },
+        {
+          "chord": {
+            "key": "Space",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "toggle-select"
+          }
+        },
+        {
+          "chord": {
+            "key": "Backspace",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": ",",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-settings"
+          }
+        },
+        {
+          "chord": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "run-action",
+            "action": "demo.peek"
+          }
+        }
+      ],
+      "folders": {
+        "home": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": null,
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": ".Trash",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": true,
+            "extension": null
+          },
+          {
+            "name": "photos",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "notes.txt",
+            "kind": "file",
+            "size": 5,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "run",
+          "panel": "left",
+          "action": "demo.ask",
+          "folder": "home",
+          "events": [
+            {
+              "type": "question-asked",
+              "question": {
+                "id": 1,
+                "body": {
+                  "kind": "form"
+                },
+                "title": {
+                  "key": "demo.ask.title",
+                  "args": {}
+                },
+                "message": null,
+                "danger": null,
+                "answers": [
+                  {
+                    "key": "confirm",
+                    "label": {
+                      "key": "demo.ask.confirm",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  },
+                  {
+                    "key": "cancel",
+                    "label": {
+                      "key": "core.answer.cancel.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  }
+                ],
+                "default": "confirm",
+                "forAll": null,
+                "fields": [
+                  {
+                    "id": "name",
+                    "label": {
+                      "key": "demo.ask.name.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "text",
+                      "value": "",
+                      "placeholder": null,
+                      "selection": {
+                        "start": 0,
+                        "end": 0
+                      }
+                    }
+                  },
+                  {
+                    "id": "kind",
+                    "label": {
+                      "key": "demo.ask.kind.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "choice",
+                      "options": [
+                        {
+                          "value": "folder",
+                          "label": {
+                            "key": "demo.ask.kind.folder",
+                            "args": {}
+                          }
+                        },
+                        {
+                          "value": "file",
+                          "label": {
+                            "key": "demo.ask.kind.file",
+                            "args": {}
+                          }
+                        }
+                      ],
+                      "selected": "folder"
+                    }
+                  },
+                  {
+                    "id": "password",
+                    "label": {
+                      "key": "demo.ask.password.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "secret"
+                    }
+                  },
+                  {
+                    "id": "open",
+                    "label": {
+                      "key": "demo.ask.open.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "check",
+                      "on": false
+                    }
+                  }
+                ],
+                "problems": []
+              }
+            }
+          ],
+          "refusal": null
+        },
+        {
+          "do": "answer",
+          "answer": "confirm",
+          "for-all": false,
+          "values": {
+            "name": "Photos"
+          },
+          "folder": "home",
+          "events": [],
+          "refusal": {
+            "code": "invalid-fields",
+            "text": {
+              "key": "core.error.invalid-fields",
+              "args": {}
+            },
+            "fields": [
+              {
+                "field": "name",
+                "text": {
+                  "key": "core.field.problem.taken",
+                  "args": {
+                    "name": {
+                      "kind": "text",
+                      "value": "Photos"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "a name with a slash is refused",
+      "kind": "negative",
+      "actions": [
+        {
+          "id": "demo.peek",
+          "applies": "entry",
+          "key": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "name": {
+            "key": "demo.action.peek.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.peek.description",
+            "args": {}
+          }
+        },
+        {
+          "id": "demo.ask",
+          "applies": "anywhere",
+          "key": null,
+          "name": {
+            "key": "demo.action.ask.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.ask.description",
+            "args": {}
+          }
+        }
+      ],
+      "keymap": [
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "previous"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "next"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Home",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "first"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "End",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "last"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-up"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-down"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Enter",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": "Tab",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "switch-panel"
+          }
+        },
+        {
+          "chord": {
+            "key": "Space",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "toggle-select"
+          }
+        },
+        {
+          "chord": {
+            "key": "Backspace",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": ",",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-settings"
+          }
+        },
+        {
+          "chord": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "run-action",
+            "action": "demo.peek"
+          }
+        }
+      ],
+      "folders": {
+        "home": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": null,
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": ".Trash",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": true,
+            "extension": null
+          },
+          {
+            "name": "photos",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "notes.txt",
+            "kind": "file",
+            "size": 5,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "run",
+          "panel": "left",
+          "action": "demo.ask",
+          "folder": "home",
+          "events": [
+            {
+              "type": "question-asked",
+              "question": {
+                "id": 1,
+                "body": {
+                  "kind": "form"
+                },
+                "title": {
+                  "key": "demo.ask.title",
+                  "args": {}
+                },
+                "message": null,
+                "danger": null,
+                "answers": [
+                  {
+                    "key": "confirm",
+                    "label": {
+                      "key": "demo.ask.confirm",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  },
+                  {
+                    "key": "cancel",
+                    "label": {
+                      "key": "core.answer.cancel.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  }
+                ],
+                "default": "confirm",
+                "forAll": null,
+                "fields": [
+                  {
+                    "id": "name",
+                    "label": {
+                      "key": "demo.ask.name.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "text",
+                      "value": "",
+                      "placeholder": null,
+                      "selection": {
+                        "start": 0,
+                        "end": 0
+                      }
+                    }
+                  },
+                  {
+                    "id": "kind",
+                    "label": {
+                      "key": "demo.ask.kind.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "choice",
+                      "options": [
+                        {
+                          "value": "folder",
+                          "label": {
+                            "key": "demo.ask.kind.folder",
+                            "args": {}
+                          }
+                        },
+                        {
+                          "value": "file",
+                          "label": {
+                            "key": "demo.ask.kind.file",
+                            "args": {}
+                          }
+                        }
+                      ],
+                      "selected": "folder"
+                    }
+                  },
+                  {
+                    "id": "password",
+                    "label": {
+                      "key": "demo.ask.password.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "secret"
+                    }
+                  },
+                  {
+                    "id": "open",
+                    "label": {
+                      "key": "demo.ask.open.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "check",
+                      "on": false
+                    }
+                  }
+                ],
+                "problems": []
+              }
+            }
+          ],
+          "refusal": null
+        },
+        {
+          "do": "answer",
+          "answer": "confirm",
+          "for-all": false,
+          "values": {
+            "name": "a/b"
+          },
+          "folder": "home",
+          "events": [],
+          "refusal": {
+            "code": "invalid-fields",
+            "text": {
+              "key": "core.error.invalid-fields",
+              "args": {}
+            },
+            "fields": [
+              {
+                "field": "name",
+                "text": {
+                  "key": "core.field.problem.slash",
+                  "args": {}
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cancel ends the form with nothing shown",
+      "kind": "negative",
+      "actions": [
+        {
+          "id": "demo.peek",
+          "applies": "entry",
+          "key": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "name": {
+            "key": "demo.action.peek.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.peek.description",
+            "args": {}
+          }
+        },
+        {
+          "id": "demo.ask",
+          "applies": "anywhere",
+          "key": null,
+          "name": {
+            "key": "demo.action.ask.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.ask.description",
+            "args": {}
+          }
+        }
+      ],
+      "keymap": [
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "previous"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "next"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Home",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "first"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "End",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "last"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-up"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-down"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Enter",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": "Tab",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "switch-panel"
+          }
+        },
+        {
+          "chord": {
+            "key": "Space",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "toggle-select"
+          }
+        },
+        {
+          "chord": {
+            "key": "Backspace",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": ",",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-settings"
+          }
+        },
+        {
+          "chord": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "run-action",
+            "action": "demo.peek"
+          }
+        }
+      ],
+      "folders": {
+        "home": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": null,
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": ".Trash",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": true,
+            "extension": null
+          },
+          {
+            "name": "photos",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "notes.txt",
+            "kind": "file",
+            "size": 5,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "run",
+          "panel": "left",
+          "action": "demo.ask",
+          "folder": "home",
+          "events": [
+            {
+              "type": "question-asked",
+              "question": {
+                "id": 1,
+                "body": {
+                  "kind": "form"
+                },
+                "title": {
+                  "key": "demo.ask.title",
+                  "args": {}
+                },
+                "message": null,
+                "danger": null,
+                "answers": [
+                  {
+                    "key": "confirm",
+                    "label": {
+                      "key": "demo.ask.confirm",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  },
+                  {
+                    "key": "cancel",
+                    "label": {
+                      "key": "core.answer.cancel.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  }
+                ],
+                "default": "confirm",
+                "forAll": null,
+                "fields": [
+                  {
+                    "id": "name",
+                    "label": {
+                      "key": "demo.ask.name.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "text",
+                      "value": "",
+                      "placeholder": null,
+                      "selection": {
+                        "start": 0,
+                        "end": 0
+                      }
+                    }
+                  },
+                  {
+                    "id": "kind",
+                    "label": {
+                      "key": "demo.ask.kind.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "choice",
+                      "options": [
+                        {
+                          "value": "folder",
+                          "label": {
+                            "key": "demo.ask.kind.folder",
+                            "args": {}
+                          }
+                        },
+                        {
+                          "value": "file",
+                          "label": {
+                            "key": "demo.ask.kind.file",
+                            "args": {}
+                          }
+                        }
+                      ],
+                      "selected": "folder"
+                    }
+                  },
+                  {
+                    "id": "password",
+                    "label": {
+                      "key": "demo.ask.password.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "secret"
+                    }
+                  },
+                  {
+                    "id": "open",
+                    "label": {
+                      "key": "demo.ask.open.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "check",
+                      "on": false
+                    }
+                  }
+                ],
+                "problems": []
+              }
+            }
+          ],
+          "refusal": null
+        },
+        {
+          "do": "answer",
+          "answer": "cancel",
+          "for-all": false,
+          "values": {},
+          "folder": "home",
+          "events": [
+            {
+              "type": "question-closed",
+              "question": 1
+            }
+          ],
+          "refusal": null
+        }
+      ]
+    },
+    {
+      "name": "a valid form shows its values but never the password",
+      "kind": "positive",
+      "actions": [
+        {
+          "id": "demo.peek",
+          "applies": "entry",
+          "key": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "name": {
+            "key": "demo.action.peek.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.peek.description",
+            "args": {}
+          }
+        },
+        {
+          "id": "demo.ask",
+          "applies": "anywhere",
+          "key": null,
+          "name": {
+            "key": "demo.action.ask.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.ask.description",
+            "args": {}
+          }
+        }
+      ],
+      "keymap": [
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "previous"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "next"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Home",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "first"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "End",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "last"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageUp",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-up"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "PageDown",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "move-cursor",
+            "to": {
+              "kind": "page-down"
+            }
+          }
+        },
+        {
+          "chord": {
+            "key": "Enter",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": "Tab",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "switch-panel"
+          }
+        },
+        {
+          "chord": {
+            "key": "Space",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "toggle-select"
+          }
+        },
+        {
+          "chord": {
+            "key": "Backspace",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowUp",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-parent"
+          }
+        },
+        {
+          "chord": {
+            "key": "ArrowDown",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open"
+          }
+        },
+        {
+          "chord": {
+            "key": ",",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "command": {
+            "kind": "open-settings"
+          }
+        },
+        {
+          "chord": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "command": {
+            "kind": "run-action",
+            "action": "demo.peek"
+          }
+        }
+      ],
+      "folders": {
+        "home": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": null,
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": ".Trash",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": true,
+            "extension": null
+          },
+          {
+            "name": "photos",
+            "kind": "folder",
+            "size": null,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "notes.txt",
+            "kind": "file",
+            "size": 5,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "run",
+          "panel": "left",
+          "action": "demo.ask",
+          "folder": "home",
+          "events": [
+            {
+              "type": "question-asked",
+              "question": {
+                "id": 1,
+                "body": {
+                  "kind": "form"
+                },
+                "title": {
+                  "key": "demo.ask.title",
+                  "args": {}
+                },
+                "message": null,
+                "danger": null,
+                "answers": [
+                  {
+                    "key": "confirm",
+                    "label": {
+                      "key": "demo.ask.confirm",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  },
+                  {
+                    "key": "cancel",
+                    "label": {
+                      "key": "core.answer.cancel.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  }
+                ],
+                "default": "confirm",
+                "forAll": null,
+                "fields": [
+                  {
+                    "id": "name",
+                    "label": {
+                      "key": "demo.ask.name.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "text",
+                      "value": "",
+                      "placeholder": null,
+                      "selection": {
+                        "start": 0,
+                        "end": 0
+                      }
+                    }
+                  },
+                  {
+                    "id": "kind",
+                    "label": {
+                      "key": "demo.ask.kind.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "choice",
+                      "options": [
+                        {
+                          "value": "folder",
+                          "label": {
+                            "key": "demo.ask.kind.folder",
+                            "args": {}
+                          }
+                        },
+                        {
+                          "value": "file",
+                          "label": {
+                            "key": "demo.ask.kind.file",
+                            "args": {}
+                          }
+                        }
+                      ],
+                      "selected": "folder"
+                    }
+                  },
+                  {
+                    "id": "password",
+                    "label": {
+                      "key": "demo.ask.password.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "secret"
+                    }
+                  },
+                  {
+                    "id": "open",
+                    "label": {
+                      "key": "demo.ask.open.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "check",
+                      "on": false
+                    }
+                  }
+                ],
+                "problems": []
+              }
+            }
+          ],
+          "refusal": null
+        },
+        {
+          "do": "answer",
+          "answer": "confirm",
+          "for-all": false,
+          "values": {
+            "kind": "file",
+            "name": "albums",
+            "open": true,
+            "password": "<secret>"
+          },
+          "folder": "home",
+          "events": [
+            {
+              "type": "question-closed",
+              "question": 1
+            },
+            {
+              "type": "module-shows",
+              "view": 1,
+              "module": "demo",
+              "content": {
+                "title": {
+                  "key": "demo.ask.title",
+                  "args": {}
+                },
+                "body": {
+                  "kind": "list",
+                  "items": [
+                    {
+                      "text": {
+                        "key": "demo.ask.result.name",
+                        "args": {
+                          "name": {
+                            "kind": "text",
+                            "value": "albums"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "text": {
+                        "key": "demo.ask.result.kind.file",
+                        "args": {}
+                      }
+                    },
+                    {
+                      "text": {
+                        "key": "demo.ask.result.password.given",
+                        "args": {}
+                      }
+                    },
+                    {
+                      "text": {
+                        "key": "demo.ask.result.open.on",
+                        "args": {}
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "refusal": null
+        }
+      ]
+    },
+    {
       "name": "a peek lists a folder's entries with their sizes",
       "kind": "positive",
       "actions": [
@@ -272,6 +2161,19 @@
           },
           "description": {
             "key": "demo.action.peek.description",
+            "args": {}
+          }
+        },
+        {
+          "id": "demo.ask",
+          "applies": "anywhere",
+          "key": null,
+          "name": {
+            "key": "demo.action.ask.name",
+            "args": {}
+          },
+          "description": {
+            "key": "demo.action.ask.description",
             "args": {}
           }
         }

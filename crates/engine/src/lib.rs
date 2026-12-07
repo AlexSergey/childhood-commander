@@ -13,6 +13,7 @@ mod listing;
 mod locale;
 mod operations;
 mod panels;
+mod questions;
 mod registry;
 mod settings;
 mod state;

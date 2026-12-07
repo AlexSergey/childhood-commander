@@ -1,0 +1,247 @@
+import type {
+  AnswerKey,
+  FieldAnswer,
+  FieldProblem,
+  FieldView,
+  ItemFacts,
+  QuestionBody,
+  QuestionView,
+  Text,
+} from '../ipc/bindings.generated';
+import type { AnswerModel, FieldModel, ItemModel, QuestionBodyModel, QuestionModel } from './models';
+
+import { formatDateTime, formatSize } from '../i18n';
+import { type I18n } from '../i18n/i18n-context';
+import { keyOutcome, keyPressOf, type QuestionKeys } from './question-keys';
+
+export type QuestionActions = {
+  readonly answer: (key: AnswerKey) => void;
+  readonly setValue: (field: string, value: boolean | string) => void;
+  readonly toggleForAll: () => void;
+};
+
+/** What the UI keeps of a shown question: the values typed so far, the "for all" box, an answer in flight. */
+export type QuestionLocal = {
+  readonly forAll: boolean;
+  readonly pending: boolean;
+  readonly problems: readonly FieldProblem[];
+  readonly values: Readonly<Record<string, boolean | string>>;
+};
+
+type Resolve = Pick<I18n, 'locale' | 't' | 'tText'>;
+
+const initialValue = (field: FieldView): boolean | string => {
+  const { kind } = field;
+
+  switch (kind.kind) {
+    case 'check': {
+      return kind.on;
+    }
+    case 'choice': {
+      return kind.selected;
+    }
+    case 'secret': {
+      return '';
+    }
+    case 'text': {
+      return kind.value;
+    }
+  }
+};
+
+/** Each field's value when the question opens: the core's, a secret empty. */
+export const initialValues = (view: QuestionView): Readonly<Record<string, boolean | string>> =>
+  Object.fromEntries(view.fields.map((field) => [field.id, initialValue(field)]));
+
+const currentOf = (field: FieldView, local: QuestionLocal): boolean | string =>
+  local.values[field.id] ?? initialValue(field);
+
+const asText = (value: boolean | string): string => (typeof value === 'string' ? value : '');
+
+const resolved = (text: null | Text, i18n: Resolve): null | string => (text === null ? null : i18n.tText(text));
+
+const itemOf = (facts: ItemFacts, newer: boolean, i18n: Resolve): ItemModel => ({
+  kind: facts.kind,
+  modified: facts.modified === null ? i18n.t('ui.question.date-unknown') : formatDateTime(facts.modified, i18n.locale),
+  name: facts.name,
+  newer,
+  size: facts.size === null ? i18n.t('ui.question.size-unknown') : formatSize(facts.size, i18n.locale),
+});
+
+const bodyOf = (body: QuestionBody, i18n: Resolve): QuestionBodyModel => {
+  switch (body.kind) {
+    case 'conflict': {
+      return {
+        existing: itemOf(body.existing, body.newer === 'existing', i18n),
+        incoming: itemOf(body.incoming, body.newer === 'incoming', i18n),
+        kind: 'conflict',
+      };
+    }
+    case 'delete': {
+      return { kind: 'delete', mode: body.mode, more: resolved(body.more, i18n), names: body.names };
+    }
+    case 'error': {
+      return { item: body.item, kind: 'error', reason: i18n.tText(body.reason) };
+    }
+    case 'form': {
+      return { kind: 'form' };
+    }
+    case 'protected': {
+      return { item: body.item, kind: 'protected' };
+    }
+    case 'transfer': {
+      return { kind: 'transfer', more: resolved(body.more, i18n), names: body.names };
+    }
+  }
+};
+
+const problemOf = (field: string, local: QuestionLocal, view: QuestionView, i18n: Resolve): null | string => {
+  const problem =
+    local.problems.find((candidate) => candidate.field === field) ??
+    view.problems.find((candidate) => candidate.field === field);
+
+  return problem === undefined ? null : i18n.tText(problem.text);
+};
+
+const fieldOf = (
+  field: FieldView,
+  view: QuestionView,
+  local: QuestionLocal,
+  actions: QuestionActions,
+  i18n: Resolve,
+): FieldModel => {
+  const core = {
+    hint: resolved(field.hint, i18n),
+    id: field.id,
+    label: i18n.tText(field.label),
+    problem: problemOf(field.id, local, view, i18n),
+  };
+  const value = currentOf(field, local);
+  const set = (next: boolean | string): void => {
+    actions.setValue(field.id, next);
+  };
+  const { kind } = field;
+
+  switch (kind.kind) {
+    case 'check': {
+      const on = value === true;
+
+      return { ...core, kind: 'check', on, toggle: () => set(!on) };
+    }
+    case 'choice': {
+      return {
+        ...core,
+        choose: set,
+        kind: 'choice',
+        options: kind.options.map((option) => ({ label: i18n.tText(option.label), value: option.value })),
+        selected: asText(value),
+      };
+    }
+    case 'secret': {
+      return { ...core, change: set, kind: 'secret', value: asText(value) };
+    }
+    case 'text': {
+      return {
+        ...core,
+        change: set,
+        kind: 'text',
+        placeholder: resolved(kind.placeholder, i18n),
+        selection: [kind.selection.start, kind.selection.end],
+        value: asText(value),
+      };
+    }
+  }
+};
+
+const keysOf = (answers: readonly AnswerModel[], view: QuestionView, forAll: null | string): QuestionKeys => ({
+  answers: answers.map(({ key, letter }) => ({ key, letter })),
+  default: view.default,
+  forAll,
+});
+
+/** Every field's current value as the core takes it; `[]` for Cancel. */
+export const fieldAnswers = (view: QuestionView, local: QuestionLocal, answer: AnswerKey): readonly FieldAnswer[] =>
+  answer === 'cancel'
+    ? []
+    : view.fields.map((field): FieldAnswer => {
+        const value = currentOf(field, local);
+        const { kind } = field.kind;
+
+        return {
+          field: field.id,
+          value: kind === 'check' ? { kind, value: value === true } : { kind, value: asText(value) },
+        };
+      });
+
+/** The shown question with its texts resolved; it computes nothing from counts, sizes or names. */
+export const questionModel = (
+  view: QuestionView,
+  local: QuestionLocal,
+  actions: QuestionActions,
+  i18n: Resolve,
+): QuestionModel => {
+  const answers = view.answers.map((answer): AnswerModel => ({
+    choose: (): void => {
+      actions.answer(answer.key);
+    },
+    default: answer.key === view.default,
+    key: answer.key,
+    label: i18n.tText(answer.label),
+    letter: resolved(answer.letter, i18n),
+    tone: answer.tone,
+  }));
+  const forAll =
+    view.forAll === null
+      ? null
+      : {
+          label: i18n.tText(view.forAll.label),
+          letter: i18n.tText(view.forAll.letter),
+          on: local.forAll,
+          toggle: actions.toggleForAll,
+        };
+  const keys = keysOf(answers, view, forAll?.letter ?? null);
+
+  return {
+    answers,
+    body: bodyOf(view.body, i18n),
+    cancel: (): void => {
+      actions.answer('cancel');
+    },
+    danger: resolved(view.danger, i18n),
+    fields: view.fields.map((field) => fieldOf(field, view, local, actions, i18n)),
+    forAll,
+    id: view.id,
+    message: resolved(view.message, i18n),
+    onKeyDown: (event): void => {
+      const outcome = keyOutcome(keyPressOf(event), keys);
+
+      if (outcome === null) {
+        return;
+      }
+      event.preventDefault();
+      switch (outcome.kind) {
+        case 'answer': {
+          if (!local.pending) {
+            actions.answer(outcome.key);
+          }
+          break;
+        }
+        case 'toggle-focused': {
+          if (event.target instanceof HTMLElement) {
+            event.target.click();
+          }
+          break;
+        }
+        case 'toggle-for-all': {
+          // The box is disabled while an answer is in flight, as its letter is.
+          if (!local.pending) {
+            actions.toggleForAll();
+          }
+          break;
+        }
+      }
+    },
+    pending: local.pending,
+    title: i18n.tText(view.title),
+  };
+};

@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ChoiceControl, ToggleControl } from '../../logic/models';
+import type { AlwaysControl, ChoiceControl, ToggleControl } from '../../logic/models';
 
 import { cssFilesUnder } from '../../test/css';
 import { SettingControl } from './setting-control';
@@ -28,7 +28,7 @@ const toggle = (over: Partial<ToggleControl> = {}): ToggleControl => ({
   ...over,
 });
 
-const draw = (control: ChoiceControl | ToggleControl): ReturnType<typeof render> =>
+const draw = (control: AlwaysControl | ChoiceControl | ToggleControl): ReturnType<typeof render> =>
   render(<SettingControl control={control} describedBy={undefined} labelId="label" />);
 
 const controlsCss =
@@ -38,6 +38,13 @@ const controlsCss =
 
 describe('SettingControl', () => {
   describe('negative cases', () => {
+    it('draws an always-asked row with no input', () => {
+      const { container } = draw({ kind: 'always', text: 'Always asked' });
+
+      expect(container.querySelector('input, button, select')).toBeNull();
+      expect(screen.queryByRole('switch')).toBeNull();
+    });
+
     it('a disabled segmented control chooses nothing on a click or an arrow', () => {
       const control = choice({ disabled: true });
       draw(control);
@@ -100,6 +107,12 @@ describe('SettingControl', () => {
   });
 
   describe('positive cases', () => {
+    it('draws the always-asked text', () => {
+      draw({ kind: 'always', text: 'Always asked' });
+
+      expect(screen.getByText('Always asked')).toHaveClass('mk-setting-always');
+    });
+
     it('the switch is on with aria-checked and its thumb', () => {
       const { container } = draw(toggle({ value: true }));
 

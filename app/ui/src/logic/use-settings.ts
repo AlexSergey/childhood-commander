@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import type { SettingSectionView, SettingsView, SettingView } from '../ipc/bindings.generated';
+import type { AlwaysAskedView, SettingSectionView, SettingsView, SettingView } from '../ipc/bindings.generated';
 import type { SettingRowModel, SettingsPageModel, SettingsScreenModel, SettingsSectionModel, TextPart } from './models';
 import type { SectionMatch } from './settings-search';
 
@@ -46,6 +46,18 @@ const rowOf = (
   return null;
 };
 
+const alwaysRowOf = (
+  asked: AlwaysAskedView,
+  tText: Translate,
+  t: ReturnType<typeof useI18n>['t'],
+): SettingRowModel => ({
+  control: { kind: 'always', text: t('ui.settings.always-asked') },
+  description: unmarked(tText(asked.reason)),
+  key: asked.id,
+  label: unmarked(tText(asked.label)),
+  problem: null,
+});
+
 /** The shown choices and toggles, in the core's order, with the core's texts resolved. */
 const useRows = (): null | {
   readonly rows: readonly (readonly [string, SettingRowModel])[];
@@ -53,7 +65,7 @@ const useRows = (): null | {
 } => {
   const settings = useCore((state) => state.settings);
   const send = useSend();
-  const { tText } = useI18n();
+  const { t, tText } = useI18n();
 
   if (settings === null) {
     return null;
@@ -63,13 +75,15 @@ const useRows = (): null | {
       send(() => updateSetting({ key, value: next }));
     }
   };
-  const rows = settings.settings
+  const shownRows = settings.settings
     .filter((setting) => setting.shown)
     .flatMap((setting) => {
       const row = rowOf(setting, settings.readOnly, tText, change);
 
       return row === null ? [] : [[setting.section, row] as const];
     });
+  const alwaysRows = settings.alwaysAsked.map((asked) => [asked.section, alwaysRowOf(asked, tText, t)] as const);
+  const rows = [...shownRows, ...alwaysRows];
 
   return { rows, view: settings };
 };

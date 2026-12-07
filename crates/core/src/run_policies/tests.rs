@@ -1,0 +1,269 @@
+use std::collections::VecDeque;
+use std::sync::Mutex;
+
+use super::*;
+use crate::conflict::{ItemFacts, Prefix, SkipReason};
+use crate::entry::EntryKind;
+use crate::form::{Reply, Values};
+use crate::ids::QuestionId;
+use crate::question::{Question, QuestionBody};
+use crate::size::{ByteSize, Timestamp};
+use crate::text::TextKey;
+
+/// Replies in order, the questions recorded.
+struct Answers {
+    replies: Mutex<VecDeque<Result<Reply, Unanswered>>>,
+    asked: Mutex<Vec<Question>>,
+}
+
+impl Answers {
+    fn new(replies: Vec<Reply>) -> Self {
+        Self::with(replies.into_iter().map(Ok).collect())
+    }
+
+    fn unanswered(reasons: Vec<Unanswered>) -> Self {
+        Self::with(reasons.into_iter().map(Err).collect())
+    }
+
+    fn with(replies: Vec<Result<Reply, Unanswered>>) -> Self {
+        Self { replies: Mutex::new(replies.into()), asked: Mutex::new(Vec::new()) }
+    }
+
+    fn asked(&self) -> Vec<Question> {
+        self.asked.lock().unwrap().clone()
+    }
+}
+
+impl Questions for Answers {
+    fn ask(&self, question: Question) -> Result<Reply, Unanswered> {
+        self.asked.lock().unwrap().push(question);
+        self.replies.lock().unwrap().pop_front().unwrap_or(Err(Unanswered::Cancelled))
+    }
+}
+
+fn reply(answer: AnswerKey, for_all: bool) -> Reply {
+    Reply { answer, for_all, values: Values::default() }
+}
+
+fn say(answer: AnswerKey) -> Reply {
+    reply(answer, false)
+}
+
+fn say_for_all(answer: AnswerKey) -> Reply {
+    reply(answer, true)
+}
+
+fn file(size: u64, secs: u64) -> ItemFacts {
+    ItemFacts {
+        name: "a.txt".to_owned(),
+        kind: EntryKind::File,
+        size: Some(ByteSize::new(size)),
+        modified: Some(Timestamp::from_secs(secs)),
+    }
+}
+
+fn pair(existing_secs: u64, incoming_secs: u64) -> ConflictPair {
+    ConflictPair { existing: file(1, existing_secs), incoming: file(2, incoming_secs), prefix: Prefix::NotChecked }
+}
+
+fn reason() -> Text {
+    Text::new(TextKey::new("core.source.gone").unwrap())
+}
+
+fn item() -> &'static Path {
+    Path::new("/Users/me/Photos/a.txt")
+}
+
+fn keys(question: &Question) -> Vec<AnswerKey> {
+    question.answers().iter().map(|answer| answer.key).collect()
+}
+
+fn offers_for_all(question: &Question) -> bool {
+    question.view(QuestionId::new(1)).for_all.is_some()
+}
+
+mod negative {
+    use super::*;
+
+    #[test]
+    fn a_cancelled_question_ends_the_run() {
+        let answers = Answers::new(vec![say(AnswerKey::Cancel), say(AnswerKey::Cancel), say(AnswerKey::Cancel)]);
+        let mut policies = RunPolicies::default();
+        assert_eq!(policies.conflict(&pair(1, 2), true, &answers), Err(Unanswered::Cancelled));
+        assert_eq!(policies.error(item(), reason(), true, &answers), Err(Unanswered::Cancelled));
+        assert_eq!(policies.protected(item(), Why::Locked, true, &answers), Err(Unanswered::Cancelled));
+    }
+
+    #[test]
+    fn an_answer_that_does_not_fit_the_question_ends_the_run() {
+        let answers = Answers::new(vec![say(AnswerKey::Retry), say(AnswerKey::Replace), say(AnswerKey::KeepBoth)]);
+        let mut policies = RunPolicies::default();
+        assert_eq!(policies.conflict(&pair(1, 2), true, &answers), Err(Unanswered::Cancelled));
+        assert_eq!(policies.error(item(), reason(), true, &answers), Err(Unanswered::Cancelled));
+        assert_eq!(policies.protected(item(), Why::Locked, true, &answers), Err(Unanswered::Cancelled));
+    }
+
+    #[test]
+    fn an_unanswered_port_is_passed_on() {
+        let answers = Answers::unanswered(vec![Unanswered::ShutDown, Unanswered::Refused]);
+        let mut policies = RunPolicies::default();
+        assert_eq!(policies.conflict(&pair(1, 2), true, &answers), Err(Unanswered::ShutDown));
+        assert_eq!(policies.error(item(), reason(), true, &answers), Err(Unanswered::Refused));
+    }
+
+    #[test]
+    fn retry_is_never_stored() {
+        let answers = Answers::new(vec![say(AnswerKey::Retry), say(AnswerKey::Skip)]);
+        let mut policies = RunPolicies::default();
+        assert_eq!(policies.error(item(), reason(), true, &answers), Ok(ErrorDecision::Retry));
+        assert_eq!(policies.error(item(), reason(), true, &answers), Ok(ErrorDecision::Skip));
+        assert_eq!(answers.asked().len(), 2);
+    }
+
+    #[test]
+    fn skip_without_all_is_not_stored() {
+        let answers = Answers::new(vec![say(AnswerKey::Skip), say(AnswerKey::Skip)]);
+        let mut policies = RunPolicies::default();
+        policies.error(item(), reason(), true, &answers).unwrap();
+        policies.error(item(), reason(), true, &answers).unwrap();
+        assert_eq!(answers.asked().len(), 2);
+    }
+
+    #[test]
+    fn a_conflict_policy_never_decides_a_protected_item() {
+        let answers = Answers::new(vec![say_for_all(AnswerKey::Replace), say(AnswerKey::Skip)]);
+        let mut policies = RunPolicies::default();
+        assert_eq!(policies.conflict(&pair(1, 2), true, &answers), Ok(ConflictDecision::Replace));
+        assert_eq!(policies.protected(item(), Why::Locked, true, &answers), Ok(ProtectedDecision::Skip));
+        assert_eq!(answers.asked().len(), 2);
+        assert!(matches!(answers.asked()[1].body(), QuestionBody::Protected { why: Why::Locked, .. }));
+    }
+
+    #[test]
+    fn not_owner_is_skipped_without_asking() {
+        let answers = Answers::new(vec![say_for_all(AnswerKey::Replace)]);
+        let mut policies = RunPolicies::default();
+        assert_eq!(policies.protected(item(), Why::NotOwner, true, &answers), Ok(ProtectedDecision::Skip));
+        assert_eq!(answers.asked().len(), 0);
+    }
+
+    #[test]
+    fn a_stored_replace_never_decides_a_not_owner_item() {
+        let answers = Answers::new(vec![say_for_all(AnswerKey::Replace)]);
+        let mut policies = RunPolicies::default();
+        assert_eq!(policies.protected(item(), Why::ReadOnly, true, &answers), Ok(ProtectedDecision::Replace));
+        assert_eq!(policies.protected(item(), Why::NotOwner, true, &answers), Ok(ProtectedDecision::Skip));
+        assert_eq!(answers.asked().len(), 1);
+    }
+
+    #[test]
+    fn for_all_is_not_offered_on_the_last_item() {
+        let answers = Answers::new(vec![say(AnswerKey::Skip), say(AnswerKey::Skip), say(AnswerKey::Skip)]);
+        let mut policies = RunPolicies::default();
+        policies.conflict(&pair(1, 2), false, &answers).unwrap();
+        policies.error(item(), reason(), false, &answers).unwrap();
+        policies.protected(item(), Why::Locked, false, &answers).unwrap();
+        let asked = answers.asked();
+        assert!(!offers_for_all(&asked[0]));
+        assert!(!keys(&asked[1]).contains(&AnswerKey::SkipAll));
+        assert!(!offers_for_all(&asked[2]));
+    }
+
+    #[test]
+    fn the_error_question_never_defaults_to_skip() {
+        for more in [true, false] {
+            assert_eq!(error_question(item(), reason(), more).default(), AnswerKey::Retry);
+        }
+    }
+
+    #[test]
+    fn the_protected_question_never_defaults_to_replace() {
+        for why in [Why::Locked, Why::ReadOnly, Why::NotOwner] {
+            let question = protected_question(item(), why, true);
+            assert_eq!(question.default(), AnswerKey::Skip);
+            assert_eq!(keys(&question).contains(&AnswerKey::Replace), why != Why::NotOwner);
+        }
+    }
+
+    #[test]
+    fn an_error_answer_key_is_refused_for_the_keys_that_are_not_one() {
+        for key in [AnswerKey::Confirm, AnswerKey::Replace, AnswerKey::KeepBoth, AnswerKey::Compare] {
+            assert_eq!(ErrorAnswer::try_from(key), Err(key));
+        }
+    }
+}
+
+mod positive {
+    use super::*;
+
+    #[test]
+    fn a_policy_for_all_decides_without_asking() {
+        let answers = Answers::new(vec![say_for_all(AnswerKey::KeepBoth)]);
+        let mut policies = RunPolicies::default();
+        for _ in 0..3 {
+            assert_eq!(policies.conflict(&pair(1, 2), true, &answers), Ok(ConflictDecision::KeepBoth));
+        }
+        assert_eq!(answers.asked().len(), 1);
+    }
+
+    #[test]
+    fn a_single_answer_decides_only_its_item() {
+        let answers = Answers::new(vec![say(AnswerKey::Replace), say(AnswerKey::Skip)]);
+        let mut policies = RunPolicies::default();
+        assert_eq!(policies.conflict(&pair(1, 2), true, &answers), Ok(ConflictDecision::Replace));
+        assert_eq!(policies.conflict(&pair(1, 2), true, &answers), Ok(ConflictDecision::Skip(None)));
+        assert_eq!(answers.asked().len(), 2);
+    }
+
+    #[test]
+    fn a_stored_rule_that_does_not_fit_skips_with_its_reason() {
+        let answers = Answers::new(vec![say_for_all(AnswerKey::ReplaceIfOlder)]);
+        let mut policies = RunPolicies::default();
+        assert_eq!(policies.conflict(&pair(1, 2), true, &answers), Ok(ConflictDecision::Replace));
+        assert_eq!(
+            policies.conflict(&pair(20, 10), true, &answers),
+            Ok(ConflictDecision::Skip(Some(SkipReason::NotOlder)))
+        );
+        assert_eq!(answers.asked().len(), 1);
+    }
+
+    #[test]
+    fn skip_all_skips_every_later_error() {
+        let answers = Answers::new(vec![say(AnswerKey::SkipAll)]);
+        let mut policies = RunPolicies::default();
+        for _ in 0..3 {
+            assert_eq!(policies.error(item(), reason(), true, &answers), Ok(ErrorDecision::Skip));
+        }
+        assert_eq!(answers.asked().len(), 1);
+    }
+
+    #[test]
+    fn a_protected_answer_for_all_is_reused() {
+        let answers = Answers::new(vec![say_for_all(AnswerKey::Replace)]);
+        let mut policies = RunPolicies::default();
+        for why in [Why::Locked, Why::ReadOnly, Why::Locked] {
+            assert_eq!(policies.protected(item(), why, true, &answers), Ok(ProtectedDecision::Replace));
+        }
+        assert_eq!(answers.asked().len(), 1);
+    }
+
+    #[test]
+    fn the_error_question_offers_skip_all_while_items_remain() {
+        let more = error_question(item(), reason(), true);
+        assert_eq!(keys(&more), [AnswerKey::Retry, AnswerKey::Skip, AnswerKey::SkipAll, AnswerKey::Cancel]);
+        let last = error_question(item(), reason(), false);
+        assert_eq!(keys(&last), [AnswerKey::Retry, AnswerKey::Skip, AnswerKey::Cancel]);
+        assert!(!offers_for_all(&more));
+    }
+
+    #[test]
+    fn the_protected_question_says_why_and_names_the_item() {
+        let question = protected_question(item(), Why::ReadOnly, true);
+        assert!(matches!(question.body(), QuestionBody::Protected { why: Why::ReadOnly, .. }));
+        let view = question.view(QuestionId::new(1));
+        assert_eq!(view.message.unwrap().key().as_str(), "core.question.protected.why.read-only");
+        assert_eq!(view.title.key().as_str(), "core.question.protected.title");
+        assert!(offers_for_all(&question));
+        assert_eq!(keys(&question), [AnswerKey::Replace, AnswerKey::Skip, AnswerKey::Cancel]);
+    }
+}

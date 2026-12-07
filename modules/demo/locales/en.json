@@ -5,5 +5,22 @@
   "demo.peek.item": "{name}",
   "demo.peek.item-with-size": "{name} ({size})",
   "demo.peek.empty": "The folder is empty.",
-  "demo.peek.not-a-folder": "Nothing to peek into: that is not a folder."
+  "demo.peek.not-a-folder": "Nothing to peek into: that is not a folder.",
+  "demo.action.ask.name": "Ask",
+  "demo.action.ask.description": "Asks for a name, a kind, a password and a choice, and shows the answers.",
+  "demo.ask.title": "Make something",
+  "demo.ask.confirm": "Show",
+  "demo.ask.name.label": "Name",
+  "demo.ask.kind.label": "Kind",
+  "demo.ask.kind.folder": "Folder",
+  "demo.ask.kind.file": "File",
+  "demo.ask.password.label": "Password",
+  "demo.ask.open.label": "Open it after",
+  "demo.ask.result.name": "Name: {name}",
+  "demo.ask.result.kind.folder": "Kind: folder",
+  "demo.ask.result.kind.file": "Kind: file",
+  "demo.ask.result.password.given": "A password was given",
+  "demo.ask.result.password.none": "No password",
+  "demo.ask.result.open.on": "Open it after: yes",
+  "demo.ask.result.open.off": "Open it after: no"
 }

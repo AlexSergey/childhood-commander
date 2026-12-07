@@ -5,8 +5,11 @@ import type { DialogProps } from '../../kit';
 import { useI18n } from '../../i18n';
 import { Icon } from './icons';
 
-/** A modal `<dialog>` labelled by its title; `Escape` closes it. */
-export function Dialog({ children, onClose, title }: DialogProps): ReactElement {
+/**
+ * A modal `<dialog>` labelled by its title; `Escape` closes it unless `onKeyDown` handled it. With a `role`, a
+ * description and `busy` it draws a question; without them it is the plain dialog of a module view.
+ */
+export function Dialog({ busy, children, describedBy, onClose, onKeyDown, role, title }: DialogProps): ReactElement {
   const { t } = useI18n();
   const titleId = useId();
   const ref = useRef<HTMLDialogElement>(null);
@@ -30,6 +33,8 @@ export function Dialog({ children, onClose, title }: DialogProps): ReactElement 
 
   return (
     <dialog
+      aria-busy={busy}
+      aria-describedby={describedBy}
       aria-labelledby={titleId}
       className="mk-dialog"
       onCancel={(event) => {
@@ -37,12 +42,14 @@ export function Dialog({ children, onClose, title }: DialogProps): ReactElement 
         onClose();
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
+        onKeyDown?.(event.nativeEvent);
+        if (event.key === 'Escape' && !event.nativeEvent.defaultPrevented) {
           event.preventDefault();
           onClose();
         }
       }}
       ref={ref}
+      role={role}
     >
       <button
         aria-label={t('ui.kit.close')}

@@ -45,3 +45,18 @@ A file manager sees every folder the user opens. These rules keep what it sees o
   `None` in a release build, so no build machine's path is compiled into the release binary); `NO_COMMIT/` is
   git-ignored, so a log is never committed; the record (`DryRunRecord` in `commander-operations`) has no field for
   contents.
+
+## Secrets typed in a dialog
+
+- **Rule:** a value typed in a secret field (a password) is never logged, journaled, put in an event, a view, a
+  refusal, a golden file or a panic message, and the app keeps it only while the asker uses it.
+- **Why:** a password on disk or in a log outlives the moment it was typed for.
+- **Enforced by:** `Secret` (`crates/core/src/secret.rs`: no `Serialize`, no `Display`, a `Debug` that hides it,
+  `expose` the one reader), a secret field's view with no value, the canary tests of `secret.rs` and the engine's test
+  `no_event_carries_a_secret` (`crates/engine/tests/questions.rs`: no event, refusal or snapshot carries the typed
+  secret), the sandboxes' runner (`crates/e2e/tests/sandboxes.rs`: an `answer` step writes a secret `<secret>`, and a
+  golden file or report that holds a value the case typed into a secret field fails the case:
+  `a_secret_that_reaches_a_golden_fails_the_case`), the demo's form, whose result never shows the password nor its
+  length, and the UI, which drops what was typed once its question closes and never writes a secret into a DOM
+  attribute (`app/ui/src/themes/modern/question.test.tsx`). It is not zeroed in memory when dropped
+  (no new dependency, design call 14).

@@ -13,6 +13,7 @@ use commander_core::{
 use crate::engine::Inner;
 use crate::listing::{Arrival, prepare_listing, spawn_listing};
 use crate::operations::{self, Launch};
+use crate::questions::{Asker, EngineQuestions};
 
 /// The name of every action thread.
 const THREAD_NAME: &str = "commander-action";
@@ -64,11 +65,12 @@ pub(crate) fn start_action(inner: &Arc<Inner>, action: &ActionId, panel: PanelId
             end_run(&worker);
             return;
         };
+        let questions = EngineQuestions::new(Arc::downgrade(&worker), Asker::Action(id.clone()), cancel.clone());
         // A module that panics, even in `descriptor`, fails alone: the run ends as failed and the engine goes on.
         let ran = catch_unwind(AssertUnwindSafe(|| {
             let descriptor = module.descriptor();
             let mut outcomes = Vec::new();
-            let cx = ModuleContext::new(&*worker.ports.clock, &*source, &settings, &cancel);
+            let cx = ModuleContext::new(&*worker.ports.clock, &*source, &settings, &cancel, &questions);
             let ran = module.run(&id, &target, &cx, &mut outcomes);
             (descriptor.id().clone(), ran.map(|()| outcomes))
         }));
@@ -173,9 +175,9 @@ mod tests {
     use std::time::Duration;
 
     use commander_core::{
-        Applies, CommandError, ConfirmView, CursorMove, Entry, EntryKind, Event, ListItem, ListingState, Locales,
-        Location, ModuleDescriptor, ModuleId, ModuleView, PanelId, ProgressView, SettingDescriptor, SettingKey,
-        SettingKind, SettingValue, TextKey, Tone, ViewBody, ViewId, ZoneId, ZoneInfo, ZoneKey, ZoneKind,
+        Applies, CommandError, CursorMove, Entry, EntryKind, Event, ListItem, ListingState, Locales, Location,
+        ModuleDescriptor, ModuleId, ModuleView, PanelId, ProgressView, SettingDescriptor, SettingKey, SettingKind,
+        SettingValue, TextKey, ViewBody, ViewId, ZoneId, ZoneInfo, ZoneKey, ZoneKind,
     };
     use commander_testing::{FakeFolderSource, Node};
 
@@ -379,12 +381,6 @@ mod tests {
                 ModuleView { title: foreign(), body: ViewBody::Text { text: own() } },
                 titled(ViewBody::List { items: vec![ListItem { text: own() }, ListItem { text: foreign() }] }),
                 titled(ViewBody::Progress(ProgressView { label: foreign(), done: 1, total: None })),
-                titled(ViewBody::Confirm(ConfirmView {
-                    question: own(),
-                    items: vec![own(), foreign()],
-                    confirm: own(),
-                    tone: Tone::Normal,
-                })),
             ];
             for bad in views {
                 let outcomes = vec![Outcome::Show(view("demo.view.title")), Outcome::Show(bad)];

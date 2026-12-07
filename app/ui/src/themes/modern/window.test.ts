@@ -24,7 +24,7 @@ const bodyOf = (selector: string): string => {
 describe('the window chrome', () => {
   describe('negative cases', () => {
     it('modern.css holds no dialog rule', () => {
-      expect(css).not.toMatch(/\.mk-dialog|\.mk-confirm|\.mk-progress/);
+      expect(css).not.toMatch(/\.mk-dialog|\.mk-question|\.mk-progress/);
     });
 
     it('the active panel takes no accent', () => {

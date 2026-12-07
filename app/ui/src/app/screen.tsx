@@ -13,6 +13,7 @@ import {
   useNotice,
   useOperation,
   usePanel,
+  useQuestion,
   useSettingsModel,
   useZoneTabs,
 } from '../logic';
@@ -30,11 +31,12 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
   const notice = useNotice() ?? themeNotice;
   const operation = useOperation();
   const views = useModuleViews();
+  const question = useQuestion();
   const loaded = useCore((state) => state.settings !== null);
   // With the settings not loaded the gear opens nothing: no empty screen hides the panels, and the keys stay theirs.
   const settings = useSettingsScreen(loaded);
 
-  useKeymap({ onOpenSettings: settings.show, paused: settings.open });
+  useKeymap({ onOpenSettings: settings.show, paused: settings.open || question !== null });
 
   return (
     <kit.Frame
@@ -53,6 +55,7 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
           />
         )
       }
+      question={question === null ? null : <kit.Question question={question} />}
       right={<PanelSlot id="right" />}
       settings={settings.open ? <SettingsSlot close={settings.close} /> : null}
       settingsButton={{ label: t('ui.kit.settings'), press: settings.toggle, pressed: settings.open }}

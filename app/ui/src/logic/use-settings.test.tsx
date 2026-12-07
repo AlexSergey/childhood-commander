@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { SettingsScreenModel, TextPart } from './models';
+import type { SettingRowModel, SettingsScreenModel, TextPart } from './models';
 
 import { calls, mockCore, refuse } from '../ipc/mock';
 import { createCoreStore } from '../state/store';
@@ -38,6 +38,9 @@ const screen = (
 const settled = (): Promise<void> => new Promise((resolve) => queueMicrotask(resolve));
 const plain = (parts: readonly TextPart[]): string => parts.map((part) => part.text).join('');
 const keys = (model: SettingsScreenModel): readonly string[] => model.page?.rows.map((row) => row.key) ?? [];
+/** Whether a row's control is disabled; an always-asked row has nothing to disable. */
+const disabledOf = (control: SettingRowModel['control']): boolean | null =>
+  control.kind === 'always' ? null : control.disabled;
 const ids = (model: SettingsScreenModel): readonly string[] => model.sections.map((section) => section.id);
 
 describe('useSettingsModel', () => {
@@ -55,7 +58,7 @@ describe('useSettingsModel', () => {
       const listed = [keys(model())];
 
       act(() => {
-        model().sections[1]?.open();
+        model().sections[2]?.open();
       });
       listed.push(keys(model()));
 
@@ -68,23 +71,53 @@ describe('useSettingsModel', () => {
       const controls = [...(model().page?.rows ?? [])];
 
       act(() => {
-        model().sections[1]?.open();
+        model().sections[2]?.open();
       });
       controls.push(...(model().page?.rows ?? []));
 
       expect(controls).toHaveLength(3);
-      expect(controls.map((row) => row.control.disabled)).toEqual([true, true, true]);
+      expect(controls.map((row) => disabledOf(row.control))).toEqual([true, true, true]);
       act(() => {
         for (const { control } of controls) {
           if (control.kind === 'choice') {
             control.choose('en');
-          } else {
+          } else if (control.kind === 'toggle') {
             control.set(false);
           }
         }
       });
       await settled();
       expect(calls()).toEqual([]);
+    });
+
+    it('gives an always-asked row no control to change', () => {
+      const { model } = screen();
+
+      act(() => {
+        model().sections[1]?.open();
+      });
+      const always = model().page?.rows.filter((row) => row.control.kind === 'always') ?? [];
+
+      expect(always).toHaveLength(3);
+      expect(always.map((row) => Object.keys(row.control).toSorted())).toEqual(
+        Array.from({ length: 3 }, () => ['kind', 'text']),
+      );
+      expect(always.map((row) => row.problem)).toEqual([null, null, null]);
+    });
+
+    it('lists the always-asked rows of a read-only file', () => {
+      const { model } = screen(readOnlySettingsView);
+
+      act(() => {
+        model().sections[1]?.open();
+      });
+
+      expect(keys(model()).slice(4)).toEqual(['permanent-delete', 'conflict', 'protected']);
+      expect(
+        model()
+          .page?.rows.slice(4)
+          .map((row) => row.control),
+      ).toEqual(Array.from({ length: 3 }, () => ({ kind: 'always', text: 'Always asked' })));
     });
 
     it('a refused update shows the notice and keeps the old value', async () => {
@@ -126,10 +159,10 @@ describe('useSettingsModel', () => {
       const { model } = screen();
 
       act(() => {
-        model().sections[1]?.open();
+        model().sections[2]?.open();
       });
 
-      expect(model().page?.rows.map((row) => row.control.disabled)).toEqual([false]);
+      expect(model().page?.rows.map((row) => disabledOf(row.control))).toEqual([false]);
       expect(model().sections[0]?.current).toBe(false);
     });
 
@@ -171,7 +204,7 @@ describe('useSettingsModel', () => {
       const { model } = screen();
 
       act(() => {
-        model().sections[1]?.open();
+        model().sections[2]?.open();
       });
       act(() => {
         const control = model().page?.rows[0]?.control;
@@ -197,6 +230,7 @@ describe('useSettingsModel', () => {
         model().sections.map((section) => [section.id, section.kind, section.title, section.current, section.matches]),
       ).toEqual([
         ['general', 'core', 'General', true, null],
+        ['confirmations', 'core', 'Confirmations', false, null],
         ['module.demo', 'module', 'Demo', false, null],
       ]);
       expect(model().page?.id).toBe('general');
@@ -204,14 +238,67 @@ describe('useSettingsModel', () => {
       expect(keys(model())).toEqual(['core.ui.theme', 'core.ui.locale']);
     });
 
-    it('opening a section shows its rows', () => {
+    it('lists the Confirmations section with its four switches', () => {
       const { model } = screen();
 
       act(() => {
         model().sections[1]?.open();
       });
 
-      expect(model().sections.map((section) => section.current)).toEqual([false, true]);
+      expect(model().page?.id).toBe('confirmations');
+      expect(keys(model()).slice(0, 4)).toEqual([
+        'core.confirm.trash',
+        'core.confirm.copy',
+        'core.confirm.move',
+        'core.confirm.drop',
+      ]);
+      expect(
+        model()
+          .page?.rows.slice(0, 4)
+          .map((row) => row.control),
+      ).toMatchObject(Array.from({ length: 4 }, () => ({ kind: 'toggle', value: true })));
+    });
+
+    it("lists the always-asked rows after the section's switches", () => {
+      const { model } = screen();
+
+      act(() => {
+        model().sections[1]?.open();
+      });
+      const rows = model().page?.rows ?? [];
+
+      expect(rows.map((row) => row.control.kind)).toEqual([
+        'toggle',
+        'toggle',
+        'toggle',
+        'toggle',
+        'always',
+        'always',
+        'always',
+      ]);
+      expect(plain(rows[4]?.label ?? [])).toBe('Before deleting permanently');
+      expect(plain(rows[4]?.description ?? [])).toBe('A permanent delete cannot be undone, so it is always asked.');
+    });
+
+    it('finds an always-asked row by its words', () => {
+      const { model } = screen();
+
+      act(() => {
+        model().search.change('never assumed');
+      });
+
+      expect(model().sections.map((section) => [section.id, section.matches])).toEqual([['confirmations', 1]]);
+      expect(keys(model())).toEqual(['conflict']);
+    });
+
+    it('opening a section shows its rows', () => {
+      const { model } = screen();
+
+      act(() => {
+        model().sections[2]?.open();
+      });
+
+      expect(model().sections.map((section) => section.current)).toEqual([false, false, true]);
       expect(keys(model())).toEqual(['demo.flag']);
     });
 
@@ -219,7 +306,7 @@ describe('useSettingsModel', () => {
       const { model } = screen();
 
       act(() => {
-        model().sections[1]?.open();
+        model().sections[2]?.open();
       });
       const row = model().page?.rows[0];
 
@@ -237,6 +324,7 @@ describe('useSettingsModel', () => {
       expect(model().search.active).toBe(true);
       expect(model().sections.map((section) => [section.id, section.matches])).toEqual([
         ['general', 2],
+        ['confirmations', 3],
         ['module.demo', 1],
       ]);
     });
@@ -277,7 +365,7 @@ describe('useSettingsModel', () => {
         model().search.change('the');
       });
       act(() => {
-        model().sections[1]?.open();
+        model().sections[2]?.open();
       });
 
       expect(model().search.query).toBe('the');
@@ -288,7 +376,7 @@ describe('useSettingsModel', () => {
       const { model } = screen();
 
       act(() => {
-        model().sections[1]?.open();
+        model().sections[2]?.open();
       });
       act(() => {
         model().search.change('lang');
@@ -302,7 +390,7 @@ describe('useSettingsModel', () => {
       const { model } = screen();
 
       act(() => {
-        model().sections[1]?.open();
+        model().sections[2]?.open();
       });
       act(() => {
         model().search.change('lang');
@@ -311,7 +399,7 @@ describe('useSettingsModel', () => {
         model().search.change('');
       });
 
-      expect(ids(model())).toEqual(['general', 'module.demo']);
+      expect(ids(model())).toEqual(['general', 'confirmations', 'module.demo']);
       expect(model().page?.id).toBe('general');
       expect(keys(model())).toEqual(['core.ui.theme', 'core.ui.locale']);
       expect(model().search.hint).toBeNull();
@@ -322,7 +410,7 @@ describe('useSettingsModel', () => {
       const { model } = screen();
 
       act(() => {
-        model().sections[1]?.open();
+        model().sections[2]?.open();
       });
       act(() => {
         model().search.change('xyz');

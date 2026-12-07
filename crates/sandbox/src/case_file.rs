@@ -1,5 +1,6 @@
 //! The case file: the cases of one feature, read from `<feature>.toml` and checked before anything is written.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -135,6 +136,27 @@ pub enum Step {
         /// The action's id, `<module>.<name>`.
         action: String,
     },
+    /// Answer the shown question.
+    Answer {
+        /// An `AnswerKey`'s kebab name: `confirm`, `cancel`, `replace`, ...; checked when the file is read.
+        answer: String,
+        /// The "for all" check box.
+        #[serde(default, rename = "for-all")]
+        for_all: bool,
+        /// The values by field id; a string for a text, a choice or a secret, a bool for a check box.
+        #[serde(default)]
+        values: BTreeMap<String, CaseValue>,
+    },
+}
+
+/// The value of one field in an `answer` step.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum CaseValue {
+    /// A text, a choice's option or a secret.
+    Text(String),
+    /// A check box.
+    Check(bool),
 }
 
 /// A panel.
@@ -289,6 +311,14 @@ pub enum CaseFileError {
         case: String,
         /// The link's path.
         path: String,
+    },
+    /// An `answer` step whose key is not an answer.
+    #[error("`{case}`: `{answer}` is not an answer")]
+    BadAnswer {
+        /// The case's name.
+        case: String,
+        /// The answer.
+        answer: String,
     },
     /// An expectation that does not say exactly one thing.
     #[error("`{case}`: the expectation of `{path}` must say one thing")]
@@ -515,6 +545,20 @@ mod tests {
         }
 
         #[test]
+        fn rejects_an_unknown_answer() {
+            let body = "[[case.step]]\ndo = \"answer\"\nanswer = \"maybe\"\n";
+            assert!(
+                matches!(refused(&one_case(body)), CaseFileError::BadAnswer { case, answer } if case == "one" && answer == "maybe")
+            );
+        }
+
+        #[test]
+        fn rejects_a_value_that_is_neither_a_string_nor_a_bool() {
+            let body = "[[case.step]]\ndo = \"answer\"\nanswer = \"confirm\"\nvalues = { n = 3 }\n";
+            assert!(matches!(refused(&one_case(body)), CaseFileError::Parse { .. }));
+        }
+
+        #[test]
         fn rejects_a_bad_feature_name_before_reading() {
             let error = CaseFile::read(Path::new("/nonexistent"), "../x").unwrap_err();
             assert!(matches!(error, CaseFileError::BadFeature { feature } if feature == "../x"));
@@ -677,6 +721,11 @@ panel = "right"
 do = "run"
 panel = "left"
 action = "demo.hello"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+for-all = true
+values = { name = "albums", open = true }
 [case.expect]
 "#;
             let steps = CaseFile::parse("demo", text).unwrap().cases[0].steps.clone();
@@ -689,8 +738,25 @@ action = "demo.hello"
                     Step::Select { panel: Side::Left, names: vec!["..".to_owned()] },
                     Step::Activate { panel: Side::Right },
                     Step::Run { panel: Side::Left, action: "demo.hello".to_owned() },
+                    Step::Answer {
+                        answer: "confirm".to_owned(),
+                        for_all: true,
+                        values: BTreeMap::from([
+                            ("name".to_owned(), CaseValue::Text("albums".to_owned())),
+                            ("open".to_owned(), CaseValue::Check(true)),
+                        ]),
+                    },
                 ]
             );
+        }
+
+        #[test]
+        fn reads_an_answer_with_values() {
+            let body = "[[case.step]]\ndo = \"answer\"\nanswer = \"cancel\"\n";
+            let text =
+                format!("feature = \"demo\"\n[[case]]\nname = \"a\"\nkind = \"positive\"\n{body}[case.expect]\n");
+            let steps = CaseFile::parse("demo", &text).unwrap().cases[0].steps.clone();
+            assert_eq!(steps, [Step::Answer { answer: "cancel".to_owned(), for_all: false, values: BTreeMap::new() }]);
         }
     }
 }

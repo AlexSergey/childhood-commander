@@ -1,6 +1,8 @@
 //! `EXPECTED.md`: the checklist of a run by hand, written from the case file.
 
-use crate::case_file::{Case, CaseFile, CaseKind, Expected, Side, Step};
+use std::collections::BTreeMap;
+
+use crate::case_file::{Case, CaseFile, CaseKind, CaseValue, Expected, Side, Step};
 
 /// The checklist of a run by hand: `EXPECTED.md`.
 pub fn checklist(case_file: &CaseFile) -> String {
@@ -53,7 +55,22 @@ fn step_line(step: &Step) -> String {
         }
         Step::Activate { panel } => format!("Make the {} panel active.", side(*panel)),
         Step::Run { panel, action } => format!("In the {} panel, run `{action}`.", side(*panel)),
+        Step::Answer { answer, for_all, values } => answer_line(answer, *for_all, values),
     }
+}
+
+fn answer_line(answer: &str, for_all: bool, values: &BTreeMap<String, CaseValue>) -> String {
+    let all = if for_all { " for all" } else { "" };
+    let values: Vec<String> = values
+        .iter()
+        .map(|(field, value)| match value {
+            CaseValue::Text(text) if text.is_empty() => format!("{field} left empty"),
+            CaseValue::Text(text) => format!("{field} `{text}`"),
+            CaseValue::Check(on) => format!("{field} `{on}`"),
+        })
+        .collect();
+    let with = if values.is_empty() { String::new() } else { format!(" with {}", values.join(", ")) };
+    format!("Answer `{answer}`{all}{with}.")
 }
 
 fn expected_line(expected: &Expected, negative: bool) -> Option<String> {
@@ -213,6 +230,18 @@ panel = "right"
 do = "run"
 panel = "left"
 action = "demo.peek"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+for-all = true
+values = { name = "albums", kind = "file", password = "canary-1f3e", open = true }
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "" }
+[[case.step]]
+do = "answer"
+answer = "cancel"
 [case.expect]
 [[case.expect.after]]
 path = "home/t"
@@ -243,6 +272,9 @@ absent = true
                 "  - In the left panel, select `a`, `b`.",
                 "  - Make the right panel active.",
                 "  - In the left panel, run `demo.peek`.",
+                "  - Answer `confirm` for all with kind `file`, name `albums`, open `true`, password `canary-1f3e`.",
+                "  - Answer `confirm` with name left empty.",
+                "  - Answer `cancel`.",
                 "  - `home/t` holds “x”.",
                 "  - `home/one` is 1 byte.",
                 "  - `home/big` is 2 147 483 648 bytes.",

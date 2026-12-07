@@ -63,11 +63,19 @@ impl Entry {
 /// The extension of a file name: the part after its last dot. A folder, a link, a name without a dot, a name whose only
 /// dot is the first character (`.zshrc`) and a name ending with a dot have none.
 pub fn extension_of(name: &str, kind: EntryKind) -> Option<&str> {
+    split_extension(name, kind).1
+}
+
+/// A name cut at its extension's dot: the stem (the whole name when there is no extension) and the extension, by the
+/// rule of `extension_of`, the one place that rule lives.
+pub(crate) fn split_extension(name: &str, kind: EntryKind) -> (&str, Option<&str>) {
     if kind != EntryKind::File {
-        return None;
+        return (name, None);
     }
-    let (stem, extension) = name.rsplit_once('.')?;
-    (!stem.is_empty() && !extension.is_empty()).then_some(extension)
+    match name.rsplit_once('.') {
+        Some((stem, extension)) if !stem.is_empty() && !extension.is_empty() => (stem, Some(extension)),
+        _ => (name, None),
+    }
 }
 
 /// Sorts entries the way a panel lists them by default: folders first, then everything else; within each group by
@@ -86,14 +94,24 @@ fn panel_order(left: &Entry, right: &Entry) -> Ordering {
 
 #[cfg(test)]
 mod tests {
-    use super::{Entry, EntryKind, sort_for_panel};
+    use super::{Entry, EntryKind, sort_for_panel, split_extension};
 
     fn names(entries: &[Entry]) -> Vec<&str> {
         entries.iter().map(|entry| entry.name.as_str()).collect()
     }
 
     mod negative {
-        use super::{Entry, EntryKind, names, sort_for_panel};
+        use super::{Entry, EntryKind, names, sort_for_panel, split_extension};
+
+        #[test]
+        fn a_name_without_an_extension_is_its_own_stem() {
+            for name in [".profile", "photo.", "README", "my.photos"] {
+                let kind = if name == "my.photos" { EntryKind::Folder } else { EntryKind::File };
+                assert_eq!(split_extension(name, kind), (name, None));
+            }
+            assert_eq!(split_extension("photo.jpg", EntryKind::Link), ("photo.jpg", None));
+        }
+
         use crate::entry::extension_of;
 
         #[test]
@@ -157,8 +175,14 @@ mod tests {
     mod positive {
         use proptest::prelude::*;
 
-        use super::{Entry, EntryKind, names, sort_for_panel};
+        use super::{Entry, EntryKind, names, sort_for_panel, split_extension};
         use crate::entry::extension_of;
+
+        #[test]
+        fn split_extension_cuts_at_the_last_dot() {
+            assert_eq!(split_extension("a.tar.gz", EntryKind::File), ("a.tar", Some("gz")));
+            assert_eq!(split_extension("photo.jpg", EntryKind::File), ("photo", Some("jpg")));
+        }
         use crate::size::Timestamp;
 
         #[test]

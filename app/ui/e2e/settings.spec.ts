@@ -84,7 +84,7 @@ test.describe('negative cases', () => {
 
     await expect(search(page)).toHaveValue('');
     await expect(search(page)).toBeFocused();
-    await expect(sections(page)).toHaveText(['General', 'Demo']);
+    await expect(sections(page)).toHaveText(['General', 'Confirmations', 'Demo']);
     await expect(region(page)).toBeVisible();
   });
 
@@ -297,8 +297,8 @@ test.describe('positive cases', () => {
   test('ArrowDown in the sections opens the module section', async ({ page }) => {
     await openBrowse(page, ANSWERS);
     await openSettings(page);
-    const general = sections(page).filter({ hasText: 'General' });
-    await general.focus();
+    const confirmations = sections(page).filter({ hasText: 'Confirmations' });
+    await confirmations.focus();
 
     await page.keyboard.press('ArrowDown');
 
@@ -337,7 +337,7 @@ test.describe('positive cases', () => {
     await expect(region(page)).toBeVisible();
     await expect(search(page)).toHaveValue('');
     await expect(search(page)).toBeFocused();
-    await expect(sections(page)).toHaveText(['General', 'Demo']);
+    await expect(sections(page)).toHaveText(['General', 'Confirmations', 'Demo']);
 
     await page.keyboard.press('Escape');
 
@@ -356,7 +356,7 @@ test.describe('positive cases', () => {
 
     await page.getByRole('button', { name: 'Clear the search' }).click();
 
-    await expect(sections(page)).toHaveText(['General', 'Demo']);
+    await expect(sections(page)).toHaveText(['General', 'Confirmations', 'Demo']);
     await expect(sections(page).first()).toHaveAttribute('aria-current', 'page');
   });
 
@@ -452,5 +452,25 @@ test.describe('positive cases', () => {
     await expect(region(page)).toContainText('The settings were saved by a newer version of the app');
 
     await expect(page).toHaveScreenshot(['modern', 'settings-read-only.png']);
+  });
+
+  test('the Confirmations section lists the always-asked questions', async ({ page }) => {
+    await openBrowse(page, ANSWERS);
+    await openSettings(page);
+    await sections(page).filter({ hasText: 'Confirmations' }).click();
+
+    const labels = [
+      'Before deleting permanently',
+      'When an item already exists',
+      'Before changing a locked or read-only item',
+    ];
+    for (const label of labels) {
+      const row = page.getByRole('group', { name: label });
+      await expect(row).toContainText('Always asked');
+      await expect(row.getByRole('switch')).toHaveCount(0);
+    }
+    await expect(region(page).getByRole('switch')).toHaveCount(4);
+
+    await expect(page).toHaveScreenshot(['modern', 'settings-confirmations.png']);
   });
 });

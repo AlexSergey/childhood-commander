@@ -82,6 +82,12 @@ catalog! {
     ERROR_SETTINGS_READ_ONLY = "core.error.settings-read-only";
     /// `CommandError::Internal`; also the reason of an action that failed inside the engine.
     ERROR_INTERNAL = "core.error.internal";
+    /// `CommandError::UnknownQuestion`; argument `question`.
+    ERROR_UNKNOWN_QUESTION = "core.error.unknown-question";
+    /// `CommandError::BadAnswer`.
+    ERROR_BAD_ANSWER = "core.error.bad-answer";
+    /// `CommandError::InvalidFields`.
+    ERROR_INVALID_FIELDS = "core.error.invalid-fields";
     /// `SourceError::NotFound`.
     SOURCE_NOT_FOUND = "core.source.not-found";
     /// `SourceError::NotAFolder`.
@@ -110,6 +116,10 @@ catalog! {
     SETTING_SECTION_PANELS_TITLE = "core.setting.section.panels.title";
     /// The description of the `Panels` settings section.
     SETTING_SECTION_PANELS_DESCRIPTION = "core.setting.section.panels.description";
+    /// The title of the `Confirmations` settings section.
+    SETTING_SECTION_CONFIRMATIONS_TITLE = "core.setting.section.confirmations.title";
+    /// The description of the `Confirmations` settings section.
+    SETTING_SECTION_CONFIRMATIONS_DESCRIPTION = "core.setting.section.confirmations.description";
     /// The title of the notice for `SettingsFile::Broken`.
     SETTING_FILE_BROKEN_TITLE = "core.setting.file.broken.title";
     /// The text of the notice for `SettingsFile::Broken`.
@@ -128,6 +138,132 @@ catalog! {
     ZONE_KIND_PHONE = "core.zone.kind.phone";
     /// The name of `ZoneKind::Remote`.
     ZONE_KIND_REMOTE = "core.zone.kind.remote";
+    /// The label of Cancel.
+    ANSWER_CANCEL_LABEL = "core.answer.cancel.label";
+    /// The label of the Trash delete's confirm.
+    ANSWER_TRASH_LABEL = "core.answer.trash.label";
+    /// The letter of the Trash delete's confirm.
+    ANSWER_TRASH_KEY = "core.answer.trash.key";
+    /// The label of the permanent delete's confirm.
+    ANSWER_DELETE_LABEL = "core.answer.delete.label";
+    /// The letter of the permanent delete's confirm.
+    ANSWER_DELETE_KEY = "core.answer.delete.key";
+    /// The title of the Trash delete's question (plural on `count`).
+    QUESTION_TRASH_TITLE = "core.question.trash.title";
+    /// The title of the permanent delete's question (plural on `count`).
+    QUESTION_DELETE_TITLE = "core.question.delete.title";
+    /// The danger of a permanent delete, said in words.
+    QUESTION_DELETE_DANGER = "core.question.delete.danger";
+    /// The total size of the items a question is about; argument `size`.
+    QUESTION_SIZE = "core.question.size";
+    /// The names a question left out; argument `count`.
+    QUESTION_MORE_NAMES = "core.question.more-names";
+    /// The label of a copy's confirm.
+    ANSWER_COPY_LABEL = "core.answer.copy.label";
+    /// The letter of a copy's confirm.
+    ANSWER_COPY_KEY = "core.answer.copy.key";
+    /// The label of a move's confirm.
+    ANSWER_MOVE_LABEL = "core.answer.move.label";
+    /// The letter of a move's confirm.
+    ANSWER_MOVE_KEY = "core.answer.move.key";
+    /// The title of the copy's question (plural on `count`).
+    QUESTION_COPY_TITLE = "core.question.copy.title";
+    /// The title of the move's question (plural on `count`).
+    QUESTION_MOVE_TITLE = "core.question.move.title";
+    /// The title of the question before a copy by dropping (plural on `count`).
+    QUESTION_DROP_COPY_TITLE = "core.question.drop-copy.title";
+    /// The title of the question before a move by dropping (plural on `count`).
+    QUESTION_DROP_MOVE_TITLE = "core.question.drop-move.title";
+    /// The label of Replace.
+    ANSWER_REPLACE_LABEL = "core.answer.replace.label";
+    /// The letter of Replace.
+    ANSWER_REPLACE_KEY = "core.answer.replace.key";
+    /// The label of Skip.
+    ANSWER_SKIP_LABEL = "core.answer.skip.label";
+    /// The letter of Skip.
+    ANSWER_SKIP_KEY = "core.answer.skip.key";
+    /// The label of Keep both.
+    ANSWER_KEEP_BOTH_LABEL = "core.answer.keep-both.label";
+    /// The letter of Keep both.
+    ANSWER_KEEP_BOTH_KEY = "core.answer.keep-both.key";
+    /// The label of Rename the existing.
+    ANSWER_RENAME_EXISTING_LABEL = "core.answer.rename-existing.label";
+    /// The letter of Rename the existing.
+    ANSWER_RENAME_EXISTING_KEY = "core.answer.rename-existing.key";
+    /// The label of Replace if older.
+    ANSWER_REPLACE_IF_OLDER_LABEL = "core.answer.replace-if-older.label";
+    /// The letter of Replace if older.
+    ANSWER_REPLACE_IF_OLDER_KEY = "core.answer.replace-if-older.key";
+    /// The label of Replace if the size differs.
+    ANSWER_REPLACE_IF_SIZE_DIFFERS_LABEL = "core.answer.replace-if-size-differs.label";
+    /// The letter of Replace if the size differs.
+    ANSWER_REPLACE_IF_SIZE_DIFFERS_KEY = "core.answer.replace-if-size-differs.key";
+    /// The label of Resume.
+    ANSWER_RESUME_LABEL = "core.answer.resume.label";
+    /// The letter of Resume.
+    ANSWER_RESUME_KEY = "core.answer.resume.key";
+    /// The label of Compare.
+    ANSWER_COMPARE_LABEL = "core.answer.compare.label";
+    /// The letter of Compare.
+    ANSWER_COMPARE_KEY = "core.answer.compare.key";
+    /// The label of Retry.
+    ANSWER_RETRY_LABEL = "core.answer.retry.label";
+    /// The letter of Retry.
+    ANSWER_RETRY_KEY = "core.answer.retry.key";
+    /// The label of Skip all.
+    ANSWER_SKIP_ALL_LABEL = "core.answer.skip-all.label";
+    /// The letter of Skip all.
+    ANSWER_SKIP_ALL_KEY = "core.answer.skip-all.key";
+    /// The label of the "for all" check box.
+    QUESTION_FOR_ALL_LABEL = "core.question.for-all.label";
+    /// The letter of the "for all" check box.
+    QUESTION_FOR_ALL_KEY = "core.question.for-all.key";
+    /// The title of a conflict question; argument `name`.
+    QUESTION_CONFLICT_TITLE = "core.question.conflict.title";
+    /// The title of an error question; argument `name`.
+    QUESTION_ERROR_TITLE = "core.question.error.title";
+    /// The title of a protected-item question; argument `name`.
+    QUESTION_PROTECTED_TITLE = "core.question.protected.title";
+    /// Why a protected item is protected: locked.
+    QUESTION_PROTECTED_WHY_LOCKED = "core.question.protected.why.locked";
+    /// Why a protected item is protected: read-only.
+    QUESTION_PROTECTED_WHY_READ_ONLY = "core.question.protected.why.read-only";
+    /// Why a protected item is protected: another user's.
+    QUESTION_PROTECTED_WHY_NOT_OWNER = "core.question.protected.why.not-owner";
+    /// A skip because the existing item is not older; argument `name`.
+    REPORT_SKIPPED_NOT_OLDER = "core.report.skipped.not-older";
+    /// A skip because a date is unknown; argument `name`.
+    REPORT_SKIPPED_DATE_UNKNOWN = "core.report.skipped.date-unknown";
+    /// A skip because the sizes are the same; argument `name`.
+    REPORT_SKIPPED_SAME_SIZE = "core.report.skipped.same-size";
+    /// A skip because a size is unknown; argument `name`.
+    REPORT_SKIPPED_SIZE_UNKNOWN = "core.report.skipped.size-unknown";
+    /// A skip because the existing file cannot be resumed; argument `name`.
+    REPORT_SKIPPED_NOT_RESUMABLE = "core.report.skipped.not-resumable";
+    /// A skip because the two items differ in kind; argument `name`.
+    REPORT_SKIPPED_KIND_DIFFERS = "core.report.skipped.kind-differs";
+    /// The settings screen's row for the permanent delete: its label.
+    CONFIRM_ALWAYS_PERMANENT_DELETE_LABEL = "core.confirm.always.permanent-delete.label";
+    /// Why a permanent delete is always asked.
+    CONFIRM_ALWAYS_PERMANENT_DELETE_REASON = "core.confirm.always.permanent-delete.reason";
+    /// The settings screen's row for a conflict: its label.
+    CONFIRM_ALWAYS_CONFLICT_LABEL = "core.confirm.always.conflict.label";
+    /// Why a conflict is always asked.
+    CONFIRM_ALWAYS_CONFLICT_REASON = "core.confirm.always.conflict.reason";
+    /// The settings screen's row for a protected item: its label.
+    CONFIRM_ALWAYS_PROTECTED_LABEL = "core.confirm.always.protected.label";
+    /// Why a protected item is always asked.
+    CONFIRM_ALWAYS_PROTECTED_REASON = "core.confirm.always.protected.reason";
+    /// A required field left empty.
+    FIELD_PROBLEM_EMPTY = "core.field.problem.empty";
+    /// A name holding `/` or NUL.
+    FIELD_PROBLEM_SLASH = "core.field.problem.slash";
+    /// A name that is `.` or `..`.
+    FIELD_PROBLEM_DOT_NAME = "core.field.problem.dot-name";
+    /// A name over 255 bytes.
+    FIELD_PROBLEM_TOO_LONG = "core.field.problem.too-long";
+    /// A name already in the folder; argument `name`.
+    FIELD_PROBLEM_TAKEN = "core.field.problem.taken";
 }
 
 /// A text with no arguments under a catalog key; add arguments with `Text::with`.

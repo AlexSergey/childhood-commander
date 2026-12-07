@@ -5,6 +5,7 @@ use ts_rs::TS;
 
 use crate::cancel::CancelToken;
 use crate::location::Location;
+use crate::questions::Questions;
 use crate::size::ByteSize;
 use crate::text::Text;
 use crate::texts;
@@ -55,7 +56,8 @@ impl Operation {
 }
 
 /// The Trash by default; a permanent delete is a separate, explicit choice.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "kebab-case")]
 pub enum DeleteMode {
     /// Move to the Trash.
     #[default]
@@ -66,12 +68,14 @@ pub enum DeleteMode {
 
 /// Executes an operation item by item, checking `cancel` between items.
 pub trait Operations: Send + Sync {
-    /// Runs `operation`, reporting to `progress`; stops between items when `cancel` is cancelled.
+    /// Runs `operation`, reporting to `progress`, asking through `questions`; stops between items when `cancel` is
+    /// cancelled.
     fn run(
         &self,
         operation: &Operation,
         cancel: &CancelToken,
         progress: &mut dyn ProgressSink,
+        questions: &dyn Questions,
     ) -> Result<OperationReport, OperationError>;
 }
 
@@ -191,6 +195,7 @@ mod tests {
     use super::*;
     use crate::ids::ZoneId;
     use crate::text::TextKey;
+    use crate::{Question, Reply, Unanswered};
     use std::path::PathBuf;
 
     fn at(path: &str) -> Location {
@@ -205,6 +210,15 @@ mod tests {
         Text::new(TextKey::new("core.operation.disk-full").unwrap())
     }
 
+    /// A questions port that is never answered.
+    struct NoQuestions;
+
+    impl Questions for NoQuestions {
+        fn ask(&self, _: Question) -> Result<Reply, Unanswered> {
+            Err(Unanswered::Cancelled)
+        }
+    }
+
     /// Proves the port is object safe.
     struct Fake(Result<OperationReport, OperationError>);
 
@@ -214,6 +228,7 @@ mod tests {
             _: &Operation,
             _: &CancelToken,
             progress: &mut dyn ProgressSink,
+            _: &dyn Questions,
         ) -> Result<OperationReport, OperationError> {
             progress.progress(OperationProgress {
                 items_done: 1,
@@ -259,6 +274,12 @@ mod tests {
 
     mod positive {
         use super::*;
+
+        #[test]
+        fn a_delete_mode_serializes_kebab_case() {
+            assert_eq!(serde_json::to_string(&DeleteMode::Trash).unwrap(), "\"trash\"");
+            assert_eq!(serde_json::to_string(&DeleteMode::Permanent).unwrap(), "\"permanent\"");
+        }
 
         #[test]
         fn a_copy_lists_every_source_then_the_destination() {
@@ -317,8 +338,8 @@ mod tests {
             let fake: Box<dyn Operations> = Box::new(Fake(Ok(report(1))));
             let mut sink: Vec<OperationProgress> = Vec::new();
             let operation = Operation::MakeFolder { parent: at("/p"), name: "x".to_owned() };
-            fake.run(&operation, &CancelToken::new(), &mut sink).unwrap();
-            fake.run(&operation, &CancelToken::new(), &mut sink).unwrap();
+            fake.run(&operation, &CancelToken::new(), &mut sink, &NoQuestions).unwrap();
+            fake.run(&operation, &CancelToken::new(), &mut sink, &NoQuestions).unwrap();
             assert_eq!(sink.len(), 2);
             assert_eq!(sink[0].items_done, 1);
         }

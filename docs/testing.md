@@ -4,14 +4,15 @@ What every part is tested with, and the bars it must pass. Set up by plan
 [001](./plans/001-repository-setup/readme.md), ported from the reference project's setup; this page grows with each
 plan that adds tests.
 
-Measured on 2026-12-07 at the last commit of plan [004](./plans/004-sandbox/readme.md): 817 Rust tests (26 of them
-in `commander-e2e`), Rust line coverage 96.9 % (regions 96.4 %, functions 94.6 %); 504 UI unit tests in 48 files,
-99.4 % lines, 95.2 % branches, 100 % functions, 99.5 % statements; 158 Playwright tests (79 tests in each of 2
-browsers); 85 tests of the repository scripts. At the end of plan [008](./plans/008-depth-and-settings/readme.md):
-625 Rust tests, 494 UI unit tests, 140 Playwright tests, 75 tests of the scripts; at the end of plan
-[003](./plans/003-base-ui/readme.md): 603 Rust tests, 375 UI unit tests, 84 Playwright tests, 75 tests of the scripts;
-at the end of plan [002](./plans/002-base-architecture/readme.md): 475 Rust tests, 178 UI unit tests, 24 Playwright
-tests, 74 tests of the scripts.
+Measured on 2026-12-07 at the last commit of plan [006](./plans/006-dialogs/readme.md): 1035 Rust tests (34 of them in
+`commander-e2e`), Rust line coverage 97.1 % (regions 96.7 %, functions 94.9 %); 609 UI unit tests in 53 files, 99.2 %
+lines, 94.6 % branches, 100 % functions, 99.3 % statements; 238 Playwright tests (119 tests in each of 2 browsers); 85
+tests of the repository scripts. At the end of plan [004](./plans/004-sandbox/readme.md): 817 Rust tests, 504 UI unit
+tests, 158 Playwright tests, 85 tests of the scripts; at the end of plan
+[008](./plans/008-depth-and-settings/readme.md): 625 Rust tests, 494 UI unit tests, 140 Playwright tests, 75 tests of
+the scripts; at the end of plan [003](./plans/003-base-ui/readme.md): 603 Rust tests, 375 UI unit tests, 84 Playwright
+tests, 75 tests of the scripts; at the end of plan [002](./plans/002-base-architecture/readme.md): 475 Rust tests, 178
+UI unit tests, 24 Playwright tests, 74 tests of the scripts.
 
 ## Bars
 
@@ -83,9 +84,14 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   - `MemorySettingsStore` — a `SettingsStore` in memory: `new()`, `with(settings)`, `failing_load(error)`,
     `failing_save(error)`, and `saved()` for every successful save.
   - `RecordingOperations` — an `Operations` that records what it runs and answers by script (a result, progress
-    steps, `held()`).
+    steps, `held()`); `asking(questions)` asks them through the port after its progress steps and before its gate (the
+    first one unanswered ends the run `Cancelled`), and `replies()` returns what they got.
+  - `ScriptedQuestions` — a `Questions` that answers by script, each answer checked as the engine checks it, and
+    records what was asked (`questions()`, `refused()`).
   - `ModuleHarness::new(&module, source, folder)` — runs a module's action on a fake folder (`cursor`, `select`,
-    `setting`, `clock`, then `run(name)`); `HarnessRun::report()` is a stable text of the outcomes for golden tests.
+    `setting`, `clock`, `answering(replies)`, then `run(name)`); `HarnessRun::report()` is a stable text of the
+    outcomes for golden tests. The action's questions get the `ScriptedReply`s given to `answering`, in order (without
+    them every question is `Cancelled`), and `HarnessRun.questions` holds every question it asked.
     `check_module(&module)` asserts the module contract (it calls the core's `ModuleDescriptor::check_texts`, the one
     the registry calls, and adds unused English keys and no actions); `run` itself refuses outcomes the engine would
     refuse (a text outside the module's namespace, a panel sent outside the source's root), by the core's
@@ -129,10 +135,15 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   screen: opened by the gear and `⌘,`, closed by Back and `Escape`, `Escape` clearing a query first, the focus given
   back, the panels as they were, the keys and `show_rows` held while it is open; the search, its marks and `Enter`; a
   read-only and a broken settings file; the 900 × 600 window) and `screens` (every screen in the new look: the main
-  window, its selection, its notice line, the dialogs and a running operation, empty, failed, loading, a folder of
-  100 000 entries the mock builds from the asked window, long names, the narrowest window; and, by computed styles,
-  nothing glowing under increased contrast with the focus ring still visible and nothing moving under reduced motion);
-  they share `e2e/open-browse.ts` and the settings fixtures of `e2e/fixtures/browse.ts`. The WebKit screenshots of
+  window, its selection, its notice line, every question in each state (`question-*.png`) and a running operation,
+  empty, failed, loading, a folder of 100 000 entries the mock builds from the asked window, long names, the
+  narrowest window; and, by computed styles, nothing glowing under increased contrast with the focus ring still
+  visible and nothing moving under reduced motion);
+  `questions` (the dialog by the keyboard alone, negative cases first: Enter on a permanent delete cancels, a letter in
+  a field types, ⌘ with a letter answers nothing, a second Enter sends nothing, Tab stays inside, no panel key reaches
+  the core; then Enter, Escape, each letter, "for all" and a refused field); they share `e2e/open-browse.ts`, the
+  settings fixtures of `e2e/fixtures/browse.ts` and the questions of `e2e/fixtures/questions.ts` (`holding()` in
+  `e2e/core-mock.ts` is an answer that never comes, so a test sees a question in flight). The WebKit screenshots of
   `screens`, `settings` and `demo` are the release's mockups ([`mockups/`](./mockups/README.md)). Screenshots live in
   `e2e/screenshots/<spec>/<theme>/<name>-<project>.png` (`demo.spec.ts/modern/`); the smoke spec, which draws no theme
   of its own, omits the theme's folder. At most 50 pixels may differ, which absorbs anti-aliasing, not a changed word.
@@ -173,6 +184,20 @@ Development only; the app never depends on it.
   command by each answer in turn); `app/ui/e2e/sandboxes.spec.ts` plays every case as a person would (a click, a
   double click, `Backspace`, `Space`, the action bar's button) and checks that what the core answered is on the screen.
   One set of cases for the core and the screen, with no TOML reader in Node.
+- **The `answer` step**: a step may answer the question the previous steps brought up: `do = "answer"`, `answer` (an
+  `AnswerKey`'s kebab name, `confirm`, `cancel`, `replace`, ...; any other name is refused when the file is read),
+  `for-all` (the "for all" check box) and `values` by field id. The runner types each value by the kind of the field
+  the shown question has (a string for a text, a choice or a secret, a bool for a check box; any other shape or an
+  unknown field fails the case) and sends it through `Engine::answer_question`. The step ends at the question's
+  `question-closed` for Cancel; otherwise at what follows it: the next question, a module's view, an action's failure
+  or an operation's end. A refused answer ends at once. The report holds the lines `question-asked` (id, kind, title,
+  the fields as `<id>:<kind>`, the answers with the default marked `*`), `question-closed` and a refusal with a line
+  per refused field (`refused invalid-fields name=core.field.problem.taken(name=Photos)`). A secret is written
+  `<secret>` in the report line (built from the shown question's field kinds, never from the raw map) and in the JSON
+  (every secret value of the step is replaced); a golden or report holding a value the case gave a secret field fails
+  the case. In the UI the answer is played by the keyboard: each field found by its label, a text typed after its text
+  was selected, a choice's option and a switch chosen with `Space`, then `Escape` for Cancel or `Enter` on the default
+  answer's button; a refusal leaves the dialog with `aria-invalid` and the problem under each refused field.
 - **The rule**: every module the app registers (`commander_app::module_ids()`) and every feature of the core with
   behaviour a person can try (`CORE_FEATURES` in `sandboxes.rs`, now `panels`) has its case file.
   `missing_case_files` lists the registered modules without one, `unknown_case_files` the case files of a feature that

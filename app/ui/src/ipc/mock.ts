@@ -1,7 +1,7 @@
 import { Channel } from '@tauri-apps/api/core';
 import { mockIPC } from '@tauri-apps/api/mocks';
 
-import type { Event, Refusal, Text } from './bindings.generated';
+import type { Event, FieldProblem, Refusal, Text } from './bindings.generated';
 
 import { type CommandKey, COMMANDS } from './commands';
 
@@ -62,9 +62,13 @@ export const pushEvents = (...events: readonly Event[]): void => {
   }
 };
 
-// For an answer that refuses: `updateSetting: () => refuse('unknown-setting')`.
-export const refuse = (code: string, text: Text = { args: {}, key: 'core.error.internal' }): never => {
-  const refusal: Refusal = { code, text };
+// For an answer that refuses: `updateSetting: () => refuse('unknown-setting')`; `fields` for `invalid-fields`.
+export const refuse = (
+  code: string,
+  text: Text = { args: {}, key: 'core.error.internal' },
+  fields: readonly FieldProblem[] = [],
+): never => {
+  const refusal: Refusal = { code, fields: [...fields], text };
 
   throw Object.assign(new Error(code), refusal);
 };

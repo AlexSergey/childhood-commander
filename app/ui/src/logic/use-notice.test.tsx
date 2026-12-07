@@ -22,6 +22,7 @@ describe('useNotice', () => {
       store.dispatch({
         refusal: {
           code: 'not-openable',
+          fields: [],
           text: { args: { count: { kind: 'count', value: 2 } }, key: 'core.files.count' },
         },
         type: 'command-refused',

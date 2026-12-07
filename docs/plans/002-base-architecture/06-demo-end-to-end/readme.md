@@ -80,4 +80,4 @@ app and in both e2e suites.
 - A name that is not valid UTF-8 gets a lossy name and a wrong path ([known
   issue](../../../known-issues/system-non-utf8-names.md), plan 005).
 - A test tying the UI's argument names to the Rust parameters
-  ([deferred](../../../deferred/ipc-argument-names-test.md)).
+  (deferred, done by plan 006).

@@ -13,8 +13,11 @@ descriptor (id, actions, settings, texts, locales) and `run`.
 A module may:
 
 - **read** through the ports it is handed in `ModuleContext` (folders, the clock, its own settings, the cancel token);
-- **show** a typed view (`out.show(ModuleView { .. })`: text, list, progress, confirm), made of texts, never of
-  strings;
+- **show** a typed view (`out.show(ModuleView { .. })`: text, list, progress), made of texts, never of strings; a
+  question is asked, not shown (the engine's question, not a view);
+- **ask** a form with `cx.ask(form_question(..))`: its own texts, the core's Cancel, the fields checked by the core
+  before the module sees the values, a secret read only by `expose` and never shown (a module asks only a form; the
+  engine asks every other question);
 - **request an operation as data** (`Outcome::Request`); the engine runs it, the module never does;
 - **navigate** a panel (`Outcome::Navigate`), inside the root of the panel's zone.
 
@@ -99,6 +102,7 @@ impl Module for <Module> {
         &self.descriptor
     }
 
+    // A module asks only a form: `cx.ask(form_question(..))`, see "The contract in short".
     fn run(
         &self,
         _action: &ActionId,
@@ -195,7 +199,8 @@ is neither a declared action's or setting's key nor listed in `TEXTS` as `Contra
 ### `fixtures/sandboxes/<id>.toml`
 
 The case file of a module `<id>`: `feature = "<id>"`, then the `[[case]]` tables, negatives first, each with its
-entries under `home/`, its steps (`run` with the action `<id>.<name>`) and its `[case.expect]`. Its golden report is
+entries under `home/`, its steps (`run` with the action `<id>.<name>`; a module that asks has `answer` steps that
+answer its questions, secrets written `<secret>` in the goldens) and its `[case.expect]`. Its golden report is
 `fixtures/sandboxes/golden/<id>.txt`, and what the core answered, for the UI's tests to play,
 `fixtures/sandboxes/golden/<id>.json`, both written by `UPDATE_GOLDEN=1 npm run test:e2e:core`; its test is a line in
 `sandboxes.rs`'s list of tested features; `npm run dev:sandbox -- <id>` tries it by hand. The rule and the runner:

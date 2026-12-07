@@ -1,4 +1,4 @@
-import type { Event, PanelView, Snapshot, Text } from '../../src/ipc/bindings.generated';
+import type { Event, PanelView, Snapshot } from '../../src/ipc/bindings.generated';
 
 import { browseSnapshot, DOCUMENTS, entry, HOME, NOTES, panelView, PHOTOS, README, text } from './browse';
 import { HUGE, hugeRow } from './huge-folder';
@@ -70,25 +70,6 @@ export const selection = (): Snapshot => {
     right: panelView({ cursor: NOTES.id, entries: [DOCUMENTS, PHOTOS, NOTES, README], zone: 2 }),
   });
 };
-
-const named = (value: string): Text => text('demo.peek.item', { name: { kind: 'text', value } });
-
-/** A confirmation the core asks, naming the items; a plain one has a primary button, a dangerous one a red one. */
-export const confirmation = (tone: 'danger' | 'normal'): Event => ({
-  content: {
-    body: {
-      confirm: text('demo.confirm.confirm'),
-      items: [named('Photos'), named('notes.txt')],
-      kind: 'confirm',
-      question: text('demo.confirm.question'),
-      tone,
-    },
-    title: text('demo.confirm.title'),
-  },
-  module: 'demo',
-  type: 'module-shows',
-  view: 8,
-});
 
 /** An operation three items into eight. */
 export const operationRunning: Event = {

@@ -4,6 +4,7 @@ import type { Event, PanelId, Snapshot } from './bindings.generated';
 
 import {
   activatePanel,
+  answerQuestion,
   cancelOperation,
   closeView,
   CommandRefused,
@@ -36,7 +37,20 @@ describe('ipc', () => {
       const failure = await openEntry(LEFT, 1).catch((error: unknown) => error);
 
       expect(failure).toBeInstanceOf(CommandRefused);
-      expect((failure as CommandRefused).refusal).toEqual({ code: 'not-found', text });
+      expect((failure as CommandRefused).refusal).toEqual({ code: 'not-found', fields: [], text });
+    });
+
+    it('gives a refusal without fields none', async () => {
+      const text = { args: {}, key: 'core.error.not-found' };
+      mockCore({
+        openEntry: () => {
+          throw Object.assign(new Error('not-found'), { code: 'not-found', text });
+        },
+      });
+
+      const failure = await openEntry(LEFT, 1).catch((error: unknown) => error);
+
+      expect((failure as CommandRefused).refusal).toEqual({ code: 'not-found', fields: [], text });
     });
 
     it('turns any other failure into an internal refusal', async () => {
@@ -61,9 +75,20 @@ describe('ipc', () => {
   });
 
   describe('positive cases', () => {
+    it('keeps the fields of a refusal', async () => {
+      const text = { args: {}, key: 'core.error.invalid-fields' };
+      const fields = [{ field: 'name', text: { args: {}, key: 'core.field.problem.empty' } }];
+      mockCore({ openEntry: () => refuse('invalid-fields', text, fields) });
+
+      const failure = await openEntry(LEFT, 1).catch((error: unknown) => error);
+
+      expect((failure as CommandRefused).refusal).toEqual({ code: 'invalid-fields', fields, text });
+    });
+
     it('sends each command under its Rust name with its arguments', async () => {
       mockCore({
         activatePanel: () => null,
+        answerQuestion: () => null,
         appInfo: () => ({ build: { kind: 'release' }, name: 'n', version: 'v' }),
         cancelOperation: () => null,
         closeView: () => null,
@@ -95,6 +120,7 @@ describe('ipc', () => {
       await runAction('demo.peek', LEFT);
       await closeView(5);
       await cancelOperation(6);
+      await answerQuestion(1, 'keep-both', true, []);
 
       expect(calls()).toEqual([
         { args: {}, command: COMMANDS.appInfo },
@@ -112,6 +138,7 @@ describe('ipc', () => {
         { args: { action: 'demo.peek', panel: LEFT }, command: COMMANDS.runAction },
         { args: { view: 5 }, command: COMMANDS.closeView },
         { args: { operation: 6 }, command: COMMANDS.cancelOperation },
+        { args: { answer: 'keep-both', forAll: true, id: 1, values: [] }, command: COMMANDS.answerQuestion },
       ]);
     });
 

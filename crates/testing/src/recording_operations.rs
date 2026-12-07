@@ -4,7 +4,8 @@ use std::fmt;
 use std::sync::{Arc, Mutex};
 
 use commander_core::{
-    CancelToken, Operation, OperationError, OperationProgress, OperationReport, Operations, ProgressSink,
+    CancelToken, Operation, OperationError, OperationProgress, OperationReport, Operations, ProgressSink, Question,
+    Questions, Reply,
 };
 
 use crate::gate::Gate;
@@ -15,6 +16,8 @@ pub struct RecordingOperations {
     recorded: Mutex<Vec<Operation>>,
     result: Result<OperationReport, OperationError>,
     steps: Vec<OperationProgress>,
+    questions: Vec<Question>,
+    replies: Mutex<Vec<Reply>>,
     gate: Option<Arc<Gate>>,
 }
 
@@ -37,6 +40,8 @@ impl RecordingOperations {
             recorded: Mutex::new(Vec::new()),
             result: Ok(OperationReport { items_done: 0, failures: Vec::new(), dry_run: false }),
             steps: Vec::new(),
+            questions: Vec::new(),
+            replies: Mutex::new(Vec::new()),
             gate: None,
         }
     }
@@ -55,6 +60,14 @@ impl RecordingOperations {
         self
     }
 
+    /// Asks `questions` in order through the port after the progress steps and before the gate; the first
+    /// `Unanswered` ends the run `Cancelled` with the report of the last step.
+    #[must_use]
+    pub fn asking(mut self, questions: Vec<Question>) -> Self {
+        self.questions = questions;
+        self
+    }
+
     /// Waits on the gate (or a cancel) before answering; a cancel answers `Cancelled` with the items of the last
     /// progress step as the report so far.
     pub fn held(mut self) -> (Self, Arc<Gate>) {
@@ -67,6 +80,17 @@ impl RecordingOperations {
     pub fn recorded(&self) -> Vec<Operation> {
         locked(&self.recorded).clone()
     }
+
+    /// The replies the asked questions got, in order.
+    pub fn replies(&self) -> Vec<Reply> {
+        locked(&self.replies).clone()
+    }
+
+    /// `Cancelled` with the items of the last progress step as the report so far.
+    fn cancelled(&self) -> OperationError {
+        let items_done = self.steps.last().map_or(0, |step| step.items_done);
+        OperationError::Cancelled { report: OperationReport { items_done, failures: Vec::new(), dry_run: false } }
+    }
 }
 
 impl Operations for RecordingOperations {
@@ -75,18 +99,20 @@ impl Operations for RecordingOperations {
         operation: &Operation,
         cancel: &CancelToken,
         progress: &mut dyn ProgressSink,
+        questions: &dyn Questions,
     ) -> Result<OperationReport, OperationError> {
         locked(&self.recorded).push(operation.clone());
         for step in &self.steps {
             progress.progress(*step);
         }
+        for question in &self.questions {
+            let reply = questions.ask(question.clone()).map_err(|_| self.cancelled())?;
+            locked(&self.replies).push(reply);
+        }
         if let Some(gate) = &self.gate
             && !gate.wait_or_cancel(cancel)
         {
-            let items_done = self.steps.last().map_or(0, |step| step.items_done);
-            return Err(OperationError::Cancelled {
-                report: OperationReport { items_done, failures: Vec::new(), dry_run: false },
-            });
+            return Err(self.cancelled());
         }
         self.result.clone()
     }
@@ -94,7 +120,12 @@ impl Operations for RecordingOperations {
 
 #[cfg(test)]
 mod tests {
-    use commander_core::{ByteSize, Location, Operation, OperationProgress, ZoneId};
+    use commander_core::{
+        ByteSize, ConflictPair, DeleteMode, EntryKind, ItemFacts, Location, Operation, OperationProgress, Prefix,
+        Question, ZoneId, conflict_question, delete_question,
+    };
+
+    use crate::ScriptedQuestions;
 
     fn make_folder() -> Operation {
         Operation::MakeFolder { parent: Location { zone: ZoneId::new(1), path: "/p".into() }, name: "x".to_owned() }
@@ -104,11 +135,40 @@ mod tests {
         OperationProgress { items_done, items_total: Some(3), bytes_done: ByteSize::new(0), bytes_total: None }
     }
 
+    /// A script that answers nothing.
+    fn unanswering() -> ScriptedQuestions {
+        ScriptedQuestions::new(Vec::new())
+    }
+
+    fn trash(count: u64) -> Question {
+        delete_question(DeleteMode::Trash, count, None, vec!["a".to_owned()])
+    }
+
+    /// Two folders named `a`: `KeepBoth`, `RenameExisting` and `Skip` are offered.
+    fn conflict() -> Question {
+        let folder = ItemFacts { name: "a".to_owned(), kind: EntryKind::Folder, size: None, modified: None };
+        conflict_question(
+            &ConflictPair { existing: folder.clone(), incoming: folder, prefix: Prefix::NotChecked },
+            false,
+        )
+    }
+
     mod negative {
         use commander_core::{CancelToken, OperationError, OperationReport, Operations};
 
-        use super::{make_folder, step};
+        use super::{make_folder, step, trash, unanswering};
         use crate::RecordingOperations;
+
+        #[test]
+        fn an_unanswered_question_ends_the_run_cancelled() {
+            let operations = RecordingOperations::new().with_progress(vec![step(2)]).asking(vec![trash(1)]);
+
+            let result = operations.run(&make_folder(), &CancelToken::new(), &mut Vec::new(), &unanswering());
+
+            let expected = OperationReport { items_done: 2, failures: Vec::new(), dry_run: false };
+            assert_eq!(result, Err(OperationError::Cancelled { report: expected }));
+            assert_eq!(operations.replies(), []);
+        }
 
         #[test]
         fn a_held_operation_ends_cancelled_when_cancelled() {
@@ -116,7 +176,7 @@ mod tests {
             let cancel = CancelToken::new();
             cancel.cancel();
 
-            let result = operations.run(&make_folder(), &cancel, &mut Vec::new());
+            let result = operations.run(&make_folder(), &cancel, &mut Vec::new(), &unanswering());
 
             let expected = OperationReport { items_done: 2, failures: Vec::new(), dry_run: false };
             assert_eq!(result, Err(OperationError::Cancelled { report: expected }));
@@ -127,7 +187,7 @@ mod tests {
             let operations = RecordingOperations::new().answering(Err(OperationError::Unavailable));
 
             for _ in 0..2 {
-                let result = operations.run(&make_folder(), &CancelToken::new(), &mut Vec::new());
+                let result = operations.run(&make_folder(), &CancelToken::new(), &mut Vec::new(), &unanswering());
                 assert_eq!(result, Err(OperationError::Unavailable));
             }
             assert_eq!(operations.recorded().len(), 2);
@@ -135,10 +195,26 @@ mod tests {
     }
 
     mod positive {
-        use commander_core::{CancelToken, OperationReport, Operations};
+        use commander_core::{AnswerKey, CancelToken, OperationReport, Operations};
 
-        use super::{make_folder, step};
-        use crate::RecordingOperations;
+        use super::{conflict, make_folder, step, trash, unanswering};
+        use crate::{RecordingOperations, ScriptedQuestions, ScriptedReply};
+
+        #[test]
+        fn asking_records_each_reply_in_order() {
+            let operations = RecordingOperations::new().asking(vec![conflict(), trash(1)]);
+            let script = ScriptedQuestions::new(vec![
+                ScriptedReply::key(AnswerKey::KeepBoth),
+                ScriptedReply::key(AnswerKey::Confirm),
+            ]);
+
+            let result = operations.run(&make_folder(), &CancelToken::new(), &mut Vec::new(), &script);
+
+            assert_eq!(result, Ok(OperationReport { items_done: 0, failures: Vec::new(), dry_run: false }));
+            assert_eq!(script.questions(), [conflict(), trash(1)]);
+            let answers: Vec<_> = operations.replies().iter().map(|reply| reply.answer).collect();
+            assert_eq!(answers, [AnswerKey::KeepBoth, AnswerKey::Confirm]);
+        }
 
         #[test]
         fn records_operations_and_sends_scripted_progress() {
@@ -147,7 +223,7 @@ mod tests {
                 RecordingOperations::new().answering(Ok(report.clone())).with_progress(vec![step(1), step(2)]);
             let mut progress = Vec::new();
 
-            let result = operations.run(&make_folder(), &CancelToken::new(), &mut progress);
+            let result = operations.run(&make_folder(), &CancelToken::new(), &mut progress, &unanswering());
 
             assert_eq!(result, Ok(report));
             assert_eq!(progress, [step(1), step(2)]);
@@ -159,7 +235,7 @@ mod tests {
             let (operations, gate) = RecordingOperations::new().held();
             gate.open();
 
-            let result = operations.run(&make_folder(), &CancelToken::new(), &mut Vec::new());
+            let result = operations.run(&make_folder(), &CancelToken::new(), &mut Vec::new(), &unanswering());
 
             assert_eq!(result, Ok(OperationReport { items_done: 0, failures: Vec::new(), dry_run: false }));
         }

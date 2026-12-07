@@ -22,13 +22,7 @@ describe('useModuleViews', () => {
 
       store.dispatch({
         content: {
-          body: {
-            confirm: text('demo.view.yes'),
-            items: [text('demo.view.item')],
-            kind: 'confirm',
-            question: text('demo.view.question'),
-            tone: 'danger',
-          },
+          body: { kind: 'text', text: text('demo.view.question') },
           title: text('demo.view.title'),
         },
         module: 'demo',
@@ -42,13 +36,7 @@ describe('useModuleViews', () => {
         [8, 'demo.view.title'],
         [7, 'demo.view.title'],
       ]);
-      expect(result.current[0]?.body).toMatchObject({
-        confirm: 'demo.view.yes',
-        items: ['demo.view.item'],
-        kind: 'confirm',
-        question: 'demo.view.question',
-        tone: 'danger',
-      });
+      expect(result.current[0]?.body).toEqual({ kind: 'text', text: 'demo.view.question' });
       expect(result.current[1]?.body).toEqual({ kind: 'text', text: 'demo.view.hello' });
     });
 

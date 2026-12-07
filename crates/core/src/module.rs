@@ -7,13 +7,17 @@ use ts_rs::TS;
 
 use crate::cancel::CancelToken;
 use crate::clock::Clock;
+use crate::form::Reply;
 use crate::ids::{ActionId, ModuleId};
 use crate::keymap::KeyChord;
 use crate::locale::Locale;
+use crate::question::Question;
+use crate::questions::{Questions, Unanswered};
 use crate::settings::{ModuleSettings, SettingDescriptor, SettingSection};
 use crate::source::{FolderSource, SourceError};
 use crate::target::Target;
 use crate::text::{Text, TextKey};
+use crate::texts::{MODULE_FAILED, core_text};
 use crate::view::Outcomes;
 
 /// A feature the engine drives.
@@ -256,6 +260,8 @@ pub struct ModuleContext<'a> {
     pub settings: &'a ModuleSettings,
     /// Cancelled when the user stops the action.
     pub cancel: &'a CancelToken,
+    /// Asks the user; the action waits for the answer.
+    pub questions: &'a dyn Questions,
 }
 
 impl<'a> ModuleContext<'a> {
@@ -265,8 +271,18 @@ impl<'a> ModuleContext<'a> {
         folders: &'a dyn FolderSource,
         settings: &'a ModuleSettings,
         cancel: &'a CancelToken,
+        questions: &'a dyn Questions,
     ) -> Self {
-        Self { clock, folders, settings, cancel }
+        Self { clock, folders, settings, cancel, questions }
+    }
+
+    /// Asks `question` (a form of the module's own texts) and waits for the answer. `Cancelled` and `ShutDown` →
+    /// `ModuleError::Cancelled`; `Refused` → `ModuleError::Failed` with the core's `MODULE_FAILED`.
+    pub fn ask(&self, question: Question) -> Result<Reply, ModuleError> {
+        self.questions.ask(question).map_err(|why| match why {
+            Unanswered::Cancelled | Unanswered::ShutDown => ModuleError::Cancelled,
+            Unanswered::Refused => ModuleError::Failed { reason: core_text(MODULE_FAILED) },
+        })
     }
 }
 
@@ -315,6 +331,27 @@ mod tests {
 
     fn toggle(key: &str) -> SettingDescriptor {
         SettingDescriptor::new(SettingKey::new(key).unwrap(), SettingKind::Toggle, SettingValue::Toggle(false)).unwrap()
+    }
+
+    /// A questions port that gives every question the same answer.
+    struct Answering(Result<Reply, Unanswered>);
+
+    impl Questions for Answering {
+        fn ask(&self, _: Question) -> Result<Reply, Unanswered> {
+            self.0.clone()
+        }
+    }
+
+    fn form() -> Question {
+        let text = |key: &str| Text::new(TextKey::new(key).unwrap());
+        crate::form::form_question(text("demo.form.title"), None, Vec::new(), text("demo.form.confirm")).unwrap()
+    }
+
+    /// What `ModuleContext::ask` returns when the port answers `answer`.
+    fn asked(answer: Result<Reply, Unanswered>) -> Result<Reply, ModuleError> {
+        let (settings, cancel, questions) = (ModuleSettings::default(), CancelToken::new(), Answering(answer));
+        let cx = ModuleContext::new(&positive::FixedClock, &positive::NoFolders, &settings, &cancel, &questions);
+        cx.ask(form())
     }
 
     fn demo(
@@ -377,6 +414,14 @@ mod tests {
         #[test]
         fn a_missing_translation_gives_none() {
             assert_eq!(Locales::new("{}").get(&Locale::parse("ru").unwrap()), None);
+        }
+
+        #[test]
+        fn a_refused_ask_fails_the_action() {
+            let Err(ModuleError::Failed { reason }) = asked(Err(Unanswered::Refused)) else {
+                unreachable!("a refused question fails the action")
+            };
+            assert_eq!(reason.key().as_str(), "core.module.failed");
         }
     }
 
@@ -456,7 +501,20 @@ mod tests {
             assert!(TextKey::new("core.action.text.invalid").is_ok());
         }
 
-        struct FixedClock;
+        #[test]
+        fn a_cancelled_or_shut_down_ask_cancels_the_action() {
+            for why in [Unanswered::Cancelled, Unanswered::ShutDown] {
+                assert!(matches!(asked(Err(why)), Err(ModuleError::Cancelled)), "{why:?}");
+            }
+        }
+
+        #[test]
+        fn ask_returns_the_reply() {
+            let reply = Reply { answer: crate::AnswerKey::Confirm, for_all: false, values: crate::Values::default() };
+            assert_eq!(asked(Ok(reply.clone())).unwrap(), reply);
+        }
+
+        pub(super) struct FixedClock;
 
         impl Clock for FixedClock {
             fn now(&self) -> Timestamp {
@@ -464,7 +522,7 @@ mod tests {
             }
         }
 
-        struct NoFolders;
+        pub(super) struct NoFolders;
 
         impl FolderSource for NoFolders {
             fn capabilities(&self) -> crate::source::Capabilities {
@@ -526,7 +584,8 @@ mod tests {
                 Target { panel: PanelId::Left, folder: folder.clone(), cursor: Some(cursor), selected: vec![] };
             let settings = ModuleSettings::default();
             let cancel = CancelToken::new();
-            let cx = ModuleContext::new(&FixedClock, &NoFolders, &settings, &cancel);
+            let questions = Answering(Err(Unanswered::Cancelled));
+            let cx = ModuleContext::new(&FixedClock, &NoFolders, &settings, &cancel, &questions);
             let mut out: Vec<Outcome> = Vec::new();
 
             let action_id = module.descriptor().actions()[0].id.clone();

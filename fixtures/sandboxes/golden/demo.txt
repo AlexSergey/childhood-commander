@@ -6,7 +6,43 @@ case 1 negative: a peek at a file shows that it is not a folder and changes noth
     module-shows view=1 module=demo title=demo.peek.title(name=notes.txt) body=text demo.peek.not-a-folder()
   tree unchanged
   after home/notes.txt text "notes": ok
-case 2 positive: a peek lists a folder's entries with their sizes
+case 2 negative: an empty name is refused under its field and nothing is shown
+  step 1 run left demo.ask
+    question-asked id=1 kind=form title=demo.ask.title() fields=[name:text kind:choice password:secret open:check] answers=[confirm* cancel]
+  step 2 answer confirm name=
+    refused invalid-fields name=core.field.problem.empty()
+  tree unchanged
+  after home/notes.txt text "notes": ok
+case 3 negative: a taken name is refused, case ignored
+  step 1 run left demo.ask
+    question-asked id=1 kind=form title=demo.ask.title() fields=[name:text kind:choice password:secret open:check] answers=[confirm* cancel]
+  step 2 answer confirm name=Photos
+    refused invalid-fields name=core.field.problem.taken(name=Photos)
+  tree unchanged
+  after home/photos folder: ok
+case 4 negative: a name with a slash is refused
+  step 1 run left demo.ask
+    question-asked id=1 kind=form title=demo.ask.title() fields=[name:text kind:choice password:secret open:check] answers=[confirm* cancel]
+  step 2 answer confirm name=a/b
+    refused invalid-fields name=core.field.problem.slash()
+  tree unchanged
+  after home/notes.txt text "notes": ok
+case 5 negative: Cancel ends the form with nothing shown
+  step 1 run left demo.ask
+    question-asked id=1 kind=form title=demo.ask.title() fields=[name:text kind:choice password:secret open:check] answers=[confirm* cancel]
+  step 2 answer cancel
+    question-closed id=1
+  tree unchanged
+  after home/notes.txt text "notes": ok
+case 6 positive: a valid form shows its values but never the password
+  step 1 run left demo.ask
+    question-asked id=1 kind=form title=demo.ask.title() fields=[name:text kind:choice password:secret open:check] answers=[confirm* cancel]
+  step 2 answer confirm name=albums kind=file password=<secret> open=true
+    question-closed id=1
+    module-shows view=1 module=demo title=demo.ask.title() body=list [demo.ask.result.name(name=albums) | demo.ask.result.kind.file() | demo.ask.result.password.given() | demo.ask.result.open.on()]
+  tree unchanged
+  after home/notes.txt text "notes": ok
+case 7 positive: a peek lists a folder's entries with their sizes
   step 1 cursor left photos
     panel-changed panel=Left folder=/home total=4 rows=0..4 [.. .. notes.txt] cursor=photos@2 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
   step 2 run left demo.peek

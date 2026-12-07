@@ -6,6 +6,7 @@ use crate::dictionary::{Dictionary, DictionaryError};
 use crate::ids::ModuleId;
 use crate::locale::Locale;
 use crate::module::ModuleDescriptor;
+use crate::question::{Question, QuestionBody};
 use crate::text::Text;
 use crate::texts::{TranslationProblem, check_translation};
 use crate::view::{ModuleView, Outcome, ViewBody};
@@ -80,6 +81,13 @@ pub fn is_own_text(module: &ModuleId, text: &Text) -> bool {
     text.key().namespace() == module.as_str()
 }
 
+/// Whether `module` may ask `question`: only a form whose texts are all its own. A module never asks the core's
+/// questions (a delete, a conflict, an error) nor speaks in another namespace; the engine refuses anything else.
+pub fn module_may_ask(module: &ModuleId, question: &Question) -> bool {
+    matches!(question.body(), QuestionBody::Form)
+        && question.own_texts().into_iter().all(|text| is_own_text(module, text))
+}
+
 /// The texts of `outcome` that are outside `module`'s namespace; empty when the module speaks for itself. Only a
 /// shown view carries texts.
 pub fn foreign_texts<'a>(module: &ModuleId, outcome: &'a Outcome) -> Vec<&'a Text> {
@@ -101,11 +109,6 @@ fn view_texts(view: &ModuleView) -> Vec<&Text> {
         ViewBody::Text { text } => texts.push(text),
         ViewBody::List { items } => texts.extend(items.iter().map(|item| &item.text)),
         ViewBody::Progress(progress) => texts.push(&progress.label),
-        ViewBody::Confirm(confirm) => {
-            texts.push(&confirm.question);
-            texts.extend(&confirm.items);
-            texts.push(&confirm.confirm);
-        }
     }
     texts
 }
@@ -113,8 +116,11 @@ fn view_texts(view: &ModuleView) -> Vec<&Text> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::form::{Field, FieldId, FieldKind, Selection, TextRule, form_question};
     use crate::ids::ActionId;
     use crate::module::{ActionDescriptor, Applies, Locales};
+    use crate::operation::DeleteMode;
+    use crate::question::delete_question;
     use crate::text::TextKey;
     use crate::view::ListItem;
 
@@ -142,8 +148,37 @@ mod tests {
         Outcome::Show(ModuleView { title: text.clone(), body: ViewBody::List { items: vec![ListItem { text }] } })
     }
 
+    fn text(key: &str) -> Text {
+        Text::new(TextKey::new(key).unwrap())
+    }
+
+    /// A form titled `title` with one text field labelled `label`.
+    fn form(title: &str, label: &str) -> Question {
+        let kind = FieldKind::Text {
+            value: String::new(),
+            placeholder: None,
+            select: Selection::End,
+            rule: TextRule::Required,
+        };
+        let field = Field { id: FieldId::new("name").unwrap(), label: text(label), hint: None, kind };
+        form_question(text(title), None, vec![field], text("demo.form.confirm")).unwrap()
+    }
+
     mod negative {
         use super::*;
+
+        #[test]
+        fn a_module_may_not_ask_the_cores_question_or_a_form_in_other_texts() {
+            let module = ModuleId::new("demo").unwrap();
+            let names = vec!["a.txt".to_owned()];
+            for mode in [DeleteMode::Trash, DeleteMode::Permanent] {
+                assert!(!module_may_ask(&module, &delete_question(mode, 1, None, names.clone())), "{mode:?}");
+            }
+            for (title, label) in [("other.form.title", "demo.form.label"), ("demo.form.title", "core.error.internal")]
+            {
+                assert!(!module_may_ask(&module, &form(title, label)), "{title} {label}");
+            }
+        }
 
         #[test]
         fn a_shown_text_of_another_module_or_of_the_core_is_foreign() {
@@ -227,6 +262,12 @@ mod tests {
             let module = ModuleId::new("demo").unwrap();
             assert_eq!(foreign_texts(&module, &shown("demo.view.title")), Vec::<&Text>::new());
             assert!(is_inside(Path::new("/zone/a/b"), Path::new("/zone")));
+        }
+
+        #[test]
+        fn a_module_may_ask_a_form_in_its_own_texts() {
+            let module = ModuleId::new("demo").unwrap();
+            assert!(module_may_ask(&module, &form("demo.form.title", "demo.form.label")));
         }
 
         #[test]
