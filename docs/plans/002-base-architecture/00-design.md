@@ -34,7 +34,7 @@ look at how the reference project does it, something like that."
 - Real features: listing real folders, file operations, the viewer, search — each a plan of its own on these
   contracts.
 - A second theme: the three themes the user plans come when the app is stable (idea
-  [Themes](../../ideas/themes.md)). This plan builds the kit contract, the modern kit's first components and a
+  [Themes](../025-appearance/00-design.md)). This plan builds the kit contract, the modern kit's first components and a
   test-only second kit that proves the swap.
 - A second language (idea [More languages](../../ideas/more-languages.md)).
 - Key bindings beyond the contract: a module declares its actions; the default keymap and its settings are a plan of
@@ -91,7 +91,7 @@ pub struct Space { free: ByteSize, total: ByteSize }
 ```
 
 - **Each zone is one `FolderSource`** (below): the local disk and every mounted volume through `commander-system`, a
-  phone through its own source (idea [Android phones as folders](../../ideas/android-devices.md)), a server through a
+  phone through its own source (plan [023](../023-android-devices/00-design.md)), a server through a
   remote source. A panel shows one zone at a time; the two panels may show the same zone or two different ones.
 - **The core keeps the list**: a `Zones` port in the core reports what is connected (the system's volume events in
   `commander-system`, a phone watcher later), the engine turns it into `ZonesChanged { zones }` events; the UI only
@@ -168,8 +168,8 @@ pub struct ModuleContext<'a> { clock: &'a dyn Clock, folders: &'a dyn FolderSour
 | `SettingsStore`| `commander-store`                              | in memory                       |
 | `Operations`   | `commander-operations`                         | a recording fake                |
 
-`FolderSource` is the seam later plans use for an archive, an Android phone (idea
-[Android phones as folders](../../ideas/android-devices.md), the user's most important one) or another place shown as a
+`FolderSource` is the seam later plans use for an archive, an Android phone (plan
+[Android phones as folders](../023-android-devices/00-design.md), the user's most important idea) or another place shown as a
 folder: one more implementation, no change to the panels. So the port is shaped for them from the start: a source
 states its **capabilities** (rename, partial writes, keeps dates, has a Trash) and the operations and dialogs follow
 them; a listing may be **slow** (streamed in pages, cancellable) and a source may **disappear** (a phone unplugged),
@@ -274,8 +274,8 @@ app/ui/src/
 
 ## Ideas this touches
 
-[Themes](../../ideas/themes.md) (this plan lays the kit), [More languages](../../ideas/more-languages.md) (this plan
-lays the dictionaries), [Android phones as folders](../../ideas/android-devices.md) (the shape of `FolderSource`).
+[Themes](../025-appearance/00-design.md) (this plan lays the kit), [More languages](../../ideas/more-languages.md) (this plan
+lays the dictionaries), [Android phones as folders](../023-android-devices/00-design.md) (the shape of `FolderSource`).
 
 ## Open questions
 

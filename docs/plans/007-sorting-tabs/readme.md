@@ -2,6 +2,8 @@
 
 **Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-06 · **Modules:** core, engine, ui, store, docs
 
+**Updated:** 2026-12-07 — additions from the feature catalogue.
+
 ## Goal
 
 The column headers of a panel are tabs that sort it by name, extension, size or date, reversed on a second click; the

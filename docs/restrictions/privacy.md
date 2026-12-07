@@ -6,7 +6,7 @@ A file manager sees every folder the user opens. These rules keep what it sees o
 
 - **Rule:** the app never goes to the network on its own: no telemetry, no analytics, no crash upload, no update
   check, no remote configuration, fonts or images. It connects only to a place the user set up and opened — a server
-  zone such as FTP (idea [Connecting places](../ideas/connections.md)) — only while the user works with it, never in
+  zone such as FTP (plan [022](../plans/022-connections/00-design.md)) — only while the user works with it, never in
   the background.
 - **Why:** the user's decision of 2026-12-04: "the app does not go to the network by itself, only if the user set it
   up". A file manager sees every folder the user opens; nothing of it leaves the Mac unless the user sends it to a

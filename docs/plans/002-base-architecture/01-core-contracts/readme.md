@@ -36,7 +36,7 @@ the plan's conclusions.
 3. **The default keymap is data in the core** (`default_keymap()`, `KeyBinding`, `KeyCommand`): the acceptance starts
    from a key press, and the design keeps key bindings out of the UI's logic. It holds the few browsing keys and the
    modules' declared default keys; the keymap's settings and the hotkeys module stay later (idea
-   [Hotkeys](../../../ideas/hotkeys.md)).
+   [Hotkeys](../../021-commands/00-design.md)).
 4. **A zone is identified by the port with a stable `ZoneKey`** (its mount point or device id), and the engine gives it
    the session-scoped `ZoneId` the design names; the port's `watch` takes a callback that only says "the list
    changed", and the engine reads the list again.

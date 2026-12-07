@@ -3,6 +3,8 @@
 **Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** operations, core, engine, system,
 modules, testing, sandbox, app, ui, docs
 
+**Updated:** 2026-12-07 — additions from the feature catalogue.
+
 ## Intent
 
 The user's task (translated): "Draft plan 005: the first modules of operations — creating folders, copying, moving,
@@ -19,11 +21,32 @@ deleting."
    file, the time left), can be cancelled and ends in a defined state with a report.
 4. **Every case tested in the sandbox** (plan [004](../004-sandbox/readme.md)) before anything runs on a real disk.
 
+Added on 2026-12-07 from the feature catalogue:
+
+5. **A new empty file** (Shift+F4 in the classic layout): asks for the name, creates the file empty in the active
+   panel's folder and puts the cursor on it. Opening it in the editor is plan
+   [014](../014-editor-and-text-compare/00-design.md)'s; until then the file is only created.
+6. **Copy under a new name in the same folder** (Shift+F5 in the classic layout): the copy dialog opens with the
+   destination set to the entry's own folder and its name selected for editing.
+7. **Copy or move only the files matching a mask**: an option of the copy and move dialog, "Only files matching",
+   `*` by default.
+8. **What a copy keeps**: the dates (modified and created), the permissions, the owner when the user may set it, the
+   ACLs, the extended attributes and with them the Finder tags and the quarantine mark. What a destination cannot
+   keep (a volume without extended attributes, an owner the user may not set) is reported per item, never silently
+   dropped.
+9. **Verify the copy after writing**: an option of the copy and move dialog, off by default, that compares the hash
+   of each written file with its source's.
+
 ## Non-goals
 
 - The dialogs' design (plan [006](../006-dialogs/readme.md)): this plan uses its confirmation and its conflict
   question.
-- Queues of operations, background operations while browsing other folders, copying to a remote place, archives.
+- Queues of operations, background operations while browsing other folders, resuming an interrupted operation, the
+  journal: plan [020](../020-background-operations/00-design.md).
+- Copying to a remote place: plan [022](../022-connections/00-design.md); archives: plan
+  [016](../016-archives/00-design.md).
+- Creating symbolic links and Finder aliases: plan [018](../018-properties-and-columns/00-design.md).
+- Choosing and saving the selection: plan [009](../009-selection-and-folder-sizes/00-design.md).
 
 ## Design
 
@@ -52,6 +75,30 @@ deleting."
    after the copy is verified.
 5. Progress events; cancel stops between items (inside a big file at the next block) and reports what was done.
 
+### The additions of 2026-12-07
+
+- **`Operation` grows** (`crates/core/src/operation.rs`): `MakeFile { parent, name }`; `Copy` and `Move` take a
+  `Destination` instead of a bare folder — `Into(Location)` (a folder, the names kept) or `As { folder, name }` (one
+  item under a new name; rename is `Move` with `As` in the same folder) — and `CopyOptions { only: Option<NamePattern>,
+  verify: bool }`.
+- **A new file** is created with `O_CREAT | O_EXCL`: an existing item of that name is never replaced, the name dialog
+  of plan 006 says the name is taken. The name is checked by the core like a folder's.
+- **The mask** (`NamePattern` in `commander-core`, no IO, its syntax set by plan
+  [017](../017-compare-sync-and-file-tools/00-design.md)): masks with `*` and `?`, `;` between masks, those after `|`
+  excluding, a trailing `/` for folders only, a mask without wildcards matching part of a name; case ignored, as the
+  file system is. One parser serves this option, the selection of plan 009 and the search of plan 012. Under a mask, folders are walked and only the
+  matching files copied; a folder that would end up empty is not created. The plan step counts only what matches.
+- **Keeping the metadata**: within an APFS volume `clonefile`; otherwise `copyfile` with its "all" flags (data,
+  permissions and ACLs, extended attributes, dates), both behind a port of `commander-macos`. After each item the
+  executor reads back what was kept; a difference becomes a `Kept::Partly { lost: Vec<Metadata> }` line of the report
+  (`Metadata`: dates, permissions, owner, acl, extended attributes, tags), worded by the core.
+- **Verify**: after a file is written and before it is renamed into place, the executor hashes the source and the
+  written file (BLAKE3, a dependency of `commander-operations`, recorded in `docs/dependencies.md` when built) and
+  reads the written one past the system's cache (`F_NOCACHE`, through `commander-macos`), so the check reads the
+  disk, not memory. A mismatch leaves the temporary file removed, the real name untouched and the item failed in the
+  report. Without the option, a copy is checked by its size and the metadata read back; a move across volumes deletes
+  its source only after that check (and the hash, when asked).
+
 ### Safety, checked by tests
 
 - A delete acts only on the entries the plan listed and the user confirmed; an entry that appeared since is not part
@@ -76,8 +123,26 @@ The user's answers of 2026-12-04 (the recommended ones, and one addition on plan
 2. **Plan 006 is built before plan 005**, so 005 never ships a temporary dialog; the priority list orders them so.
 3. **Instant copies on APFS** (`clonefile`), as Finder does.
 
+The user's answers of 2026-12-07 (the recommended ones, on the user's instruction "take the recommended decisions"):
+
+4. **A new empty file in this plan** (Shift+F4), created and selected; the editor comes with plan 014.
+5. **Copy under a new name** (Shift+F5) is the copy dialog with the destination in the same folder, not a separate
+   action; `Destination::As` serves it and rename alike.
+6. **Copy or move by mask** is an option of the copy and move dialog, with the one `NamePattern` of the core; empty folders
+   are not created.
+7. **Everything the system lets a copy keep is kept** (dates, permissions, owner, ACLs, extended attributes, Finder
+   tags, the quarantine mark), and what was lost is reported per item.
+8. **Verify by hash is an option, off by default**, reading the written file from the disk, not the cache.
+9. **The queue, background operations, resume and the journal are plan 020**; this plan keeps one operation at a
+   time.
+10. **Symbolic links and aliases are created by plan 018**; this plan only copies, moves and deletes them as
+    themselves.
+
 ## Agent's calls (to check)
 
 1. Rename is a move within a folder (Shift+F6 in the classic layout), in this plan.
 2. A permanent delete is offered only with an explicit modifier (Shift+Delete or Shift+F8) and its own confirmation.
 3. The report after an operation lists what failed and why, with the core's texts; nothing is retried silently.
+4. BLAKE3 for the verify: the fastest of the permissive hashes; plan 017's checksum files may add others.
+5. The quarantine mark is kept on a copy (as Finder does), so a downloaded file stays checked by Gatekeeper.
+6. The access date is not kept: reading the source already changes it.

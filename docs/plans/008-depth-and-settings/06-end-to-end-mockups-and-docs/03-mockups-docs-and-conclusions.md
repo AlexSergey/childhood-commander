@@ -35,7 +35,7 @@ settings-read-only,empty-folder,failed-folder,loading,huge-folder-middle,long-na
   steps, the counts of tests.
 - `docs/ideas/themes.md`, `docs/ideas/file-list-colour-schemes.md` — the depth tokens a theme or a scheme sets (the
   sheen, the elevation triplets, the `--list-*` group with `--list-row-hover` and `--list-cursor-glow`);
-  `docs/ideas/hotkeys.md` — its settings get a section of the settings screen.
+  `docs/plans/021-commands/00-design.md` — its settings get a section of the settings screen.
 - `docs/hacks/`, `docs/known-issues/`, `docs/deferred/` — a file and a row for each shortcut, defect or postponed
   item the plans' notes name; none if none.
 - `docs/plans/008-depth-and-settings/0{1..6}-*/readme.md` — each plan's "Conclusions" (built, decided, left for

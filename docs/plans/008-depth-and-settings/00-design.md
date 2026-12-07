@@ -38,10 +38,10 @@ rows, each row a label, a description and a control.
 - New settings: this plan lists the theme and the language, as today; the divider stays hidden. A setting to hide
   hidden files, a Reset per row (the core would send each setting's default), and a "reset all" come with the plans
   that need them.
-- Other themes and the file list's colour schemes (ideas [Themes](../../ideas/themes.md),
-  [Colour schemes for the file list](../../ideas/file-list-colour-schemes.md)): this plan restyles the `modern` kit
+- Other themes and the file list's colour schemes (ideas [Themes](../025-appearance/00-design.md),
+  [Colour schemes for the file list](../025-appearance/00-design.md)): this plan restyles the `modern` kit
   only; the `--list-*` group stays the one place a scheme will replace.
-- The hotkeys module (idea [Hotkeys](../../ideas/hotkeys.md)): no key is rebound; the keys of the settings screen are
+- The hotkeys module (idea [Hotkeys](../021-commands/00-design.md)): no key is rebound; the keys of the settings screen are
   the screen's own, as a dialog's are.
 - A number or a folder list on the settings screen (no shown setting has that kind yet), motion modes chosen in the
   settings, the reference project's noise texture, vibrancy or a transparent window.
@@ -643,9 +643,9 @@ control's segment, the current section, a pressed icon button use primary or sec
 ### Docs changed by the plan
 
 `docs/architecture/README.md` (the kit's `SettingsScreen`, the settings view's sections, descriptions and notice);
-`docs/mockups/README.md`; ideas [Themes](../../ideas/themes.md) and
-[Colour schemes for the file list](../../ideas/file-list-colour-schemes.md) (the depth tokens a theme or a scheme
-sets) and [Hotkeys](../../ideas/hotkeys.md) (its settings get a section); `docs/testing.md` if the e2e list there
+`docs/mockups/README.md`; ideas [Themes](../025-appearance/00-design.md) and
+[Colour schemes for the file list](../025-appearance/00-design.md) (the depth tokens a theme or a scheme
+sets) and [Hotkeys](../021-commands/00-design.md) (its settings get a section); `docs/testing.md` if the e2e list there
 names the settings sheet.
 
 ### Dependencies

@@ -5,7 +5,7 @@
 ## Problem
 
 A wrong move, rename or delete cannot be taken back from the app (the user, 2026-12-06, from the survey of the menus:
-[the menu bar](./app-menu.md)).
+[the menu bar](../plans/021-commands/00-design.md)).
 
 ## Direction
 
@@ -17,5 +17,7 @@ A wrong move, rename or delete cannot be taken back from the app (the user, 2026
   single deletion point ([`../restrictions/deletion-safety.md`](../restrictions/deletion-safety.md)).
 - **A journal in the core** of the last operations (what, where from, where to), kept for the session or a bounded
   time; Redo after Undo.
+- Plan [020](../plans/020-background-operations/00-design.md)'s journal of operations is its base: it already records
+  what an undo needs (old and new paths, the place in the Trash, the created copies, what was replaced).
 - Open: how long the journal lives and whether it survives a restart; undo across volumes (a move that was a copy and
-  a delete); multi-rename as one step ([multi-rename](./multi-rename.md)).
+  a delete); multi-rename as one step ([multi-rename](../plans/015-multi-rename/00-design.md)).

@@ -28,8 +28,8 @@ app's settings (in the reference project's style)."
 - Any operation on files (plan [005](../005-first-operations/readme.md)), dialogs (plan
   [006](../006-dialogs/readme.md)), sorting by the column tabs (plan [007](../007-sorting-tabs/readme.md): this plan
   draws the headers in a fixed order, folders first, by name).
-- The other themes (idea [Themes](../../ideas/themes.md)) and the keymap module (idea
-  [Hotkeys](../../ideas/hotkeys.md)): this plan binds the few keys it needs in the core's default keymap.
+- The other themes (idea [Themes](../025-appearance/00-design.md)) and the keymap module (idea
+  [Hotkeys](../021-commands/00-design.md)): this plan binds the few keys it needs in the core's default keymap.
 
 ## Design
 
@@ -295,7 +295,7 @@ ThemeKit + SettingsSheet: ComponentType<SettingsSheetProps>
 - **The tokens**, in `themes/modern/tokens/`: `primitive.css` (the only colour values: a graphite scale and the iris
   accent scale of the reference project's palette, state colours), `semantic.css` (`--surface-*`, `--border-*`,
   `--text-*`, `--accent-*`, `--focus-ring`, elevations e1–e3 with the 1 px top highlight, and a `--list-*` group for
-  the file list alone, so a colour scheme of the file list ([idea](../../ideas/file-list-colour-schemes.md)) can
+  the file list alone, so a colour scheme of the file list ([idea](../025-appearance/00-design.md)) can
   replace it later), `motion.css` (durations, easings; reduced under `prefers-reduced-motion`), and
   `themes/modern/base/typography.css` (system fonts, a 13 px root, tabular figures). All under `[data-theme='modern']`;
   `prefers-contrast: more` strengthens the borders and drops the glows.

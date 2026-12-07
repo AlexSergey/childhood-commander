@@ -49,3 +49,20 @@ order is set when they are approved.
 | 006 | [Dialogs: confirmations and conflicts](./006-dialogs/readme.md)                          | ✅ approved    | 0.1.0   | core, engine, ui, testing, docs                                            |
 | 005 | [The first operations: new folder, copy, move, delete](./005-first-operations/readme.md) | ✅ approved    | 0.1.0   | operations, core, engine, system, modules, testing, sandbox, app, ui, docs |
 | 007 | [Sorting by the column tabs](./007-sorting-tabs/readme.md)                               | ✅ approved    | 0.1.0   | core, engine, ui, store, docs                                              |
+| 009 | [Selection and folder sizes](./009-selection-and-folder-sizes/readme.md) | 📝 draft | 0.1.0 | core, engine, store, operations, system, testing, sandbox, e2e, app, ui, docs |
+| 010 | [Navigation: favourites, history, go to folder, quick filter](./010-navigation/readme.md) | 📝 draft | 0.1.0 | core, engine, store, system, app, ui, testing, sandbox, docs |
+| 011 | [Folder tabs in the panels](./011-folder-tabs/readme.md) | 📝 draft | 0.1.0 | core, engine, store, app, ui, testing, sandbox, docs |
+| 012 | [Search](./012-search/readme.md) | 📝 draft | 0.1.0 | core, search, engine, system, macos, store, operations, app, ui, testing, sandbox, e2e, docs |
+| 013 | [The viewer on F3 and quick view](./013-viewer/readme.md) | 📝 draft | 0.1.0 | core, engine, content, system, macos, app, ui, testing, e2e, docs |
+| 014 | [The editor on F4 and comparing texts](./014-editor-and-text-compare/readme.md) | 📝 draft | 0.1.0 | core, engine, content, operations, system, macos, app, ui, testing, sandbox, e2e, docs |
+| 015 | [Multi-rename](./015-multi-rename/readme.md) | 📝 draft | 0.1.0 | core, modules, operations, macos, engine, store, app, ui, testing, sandbox, e2e, docs |
+| 016 | [Archives](./016-archives/readme.md) | 📝 draft | 0.1.0 | core, engine, archive, operations, system, macos, modules, app, ui, testing, sandbox, e2e, docs |
+| 017 | [Comparing and synchronising folders, file tools](./017-compare-sync-and-file-tools/readme.md) | 📝 draft | 0.1.0 | core, compare, digest, engine, operations, system, modules, store, app, ui, testing, sandbox, e2e, docs |
+| 018 | [Properties, permissions, tags and columns](./018-properties-and-columns/readme.md) | 📝 draft | 0.1.0 | core, engine, operations, macos, system, store, modules, testing, sandbox, app, ui, docs |
+| 019 | [Clipboard and macOS integration](./019-clipboard-and-macos-integration/readme.md) | 📝 draft | 0.1.0 | core, engine, operations, macos, system, modules, testing, sandbox, app, ui, docs |
+| 020 | [Background operations, queue and journal](./020-background-operations/readme.md) | 📝 draft | 0.1.0 | core, engine, operations, store, macos, testing, sandbox, e2e, app, ui, docs |
+| 021 | [Commands: hotkeys, menu bar, button bar, user commands](./021-commands/readme.md) | 📝 draft | 0.1.0 | core, engine, macos, system, store, modules, testing, sandbox, app, ui, docs |
+| 022 | [Connections: volumes and servers](./022-connections/readme.md) | 📝 draft | 0.1.0 | core, engine, system, macos, remote, store, operations, testing, sandbox, e2e, app, ui, deny, scripts, docs |
+| 023 | [Android phones as folders](./023-android-devices/readme.md) | 📝 draft | 0.1.0 | core, engine, mtp, operations, testing, sandbox, e2e, app, ui, deny, scripts, docs |
+| 024 | [The terminal and the command line](./024-terminal/readme.md) | 📝 draft | 0.1.0 | core, engine, system, store, app, ui, testing, e2e, docs |
+| 025 | [Appearance: themes, colour schemes, file colours, view modes](./025-appearance/readme.md) | 📝 draft | 0.1.0 | core, engine, store, macos, system, app, ui, testing, sandbox, docs |
