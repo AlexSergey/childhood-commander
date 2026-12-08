@@ -31,6 +31,8 @@ In order; each is written after the design is approved:
 - Every colour scheme and every theme passes the contrast test for every text pair, the tints included; colour is
   never the only sign.
 - Colour rules are decided by the core; the UI only maps a tint to its token.
+- The kit's icons show a file's group of extensions, tinted by the scheme; a group's colour and an extension's group
+  are the user's to change.
 - Icons and thumbnails are made by macOS on the Mac, cached in the data folder, never sent anywhere.
 - The tree and the tiles stay smooth at 100 000 entries; the cursor, the selection and the operations work in every
   mode.

@@ -20,6 +20,8 @@ Written after the design is approved.
   places, Go to folder with completion and `~`, the root, swap and mirror the panels, and linked navigation work from
   the keys and the mouse, inside the zones only.
 - A folder that no longer exists is shown as such in every list and is skipped by back and forward.
+- `+` beside the zone tabs adds the folder as a named favourite tab, kept between launches; a click opens it; a
+  favourite whose folder is deleted is removed, one on a volume not mounted stays greyed.
 - The quick filter, the mask filter and "Show hidden files" are applied by the core: counts, selection and operations
   never see an entry that is not shown.
 - Favourites, history and the panels' last folders are kept by the store between launches, only on the Mac; history

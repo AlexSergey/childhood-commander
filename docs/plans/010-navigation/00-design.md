@@ -3,6 +3,8 @@
 **Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-07 · **Modules:** core, engine, store, system, app, ui,
 testing, sandbox, docs
 
+**Updated:** 2026-12-08 — favourites as tabs beside the zone tabs, a favourite removed with its folder.
+
 ## Intent
 
 The user's task (translated): "Look at the catalogue of the classic two-panel file manager's features: update the
@@ -22,6 +24,9 @@ them are shown, unlike Finder (the user, 2026-12-06).
    longer exists shown as such in the lists and skipped by back and forward.
 2. **Favourites**: the current folder added with one key; the list opened with another, a folder picked by its letter
    or by typing; folders grouped in submenus; renamed, reordered, removed; a favourite may set both panels at once.
+   **As tabs** (the user, 2026-12-08): a `+` at the end of the zone tabs adds the active panel's folder as a favourite
+   tab, kept between launches, named by the user (the folder's name by default); a click on it opens its folder in the
+   active panel. A favourite whose folder is deleted is removed; one whose volume is not mounted stays, greyed.
 3. **Places**: the zones (the disks and volumes of the zone tabs, by key and letter) and the Mac's standard folders —
    Home, Desktop, Documents, Downloads, Applications — in one list.
 4. **Go to folder…**: a path typed or pasted, completed as typed, `~` understood; the root of the zone; the parent
@@ -97,6 +102,22 @@ pub struct PanelFilter { pub quick: Option<String>, pub mask: Option<NamePattern
   `hidden_count` (the status says "12 of 340 shown"), `can_go_back`, `can_go_forward`; `linked` goes with
   `ActivePanelChanged`.
 
+### Favourites as tabs (2026-12-08)
+
+- **One list, two views**: the favourite tabs are the top level of `favourites.json` drawn in the zone tabs' row,
+  after the volumes; the picker (`⌃D`) shows the same list. A group is a tab that opens its items as a menu; a
+  favourite of both panels sets both. `PanelView`'s zone row gains `favourites: Vec<FavouriteTab>` (`name`,
+  `available: bool`), from the core.
+- **`+`** runs `edit_favourites { edit: Add }` for the active panel's folder and opens the name's field on the new tab
+  (the folder's name proposed, Enter keeps it, an empty name refused); renaming is the tab's right-click menu of plan
+  [021](../021-commands/00-design.md) or a double-click on its name, removing it the same menu; dragging moves it.
+- **A favourite follows its folder** within the app: a rename or a move done by plan
+  [005](../005-first-operations/00-design.md)'s operations updates the favourites whose folder was it or inside it;
+  a delete by the app removes them. The report of the operation drives it, never a watcher.
+- **At launch and when the zones change** the engine checks each favourite: its folder missing on a mounted volume
+  removes it (quietly, a notice names it once); its volume not mounted keeps it, greyed and inert until the volume
+  comes back. A folder restored from the Trash does not bring its favourite back.
+
 ### Behaviour
 
 - **History** records a folder when the panel lands in it, not every step of a back; going back to a folder that is
@@ -127,7 +148,8 @@ nothing and touches no folder. History stays on the Mac, is never sent anywhere,
 ### Testing
 
 - **Negatives first**: `go_to` outside every zone, of a file, of a missing path, of a URL, of an empty text; `~user`;
-  a favourite whose folder is gone or whose volume is not mounted; back into a removed folder; linked navigation when
+  a favourite whose folder is gone (removed) or whose volume is not mounted (kept, greyed); a favourite named empty; a
+  favourite's folder renamed, moved and deleted by an operation; back into a removed folder; linked navigation when
   the other panel has no such folder; a broken `favourites.json` and `session.json`; a mask that matches nothing; a
   `Target` never holding a filtered or hidden entry; the hidden flag on a file whose name has no dot.
 - **Positive**: every command on fixture trees with the fakes of `commander-testing` (a `FakeNavigationStore`);
@@ -158,6 +180,14 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 8. **Favourites are edited in the favourites list itself** (rename, letter, move, group, remove), not on the settings
    screen.
 
+The user's answers of 2026-12-08:
+
+9. **Favourites are also tabs**, in the zone tabs' row after the volumes, added by `+` from the active panel's folder,
+   named by the user, kept between launches; a click opens the folder in the active panel.
+10. **A favourite whose folder is gone is removed**, at launch or as soon as the app deletes the folder; one whose
+    volume is not mounted stays, greyed; a rename or a move by the app carries the favourite along; a restore from the
+    Trash does not bring it back.
+
 ## Agent's calls (to check)
 
 1. `NamePattern` lives in `commander-core` and is shared with plans 009 and 012; the first built adds it.
@@ -168,3 +198,5 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 6. Favourites and the session are two files, so a broken session never costs the user's favourites.
 7. A favourite's letter is the user's, or the first free letter of its name.
 8. The default keys above are this plan's; plan 021 owns the final table.
+9. The favourite tabs and the picker are one list; a group is a tab opening a menu; removing a favourite notifies
+   once and asks nothing, as it touches no folder.

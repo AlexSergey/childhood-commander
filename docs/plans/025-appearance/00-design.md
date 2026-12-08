@@ -3,6 +3,8 @@
 **Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-07 · **Modules:** core, engine, store, macos, system,
 app, ui, testing, sandbox, docs
 
+**Updated:** 2026-12-08 — icons by groups of extensions, tinted by the theme.
+
 ## Intent
 
 The user's task (translated): "Look at the catalogue of the classic two-panel file manager's features: update the
@@ -31,7 +33,10 @@ It takes up three ideas:
    tokens; the user picks the window's theme and the list's scheme apart, or a theme brings its default scheme.
 3. **Files coloured by rules**: by kind (folders, hidden, executables, links, archives, pictures, audio, video,
    documents, code), by mask, by age, by size; the shipped rules and the user's own.
-4. **Icons**: the kit's own icons by kind (built), the system's icons of each file, or none.
+4. **Icons**: the kit's own icons by kind (built), the system's icons of each file, or none. **By extension** (the
+   user, 2026-12-08): the kit's set has an icon per group of extensions (pictures, video, audio, archives, disk
+   images, code, documents, spreadsheets, presentations, fonts, executables, text), tinted by the theme's colours; the
+   user changes a group's colour in the colour scheme and moves an extension to another group.
 5. **View modes per panel** (per tab with plan [011](../011-folder-tabs/readme.md)): list, tree, tiles with
    thumbnails; switched by a key and from the panel's header.
 6. **Two more themes**, each a full kit over the one logic: the text-mode theme and the classic desktop theme,
@@ -120,6 +125,19 @@ pub enum RuleMatch { Kind(EntryKind), Mask(NamePattern), OlderThan { days: u32 }
   256 MiB, oldest out first); nothing is ever sent anywhere. The UI gets an image by an id through one command
   (`get_image { id }`, bytes), never a file path, so the Content Security Policy stays `default-src 'self'`.
 
+### Icons by extension (2026-12-08)
+
+- **The group is the core's**: `FileGroup` in `commander-core` (one value per group above, `Other` for the rest),
+  decided from the extension by a shipped table, the user's moves on top (`icon-groups.json` in the store, a broken
+  file falling back to the table). The same groups serve the colour rules by kind of goal 3. `EntryView` carries the
+  group; the UI never reads an extension to pick an icon.
+- **The kit draws**: one monochrome SVG per group in each kit, coloured from a token per group (`--icon-pictures`,
+  …) that every colour scheme sets; the user's colour for a group overrides the scheme's token. Each group's colour
+  passes the contrast test against the list's background, and the icon's shape, not its colour, tells the groups
+  apart.
+- **In the section Appearance**: the groups with their colour (a colour field) and their extensions (a list to which an
+  extension is added or from which it is moved), and "Reset to the scheme's".
+
 ### View modes
 
 - **The mode is the panel's state in the core** (per tab with plan 011, kept by its session): `ViewMode { List, Tree,
@@ -172,6 +190,11 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 8. **A light appearance** for the modern kit, following the system by default.
 9. **Hidden files go to plan 010**, with the other filters of what a panel lists.
 
+The user's answers of 2026-12-08:
+
+10. **Icons by groups of extensions, tinted by the theme**: one set of the kit's icons per group, coloured by the
+    scheme; the user changes a group's colour and an extension's group; no icon of the user's own.
+
 ## Agent's calls (to check)
 
 1. The theme setting moves from General to the new section Appearance.
@@ -182,3 +205,4 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 6. The thumbnail cache is capped at 256 MiB, oldest out first.
 7. The images reach the UI by an id through one command, never by a file URL.
 8. A separate folder-tree pane beside the list is left out; the tree mode serves it.
+9. The icon groups and the colour rules by kind are one `FileGroup` of the core.
