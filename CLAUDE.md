@@ -38,8 +38,8 @@ Before planning or implementing anything, read:
 | `NO_COMMIT/` | local experiments and scratch work; ignored by git, never committed  | anything                |
 
 The layout is created by plan [001](./docs/plans/001-repository-setup/readme.md) and filled by plan
-[002](./docs/plans/002-base-architecture/readme.md): `crates/` holds core, engine, operations, sandbox, store, system,
-testing and e2e, `modules/` the demo module; `commander-macos` is still planned
+[002](./docs/plans/002-base-architecture/readme.md) and the plans after it: `crates/` holds core, engine, operations,
+macos, sandbox, store, system, testing and e2e, `modules/` the demo and file-operations modules
 ([`docs/architecture/`](./docs/architecture/README.md)).
 
 ## Language

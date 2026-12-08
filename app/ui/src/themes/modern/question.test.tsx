@@ -8,6 +8,8 @@ import { I18nProvider } from '../../i18n';
 import { modelOf, questionWords, recordedActions } from '../../test/question-models';
 import {
   conflictVariants,
+  copyQuestion,
+  copyRefusedQuestion,
   formQuestion,
   permanentQuestion,
   protectedQuestion,
@@ -114,6 +116,14 @@ describe('Question (modern)', () => {
 
       expect(screen.queryByRole('button', { name: /^Replace/u })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Keep both/u })).toBeInTheDocument();
+    });
+
+    it('draws no refused list when nothing is refused', () => {
+      show(copyQuestion());
+
+      // Only the list of names: no list of refused items.
+      expect(screen.getAllByRole('list', { hidden: true })).toHaveLength(1);
+      expect(screen.queryByText(/cannot be written there/u)).toBeNull();
     });
 
     it('a secret field shows no value from the core and its typed value is no attribute', () => {
@@ -320,6 +330,19 @@ describe('Question (modern)', () => {
       show(formQuestion(), { values: { password: 'abc' } });
 
       expect(screen.getByLabelText('Password')).toHaveValue('abc');
+    });
+
+    it('draws the refused reasons and the notes', () => {
+      show(copyRefusedQuestion(12));
+
+      const [, refused] = screen.getAllByRole('list', { hidden: true });
+
+      expect(within(refused as HTMLElement).getAllByRole('listitem', { hidden: true })).toHaveLength(10);
+      expect(within(refused as HTMLElement).getAllByText('The name is too long.')).toHaveLength(10);
+      expect(screen.getByText('refused-1.txt')).toBeDefined();
+      expect(screen.getByText('and 2 more that cannot be written there')).toBeDefined();
+      expect(screen.getByText('3 items already exist there; you will be asked about each')).toBeDefined();
+      expect(screen.getByText('4 MB needed, 1 MB free')).toBeDefined();
     });
 
     it('the protected item shows its path and why', () => {

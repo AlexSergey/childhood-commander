@@ -5,6 +5,7 @@ import type {
   DividerModel,
   EntryModel,
   ModuleViewModel,
+  OutcomeModel,
   PanelModel,
   QuestionModel,
   SettingsScreenModel,
@@ -50,6 +51,7 @@ export type FrameProps = {
   readonly left: ReactNode;
   /** The core's text of a refused command or a failed action, drawn by every kit. */
   readonly notice: null | string;
+  /** The progress while an operation runs, else the last outcome, else null. */
   readonly operation: ReactNode;
   /** The shown question, drawn over everything; `null` when none. */
   readonly question: ReactNode;
@@ -66,9 +68,16 @@ export type FrameProps = {
 /** A module view draws its own dialog: the screen mounts `ModuleView` alone, never inside `Dialog`. */
 export type ModuleViewProps = { readonly view: ModuleViewModel };
 
+/** How the last operation ended, drawn in the frame's operation slot until it is closed or the next one starts. */
+export type OutcomeProps = { readonly outcome: OutcomeModel };
+
 export type PanelProps = { readonly panel: PanelModel; readonly zoneTabs: ReactNode };
 
 export type ProgressProps = {
+  /** The item being handled; null when none. */
+  readonly current: null | string;
+  /** The amount done and the time left, or the planning; null when the bar says it all. */
+  readonly detail: null | string;
   readonly done: number;
   readonly label: string;
   readonly onCancel: (() => void) | null;
@@ -92,6 +101,7 @@ export type ThemeKit = {
   readonly Frame: ComponentType<FrameProps>;
   readonly ModuleView: ComponentType<ModuleViewProps>;
   readonly name: ThemeName;
+  readonly Outcome: ComponentType<OutcomeProps>;
   readonly Panel: ComponentType<PanelProps>;
   readonly Progress: ComponentType<ProgressProps>;
   readonly Question: ComponentType<QuestionProps>;

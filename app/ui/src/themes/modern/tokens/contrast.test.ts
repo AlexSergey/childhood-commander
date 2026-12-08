@@ -41,6 +41,7 @@ const textPairs: readonly Pair[] = [
   ...pairs(texts, ['--surface-raised-sheen'], 4.5, '--surface-raised'),
   ...pairs(texts, ['--surface-raised-sheen'], 4.5, '--surface-overlay'),
   ...pairs(['--text-danger'], ['--surface-raised'], 4.5),
+  ...pairs(['--text-warning'], ['--surface-raised'], 4.5),
   ...pairs(['--text-danger'], ['--surface-raised-sheen'], 4.5, '--surface-raised'),
   ...pairs(['--accent-text'], ['--surface-window', '--surface-raised', '--surface-overlay', '--surface-sidebar'], 4.5),
   ...pairs(['--text-on-accent'], ['--accent-fill', '--danger-fill'], 4.5),

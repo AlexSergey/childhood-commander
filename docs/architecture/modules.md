@@ -12,13 +12,17 @@ descriptor (id, actions, settings, texts, locales) and `run`.
 
 A module may:
 
-- **read** through the ports it is handed in `ModuleContext` (folders, the clock, its own settings, the cancel token);
+- **read** through the ports it is handed in `ModuleContext` (folders, the clock, its own settings, the cancel token,
+  the user's `locale` for a name it proposes);
 - **show** a typed view (`out.show(ModuleView { .. })`: text, list, progress), made of texts, never of strings; a
   question is asked, not shown (the engine's question, not a view);
 - **ask** a form with `cx.ask(form_question(..))`: its own texts, the core's Cancel, the fields checked by the core
   before the module sees the values, a secret read only by `expose` and never shown (a module asks only a form; the
   engine asks every other question);
-- **request an operation as data** (`Outcome::Request`); the engine runs it, the module never does;
+- **request an operation as data** (`Outcomes::request`, `Outcome::Request`); the engine runs it, the module never
+  does, and it never asks: the executor asks every question (`file-operations` is the example: eight actions, each one
+  `Operation`). It acts on `Target`: the panel's `folder`, the `other_folder` the other panel shows (where a copy or a
+  move is proposed to go, without IO), the cursor and the selection;
 - **navigate** a panel (`Outcome::Navigate`), inside the root of the panel's zone.
 
 A module never:
@@ -90,7 +94,7 @@ impl <Module> {
         let action = ActionDescriptor {
             id: ActionId::new(&id, "<action>").map_err(|_| outside("<id>.<action>"))?,
             applies: Applies::Anywhere,
-            default_key: None,
+            default_keys: Vec::new(),
         };
         let locales = Locales::new(include_str!("../locales/en.json"));
         Ok(Self { descriptor: ModuleDescriptor::new(id, vec![action], Vec::new(), &TEXTS, locales)? })
@@ -203,7 +207,10 @@ entries under `home/`, its steps (`run` with the action `<id>.<name>`; a module 
 answer its questions, secrets written `<secret>` in the goldens) and its `[case.expect]`. Its golden report is
 `fixtures/sandboxes/golden/<id>.txt`, and what the core answered, for the UI's tests to play,
 `fixtures/sandboxes/golden/<id>.json`, both written by `UPDATE_GOLDEN=1 npm run test:e2e:core`; its test is a line in
-`sandboxes.rs`'s list of tested features; `npm run dev:sandbox -- <id>` tries it by hand. The rule and the runner:
+`sandboxes.rs`'s list of tested features; `npm run dev:sandbox -- <id>` tries it by hand. A case may also simulate a
+volume (`[case.volume]`: its file system, case sensitivity, name length, file size bits, read only, Trash), lock a
+file (`locked = true`), make a FIFO (`[[case.fifo]]`) and expect the permission bits (`mode`) or the lock (`locked`) of
+a path. The rule and the runner:
 [`testing.md`](../testing.md), "Sandboxes".
 
 ## Registering
@@ -213,18 +220,24 @@ Two lines, nothing else:
 - `app/tauri/Cargo.toml`: `commander-module-<id> = { path = "../../modules/<id>" }`
 - `app/tauri/src/compose.rs`, in `registry()`: `registry.register(Box::new(commander_module_<id>::<Module>::new()?))?;`
 
-The registry refuses a module whose id is taken, whose default key is taken by another action, or whose texts fail the
-check. A module for development only (such as `demo`) is registered under `#[cfg(debug_assertions)]`, so a release
-build does not carry it; a shipped module is registered unconditionally. The first shipped module also removes the
-`#[cfg_attr(not(debug_assertions), expect(unused_mut, ..))]` on `registry()`: with a module registered in every build
-the expectation is no longer fulfilled, and a release build warns `unfulfilled_lint_expectations`.
+An action declares its default keys in `default_keys`, in order: several keys may run one action (the Trash on `F8`
+and the forward `Delete` key), each becomes one binding of the keymap, and the action bar shows the first. The registry
+refuses a module whose id is taken, any of whose default keys is already bound (by the core's keymap, another module or
+an earlier key of the same module, the same action's included), or whose texts fail the check.
+
+A module for development only (such as `demo`) is registered under `#[cfg(debug_assertions)]`, so a release build does
+not carry it; a shipped module is registered unconditionally. Today `file-operations` is registered in every build,
+then `demo` in a debug build (`module_ids()`: `["file-operations", "demo"]` in a debug build, `["file-operations"]` in
+a release one). A registered module needs its case file and its goldens (`every_registered_module_has_a_case_file`):
+`file-operations` was registered by the step that added `file-operations.toml`.
 
 ## The checklist
 
 - [ ] the id is kebab-case and is not `core`; the crate is `commander-module-<id>` in `modules/<id>/`;
 - [ ] every key the module shows, fails with or declares lies in the namespace `<id>.*`; no `core.*` key;
 - [ ] `check_module(&module)` is empty, in a test;
-- [ ] the default key of an action is not taken by the core or another module (the registry refuses it);
+- [ ] no default key of an action is taken by the core, another module or another key of its own (the registry
+  refuses it);
 - [ ] the tests go through `ModuleHarness::run()`, the negative ones first, in separate blocks;
 - [ ] the module's case file, negatives first, with its golden report and its line in `sandboxes.rs`;
 - [ ] a failing port is passed through as `ModuleError::Source`, and `Cancelled` as `ModuleError::Cancelled`;

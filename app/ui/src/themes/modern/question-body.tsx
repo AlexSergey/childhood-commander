@@ -1,18 +1,18 @@
 import { type ReactElement, useId } from 'react';
 
-import type { ItemModel, QuestionBodyModel } from '../../logic/models';
+import type { ItemModel, QuestionBodyModel, RefusedModel } from '../../logic/models';
 
 import { useI18n } from '../../i18n';
 import { Icon, iconForEntry } from './icons';
 
-/** What the question is about: the names of a delete or a transfer, a failed item and its reason. */
+/** What the question is about: the names of a delete or a transfer (with what the destination refuses and the notes),
+ * a failed item and its reason. */
 export function QuestionBody({ body }: { readonly body: QuestionBodyModel }): null | ReactElement {
   switch (body.kind) {
     case 'conflict': {
       return <ConflictBody existing={body.existing} incoming={body.incoming} />;
     }
-    case 'delete':
-    case 'transfer': {
+    case 'delete': {
       return <Names more={body.more} names={body.names} />;
     }
     case 'error': {
@@ -28,6 +28,20 @@ export function QuestionBody({ body }: { readonly body: QuestionBodyModel }): nu
     }
     case 'protected': {
       return <p className="mk-question-path">{body.item}</p>;
+    }
+    case 'transfer': {
+      return (
+        <>
+          <Names more={body.more} names={body.names} />
+          <Refused more={body.moreRefused} refused={body.refused} />
+          {body.notes.map((note, index) => (
+            // eslint-disable-next-line @eslint-react/no-array-index-key -- notes may repeat
+            <p className="mk-question-note" key={`${index}-${note}`}>
+              {note}
+            </p>
+          ))}
+        </>
+      );
     }
   }
 }
@@ -78,6 +92,33 @@ function Names({ more, names }: { readonly more: null | string; readonly names: 
         {names.map((name, index) => (
           // eslint-disable-next-line @eslint-react/no-array-index-key -- names may repeat
           <li key={`${index}-${name}`}>{name}</li>
+        ))}
+      </ul>
+      {more === null ? null : <p className="mk-question-more">{more}</p>}
+    </>
+  );
+}
+
+function Refused({
+  more,
+  refused,
+}: {
+  readonly more: null | string;
+  readonly refused: readonly RefusedModel[];
+}): null | ReactElement {
+  if (refused.length === 0 && more === null) {
+    return null;
+  }
+
+  return (
+    <>
+      <ul className="mk-question-refused">
+        {refused.map((item, index) => (
+          // eslint-disable-next-line @eslint-react/no-array-index-key -- names may repeat
+          <li key={`${index}-${item.name}`}>
+            <span className="mk-question-refused-name">{item.name}</span>
+            <span className="mk-question-refused-reason">{item.reason}</span>
+          </li>
         ))}
       </ul>
       {more === null ? null : <p className="mk-question-more">{more}</p>}

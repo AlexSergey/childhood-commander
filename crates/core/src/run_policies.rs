@@ -79,7 +79,8 @@ pub enum ProtectedDecision {
 pub struct RunPolicies {
     conflict: Option<ConflictPolicy>,
     skip_errors: bool,
-    protected: Option<ProtectedDecision>,
+    locked: Option<ProtectedDecision>,
+    read_only: Option<ProtectedDecision>,
 }
 
 impl RunPolicies {
@@ -127,8 +128,9 @@ impl RunPolicies {
         }
     }
 
-    /// `NotOwner` is `Skip` without asking (the app never elevates); a stored decision is reused; else asked, and
-    /// stored when given "for all". A conflict policy never decides here.
+    /// `NotOwner` is `Skip` without asking (the app never elevates); a decision stored for the same `Why` is reused;
+    /// else asked, and stored for that `Why` only when given "for all" (Replace given for a locked item never decides
+    /// a read-only one). A conflict policy never decides here.
     pub fn protected(
         &mut self,
         item: &Path,
@@ -136,10 +138,12 @@ impl RunPolicies {
         more: bool,
         questions: &dyn Questions,
     ) -> Result<ProtectedDecision, Unanswered> {
-        if why == Why::NotOwner {
-            return Ok(ProtectedDecision::Skip);
-        }
-        if let Some(decision) = self.protected {
+        let stored = match why {
+            Why::NotOwner => return Ok(ProtectedDecision::Skip),
+            Why::Locked => &mut self.locked,
+            Why::ReadOnly => &mut self.read_only,
+        };
+        if let Some(decision) = *stored {
             return Ok(decision);
         }
         let reply = questions.ask(protected_question(item, why, more))?;
@@ -149,7 +153,7 @@ impl RunPolicies {
             _ => return Err(Unanswered::Cancelled),
         };
         if reply.for_all {
-            self.protected = Some(decision);
+            *stored = Some(decision);
         }
         Ok(decision)
     }

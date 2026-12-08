@@ -67,5 +67,5 @@ theme-free logic hooks, the `ThemeKit` contract, the modern kit and a test kit t
 
 **Left for later**
 
-- Showing an operation's outcome ([deferred](../../../deferred/operation-outcome-in-ui.md), plan 005); raw sizes in
+- Showing an operation's outcome (deferred, done by plan 005); raw sizes in
   `modern.css` and the zone tabs' roving focus (plan 003).

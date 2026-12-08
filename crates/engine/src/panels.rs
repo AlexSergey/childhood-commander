@@ -1,6 +1,7 @@
 //! The two panels as plain data: folder, listing, cursor and selection.
 
 use std::collections::BTreeSet;
+use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
 use commander_core::{
@@ -56,7 +57,9 @@ pub(crate) struct Panel {
     /// The panel was moved here because its zone is gone: once listed, the status says so until the next command.
     zone_gone: bool,
     /// The name of the entry the cursor lands on when the listing arrives; none: the first row.
-    land_on: Option<String>,
+    land_on: Option<OsString>,
+    /// The names of the entries selected again when the listing arrives (a folder listed again after an operation).
+    reselect: Vec<OsString>,
     /// The open waiting for its listing; the panel shows `Loading` over its old rows.
     pending: Option<Pending>,
 }
@@ -75,6 +78,7 @@ impl Panel {
             status: core_text(PANEL_LOADING),
             zone_gone: false,
             land_on: None,
+            reselect: Vec::new(),
             pending: None,
         }
     }
@@ -106,25 +110,45 @@ impl Panel {
         self.pending.as_ref().map(|pending| pending.location.zone)
     }
 
-    /// The pending open's listing is in: the panel moves to its folder; the rows are replaced by `listed`.
+    /// The pending open's listing is in: the panel moves to its folder; the rows are replaced by `listed`. A folder
+    /// listed again keeps the cursor on its entry's name (a name to land on already asked for wins) and, when asked,
+    /// the selected entries' names.
     pub(crate) fn arrive(&mut self) {
         if let Some(Pending { location, root, arrival }) = self.pending.take() {
             self.location = location;
             self.root = root;
             self.zone_gone = false;
-            if let Arrival::Up { left } = arrival {
-                self.land_on = Some(left);
+            match arrival {
+                Arrival::Up { left } => self.land_on = Some(left),
+                Arrival::Refreshed { keep_selection } => {
+                    if self.land_on.is_none() {
+                        self.land_on = self.names_of(|id| self.cursor == Some(id)).pop();
+                    }
+                    if keep_selection {
+                        self.reselect = self.names_of(|id| self.selected.contains(&id));
+                    }
+                }
+                Arrival::Opened | Arrival::ZoneGone => {}
             }
         }
     }
 
+    /// The names of the listed entries (never the parent row) whose id `pick` takes.
+    fn names_of(&self, pick: impl Fn(EntryId) -> bool) -> Vec<OsString> {
+        self.entries
+            .iter()
+            .filter(|(view, _)| view.kind != EntryKind::Parent && pick(view.id))
+            .filter_map(|(_, path)| path.file_name().map(OsStr::to_os_string))
+            .collect()
+    }
+
     /// Asks the cursor to land on the entry `name` when the listing arrives.
-    pub(crate) fn land_on(&mut self, name: String) {
+    pub(crate) fn land_on(&mut self, name: OsString) {
         self.land_on = Some(name);
     }
 
     /// Takes the name the cursor is to land on, once.
-    pub(crate) fn take_land_on(&mut self) -> Option<String> {
+    pub(crate) fn take_land_on(&mut self) -> Option<OsString> {
         self.land_on.take()
     }
 
@@ -146,13 +170,14 @@ impl Panel {
     }
 
     /// Sorts with `sort_for_panel`, gives ids, adds the parent row first when the folder is below the zone's root,
-    /// puts the cursor on the entry named `land_on` (else on the first row), clears the selection.
+    /// puts the cursor on the entry named `land_on` (else on the first row), selects again the entries named in
+    /// `reselect` (none unless the folder is listed again after an operation that did not complete).
     /// On an error the panel stays as it was.
     pub(crate) fn listed(
         &mut self,
         mut entries: Vec<Entry>,
         ids: &mut IdCounter,
-        land_on: Option<&str>,
+        land_on: Option<&OsStr>,
     ) -> Result<(), CommandError> {
         sort_for_panel(&mut entries);
         let mut rows = Vec::with_capacity(entries.len() + 1);
@@ -170,6 +195,7 @@ impl Panel {
             rows.push((view, above.to_path_buf()));
         }
         for entry in entries {
+            let path = self.location.path.join(entry.os_name());
             let view = EntryView {
                 id: EntryId::new(ids.next()?),
                 kind: entry.kind,
@@ -180,14 +206,23 @@ impl Panel {
                 selected: false,
                 name: entry.name,
             };
-            let path = self.location.path.join(&view.name);
             rows.push((view, path));
         }
         self.entries = rows;
-        let landed = land_on
-            .and_then(|name| self.entries.iter().find(|(view, _)| view.kind != EntryKind::Parent && view.name == name));
+        let landed = land_on.and_then(|name| {
+            self.entries.iter().find(|(view, path)| view.kind != EntryKind::Parent && path.file_name() == Some(name))
+        });
         self.cursor = landed.or_else(|| self.entries.first()).map(|(view, _)| view.id);
-        self.selected.clear();
+        let reselect = std::mem::take(&mut self.reselect);
+        self.selected = self
+            .entries
+            .iter()
+            .filter(|(view, path)| {
+                view.kind != EntryKind::Parent
+                    && path.file_name().is_some_and(|name| reselect.iter().any(|r| r == name))
+            })
+            .map(|(view, _)| view.id)
+            .collect();
         self.window.first = 0;
         if let Some(at) = self.cursor_position() {
             self.keep_cursor_in_window(at);
@@ -277,11 +312,18 @@ impl Panel {
 
     /// The first `depth` segments of the folder below the zone's root as a location, with the name of the segment
     /// after them (the folder left when going up to it); none when `depth` reaches the folder itself or beyond.
-    pub(crate) fn ancestor(&self, depth: u32) -> Option<(Location, String)> {
-        let segments = self.path_view().segments;
+    pub(crate) fn ancestor(&self, depth: u32) -> Option<(Location, OsString)> {
+        let relative = self.location.path.strip_prefix(&self.root).unwrap_or(Path::new(""));
+        let names: Vec<&OsStr> = relative
+            .components()
+            .filter_map(|part| match part {
+                Component::Normal(name) => Some(name),
+                _ => None,
+            })
+            .collect();
         let depth = usize::try_from(depth).ok()?;
-        let left = segments.get(depth)?.clone();
-        let path = segments.iter().take(depth).fold(self.root.clone(), |path, segment| path.join(segment));
+        let left = (*names.get(depth)?).to_os_string();
+        let path = names.iter().take(depth).fold(self.root.clone(), |path, name| path.join(name));
         Some((Location { zone: self.location.zone, path }, left))
     }
 
@@ -291,10 +333,11 @@ impl Panel {
     }
 
     /// What an action started in this panel acts on.
-    pub(crate) fn target(&self, panel: PanelId) -> Target {
+    pub(crate) fn target(&self, panel: PanelId, other_folder: &Location) -> Target {
         Target {
             panel,
             folder: self.location.clone(),
+            other_folder: other_folder.clone(),
             cursor: self.cursor.and_then(|id| self.entry_ref(id)),
             selected: self.selected.iter().filter_map(|id| self.entry_ref(*id)).collect(),
         }
@@ -422,6 +465,9 @@ impl Panels {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::{OsStr, OsString};
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+
     use super::*;
     use commander_core::ZoneId;
 
@@ -492,6 +538,30 @@ mod tests {
     mod negative {
         use super::*;
 
+        fn lossy_pair() -> Panel {
+            listed(vec![
+                Entry::from_os(OsStr::from_bytes(b"a\xff"), EntryKind::File, 1),
+                Entry::from_os(OsStr::from_bytes(b"a\xfe"), EntryKind::File, 2),
+            ])
+        }
+
+        #[test]
+        fn two_lossy_names_never_share_a_path() {
+            let mut panel = lossy_pair();
+            let first = panel.target(PanelId::Left, &panel.location().clone()).cursor.unwrap();
+            panel.move_cursor(&CursorMove::Next).unwrap();
+            let second = panel.target(PanelId::Left, &panel.location().clone()).cursor.unwrap();
+            assert_eq!((first.name.as_str(), second.name.as_str()), ("a\u{FFFD}", "a\u{FFFD}"));
+            assert_ne!(first.location.path, second.location.path);
+        }
+
+        #[test]
+        fn a_lossy_name_keeps_its_exact_path() {
+            let panel = listed(vec![Entry::from_os(OsStr::from_bytes(b"a\xff"), EntryKind::File, 1)]);
+            let at = panel.target(PanelId::Left, &panel.location().clone()).cursor.unwrap();
+            assert_eq!(at.location.path, PathBuf::from("/root").join(OsString::from_vec(b"a\xff".to_vec())));
+        }
+
         #[test]
         fn abandoning_without_a_pending_open_changes_nothing() {
             let mut panel = sample();
@@ -539,7 +609,7 @@ mod tests {
         fn the_parent_row_is_never_in_the_target() {
             let panel = below_the_root();
             assert_eq!(cursor_name(&panel).as_deref(), Some(".."));
-            let target = panel.target(PanelId::Left);
+            let target = panel.target(PanelId::Left, &panel.location().clone());
             assert_eq!(target.cursor, None);
             assert_eq!(target.selected, []);
         }
@@ -563,7 +633,13 @@ mod tests {
         #[test]
         fn a_left_folder_gone_meanwhile_lands_on_the_first_row() {
             let mut panel = panel_at("/root/a");
-            panel.listed(vec![Entry::new("other", EntryKind::Folder, 0)], &mut IdCounter::new(), Some("gone")).unwrap();
+            panel
+                .listed(
+                    vec![Entry::new("other", EntryKind::Folder, 0)],
+                    &mut IdCounter::new(),
+                    Some(OsStr::new("gone")),
+                )
+                .unwrap();
             assert_eq!(cursor_name(&panel).as_deref(), Some(".."));
         }
 
@@ -670,7 +746,7 @@ mod tests {
                 panel.move_cursor(&go).unwrap();
                 assert_eq!(panel.view(None).cursor, None);
             }
-            assert_eq!(panel.target(PanelId::Left).cursor, None);
+            assert_eq!(panel.target(PanelId::Left, &panel.location().clone()).cursor, None);
         }
 
         #[test]
@@ -770,7 +846,7 @@ mod tests {
         fn landing_on_a_folder_puts_the_cursor_and_the_window_on_it() {
             let mut panel = panel_at("/root/a");
             let entries = (0..200).map(|at| Entry::new(format!("d{at:03}"), EntryKind::Folder, 0)).collect();
-            panel.listed(entries, &mut IdCounter::new(), Some("d150")).unwrap();
+            panel.listed(entries, &mut IdCounter::new(), Some(OsStr::new("d150"))).unwrap();
             let view = panel.view(None);
             let at = view.cursor.unwrap();
             assert_eq!(at.index, 151);
@@ -785,16 +861,48 @@ mod tests {
         fn an_ancestor_is_the_root_and_the_first_segments() {
             let panel = panel_at("/root/a/b");
             let (location, left) = panel.ancestor(0).unwrap();
-            assert_eq!((location.path, left), (PathBuf::from("/root"), "a".to_owned()));
+            assert_eq!((location.path, left), (PathBuf::from("/root"), OsString::from("a")));
             let (location, left) = panel.ancestor(1).unwrap();
-            assert_eq!((location.path, left), (PathBuf::from("/root/a"), "b".to_owned()));
+            assert_eq!((location.path, left), (PathBuf::from("/root/a"), OsString::from("b")));
+        }
+
+        #[test]
+        fn lands_on_an_exact_name() {
+            let mut panel = panel_at("/root");
+            let exact = OsStr::from_bytes(b"a\xff");
+            let entries =
+                vec![Entry::from_os(OsStr::new("b"), EntryKind::File, 1), Entry::from_os(exact, EntryKind::File, 1)];
+            panel.listed(entries, &mut IdCounter::new(), Some(exact)).unwrap();
+            let view = panel.view(None);
+            let cursor = view.cursor.unwrap();
+            assert_eq!(view.rows.entries[cursor.index as usize].name, "a\u{FFFD}");
+        }
+
+        #[test]
+        fn going_up_from_a_lossy_folder_lands_on_it() {
+            let exact = OsString::from_vec(b"a\xff".to_vec());
+            let mut panel = panel_at("/root");
+            panel.location.path = PathBuf::from("/root").join(&exact).join("b");
+            let (location, left) = panel.ancestor(1).unwrap();
+            assert_eq!(location.path, PathBuf::from("/root").join(&exact));
+            assert_eq!(left, OsString::from("b"));
+            let (location, left) = panel.ancestor(0).unwrap();
+            assert_eq!((location.path, left.as_os_str()), (PathBuf::from("/root"), exact.as_os_str()));
+            let mut above = panel_at("/root");
+            let entries = vec![
+                Entry::from_os(OsStr::new("z"), EntryKind::Folder, 0),
+                Entry::from_os(&exact, EntryKind::Folder, 0),
+            ];
+            above.listed(entries, &mut IdCounter::new(), Some(&left)).unwrap();
+            let view = above.view(None);
+            assert_eq!(view.rows.entries[view.cursor.unwrap().index as usize].name, "a\u{FFFD}");
         }
 
         #[test]
         fn the_left_folder_is_asked_for_once() {
             let mut panel = panel_at("/root/a");
-            panel.land_on("x".to_owned());
-            assert_eq!(panel.take_land_on().as_deref(), Some("x"));
+            panel.land_on(OsString::from("x"));
+            assert_eq!(panel.take_land_on(), Some(OsString::from("x")));
             assert_eq!(panel.take_land_on(), None);
         }
 
@@ -941,7 +1049,7 @@ mod tests {
         fn the_target_holds_the_cursor_and_the_selection() {
             let mut panel = sample();
             panel.toggle_select(id_of(&panel, "b.txt")).unwrap();
-            let target = panel.target(PanelId::Right);
+            let target = panel.target(PanelId::Right, &panel.location().clone());
             assert_eq!(target.panel, PanelId::Right);
             assert_eq!(target.folder, Location { zone: zone(), path: "/root".into() });
             let cursor = target.cursor.unwrap();

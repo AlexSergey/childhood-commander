@@ -2,12 +2,15 @@ import type {
   Answer,
   AnswerKey,
   Dictionary,
+  FieldView,
   ForAll,
   ItemFacts,
   Newer,
   QuestionView,
+  RefusedView,
   Text,
   TextArg,
+  TextRange,
   Why,
 } from '../ipc/bindings.generated';
 
@@ -107,7 +110,33 @@ export const permanentQuestion = (id = 1): QuestionView => {
   };
 };
 
-/** Copy two items. */
+/** Where the transfer fixtures copy to. */
+const DESTINATION = '/Users/me/Documents';
+
+// The transfer dialog's three fields, as `transfer_fields` words them: the destination (the caret at the end), "Only
+// files matching" (`*` selected whole) and "Verify" (off).
+const transferFields: readonly FieldView[] = [
+  {
+    hint: null,
+    id: 'destination',
+    kind: {
+      kind: 'text',
+      placeholder: null,
+      selection: { end: DESTINATION.length, start: DESTINATION.length },
+      value: DESTINATION,
+    },
+    label: said('core.field.destination.label'),
+  },
+  {
+    hint: said('core.field.only.hint'),
+    id: 'only',
+    kind: { kind: 'text', placeholder: null, selection: { end: 1, start: 0 }, value: '*' },
+    label: said('core.field.only.label'),
+  },
+  { hint: null, id: 'verify', kind: { kind: 'check', on: false }, label: said('core.field.verify.label') },
+];
+
+/** Copy two items, with the three fields. */
 export const copyQuestion = (id = 1): QuestionView => {
   const names = ['notes.txt', 'photo.png'];
 
@@ -117,11 +146,58 @@ export const copyQuestion = (id = 1): QuestionView => {
       { key: 'confirm', label: said('core.answer.copy.label'), letter: said('core.answer.copy.key'), tone: 'normal' },
       cancel,
     ],
-    body: { count: 2, kind: 'transfer', more: null, names, size: QUESTION_SIZE, transfer: 'copy' },
+    body: {
+      count: 2,
+      kind: 'transfer',
+      more: null,
+      moreRefused: null,
+      names,
+      notes: [],
+      refused: [],
+      size: QUESTION_SIZE,
+      transfer: 'copy',
+    },
     default: 'confirm',
+    fields: [...transferFields],
     id,
     message: sizeLine,
     title: said('core.question.copy.title', count(names)),
+  };
+};
+
+/** Bytes the refused copy needs and finds free. */
+const NEEDED = 4_000_000;
+const FREE = 1_000_000;
+
+/** The copy with `refused` items the destination cannot take (the first `FIRST_NAMES` listed, "and N more" for the
+ * rest) and both notes: three items already there, and the space. */
+export const copyRefusedQuestion = (refused = 2, id = 1): QuestionView => {
+  const copied = copyQuestion(id);
+  const every = Array.from({ length: refused }, (_, index): RefusedView => ({
+    name: `refused-${index + 1}.txt`,
+    reason: said('core.field.problem.too-long'),
+  }));
+  const left = refused - FIRST_NAMES;
+  const notes = [
+    said('core.question.transfer.conflicts', { count: { kind: 'count', value: 3 } }),
+    said('core.question.transfer.space', {
+      free: { kind: 'size', value: FREE },
+      needed: { kind: 'size', value: NEEDED },
+    }),
+  ];
+
+  return {
+    ...copied,
+    body:
+      copied.body.kind === 'transfer'
+        ? {
+            ...copied.body,
+            moreRefused:
+              left > 0 ? said('core.question.transfer.more-refused', { count: { kind: 'count', value: left } }) : null,
+            notes,
+            refused: every.slice(0, FIRST_NAMES),
+          }
+        : copied.body,
   };
 };
 
@@ -204,6 +280,71 @@ export const protectedQuestion = (why: Why, id = 1): QuestionView => ({
   title: said('core.question.protected.title', { name: { kind: 'text', value: 'notes.txt' } }),
 });
 
+/** The Trash cannot take the items: a permanent delete's names, `detail` as the message, the danger said, the default
+ * Cancel. */
+export const noTrashQuestion = (names: readonly string[], detail: string, id = 1): QuestionView => ({
+  ...base,
+  answers: [
+    {
+      key: 'confirm',
+      label: said('core.answer.delete.label'),
+      letter: said('core.answer.delete.key'),
+      tone: 'danger',
+    },
+    cancel,
+  ],
+  body: { kind: 'delete', mode: 'permanent', size: QUESTION_SIZE, ...firstNames(names), count: names.length },
+  danger: said('core.question.no-trash.danger'),
+  default: 'cancel',
+  id,
+  message: said('core.question.no-trash.message', { detail: { kind: 'text', value: detail } }),
+  title: said('core.question.no-trash.title', count(names)),
+});
+
+/** What a name question is for, as the core's `NamePurpose`. */
+type NamePurpose = 'copy-as' | 'new-file' | 'new-folder' | 'rename';
+
+// Each purpose's title, its confirm's word and the name proposed: a new item's start name selected whole, an existing
+// file's name selected up to its extension.
+const NAMED: Readonly<
+  Record<NamePurpose, { readonly answer: string; readonly selection: TextRange; readonly value: string }>
+> = {
+  'copy-as': { answer: 'copy', selection: { end: 5, start: 0 }, value: 'notes.txt' },
+  'new-file': { answer: 'create', selection: { end: 8, start: 0 }, value: 'New file' },
+  'new-folder': { answer: 'create', selection: { end: 10, start: 0 }, value: 'New folder' },
+  rename: { answer: 'rename', selection: { end: 5, start: 0 }, value: 'notes.txt' },
+};
+
+/** The executor's name question: one `name` field with the proposed name, Confirm by the purpose's word, Cancel. */
+export const nameQuestion = (purpose: NamePurpose, id = 1): QuestionView => {
+  const { answer, selection, value } = NAMED[purpose];
+
+  return {
+    ...base,
+    answers: [
+      {
+        key: 'confirm',
+        label: said(`core.answer.${answer}.label`),
+        letter: said(`core.answer.${answer}.key`),
+        tone: 'normal',
+      },
+      cancel,
+    ],
+    body: { kind: 'form' },
+    default: 'confirm',
+    fields: [
+      {
+        hint: null,
+        id: 'name',
+        kind: { kind: 'text', placeholder: null, selection, value },
+        label: said('core.field.name.label'),
+      },
+    ],
+    id,
+    title: said(`core.question.name.${purpose}.title`),
+  };
+};
+
 /** The demo's form: a new name (all of it selected), a kind, a password and a check box. */
 export const formQuestion = (id = 1): QuestionView => ({
   ...base,
@@ -265,6 +406,11 @@ export const questionDictionary: Dictionary = {
   'core.answer.skip.label': 'Skip',
   'core.answer.trash.key': 'T',
   'core.answer.trash.label': 'Move to the Trash',
+  'core.field.destination.label': 'To',
+  'core.field.only.hint': 'Masks such as *.txt; separate them with “;”, exclude with “|”.',
+  'core.field.only.label': 'Only files matching',
+  'core.field.problem.too-long': 'The name is too long.',
+  'core.field.verify.label': 'Verify each file after copying',
   'core.question.conflict.title': '“{name}” already exists',
   'core.question.copy.title.one': 'Copy {count} item?',
   'core.question.copy.title.other': 'Copy {count} items?',
@@ -280,6 +426,10 @@ export const questionDictionary: Dictionary = {
   'core.question.protected.why.not-owner': 'It belongs to another user.',
   'core.question.protected.why.read-only': 'It is read-only.',
   'core.question.size': '{size} in all',
+  'core.question.transfer.conflicts.one': '{count} item already exists there; you will be asked about it',
+  'core.question.transfer.conflicts.other': '{count} items already exist there; you will be asked about each',
+  'core.question.transfer.more-refused': 'and {count} more that cannot be written there',
+  'core.question.transfer.space': '{needed} needed, {free} free',
   'core.question.trash.title.one': 'Move {count} item to the Trash?',
   'core.question.trash.title.other': 'Move {count} items to the Trash?',
   'core.source.permission-denied': 'You may not open that folder.',

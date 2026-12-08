@@ -1,0 +1,1305 @@
+feature = "file-operations"
+
+[[case]]
+name = "a delete cancelled changes nothing"
+kind = "negative"
+[[case.file]]
+path = "home/n1/a.txt"
+text = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n1"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "n1"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.trash"
+[[case.step]]
+do = "answer"
+answer = "cancel"
+[case.expect]
+after = [{ path = "home/n1/a.txt", text = "a" }]
+
+[[case]]
+name = "a permanent delete answered with its default changes nothing"
+kind = "negative"
+[[case.file]]
+path = "home/n2/a.txt"
+text = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n2"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "n2"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.delete"
+[[case.step]]
+do = "answer"
+answer = "cancel"
+[case.expect]
+after = [{ path = "home/n2/a.txt", text = "a" }]
+
+[[case]]
+name = "a Trash that cannot take the item deletes nothing on Cancel"
+kind = "negative"
+[[case.file]]
+path = "home/n3/a.txt"
+text = "a"
+[case.volume]
+trash = false
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n3"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "n3"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.trash"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "cancel"
+[case.expect]
+after = [{ path = "home/n3/a.txt", text = "a" }]
+
+[[case]]
+name = "a copy onto an existing file answered Skip keeps it"
+kind = "negative"
+[[case.file]]
+path = "home/n4/src/a.txt"
+text = "new"
+[[case.file]]
+path = "home/n4/dst/a.txt"
+text = "old"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n4"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "n4"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "skip"
+[case.expect]
+after = [{ path = "home/n4/dst/a.txt", text = "old" }]
+
+[[case]]
+name = "\"replace if older\" for all skips a newer item"
+kind = "negative"
+[[case.file]]
+path = "home/n5/src/a.txt"
+text = "new a"
+age = "2d"
+[[case.file]]
+path = "home/n5/src/b.txt"
+text = "new b"
+age = "2d"
+[[case.file]]
+path = "home/n5/dst/a.txt"
+text = "old a"
+age = "1h"
+[[case.file]]
+path = "home/n5/dst/b.txt"
+text = "old b"
+age = "1h"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n5"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "n5"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "select"
+panel = "left"
+names = ["a.txt", "b.txt"]
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "replace-if-older"
+for-all = true
+[case.expect]
+after = [{ path = "home/n5/dst/a.txt", text = "old a" }, { path = "home/n5/dst/b.txt", text = "old b" }]
+
+[[case]]
+name = "Resume is refused on a file that is not a prefix"
+kind = "negative"
+[[case.file]]
+path = "home/n6/src/a.txt"
+text = "abcdef"
+[[case.file]]
+path = "home/n6/dst/a.txt"
+text = "xy"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n6"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "n6"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "resume"
+[[case.step]]
+do = "answer"
+answer = "skip"
+[case.expect]
+after = [{ path = "home/n6/dst/a.txt", text = "xy" }]
+
+[[case]]
+name = "a locked item is never replaced without its own answer"
+kind = "negative"
+[[case.file]]
+path = "home/n7/src/a.txt"
+text = "new"
+[[case.file]]
+path = "home/n7/dst/a.txt"
+text = "old"
+locked = true
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n7"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "n7"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "skip"
+[case.expect]
+after = [{ path = "home/n7/dst/a.txt", text = "old" }, { path = "home/n7/dst/a.txt", locked = true }]
+
+[[case]]
+name = "a copy into its own child is refused"
+kind = "negative"
+[[case.file]]
+path = "home/n8/tree/sub/x.txt"
+text = "x"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n8"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "n8"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "tree"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "sub"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "tree"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[case.expect]
+after = [{ path = "home/n8/tree/sub/tree", absent = true }]
+
+[[case]]
+name = "a read-only volume is refused"
+kind = "negative"
+[[case.dir]]
+path = "home/n9/dst"
+[[case.file]]
+path = "home/n9/src/a.txt"
+text = "a"
+[case.volume]
+read-only = true
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n9"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "n9"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[case.expect]
+after = [{ path = "home/n9/dst/a.txt", absent = true }]
+
+[[case]]
+name = "Cancel on a conflict question leaves no half file"
+kind = "negative"
+[[case.file]]
+path = "home/n10/src/a.txt"
+text = "new"
+[[case.file]]
+path = "home/n10/dst/a.txt"
+text = "old"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n10"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "n10"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "cancel"
+[case.expect]
+after = [{ path = "home/n10/dst/a.txt", text = "old" }]
+
+[[case]]
+name = "a name the destination refuses is listed and not written"
+kind = "negative"
+[[case.dir]]
+path = "home/n11/dst"
+[[case.file]]
+path = "home/n11/src/a:b.txt"
+text = "a"
+[case.volume]
+file-system = "msdos"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n11"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "n11"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a:b.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[case.expect]
+after = [{ path = "home/n11/dst/a:b.txt", absent = true }]
+
+[[case]]
+name = "a name that differs only in case from an existing one is a conflict on a case-insensitive disk, kept on Skip"
+kind = "negative"
+[[case.file]]
+path = "home/n12/src/photo"
+text = "new"
+[[case.file]]
+path = "home/n12/dst/PHOTO"
+text = "old"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n12"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "n12"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "photo"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "skip"
+[case.expect]
+after = [{ path = "home/n12/dst/PHOTO", text = "old" }]
+
+[[case]]
+name = "a 5 GB file is refused by a volume of 32-bit file sizes"
+kind = "negative"
+[[case.dir]]
+path = "home/n13/dst"
+[[case.file]]
+path = "home/n13/src/big.bin"
+size = 5368709120
+[case.volume]
+file-size-bits = 32
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n13"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "n13"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "big.bin"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[case.expect]
+after = [{ path = "home/n13/dst/big.bin", absent = true }]
+
+[[case]]
+name = "a FIFO is refused"
+kind = "negative"
+[[case.dir]]
+path = "home/n14/dst"
+[[case.fifo]]
+path = "home/n14/src/pipe"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n14"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "n14"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "pipe"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[case.expect]
+after = [{ path = "home/n14/dst/pipe", absent = true }]
+
+[[case]]
+name = "a new folder with a taken name is asked again"
+kind = "negative"
+[[case.dir]]
+path = "home/n15/taken"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n15"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "n15"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.make-folder"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "taken" }
+[[case.step]]
+do = "answer"
+answer = "cancel"
+[case.expect]
+after = [{ path = "home/n15/taken", folder = true }]
+
+[[case]]
+name = "a new file never replaces"
+kind = "negative"
+[[case.file]]
+path = "home/n16/a.txt"
+text = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n16"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "n16"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.make-file"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "a.txt" }
+[[case.step]]
+do = "answer"
+answer = "cancel"
+[case.expect]
+after = [{ path = "home/n16/a.txt", text = "a" }]
+
+[[case]]
+name = "a new folder is made and the cursor lands on it"
+kind = "positive"
+[[case.dir]]
+path = "home/p1"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p1"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p1"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.make-folder"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "albums" }
+[case.expect]
+after = [{ path = "home/p1/albums", folder = true }]
+
+[[case]]
+name = "a new file is made empty and the cursor lands on it"
+kind = "positive"
+[[case.dir]]
+path = "home/p2"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p2"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p2"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.make-file"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "notes.txt" }
+[case.expect]
+after = [{ path = "home/p2/notes.txt", size = 0 }]
+
+[[case]]
+name = "a tree is copied"
+kind = "positive"
+[[case.dir]]
+path = "home/p3/dst"
+[[case.file]]
+path = "home/p3/src/tree/a.txt"
+text = "a"
+[[case.file]]
+path = "home/p3/src/tree/sub/b.txt"
+text = "b"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p3"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p3"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "tree"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [
+  { path = "home/p3/dst/tree/a.txt", text = "a" },
+  { path = "home/p3/dst/tree/sub/b.txt", text = "b" },
+  { path = "home/p3/src/tree/a.txt", text = "a" },
+]
+
+[[case]]
+name = "a tree is moved"
+kind = "positive"
+[[case.dir]]
+path = "home/p4/dst"
+[[case.file]]
+path = "home/p4/src/tree/a.txt"
+text = "a"
+[[case.file]]
+path = "home/p4/src/tree/sub/b.txt"
+text = "b"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p4"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p4"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "tree"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.move"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [
+  { path = "home/p4/dst/tree/a.txt", text = "a" },
+  { path = "home/p4/dst/tree/sub/b.txt", text = "b" },
+  { path = "home/p4/src/tree", absent = true },
+]
+
+[[case]]
+name = "a copy by mask *.txt creates no empty folder"
+kind = "positive"
+[[case.dir]]
+path = "home/p5/dst"
+[[case.file]]
+path = "home/p5/src/tree/a.txt"
+text = "a"
+[[case.file]]
+path = "home/p5/src/tree/b.jpg"
+text = "b"
+[[case.file]]
+path = "home/p5/src/tree/pics/c.jpg"
+text = "c"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p5"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p5"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "tree"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { only = "*.txt" }
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [
+  { path = "home/p5/dst/tree/a.txt", text = "a" },
+  { path = "home/p5/dst/tree/b.jpg", absent = true },
+  { path = "home/p5/dst/tree/pics", absent = true },
+]
+
+[[case]]
+name = "a copy under a new name stays in its folder"
+kind = "positive"
+[[case.file]]
+path = "home/p6/a.txt"
+text = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p6"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p6"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy-as"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "b.txt" }
+[case.expect]
+after = [{ path = "home/p6/a.txt", text = "a" }, { path = "home/p6/b.txt", text = "a" }]
+
+[[case]]
+name = "a file is renamed"
+kind = "positive"
+[[case.file]]
+path = "home/p7/a.txt"
+text = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p7"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p7"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.rename"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "b.txt" }
+[case.expect]
+after = [{ path = "home/p7/a.txt", absent = true }, { path = "home/p7/b.txt", text = "a" }]
+
+[[case]]
+name = "Replace writes the new file"
+kind = "positive"
+[[case.file]]
+path = "home/p8/src/a.txt"
+text = "new"
+[[case.file]]
+path = "home/p8/dst/a.txt"
+text = "old"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p8"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p8"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "replace"
+[case.expect]
+after = [{ path = "home/p8/dst/a.txt", text = "new" }]
+
+[[case]]
+name = "Keep both numbers the new file"
+kind = "positive"
+[[case.file]]
+path = "home/p9/src/a.txt"
+text = "new"
+[[case.file]]
+path = "home/p9/dst/a.txt"
+text = "old"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p9"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p9"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "keep-both"
+[case.expect]
+after = [{ path = "home/p9/dst/a.txt", text = "old" }, { path = "home/p9/dst/a 2.txt", text = "new" }]
+
+[[case]]
+name = "Rename the existing keeps both"
+kind = "positive"
+[[case.file]]
+path = "home/p10/src/a.txt"
+text = "new"
+[[case.file]]
+path = "home/p10/dst/a.txt"
+text = "old"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p10"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p10"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "rename-existing"
+[case.expect]
+after = [{ path = "home/p10/dst/a.txt", text = "new" }, { path = "home/p10/dst/a 2.txt", text = "old" }]
+
+[[case]]
+name = "Resume completes a checked prefix"
+kind = "positive"
+[[case.file]]
+path = "home/p11/src/a.txt"
+text = "abcdef"
+[[case.file]]
+path = "home/p11/dst/a.txt"
+text = "abc"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p11"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p11"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "resume"
+[case.expect]
+after = [{ path = "home/p11/dst/a.txt", text = "abcdef" }]
+
+[[case]]
+name = "a move within the volume moves the file"
+kind = "positive"
+[[case.dir]]
+path = "home/p12/dst"
+[[case.file]]
+path = "home/p12/src/a.txt"
+text = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p12"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p12"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.move"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [{ path = "home/p12/src/a.txt", absent = true }, { path = "home/p12/dst/a.txt", text = "a" }]
+
+[[case]]
+name = "a delete goes to the sandbox's Trash"
+kind = "positive"
+[[case.file]]
+path = "home/p13/trashed.txt"
+text = "t"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p13"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p13"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "trashed.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.trash"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [{ path = "home/p13/trashed.txt", absent = true }, { path = "home/.Trash/trashed.txt", text = "t" }]
+
+[[case]]
+name = "the permanent delete after the no-Trash question removes exactly the listed item"
+kind = "positive"
+[[case.file]]
+path = "home/p14/a.txt"
+text = "a"
+[[case.file]]
+path = "home/p14/b.txt"
+text = "b"
+[case.volume]
+trash = false
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p14"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p14"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.trash"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [{ path = "home/p14/a.txt", absent = true }, { path = "home/p14/b.txt", text = "b" }]
+
+[[case]]
+name = "a copy of a link copies the link, never its target"
+kind = "positive"
+[[case.dir]]
+path = "home/p15/dst"
+[[case.file]]
+path = "home/p15/src/a.txt"
+text = "a"
+[[case.link]]
+path = "home/p15/src/link"
+target = "a.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p15"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p15"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "link"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [{ path = "home/p15/dst/link", link = "a.txt" }, { path = "home/p15/dst/a.txt", absent = true }]
+
+[[case]]
+name = "a copy with verify on writes the file"
+kind = "positive"
+[[case.dir]]
+path = "home/p16/dst"
+[[case.file]]
+path = "home/p16/src/a.txt"
+text = "verified"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p16"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p16"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { verify = true }
+[case.expect]
+after = [{ path = "home/p16/dst/a.txt", text = "verified" }]
+
+[[case]]
+name = "a locked item is replaced after its own answer"
+kind = "positive"
+[[case.file]]
+path = "home/p17/src/a.txt"
+text = "new"
+[[case.file]]
+path = "home/p17/dst/a.txt"
+text = "old"
+locked = true
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p17"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p17"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "replace"
+[[case.step]]
+do = "answer"
+answer = "replace"
+[case.expect]
+after = [{ path = "home/p17/dst/a.txt", text = "new" }, { path = "home/p17/dst/a.txt", locked = false }]
+
+[[case]]
+name = "a permanent delete removes a tree"
+kind = "positive"
+[[case.file]]
+path = "home/p18/tree/a.txt"
+text = "a"
+[[case.file]]
+path = "home/p18/tree/sub/b.txt"
+text = "b"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p18"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p18"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "tree"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.delete"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [{ path = "home/p18/tree", absent = true }]
+
+[[case]]
+name = "a rename takes the cursor's entry while another entry is selected"
+kind = "positive"
+[[case.file]]
+path = "home/p19/a.txt"
+text = "a"
+[[case.file]]
+path = "home/p19/b.txt"
+text = "b"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p19"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p19"
+[[case.step]]
+do = "select"
+panel = "left"
+names = ["b.txt"]
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.rename"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "c.txt" }
+[case.expect]
+after = [
+  { path = "home/p19/a.txt", absent = true },
+  { path = "home/p19/b.txt", text = "b" },
+  { path = "home/p19/c.txt", text = "a" },
+]

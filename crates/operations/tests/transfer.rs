@@ -1,0 +1,398 @@
+//! The move on a fixture sandbox: within one volume each top item renamed exclusively (the inode kept), a conflict asked
+//! as for a copy, two folders merged; across volumes each item copied, then its source removed only after its check, a
+//! folder's source only when everything inside moved. A skipped, failed or cancelled item keeps its source.
+
+#[cfg(test)]
+#[expect(dead_code, reason = "the flags' helpers serve the conflict's tests")]
+mod copying;
+#[cfg(test)]
+#[expect(dead_code, reason = "Meanwhile's questions serve other tests")]
+mod support;
+
+use std::fs::{self, OpenOptions};
+use std::os::unix::fs::{FileExt, MetadataExt, symlink};
+use std::path::Path;
+
+use commander_core::{
+    AnswerKey, CopyOptions, Destination, FieldValue, LineKind, OPERATION_REFUSED_INTO_ITSELF, Operation,
+    OperationError, Phase, QuestionBody, REPORT_FAILED_VERIFY, REPORT_KEPT_SOURCE_CHANGED, REPORT_SKIPPED_ANSWERED,
+    REPORT_SKIPPED_CHANGED,
+};
+use commander_testing::{CopierCall, Node, ScriptedQuestions, ScriptedReply};
+use copying::*;
+use helpers::*;
+use support::{Meanwhile, Sandbox, confirm, fakes, run, run_cancelling, sandbox};
+
+#[cfg(test)]
+mod helpers {
+    use super::*;
+
+    /// A move of `items` into `to`, without a mask and without the verify.
+    pub(crate) fn moving(sandbox: &Sandbox, items: &[&str], to: &str) -> Operation {
+        Operation::Move {
+            items: items.iter().map(|item| sandbox.at(item)).collect(),
+            to: Destination::Into(sandbox.at(to)),
+            options: CopyOptions::default(),
+        }
+    }
+
+    pub(crate) fn inode(path: &Path) -> u64 {
+        fs::symlink_metadata(path).unwrap().ino()
+    }
+
+    pub(crate) fn verify_on() -> ScriptedReply {
+        confirm(&[("verify", FieldValue::Check(true))])
+    }
+
+    pub(crate) fn only(mask: &str) -> ScriptedReply {
+        confirm(&[("only", FieldValue::Text(mask.to_owned()))])
+    }
+
+    pub(crate) fn refused_key(result: Result<commander_core::OperationReport, OperationError>) -> Option<String> {
+        match result {
+            Err(OperationError::Refused { reason }) => Some(reason.key().as_str().to_owned()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn none() -> Vec<std::path::PathBuf> {
+        Vec::new()
+    }
+}
+
+mod negative {
+    use super::*;
+
+    #[test]
+    fn cancel_on_the_question_moves_nothing() {
+        let sandbox = sandbox(&[Node::File("a.txt", 3), Node::Folder("dst")]);
+        let (ports, _, _) = fakes(&sandbox);
+        let questions = ScriptedQuestions::new(vec![key(AnswerKey::Cancel)]);
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["a.txt"], "dst"), &questions);
+
+        assert_eq!(cancelled(ran.result).items_done, 0);
+        assert!(exists(&sandbox.home("a.txt")));
+        assert!(!exists(&sandbox.home("dst/a.txt")));
+    }
+
+    #[test]
+    fn a_move_into_its_own_child_is_refused() {
+        let sandbox = sandbox(&[Node::Folder("t/sub")]);
+        let (ports, _, _) = fakes(&sandbox);
+        let questions = ScriptedQuestions::new(Vec::new());
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["t"], "t/sub"), &questions);
+
+        assert_eq!(refused_key(ran.result).as_deref(), Some(OPERATION_REFUSED_INTO_ITSELF.as_str()));
+        assert_eq!(questions.questions().len(), 0);
+        assert!(exists(&sandbox.home("t/sub")));
+    }
+
+    #[test]
+    fn a_move_to_its_own_folder_does_nothing() {
+        let sandbox = sandbox(&[Node::File("a.txt", 3)]);
+        let before = inode(&sandbox.home("a.txt"));
+        let (ports, _, _) = fakes(&sandbox);
+        let questions = ScriptedQuestions::new(Vec::new());
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["a.txt"], ""), &questions);
+
+        assert_eq!(ran.result.unwrap().items_done, 0);
+        assert_eq!(inode(&sandbox.home("a.txt")), before);
+        assert_eq!(questions.questions().len(), 0);
+    }
+
+    #[test]
+    fn a_cancelled_cross_volume_move_keeps_its_source() {
+        let sandbox = sandbox(&[Node::File("big.bin", 3 << 20), Node::Folder("far")]);
+        let (ports, _) = ports(&sandbox, "far", disk(), false);
+        let questions = ScriptedQuestions::new(vec![confirm(&[])]);
+
+        let ran =
+            run_cancelling(&sandbox.executor(ports), &moving(&sandbox, &["big.bin"], "far"), &questions, |told| {
+                told.phase == Phase::Acting && told.bytes_done.get() > 1 << 20
+            });
+
+        assert_eq!(cancelled(ran.result).items_done, 0);
+        assert_eq!(fs::metadata(sandbox.home("big.bin")).unwrap().len(), 3 << 20);
+        assert!(!exists(&sandbox.home("far/big.bin")));
+        assert_eq!(temporary_names(&sandbox), none());
+    }
+
+    #[test]
+    fn a_failed_check_keeps_the_source() {
+        let sandbox = sandbox(&[Node::File("a.bin", 20), Node::Folder("far")]);
+        let (ports, _) = ports(&sandbox, "far", disk().corrupting_byte(10), false);
+        let questions = ScriptedQuestions::new(vec![verify_on()]);
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["a.bin"], "far"), &questions);
+
+        let report = ran.result.unwrap();
+        assert_eq!(report.lines, [line(LineKind::Failed, REPORT_FAILED_VERIFY, "a.bin")]);
+        assert_eq!(report.items_done, 0);
+        assert!(exists(&sandbox.home("a.bin")));
+        assert!(!exists(&sandbox.home("far/a.bin")));
+        assert_eq!(temporary_names(&sandbox), none());
+    }
+
+    #[test]
+    fn a_folder_source_is_kept_when_a_child_was_skipped() {
+        let sandbox = sandbox(&[Node::File("t/a.txt", 1), Node::File("t/b.txt", 2), Node::File("far/t/b.txt", 3)]);
+        let (ports, _) = ports(&sandbox, "far", disk(), false);
+        let questions = ScriptedQuestions::new(vec![confirm(&[]), key(AnswerKey::Skip)]);
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["t"], "far"), &questions);
+
+        let report = ran.result.unwrap();
+        assert_eq!(report.lines, [line(LineKind::Skipped, REPORT_SKIPPED_ANSWERED, "b.txt")]);
+        assert_eq!(report.items_done, 0);
+        assert!(!exists(&sandbox.home("t/a.txt")));
+        assert!(exists(&sandbox.home("far/t/a.txt")));
+        assert_eq!(fs::metadata(sandbox.home("t/b.txt")).unwrap().len(), 2);
+        assert_eq!(fs::metadata(sandbox.home("far/t/b.txt")).unwrap().len(), 3);
+        assert_eq!(temporary_names(&sandbox), none());
+    }
+
+    #[test]
+    fn a_move_never_offers_resume() {
+        let sandbox = sandbox(&[Node::Folder("far")]);
+        fs::write(sandbox.home("a.txt"), "abcd").unwrap();
+        fs::write(sandbox.home("far/a.txt"), "ab").unwrap();
+        let (ports, _) = ports(&sandbox, "far", disk(), false);
+        let questions = ScriptedQuestions::new(vec![confirm(&[]), key(AnswerKey::Skip)]);
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["a.txt"], "far"), &questions);
+
+        assert_eq!(ran.result.unwrap().lines, [line(LineKind::Skipped, REPORT_SKIPPED_ANSWERED, "a.txt")]);
+        let asked = questions.questions();
+        assert!(matches!(asked[1].body(), QuestionBody::Conflict { .. }));
+        assert!(!asked[1].answers().iter().any(|answer| answer.key == AnswerKey::Resume));
+        assert_eq!(read(&sandbox.home("a.txt")), "abcd");
+        assert_eq!(read(&sandbox.home("far/a.txt")), "ab");
+    }
+
+    #[test]
+    fn a_source_written_after_its_copy_began_is_kept() {
+        let sandbox = sandbox(&[Node::File("big.bin", 3 << 20), Node::Folder("far")]);
+        let (ports, _) = ports(&sandbox, "far", disk(), false);
+        let questions = ScriptedQuestions::new(vec![confirm(&[])]);
+        let source = sandbox.home("big.bin");
+        let mut written = false;
+
+        // Once the first block is copied, the source's first byte is written in place: the same item, other content.
+        let ran =
+            run_cancelling(&sandbox.executor(ports), &moving(&sandbox, &["big.bin"], "far"), &questions, |told| {
+                if !written && told.phase == Phase::Acting && told.bytes_done.get() >= 1 << 20 {
+                    OpenOptions::new().write(true).open(&source).unwrap().write_all_at(b"X", 0).unwrap();
+                    written = true;
+                }
+                false
+            });
+
+        let report = ran.result.unwrap();
+        assert_eq!(report.lines, [line(LineKind::Failed, REPORT_KEPT_SOURCE_CHANGED, "big.bin")]);
+        assert_eq!(report.items_done, 0);
+        assert_eq!(fs::read(&source).unwrap()[0], b'X');
+        assert!(exists(&sandbox.home("far/big.bin")));
+        assert_eq!(temporary_names(&sandbox), none());
+    }
+
+    #[test]
+    fn replace_never_swaps_out_an_item_put_there_after_the_answer() {
+        let sandbox = sandbox(&[Node::Folder("dst")]);
+        fs::write(sandbox.home("a.txt"), "new").unwrap();
+        fs::write(sandbox.home("dst/a.txt"), "old").unwrap();
+        let (ports, _, _) = fakes(&sandbox);
+        let tree = &sandbox.tree;
+        let target = sandbox.home("dst/a.txt");
+        let replies = vec![confirm(&[]), key(AnswerKey::Replace), key(AnswerKey::Skip)];
+        let questions = Meanwhile::new(replies, 1, || {
+            tree.rename("sandbox/home/dst/a.txt", "sandbox/home/dst/aside.txt").unwrap();
+            fs::write(&target, "other").unwrap();
+        });
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["a.txt"], "dst"), &questions);
+
+        let report = ran.result.unwrap();
+        assert_eq!(report.lines, [line(LineKind::Skipped, REPORT_SKIPPED_ANSWERED, "a.txt")]);
+        assert_eq!(report.items_done, 0);
+        let asked = questions.questions();
+        assert_eq!(asked.len(), 3);
+        assert!(matches!(asked[2].body(), QuestionBody::Conflict { .. }));
+        assert_eq!(read(&sandbox.home("a.txt")), "new");
+        assert_eq!(read(&target), "other");
+        assert_eq!(read(&sandbox.home("dst/aside.txt")), "old");
+    }
+
+    #[test]
+    fn a_changed_source_is_never_moved() {
+        let sandbox = sandbox(&[Node::File("a.txt", 3), Node::Folder("dst")]);
+        let (ports, _, _) = fakes(&sandbox);
+        let tree = &sandbox.tree;
+        let source = sandbox.home("a.txt");
+        let questions = Meanwhile::new(vec![confirm(&[])], 0, || {
+            tree.rename("sandbox/home/a.txt", "sandbox/home/aside.txt").unwrap();
+            fs::write(&source, "new").unwrap();
+        });
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["a.txt"], "dst"), &questions);
+
+        let report = ran.result.unwrap();
+        assert_eq!(report.lines, [line(LineKind::Skipped, REPORT_SKIPPED_CHANGED, "a.txt")]);
+        assert_eq!(report.items_done, 0);
+        assert_eq!(read(&sandbox.home("a.txt")), "new");
+        assert!(!exists(&sandbox.home("dst/a.txt")));
+    }
+}
+
+mod positive {
+    use super::*;
+
+    #[test]
+    fn a_move_within_a_volume_renames() {
+        let sandbox = sandbox(&[Node::File("a.txt", 3), Node::Folder("dst")]);
+        let before = inode(&sandbox.home("a.txt"));
+        let (ports, _, _) = fakes(&sandbox);
+        let questions = ScriptedQuestions::new(vec![confirm(&[])]);
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["a.txt"], "dst"), &questions);
+
+        let report = ran.result.unwrap();
+        assert_eq!((report.items_done, report.lines.len()), (1, 0));
+        assert_eq!(inode(&sandbox.home("dst/a.txt")), before);
+        assert!(!exists(&sandbox.home("a.txt")));
+    }
+
+    #[test]
+    fn a_move_across_volumes_deletes_the_source_after_the_check() {
+        let sandbox = sandbox(&[Node::Folder("far")]);
+        fs::write(sandbox.home("a.txt"), "abc").unwrap();
+        let (ports, copier) = ports(&sandbox, "far", disk(), false);
+        let questions = ScriptedQuestions::new(vec![confirm(&[])]);
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["a.txt"], "far"), &questions);
+
+        let report = ran.result.unwrap();
+        assert_eq!((report.items_done, report.lines.len()), (1, 0));
+        assert!(copier.calls().contains(&CopierCall::Read(sandbox.home("far/a.txt"))));
+        assert!(!exists(&sandbox.home("a.txt")));
+        assert_eq!(read(&sandbox.home("far/a.txt")), "abc");
+        assert_eq!(temporary_names(&sandbox), none());
+    }
+
+    #[test]
+    fn a_folder_moved_across_volumes_leaves_no_source() {
+        let sandbox = sandbox(&[Node::File("t/a.txt", 1), Node::File("t/in/b.txt", 2), Node::Folder("far")]);
+        let (ports, _) = ports(&sandbox, "far", disk(), false);
+        let questions = ScriptedQuestions::new(vec![confirm(&[])]);
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["t"], "far"), &questions);
+
+        let report = ran.result.unwrap();
+        assert_eq!((report.items_done, report.lines.len()), (1, 0));
+        assert!(!exists(&sandbox.home("t")));
+        assert_eq!(fs::metadata(sandbox.home("far/t/in/b.txt")).unwrap().len(), 2);
+        assert_eq!(temporary_names(&sandbox), none());
+    }
+
+    #[test]
+    fn merges_two_folders_on_one_volume() {
+        let sandbox = sandbox(&[Node::File("t/y.txt", 1), Node::File("dst/t/x.txt", 1)]);
+        let (ports, _, _) = fakes(&sandbox);
+        let questions = ScriptedQuestions::new(vec![confirm(&[])]);
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["t"], "dst"), &questions);
+
+        let report = ran.result.unwrap();
+        assert_eq!((report.items_done, report.lines.len()), (1, 0));
+        assert!(exists(&sandbox.home("dst/t/x.txt")) && exists(&sandbox.home("dst/t/y.txt")));
+        assert!(!exists(&sandbox.home("t")));
+        assert_eq!(questions.questions().len(), 1);
+    }
+
+    #[test]
+    fn replace_on_one_volume_swaps_then_removes_the_old() {
+        let sandbox = sandbox(&[Node::Folder("dst")]);
+        fs::write(sandbox.home("a.txt"), "new").unwrap();
+        fs::write(sandbox.home("dst/a.txt"), "old").unwrap();
+        let before = inode(&sandbox.home("a.txt"));
+        let (ports, _, _) = fakes(&sandbox);
+        let questions = ScriptedQuestions::new(vec![confirm(&[]), key(AnswerKey::Replace)]);
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["a.txt"], "dst"), &questions);
+
+        let report = ran.result.unwrap();
+        assert_eq!((report.items_done, report.lines.len()), (1, 0));
+        assert_eq!(read(&sandbox.home("dst/a.txt")), "new");
+        assert_eq!(inode(&sandbox.home("dst/a.txt")), before);
+        assert!(!exists(&sandbox.home("a.txt")));
+        assert_eq!(fs::read_dir(sandbox.home("dst")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_masked_move_within_a_volume_moves_the_matching_entries() {
+        let sandbox = sandbox(&[
+            Node::File("t/a.txt", 1),
+            Node::File("t/b.bin", 2),
+            Node::File("t/in/c.txt", 3),
+            Node::Folder("dst"),
+        ]);
+        let before = inode(&sandbox.home("t/a.txt"));
+        let (ports, _, _) = fakes(&sandbox);
+        let questions = ScriptedQuestions::new(vec![only("*.txt"), only("*.txt")]);
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["t"], "dst"), &questions);
+
+        assert_eq!(ran.result.unwrap().lines, []);
+        assert_eq!(inode(&sandbox.home("dst/t/a.txt")), before);
+        assert_eq!(fs::metadata(sandbox.home("dst/t/in/c.txt")).unwrap().len(), 3);
+        assert!(!exists(&sandbox.home("dst/t/b.bin")));
+        assert!(!exists(&sandbox.home("t/a.txt")) && !exists(&sandbox.home("t/in")));
+        assert_eq!(fs::metadata(sandbox.home("t/b.bin")).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_masked_move_within_a_volume_keeps_an_excluded_folder() {
+        let sandbox = sandbox(&[Node::File("t/a.txt", 1), Node::File("t/keep/k.txt", 2), Node::Folder("dst")]);
+        let (ports, _, _) = fakes(&sandbox);
+        let questions = ScriptedQuestions::new(vec![only("|keep/"), only("|keep/")]);
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["t"], "dst"), &questions);
+
+        assert_eq!(ran.result.unwrap().lines, []);
+        assert_eq!(fs::metadata(sandbox.home("dst/t/a.txt")).unwrap().len(), 1);
+        assert!(!exists(&sandbox.home("dst/t/keep")));
+        assert!(!exists(&sandbox.home("t/a.txt")));
+        assert_eq!(fs::metadata(sandbox.home("t/keep/k.txt")).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_masked_move_of_a_folder_alone_moves_it_whole() {
+        let sandbox = sandbox(&[Node::File("t/a.txt", 1), Node::File("t/in/b.txt", 2), Node::Folder("dst")]);
+        let (ports, _, _) = fakes(&sandbox);
+        let questions = ScriptedQuestions::new(vec![only("t/"), only("t/")]);
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["t"], "dst"), &questions);
+
+        let report = ran.result.unwrap();
+        assert_eq!((report.items_done, report.lines.len()), (1, 0));
+        assert_eq!(fs::metadata(sandbox.home("dst/t/in/b.txt")).unwrap().len(), 2);
+        assert!(!exists(&sandbox.home("t")));
+    }
+
+    #[test]
+    fn a_move_of_a_link_moves_the_link() {
+        let sandbox = sandbox(&[Node::File("target.txt", 3), Node::Folder("dst")]);
+        symlink("../target.txt", sandbox.home("l")).unwrap();
+        let (ports, _, _) = fakes(&sandbox);
+        let questions = ScriptedQuestions::new(vec![confirm(&[])]);
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["l"], "dst"), &questions);
+
+        assert_eq!(ran.result.unwrap().items_done, 1);
+        assert_eq!(fs::read_link(sandbox.home("dst/l")).unwrap(), Path::new("../target.txt"));
+        assert!(!exists(&sandbox.home("l")));
+        assert_eq!(fs::metadata(sandbox.home("target.txt")).unwrap().len(), 3);
+    }
+}

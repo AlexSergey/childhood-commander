@@ -52,12 +52,12 @@ impl DemoModule {
         let peek = ActionDescriptor {
             id: ActionId::new(&id, PEEK).map_err(|_| outside("demo.peek"))?,
             applies: Applies::Entry,
-            default_key: Some(KeyChord::new("F2", &[]).map_err(|_| outside("F2"))?),
+            default_keys: vec![KeyChord::new("F2", &[]).map_err(|_| outside("F2"))?],
         };
         let ask = ActionDescriptor {
             id: ActionId::new(&id, ASK).map_err(|_| outside("demo.ask"))?,
             applies: Applies::Anywhere,
-            default_key: None,
+            default_keys: Vec::new(),
         };
         let locales = Locales::new(include_str!("../locales/en.json"));
         Ok(Self { descriptor: ModuleDescriptor::new(id, vec![peek, ask], Vec::new(), &TEXTS, locales)? })
@@ -255,7 +255,7 @@ mod tests {
             let module = module();
             let action = declared(&module, "demo.peek");
             assert_eq!(action.applies, Applies::Entry);
-            assert_eq!(action.default_key, Some(KeyChord::new("F2", &[]).unwrap()));
+            assert_eq!(action.default_keys, [KeyChord::new("F2", &[]).unwrap()]);
             assert_eq!(module.descriptor().settings(), []);
         }
 
@@ -265,7 +265,7 @@ mod tests {
             assert_eq!(module.descriptor().actions().len(), 2);
             let action = declared(&module, "demo.ask");
             assert_eq!(action.applies, Applies::Anywhere);
-            assert_eq!(action.default_key, None);
+            assert_eq!(action.default_keys, []);
         }
 
         #[test]

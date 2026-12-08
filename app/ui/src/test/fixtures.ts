@@ -75,6 +75,7 @@ export const snapshot: Snapshot = {
   keymap: [{ chord: { key: ',', modifiers: ['command'] }, command: { kind: 'open-settings' } }],
   left: leftPanel,
   locale: 'en',
+  operation: null,
   question: null,
   right: rightPanel,
   theme: 'modern',
@@ -99,6 +100,23 @@ export const dictionary: Dictionary = {
   'core.files.count.one': '{count} file',
   'core.files.count.other': '{count} files',
   'core.files.empty': 'Empty',
+  'core.metadata.tags': 'its Finder tags',
+  'core.operation.dry-run': 'A dry run: everything was checked and nothing was changed.',
+  'core.operation.refused.same-folder': 'The items are already in that folder; use Copy as to copy under a new name.',
+  'core.operation.title.copy.one': 'Copying {count} item',
+  'core.operation.title.copy.other': 'Copying {count} items',
+  'core.operation.zone-gone': 'The place of the operation is gone.',
+  'core.outcome.copy.cancelled.one': 'Cancelled after {count} item.',
+  'core.outcome.copy.cancelled.other': 'Cancelled after {count} items.',
+  'core.outcome.copy.done.one': 'Copied {count} item.',
+  'core.outcome.copy.done.other': 'Copied {count} items.',
+  'core.outcome.copy.failed.one': 'Stopped after {count} item; {failed} failed.',
+  'core.outcome.copy.failed.other': 'Stopped after {count} items; {failed} failed.',
+  'core.outcome.copy.refused': 'Nothing was copied.',
+  'core.report.deleted-permanently': '“{name}” was deleted permanently: the Trash could not take it.',
+  'core.report.failed.no-space': '“{name}” did not fit on the disk.',
+  'core.report.kept-partly': '“{name}” was copied without {lost}.',
+  'core.report.skipped.answered': '“{name}” was skipped.',
   'core.setting.file.newer-version.title': 'The settings were saved by a newer version of the app',
   'core.setting.file.read-only.text': 'The settings cannot be changed now. Restart or update the app, then try again.',
   'core.setting.problem.wrong-type': 'The stored value has the wrong type',
@@ -269,7 +287,17 @@ export const moduleView: ModuleView = {
   title: text('demo.view.title'),
 };
 
-export const progress: OperationProgress = { bytesDone: 10, bytesTotal: 100, itemsDone: 1, itemsTotal: 4 };
+export const progress: OperationProgress = {
+  bytesDone: 10,
+  bytesTotal: 100,
+  current: 'a.txt',
+  itemsDone: 1,
+  itemsTotal: 4,
+  phase: 'acting',
+  secondsLeft: null,
+};
+
+export const operationTitle: Text = { args: { count: { kind: 'count', value: 4 } }, key: 'core.operation.title.copy' };
 
 export const events = {
   actionFailed: { action: 'demo.peek', reason: text('demo.error.failed'), type: 'action-failed' },
@@ -279,10 +307,15 @@ export const events = {
   openFailed: { panel: 'left', reason: text('core.source.permission-denied'), type: 'open-failed' },
   operationFinished: {
     operation: 3,
-    outcome: { kind: 'done', report: { dryRun: false, failures: [], itemsDone: 4 } },
+    outcome: { kind: 'done', report: { bytesDone: 100, dryRun: false, itemsDone: 4, lines: [] } },
+    summary: {
+      args: { count: { kind: 'count', value: 4 }, failed: { kind: 'count', value: 0 } },
+      key: 'core.outcome.copy.done',
+    },
     type: 'operation-finished',
   },
   operationProgress: { operation: 3, progress, type: 'operation-progress' },
+  operationStarted: { kind: 'copy', operation: 3, title: operationTitle, type: 'operation-started' },
   panelChanged: {
     panel: 'left',
     type: 'panel-changed',
@@ -297,4 +330,4 @@ export const events = {
 
 export const openView: OpenView = { content: moduleView, id: 7, module: 'demo' };
 
-export const runningOperation: RunningOperation = { id: 3, progress };
+export const runningOperation: RunningOperation = { id: 3, kind: 'copy', progress, title: operationTitle };

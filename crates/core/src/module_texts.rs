@@ -102,7 +102,7 @@ pub fn is_inside(path: &Path, root: &Path) -> bool {
     path.is_absolute() && path.starts_with(root) && !path.components().any(|part| part == Component::ParentDir)
 }
 
-/// Every text of a view, nested ones included.
+/// Every text of a view, nested ones included (the texts of a list argument too).
 fn view_texts(view: &ModuleView) -> Vec<&Text> {
     let mut texts = vec![&view.title];
     match &view.body {
@@ -110,7 +110,7 @@ fn view_texts(view: &ModuleView) -> Vec<&Text> {
         ViewBody::List { items } => texts.extend(items.iter().map(|item| &item.text)),
         ViewBody::Progress(progress) => texts.push(&progress.label),
     }
-    texts
+    texts.into_iter().flat_map(Text::with_nested).collect()
 }
 
 #[cfg(test)]
@@ -121,7 +121,7 @@ mod tests {
     use crate::module::{ActionDescriptor, Applies, Locales};
     use crate::operation::DeleteMode;
     use crate::question::delete_question;
-    use crate::text::TextKey;
+    use crate::text::{TextArg, TextKey};
     use crate::view::ListItem;
 
     fn ru() -> Locale {
@@ -134,7 +134,7 @@ mod tests {
 
     fn peek() -> Vec<ActionDescriptor> {
         let id = ActionId::parse("demo.peek").unwrap();
-        vec![ActionDescriptor { id, applies: Applies::Entry, default_key: None }]
+        vec![ActionDescriptor { id, applies: Applies::Entry, default_keys: Vec::new() }]
     }
 
     fn demo(actions: Vec<ActionDescriptor>, locales: Locales) -> ModuleDescriptor {
@@ -187,6 +187,17 @@ mod tests {
                 let outcome = shown(key);
                 assert_eq!(foreign_texts(&module, &outcome).len(), 2, "{key}");
             }
+        }
+
+        #[test]
+        fn a_core_text_in_a_list_argument_is_foreign() {
+            let module = ModuleId::new("demo").unwrap();
+            let title = text("demo.view.title").with("lost", TextArg::List(vec![text("core.metadata.tags")]));
+            let outcome = Outcome::Show(ModuleView { title, body: ViewBody::Text { text: text("demo.view.body") } });
+
+            let foreign = foreign_texts(&module, &outcome);
+
+            assert_eq!(foreign, vec![&text("core.metadata.tags")]);
         }
 
         #[test]

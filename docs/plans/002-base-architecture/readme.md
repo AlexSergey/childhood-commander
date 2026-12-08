@@ -83,8 +83,8 @@ run pre-push` passes.
 
 **Deferred**
 
-- [Showing an operation's outcome in the UI](../../deferred/operation-outcome-in-ui.md) — plan 005.
-- [Exact names for entries whose name is not valid UTF-8](../../deferred/non-utf8-names.md) — plan 005 ([known
-  issue](../../known-issues/system-non-utf8-names.md)).
+- Showing an operation's outcome in the UI (deferred, done by plan 005, step 04/02).
+- Exact names for entries whose name is not valid UTF-8 — done in plan 005 ([known
+  issue](../../known-issues/fixed/system-non-utf8-names.md), fixed).
 - About fifty minors of the step reviews stay with the plans that touch their code (none breaks a rule, safety or
   determinism).

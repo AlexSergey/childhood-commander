@@ -18,13 +18,17 @@ export const useActionBar = (): readonly ActionModel[] => {
 
   const { active } = snapshot;
 
-  return snapshot.actions.map((action) => ({
-    description: tText(action.description),
-    id: action.id,
-    key: action.key === null ? null : keyLabel(action.key),
-    name: tText(action.name),
-    run: (): void => {
-      send(() => runAction(action.id, active));
-    },
-  }));
+  return snapshot.actions.map((action) => {
+    const [first] = action.keys;
+
+    return {
+      description: tText(action.description),
+      id: action.id,
+      key: first === undefined ? null : keyLabel(first),
+      name: tText(action.name),
+      run: (): void => {
+        send(() => runAction(action.id, active));
+      },
+    };
+  });
 };

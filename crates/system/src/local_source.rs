@@ -63,7 +63,7 @@ fn entry_of(name: &OsStr, metadata: io::Result<Metadata>) -> Option<Entry> {
     let metadata = metadata.ok()?;
     let kind = kind_of(metadata.file_type());
     let size = if kind == EntryKind::File { metadata.len() } else { 0 };
-    let entry = Entry::new(name.to_string_lossy(), kind, size).with_hidden(hidden_by_flags(metadata.st_flags()));
+    let entry = Entry::from_os(name, kind, size).with_hidden(hidden_by_flags(metadata.st_flags()));
     Some(match modified_of(metadata.modified()) {
         Some(at) => entry.with_modified(at),
         None => entry,
@@ -121,6 +121,18 @@ mod tests {
                 self.pages += 1;
                 self.cancel.cancel();
             }
+        }
+
+        #[test]
+        fn a_fifo_is_listed_as_a_file() {
+            let tree = FixtureTree::build(&[]).unwrap();
+            tree.fifo("pipe").unwrap();
+            let mut listed = Vec::new();
+
+            LocalFolderSource.list(tree.root(), &CancelToken::new(), &mut listed).unwrap();
+
+            let listed: Vec<_> = listed.iter().map(|entry| (entry.name.as_str(), entry.kind, entry.size)).collect();
+            assert_eq!(listed, [("pipe", EntryKind::File, 0)]);
         }
 
         #[test]
@@ -230,6 +242,14 @@ mod tests {
             fn page(&mut self, entries: Vec<Entry>) {
                 self.0.push(entries.len());
             }
+        }
+
+        #[test]
+        fn lists_a_utf8_name_without_exact() {
+            let tree = FixtureTree::build(&[Node::File("a.txt", 1)]).unwrap();
+            let mut listed = Vec::new();
+            LocalFolderSource.list(tree.root(), &CancelToken::new(), &mut listed).unwrap();
+            assert_eq!(listed[0].exact, None);
         }
 
         #[test]

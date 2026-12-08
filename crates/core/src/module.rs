@@ -55,8 +55,8 @@ pub struct ActionDescriptor {
     pub id: ActionId,
     /// Where the action applies.
     pub applies: Applies,
-    /// The key bound to the action until the user rebinds it.
-    pub default_key: Option<KeyChord>,
+    /// The keys bound to the action until the user rebinds them, in order; the action bar shows the first.
+    pub default_keys: Vec<KeyChord>,
 }
 
 impl ActionDescriptor {
@@ -262,6 +262,8 @@ pub struct ModuleContext<'a> {
     pub cancel: &'a CancelToken,
     /// Asks the user; the action waits for the answer.
     pub questions: &'a dyn Questions,
+    /// The user's language, in which a module words a name it proposes.
+    pub locale: &'a Locale,
 }
 
 impl<'a> ModuleContext<'a> {
@@ -272,8 +274,9 @@ impl<'a> ModuleContext<'a> {
         settings: &'a ModuleSettings,
         cancel: &'a CancelToken,
         questions: &'a dyn Questions,
+        locale: &'a Locale,
     ) -> Self {
-        Self { clock, folders, settings, cancel, questions }
+        Self { clock, folders, settings, cancel, questions, locale }
     }
 
     /// Asks `question` (a form of the module's own texts) and waits for the answer. `Cancelled` and `ShutDown` →
@@ -326,7 +329,7 @@ mod tests {
     }
 
     fn action(id: &str, applies: Applies) -> ActionDescriptor {
-        ActionDescriptor { id: ActionId::parse(id).unwrap(), applies, default_key: None }
+        ActionDescriptor { id: ActionId::parse(id).unwrap(), applies, default_keys: Vec::new() }
     }
 
     fn toggle(key: &str) -> SettingDescriptor {
@@ -350,7 +353,9 @@ mod tests {
     /// What `ModuleContext::ask` returns when the port answers `answer`.
     fn asked(answer: Result<Reply, Unanswered>) -> Result<Reply, ModuleError> {
         let (settings, cancel, questions) = (ModuleSettings::default(), CancelToken::new(), Answering(answer));
-        let cx = ModuleContext::new(&positive::FixedClock, &positive::NoFolders, &settings, &cancel, &questions);
+        let locale = Locale::english();
+        let cx =
+            ModuleContext::new(&positive::FixedClock, &positive::NoFolders, &settings, &cancel, &questions, &locale);
         cx.ask(form())
     }
 
@@ -427,6 +432,15 @@ mod tests {
 
     mod positive {
         use super::*;
+
+        #[test]
+        fn an_action_may_declare_several_keys() {
+            let keys = vec![KeyChord::new("F8", &[]).unwrap(), KeyChord::new("Delete", &[]).unwrap()];
+            let trash = ActionDescriptor { default_keys: keys.clone(), ..action("demo.trash", Applies::Selection) };
+            let english = r#"{"demo.action.trash.name": "a", "demo.action.trash.description": "b"}"#;
+            let descriptor = ModuleDescriptor::new(module_id("demo"), vec![trash], vec![], &[], Locales::new(english));
+            assert_eq!(descriptor.unwrap().actions()[0].default_keys, keys);
+        }
 
         #[test]
         fn derives_the_action_text_keys() {
@@ -580,12 +594,18 @@ mod tests {
                 kind: EntryKind::File,
                 size: None,
             };
-            let target =
-                Target { panel: PanelId::Left, folder: folder.clone(), cursor: Some(cursor), selected: vec![] };
+            let target = Target {
+                panel: PanelId::Left,
+                folder: folder.clone(),
+                other_folder: folder.clone(),
+                cursor: Some(cursor),
+                selected: vec![],
+            };
             let settings = ModuleSettings::default();
             let cancel = CancelToken::new();
             let questions = Answering(Err(Unanswered::Cancelled));
-            let cx = ModuleContext::new(&FixedClock, &NoFolders, &settings, &cancel, &questions);
+            let locale = Locale::english();
+            let cx = ModuleContext::new(&FixedClock, &NoFolders, &settings, &cancel, &questions, &locale);
             let mut out: Vec<Outcome> = Vec::new();
 
             let action_id = module.descriptor().actions()[0].id.clone();

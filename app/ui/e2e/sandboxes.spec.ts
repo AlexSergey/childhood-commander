@@ -2,7 +2,15 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import type { FieldView, ModuleView, PanelId, QuestionView, Text } from '../src/ipc/bindings.generated';
+import type {
+  Event,
+  FieldView,
+  ModuleView,
+  OperationOutcome,
+  PanelId,
+  QuestionView,
+  Text,
+} from '../src/ipc/bindings.generated';
 
 import { formatDateTime, formatSize } from '../src/i18n/format';
 import { translateText } from '../src/i18n/translate';
@@ -11,6 +19,8 @@ import { argsOf, commandNames, openBrowse } from './open-browse';
 import {
   caseAnswers,
   caseSnapshot,
+  listedAgain,
+  playable,
   questionBefore,
   type SandboxCase,
   sandboxCases,
@@ -22,6 +32,9 @@ import {
 
 // The page runs in UTC (playwright.config.ts): the dates formatted here are in UTC too.
 process.env.TZ = 'UTC';
+
+// Tall enough for every row of a case file's `home` (one folder per case) to be drawn and compared.
+test.use({ viewport: { height: 1200, width: 1200 } });
 
 const words = dictionary();
 const ui = JSON.parse(
@@ -46,9 +59,13 @@ const nameOf = (text: Text): string => {
   return name?.kind === 'text' ? name.value : (words[text.key] ?? text.key);
 };
 
+type Row = SandboxCase['folders'][string][number];
+
 // The rows of `folder` as the screen shows them: names, sizes and dates, as the UI formats them.
-const expectFolder = async (page: Page, sandboxCase: SandboxCase, panel: PanelId, folder: string): Promise<void> => {
-  const rows = sandboxCase.folders[folder] ?? [];
+const expectFolder = (page: Page, sandboxCase: SandboxCase, panel: PanelId, folder: string): Promise<void> =>
+  expectShown(page, panel, sandboxCase.folders[folder] ?? []);
+
+const expectShown = async (page: Page, panel: PanelId, rows: readonly Row[]): Promise<void> => {
   const rowLocator = rowsOf(page, panel);
 
   await expect(rowLocator.locator('.mk-entry-name')).toHaveText(rows.map((row) => row.name));
@@ -124,9 +141,68 @@ const expectNotice = async (page: Page, failure: null | Text): Promise<void> => 
 
 const wordsOf = (text: Text): string => translateText(words, 'en', text);
 
-// The dialog of a question: named by its title.
+// The outcome of the operation a step ended: its summary in the frame's status, its reason, its lines behind Details.
+const expectOutcome = async (page: Page, summary: Text, outcome: OperationOutcome): Promise<void> => {
+  const shown = page.getByRole('status').filter({ hasText: wordsOf(summary) });
+
+  await expect(shown).toBeVisible();
+  if (outcome.kind === 'failed' || outcome.kind === 'refused') {
+    await expect(shown).toContainText(wordsOf(outcome.reason));
+  }
+  if (outcome.kind === 'refused' || outcome.report.lines.length === 0) {
+    return;
+  }
+
+  const details = shown.locator('details');
+
+  if ((await details.getAttribute('open')) === null) {
+    await details.getByText(ui['ui.outcome.lines'] ?? 'ui.outcome.lines', { exact: true }).click();
+  }
+  for (const line of outcome.report.lines) {
+    await expect(details.getByText(wordsOf(line.text), { exact: true })).toBeVisible();
+  }
+};
+
+// What a run or an answer brought: the operation's outcome when it ended, the rows of each panel listed again.
+const expectEnded = async (page: Page, step: SandboxStep): Promise<void> => {
+  const finished = step.events.find(
+    (event): event is Extract<Event, { type: 'operation-finished' }> => event.type === 'operation-finished',
+  );
+
+  if (finished !== undefined) {
+    await expectOutcome(page, finished.summary, finished.outcome);
+  }
+  for (const [panel, listing] of listedAgain(step)) {
+    await expectShown(page, panel, listing.rows);
+  }
+};
+
+// The dialog of a question: named by its title, an `alertdialog` when it states a danger.
 const dialogOf = (page: Page, question: QuestionView): Locator =>
-  page.getByRole('dialog', { name: nameOf(question.title) });
+  page.getByRole(question.danger === null ? 'dialog' : 'alertdialog', { name: wordsOf(question.title) });
+
+// A question's dialog on the screen with the core's fields, each found by its label.
+const expectQuestion = async (page: Page, question: QuestionView): Promise<void> => {
+  const dialog = dialogOf(page, question);
+
+  await expect(dialog).toBeVisible();
+  for (const field of question.fields) {
+    const label = wordsOf(field.label);
+
+    if (field.kind.kind === 'check') {
+      await expect(dialog.getByRole('switch', { name: label })).toBeVisible();
+    } else if (field.kind.kind === 'choice') {
+      for (const option of field.kind.options) {
+        await expect(dialog.getByRole('radio', { exact: true, name: wordsOf(option.label) })).toBeVisible();
+      }
+    } else {
+      await expect(dialog.getByLabel(label, { exact: true })).toBeVisible();
+    }
+  }
+};
+
+const askedIn = (step: SandboxStep): null | QuestionView =>
+  step.events.findLast((event) => event.type === 'question-asked')?.question ?? null;
 
 const fieldOf = (question: QuestionView, id: string): FieldView => {
   const field = question.fields.find((candidate) => candidate.id === id);
@@ -179,6 +255,15 @@ const answer = async (
   const dialog = dialogOf(page, question);
   const before = (await commandNames(page)).length;
 
+  if (!playable(sandboxCase, step)) {
+    // The core refused an answer the question does not offer: the screen has no button for it, and the question
+    // stays.
+    expect(step.refusal).not.toBeNull();
+    await expect(dialog).toBeVisible();
+
+    return;
+  }
+
   for (const [id, value] of Object.entries(step.values)) {
     await fill(page, dialog, question, id, value);
   }
@@ -222,12 +307,16 @@ const answer = async (
     return;
   }
   const shown = step.events.find((event) => event.type === 'module-shows');
+  const asked = askedIn(step);
 
-  if (shown === undefined) {
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+  if (asked !== null) {
+    await expectQuestion(page, asked);
+  } else if (shown === undefined) {
+    await expect(page.getByRole('dialog').or(page.getByRole('alertdialog'))).toHaveCount(0);
   } else {
     await expectView(page, shown.content);
   }
+  await expectEnded(page, step);
 };
 
 const play = async (page: Page, sandboxCase: SandboxCase, step: SandboxStep): Promise<void> => {
@@ -264,18 +353,20 @@ const play = async (page: Page, sandboxCase: SandboxCase, step: SandboxStep): Pr
     case 'run': {
       await page
         .getByRole('toolbar')
-        .getByRole('button', { name: actionLabel(sandboxCase, step.action) })
+        // The button's name is its key, then its label: `Copy` is not `Copy as`.
+        .getByRole('button', { name: new RegExp(`(^|\\s)${escaped(actionLabel(sandboxCase, step.action))}$`, 'u') })
         .click();
       const shown = step.events.find((event) => event.type === 'module-shows');
-      const asked = step.events.find((event) => event.type === 'question-asked');
+      const asked = askedIn(step);
 
       if (shown !== undefined) {
         await expectView(page, shown.content);
       }
-      if (asked !== undefined) {
-        await expect(dialogOf(page, asked.question)).toBeVisible();
+      if (asked !== null) {
+        await expectQuestion(page, asked);
       }
       await expectNotice(page, failure);
+      await expectEnded(page, step);
       break;
     }
     case 'select': {

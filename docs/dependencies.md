@@ -6,7 +6,8 @@ and the tools a machine needs. The rules they must follow are in
 
 A change that adds, removes or updates a dependency updates this page in the same change. Versions are exact
 (`Cargo.toml`, `package.json`); the lock files hold the full trees. Checked against `Cargo.lock`, `package-lock.json`,
-`node_modules` and `cargo metadata --locked` on 2026-12-04 (plan [002](./plans/002-base-architecture/readme.md)).
+`node_modules` and `cargo metadata --locked` on 2026-12-04 (plan [002](./plans/002-base-architecture/readme.md)); the
+Rust crates again on 2026-12-08 (plan [005](./plans/005-first-operations/readme.md)).
 
 ## Shipped with the app
 
@@ -15,18 +16,22 @@ A change that adds, removes or updates a dependency updates this page in the sam
 Direct dependencies of the workspace. All are taken from `[workspace.dependencies]` except the Tauri crates, which only
 `commander-app` uses. "Used by" names our crates without the `commander-` prefix.
 
-| Crate        | Version | Licence                                            | Used by                                                    |
-| ------------ | ------- | -------------------------------------------------- | ---------------------------------------------------------- |
-| `notify`     | 8.2.2   | CC0-1.0                                            | system (mounts and ejects); feature `macos_fsevent` only   |
-| `rustix`     | 1.1.6   | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | system (`statfs`, for the free space); feature `fs`        |
-| `serde`      | 1.0.229 | MIT OR Apache-2.0                                  | core, store, sandbox, operations; e2e, app (tests)         |
-| `serde_json` | 1.0.157 | MIT OR Apache-2.0                                  | core, store, operations; engine, e2e, app (tests)          |
-| `tauri`      | 2.12.5  | Apache-2.0 OR MIT                                  | app                                                        |
-| `tempfile`   | 3.27.0  | MIT OR Apache-2.0                                  | store; testing                                             |
-| `thiserror`  | 2.0.21  | MIT OR Apache-2.0                                  | core, engine, store, testing, sandbox, operations, app     |
-| `ts-rs`      | 12.0.1  | MIT                                                | core; app (its bindings test); feature `no-serde-warnings` |
+| Crate              | Version | Licence                                             | Used by                                                                                                   |
+| ------------------ | ------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `blake3`           | 1.8.9   | CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception | operations (the verify's hash); `default-features = false`, feature `std`                           |
+| `libc`             | 0.2.191 | MIT OR Apache-2.0                                   | macos (the C functions `rustix` lacks, in its `ffi`)                                                      |
+| `notify`           | 8.2.2   | CC0-1.0                                             | system (mounts and ejects); feature `macos_fsevent` only                                                  |
+| `objc2`            | 0.6.5   | MIT                                                 | macos (the system's Trash: `Retained`, the autorelease pool)                                              |
+| `objc2-foundation` | 0.3.2   | MIT                                                 | macos (`NSFileManager`'s Trash, `NSURL`); features `std`, `NSError`, `NSFileManager`, `NSString`, `NSURL` |
+| `rustix`           | 1.1.6   | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | system (`statfs`, for the free space), operations (the exclusive rename, the copier); feature `fs`        |
+| `serde`            | 1.0.229 | MIT OR Apache-2.0                                   | core, store, sandbox, operations; e2e, app (tests)                                                        |
+| `serde_json`       | 1.0.157 | MIT OR Apache-2.0                                   | core, store, operations; engine, e2e, app (tests)                                                         |
+| `tauri`            | 2.12.5  | Apache-2.0 OR MIT                                   | app                                                                                                       |
+| `tempfile`         | 3.27.0  | MIT OR Apache-2.0                                   | store; testing                                                                                            |
+| `thiserror`        | 2.0.21  | MIT OR Apache-2.0                                   | core, engine, store, testing, sandbox, operations, app                                                    |
+| `ts-rs`            | 12.0.1  | MIT                                                 | core; app (its bindings test); feature `no-serde-warnings`                                                |
 
-The full tree is `Cargo.lock`: 471 packages for every platform, our own crates included. Every licence in it is on the
+The full tree is `Cargo.lock`: 476 packages for every platform, our own crates included. Every licence in it is on the
 allowlist of `deny.toml`, or is a choice (`A OR B`) that includes an allowed one, except the MPL-2.0 crates that Tauri
 needs: `cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext` and `selectors`, each an exception in `deny.toml`.
 `cargo deny check` checks the whole tree, for the two macOS targets, on every push.

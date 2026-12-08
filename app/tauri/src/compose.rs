@@ -4,16 +4,19 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use commander_core::{BuildMode, Clock, DescriptorError, ModuleId, Operations};
+use commander_core::{BuildMode, Clock, DescriptorError, ModuleId, Operations, Volumes};
 use commander_engine::{Engine, EngineConfig, EngineError, Ports, Registry, RegistryError};
 use commander_operations::{
-    DryRun, GuardedOperations, JsonlRunLog, Reach, RunId, RunLogError, SandboxError, SandboxRoot,
+    DiskCopier, DiskPorts, DryRun, Executor, GuardedOperations, JsonlRunLog, Reach, RunId, RunLogError, SandboxError,
+    SandboxRoot,
 };
 use commander_store::{DataFolder, DataFolderError, FileSettingsStore};
-use commander_system::{LocalZones, SystemClock, SystemProbe, VolumeProbe};
+use commander_system::{LocalVolumes, LocalZones, SystemClock, SystemProbe, VolumeProbe};
 
-use crate::adapters::NoOperations;
+use crate::compose::trash::trash_for;
 use crate::mode::Choice;
+
+mod trash;
 
 /// Why the app could not be put together.
 #[derive(Debug, thiserror::Error)]
@@ -58,12 +61,14 @@ pub struct Paths {
     pub startup_root: PathBuf,
 }
 
-/// The system's answers a test replaces: the volumes' probe and the clock.
+/// The system's answers a test replaces: the volumes' probe, the clock and the volumes.
 pub struct Host {
     /// Tells a volume's name, capacity and kind.
     pub probe: Arc<dyn VolumeProbe>,
     /// The current time.
     pub clock: Arc<dyn Clock>,
+    /// Tells a volume's device, file system, limits and free space.
+    pub volumes: Arc<dyn Volumes>,
 }
 
 impl fmt::Debug for Host {
@@ -73,9 +78,9 @@ impl fmt::Debug for Host {
 }
 
 impl Host {
-    /// The real system: `SystemProbe` and `SystemClock`.
+    /// The real system: `SystemProbe`, `SystemClock` and `LocalVolumes`.
     pub fn system() -> Host {
-        Host { probe: Arc::new(SystemProbe), clock: Arc::new(SystemClock) }
+        Host { probe: Arc::new(SystemProbe), clock: Arc::new(SystemClock), volumes: Arc::new(LocalVolumes) }
     }
 }
 
@@ -101,7 +106,7 @@ pub enum Mode {
 pub struct Composition {
     /// The engine.
     pub engine: Engine,
-    /// The engine's operations port: `GuardedOperations` in front of the stand-in executor.
+    /// The engine's operations port: `GuardedOperations` in front of the `Executor`.
     pub operations: Arc<dyn Operations>,
     /// How this build reaches the disk, as `app_info` tells the UI.
     pub build: BuildMode,
@@ -113,12 +118,14 @@ impl fmt::Debug for Composition {
     }
 }
 
-/// The engine over `paths` and `host`: the registry (the demo module in a debug build only), `LocalZones` over
-/// `paths.volumes` and `paths.startup_root` with `host.probe`, `host.clock`, the settings file in the data folder,
-/// and `GuardedOperations` with the reach made from `mode` in front of `NoOperations` as the operations port. A
-/// volumes folder that cannot be watched is told on stderr: the zones are listed, without live updates. The
-/// composition's build names `mode`: a sandbox by its canonical folder.
+/// The engine over `paths` and `host`: the registry (`file-operations`, and the demo module in a debug build only),
+/// `LocalZones` over `paths.volumes` and `paths.startup_root` with `host.probe`, `host.clock`, the settings file in
+/// the data folder, and `GuardedOperations` with the reach made from `mode` in front of the `Executor` on the same
+/// reach as the operations port; the executor's ports are the Trash of `mode` (`trash_for`), `DiskCopier` and
+/// `host.volumes`. A volumes folder that cannot be watched is told on stderr: the zones are listed, without live
+/// updates. The composition's build names `mode`: a sandbox by its canonical folder.
 pub fn compose(paths: Paths, host: Host, mode: Mode) -> Result<Composition, ComposeError> {
+    let trash = trash_for(&mode, &host.volumes);
     let (reach, build) = match mode {
         Mode::DryRun { log } => (Reach::DryRun(DryRun::new(log, tell_log_stopped)), BuildMode::DryRun),
         Mode::Sandbox { root } => {
@@ -128,7 +135,9 @@ pub fn compose(paths: Paths, host: Host, mode: Mode) -> Result<Composition, Comp
         #[cfg(not(debug_assertions))]
         Mode::Release => (Reach::RealDisk, BuildMode::Release),
     };
-    let operations: Arc<dyn Operations> = Arc::new(GuardedOperations::new(reach, Arc::new(NoOperations)));
+    let ports = DiskPorts { trash, copier: Arc::new(DiskCopier), volumes: Arc::clone(&host.volumes) };
+    let executor: Arc<dyn Operations> = Arc::new(Executor::new(reach.clone(), ports));
+    let operations: Arc<dyn Operations> = Arc::new(GuardedOperations::new(reach, executor));
     let zones = Arc::new(LocalZones::new(paths.volumes, paths.startup_root, host.probe));
     let ports = Ports {
         zones: Arc::clone(&zones) as _,
@@ -143,7 +152,8 @@ pub fn compose(paths: Paths, host: Host, mode: Mode) -> Result<Composition, Comp
     Ok(Composition { engine, operations, build })
 }
 
-/// The ids of the modules this build's registry registers, in order (`["demo"]` in a debug build, none in a release).
+/// The ids of the modules this build's registry registers, in order: `file-operations` in every build, then `demo` in
+/// a debug build.
 pub fn module_ids() -> Result<Vec<ModuleId>, ComposeError> {
     Ok(registry()?.modules().map(|module| module.descriptor().id().clone()).collect())
 }
@@ -218,9 +228,9 @@ fn tell_log_stopped(error: &RunLogError) {
     tell(&format!("the dry run's log stopped: {error}"));
 }
 
-#[cfg_attr(not(debug_assertions), expect(unused_mut, reason = "no module is registered in a release build"))]
 fn registry() -> Result<Registry, ComposeError> {
     let mut registry = Registry::new()?;
+    registry.register(Box::new(commander_module_file_operations::FileOperationsModule::new()?))?;
     #[cfg(debug_assertions)]
     registry.register(Box::new(commander_module_demo::DemoModule::new()?))?;
     Ok(registry)
@@ -229,7 +239,11 @@ fn registry() -> Result<Registry, ComposeError> {
 /// The tests' host: `SystemProbe` (the app's tests assert no zone) and `FakeClock::at(1_700_000_000)`.
 #[cfg(test)]
 pub(crate) fn test_host() -> Host {
-    Host { probe: Arc::new(SystemProbe), clock: Arc::new(commander_testing::FakeClock::at(1_700_000_000)) }
+    Host {
+        probe: Arc::new(SystemProbe),
+        clock: Arc::new(commander_testing::FakeClock::at(1_700_000_000)),
+        volumes: Arc::new(LocalVolumes),
+    }
 }
 
 #[cfg(test)]

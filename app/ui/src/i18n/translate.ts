@@ -7,13 +7,18 @@ export type Args = Readonly<Record<string, TextArg>>;
 
 const PLACEHOLDER = /\{(?<name>[^{}]+)\}/gu;
 
-const formatArg = (arg: TextArg, locale: Locale): string => {
+const formatArg = (dictionary: Dictionary, locale: Locale, arg: TextArg): string => {
   switch (arg.kind) {
     case 'count': {
       return formatCount(arg.value, locale);
     }
     case 'date': {
       return formatDate(arg.value, locale);
+    }
+    case 'list': {
+      const items = arg.value.map((text) => translateText(dictionary, locale, text));
+
+      return new Intl.ListFormat(locale, { type: 'conjunction' }).format(items);
     }
     case 'path':
     case 'text': {
@@ -26,8 +31,8 @@ const formatArg = (arg: TextArg, locale: Locale): string => {
 };
 
 /**
- * `{name}` replaced by its formatted argument; the plural form chosen by the `count` argument; the key itself when
- * missing from the dictionary.
+ * `{name}` replaced by its formatted argument (a list's texts resolved one by one and joined in the locale's words);
+ * the plural form chosen by the `count` argument; the key itself when missing from the dictionary.
  */
 export const translate = (dictionary: Dictionary, locale: Locale, key: string, args: Args = {}): string => {
   const count = args.count;
@@ -40,7 +45,7 @@ export const translate = (dictionary: Dictionary, locale: Locale, key: string, a
   return template.replaceAll(PLACEHOLDER, (placeholder, name: string) => {
     const arg = args[name];
 
-    return arg === undefined ? placeholder : formatArg(arg, locale);
+    return arg === undefined ? placeholder : formatArg(dictionary, locale, arg);
   });
 };
 

@@ -38,7 +38,7 @@ impl RecordingOperations {
     pub fn new() -> Self {
         Self {
             recorded: Mutex::new(Vec::new()),
-            result: Ok(OperationReport { items_done: 0, failures: Vec::new(), dry_run: false }),
+            result: Ok(OperationReport::default()),
             steps: Vec::new(),
             questions: Vec::new(),
             replies: Mutex::new(Vec::new()),
@@ -89,7 +89,7 @@ impl RecordingOperations {
     /// `Cancelled` with the items of the last progress step as the report so far.
     fn cancelled(&self) -> OperationError {
         let items_done = self.steps.last().map_or(0, |step| step.items_done);
-        OperationError::Cancelled { report: OperationReport { items_done, failures: Vec::new(), dry_run: false } }
+        OperationError::Cancelled { report: OperationReport { items_done, ..OperationReport::default() } }
     }
 }
 
@@ -103,7 +103,7 @@ impl Operations for RecordingOperations {
     ) -> Result<OperationReport, OperationError> {
         locked(&self.recorded).push(operation.clone());
         for step in &self.steps {
-            progress.progress(*step);
+            progress.progress(step.clone());
         }
         for question in &self.questions {
             let reply = questions.ask(question.clone()).map_err(|_| self.cancelled())?;
@@ -121,8 +121,8 @@ impl Operations for RecordingOperations {
 #[cfg(test)]
 mod tests {
     use commander_core::{
-        ByteSize, ConflictPair, DeleteMode, EntryKind, ItemFacts, Location, Operation, OperationProgress, Prefix,
-        Question, ZoneId, conflict_question, delete_question,
+        ByteSize, ConflictPair, DeleteMode, EntryKind, ItemFacts, Location, Operation, OperationProgress, Phase,
+        Prefix, Question, ZoneId, conflict_question, delete_question,
     };
 
     use crate::ScriptedQuestions;
@@ -132,7 +132,15 @@ mod tests {
     }
 
     fn step(items_done: u64) -> OperationProgress {
-        OperationProgress { items_done, items_total: Some(3), bytes_done: ByteSize::new(0), bytes_total: None }
+        OperationProgress {
+            phase: Phase::Acting,
+            items_done,
+            items_total: Some(3),
+            bytes_done: ByteSize::new(0),
+            bytes_total: None,
+            current: None,
+            seconds_left: None,
+        }
     }
 
     /// A script that answers nothing.
@@ -165,7 +173,7 @@ mod tests {
 
             let result = operations.run(&make_folder(), &CancelToken::new(), &mut Vec::new(), &unanswering());
 
-            let expected = OperationReport { items_done: 2, failures: Vec::new(), dry_run: false };
+            let expected = OperationReport { items_done: 2, ..OperationReport::default() };
             assert_eq!(result, Err(OperationError::Cancelled { report: expected }));
             assert_eq!(operations.replies(), []);
         }
@@ -178,7 +186,7 @@ mod tests {
 
             let result = operations.run(&make_folder(), &cancel, &mut Vec::new(), &unanswering());
 
-            let expected = OperationReport { items_done: 2, failures: Vec::new(), dry_run: false };
+            let expected = OperationReport { items_done: 2, ..OperationReport::default() };
             assert_eq!(result, Err(OperationError::Cancelled { report: expected }));
         }
 
@@ -210,7 +218,7 @@ mod tests {
 
             let result = operations.run(&make_folder(), &CancelToken::new(), &mut Vec::new(), &script);
 
-            assert_eq!(result, Ok(OperationReport { items_done: 0, failures: Vec::new(), dry_run: false }));
+            assert_eq!(result, Ok(OperationReport::default()));
             assert_eq!(script.questions(), [conflict(), trash(1)]);
             let answers: Vec<_> = operations.replies().iter().map(|reply| reply.answer).collect();
             assert_eq!(answers, [AnswerKey::KeepBoth, AnswerKey::Confirm]);
@@ -218,7 +226,7 @@ mod tests {
 
         #[test]
         fn records_operations_and_sends_scripted_progress() {
-            let report = OperationReport { items_done: 3, failures: Vec::new(), dry_run: false };
+            let report = OperationReport { items_done: 3, ..OperationReport::default() };
             let operations =
                 RecordingOperations::new().answering(Ok(report.clone())).with_progress(vec![step(1), step(2)]);
             let mut progress = Vec::new();
@@ -237,7 +245,7 @@ mod tests {
 
             let result = operations.run(&make_folder(), &CancelToken::new(), &mut Vec::new(), &unanswering());
 
-            assert_eq!(result, Ok(OperationReport { items_done: 0, failures: Vec::new(), dry_run: false }));
+            assert_eq!(result, Ok(OperationReport::default()));
         }
     }
 }

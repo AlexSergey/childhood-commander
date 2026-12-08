@@ -8,3 +8,5 @@ extend-ignore-re = ["`[0-9a-f]{7,40}`"]
 [default.extend-words]
 # The crate `flate2` (gzip and deflate streams).
 flate = "flate"
+# The open flag `O_WRONLY` (write only), as `rustix` names it.
+WRONLY = "WRONLY"

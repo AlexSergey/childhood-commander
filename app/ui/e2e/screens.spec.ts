@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
+import type { Event } from '../src/ipc/bindings.generated';
+
 import { trashQuestion } from '../src/test/questions';
 import { answering, holding, pushEvent, refusing, windowed } from './core-mock';
 import { appInfo, openFailed } from './fixtures/browse';
@@ -14,10 +16,24 @@ import {
   loadingFolder,
   LONG_NAMES,
   longNames,
+  operationCopying,
+  operationPlanning,
   operationRunning,
+  outcomeCancelled,
+  outcomeDone,
+  outcomeDryRun,
+  outcomeFailed,
+  outcomeWarning,
   selection,
 } from './fixtures/screens';
 import { openBrowse, settled } from './open-browse';
+
+// The core's events, delivered one after another.
+const pushEach = async (page: Page, events: readonly Event[]): Promise<void> => {
+  for (const event of events) {
+    await pushEvent(page, event);
+  }
+};
 
 const left = (page: Page): Locator => page.getByRole('region', { name: 'Left panel' });
 const right = (page: Page): Locator => page.getByRole('region', { name: 'Right panel' });
@@ -232,10 +248,63 @@ test.describe('positive cases', () => {
   test('a running operation looks the same', async ({ page }) => {
     await openBrowse(page);
 
-    await pushEvent(page, operationRunning);
+    await pushEach(page, operationRunning);
 
-    await expect(page.getByRole('progressbar', { name: '3 of 8 done' })).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: 'Copying 8 items' })).toBeVisible();
+    await expect(page.getByText('3 kB of 8 kB, about 5 seconds left')).toBeVisible();
     await expect(page).toHaveScreenshot(['modern', 'progress.png']);
+  });
+
+  test('operation-planning looks the same', async ({ page }) => {
+    await openBrowse(page);
+
+    await pushEach(page, operationPlanning);
+
+    await expect(page.getByRole('progressbar', { name: 'Copying 8 items' })).toBeVisible();
+    await expect(page.getByText('Counting…')).toBeVisible();
+    await expect(page).toHaveScreenshot(['modern', 'operation-planning.png']);
+  });
+
+  test('operation-copying looks the same', async ({ page }) => {
+    await openBrowse(page);
+
+    await pushEach(page, operationCopying);
+
+    await expect(page.getByText('holiday.mov')).toBeVisible();
+    await expect(page.getByText('1.2 GB of 3.4 GB, about 3 minutes left')).toBeVisible();
+    await expect(page).toHaveScreenshot(['modern', 'operation-copying.png']);
+  });
+
+  const outcomes: readonly (readonly [string, readonly Event[], string])[] = [
+    ['outcome-done', outcomeDone, 'Copied 8 items.'],
+    ['outcome-failed', outcomeFailed, 'Stopped after 2 items; 1 failed.'],
+    ['outcome-cancelled', outcomeCancelled, 'Cancelled after 3 items.'],
+    ['outcome-dry-run', outcomeDryRun, 'Copied 8 items.'],
+  ];
+
+  for (const [image, events, summary] of outcomes) {
+    test(`${image} looks the same`, async ({ page }) => {
+      await openBrowse(page);
+
+      await pushEach(page, events);
+
+      await expect(page.getByRole('status')).toContainText(summary);
+      await expect(page).toHaveScreenshot(['modern', `${image}.png`]);
+    });
+  }
+
+  test('outcome-warning looks the same', async ({ page }) => {
+    await openBrowse(page);
+    await pushEach(page, outcomeWarning);
+    const outcome = page.getByRole('status');
+
+    await outcome.getByText('Details').click();
+
+    await expect(outcome.getByText('“notes.txt” was skipped.')).toBeVisible();
+    await expect(
+      outcome.getByText('“holiday.mov” was copied without its Finder tags and its access rules.'),
+    ).toBeVisible();
+    await expect(page).toHaveScreenshot(['modern', 'outcome-warning.png']);
   });
 
   test('the main window looks the same', async ({ page }) => {
@@ -352,6 +421,10 @@ test.describe('questions', () => {
     ['question-delete-permanent', 'deletePermanent', titles.deletePermanent],
     ['question-copy', 'copy', titles.copy],
     ['question-move', 'move', titles.move],
+    ['question-copy-refused', 'copyRefused', titles.copy],
+    ['question-no-trash', 'noTrash', titles.noTrash],
+    ['question-name-new-folder', 'nameNewFolder', titles.nameNewFolder],
+    ['question-name-rename', 'nameRename', titles.nameRename],
     ['question-conflict', 'conflict', titles.conflict],
     ['question-conflict-every-answer', 'conflictEveryAnswer', titles.conflict],
     ['question-conflict-date-unknown', 'conflictDateUnknown', titles.conflict],
@@ -371,6 +444,14 @@ test.describe('questions', () => {
       await expect(page).toHaveScreenshot(['modern', `${image}.png`]);
     });
   }
+
+  test('a question taller than the window keeps its title and its answers in view', async ({ page }) => {
+    const dialog = await openAsking(page, questions.copyRefused, titles.copy, closing);
+
+    await expect(dialog.getByRole('heading', { name: titles.copy })).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole('button', { name: /^Copy/u })).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
+  });
 
   test('question-conflict-for-all-on looks the same', async ({ page }) => {
     const dialog = await openAsking(page, questions.conflict, titles.conflict, closing);

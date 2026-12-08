@@ -12,12 +12,22 @@
   letter-spacing: var(--type-body-tracking);
 }
 
+/* Never taller than the window: the title and the answers stay in view, the question's content scrolls. */
+[data-theme='modern'] .mk-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 2 * var(--space-8));
+  overflow: hidden;
+}
+
 [data-theme='modern'] .mk-dialog::backdrop {
   background: var(--surface-scrim);
 }
 
 [data-theme='modern'] .mk-dialog-title {
+  flex: none;
   margin: 0 0 var(--space-3);
+  padding-inline-end: calc(var(--size-control-small) + var(--space-2));
   font-size: var(--type-title-3-size);
   line-height: var(--type-title-3-line);
   font-weight: var(--type-title-3-weight);
@@ -25,11 +35,15 @@
 }
 
 [data-theme='modern'] .mk-dialog-close {
-  float: inline-end;
+  position: absolute;
+  inset-block-start: var(--space-5);
+  inset-inline-end: var(--space-5);
 }
 
 [data-theme='modern'] .mk-question {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   gap: var(--space-3);
   animation: mk-question-enter var(--duration-3) var(--ease-enter) both;
 }
@@ -46,6 +60,22 @@
   }
 }
 
+/* The part that scrolls; its padding keeps a field's focus ring inside the clip. */
+[data-theme='modern'] .mk-question-content {
+  display: grid;
+  gap: var(--space-3);
+  min-height: 0;
+  margin: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  overflow-y: auto;
+}
+
+[data-theme='modern'] .mk-question-answers,
+[data-theme='modern'] .mk-question-danger,
+[data-theme='modern'] .mk-question-for-all {
+  flex: none;
+}
+
 [data-theme='modern'] .mk-question p {
   margin: 0;
 }
@@ -56,8 +86,29 @@
 }
 
 [data-theme='modern'] .mk-question-more,
+[data-theme='modern'] .mk-question-note,
 [data-theme='modern'] .mk-question-size {
   color: var(--text-secondary);
+}
+
+[data-theme='modern'] .mk-question-refused {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: var(--space-6);
+}
+
+[data-theme='modern'] .mk-question-refused > li {
+  display: grid;
+  gap: var(--space-1);
+}
+
+[data-theme='modern'] .mk-question-refused-name {
+  overflow-wrap: anywhere;
+}
+
+[data-theme='modern'] .mk-question-refused-reason {
+  color: var(--text-danger);
 }
 
 [data-theme='modern'] .mk-question-pair {
@@ -191,6 +242,7 @@
 
 [data-theme='modern'] .mk-field-input {
   appearance: none;
+  box-sizing: border-box;
   width: 100%;
   height: var(--size-search-field);
   padding-block: 0;

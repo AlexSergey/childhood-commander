@@ -3,11 +3,14 @@
 
 use std::fs::{self, File, FileTimes, OpenOptions, Permissions};
 use std::io::{self, Write};
+use std::os::fd::AsFd;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Component, Path, PathBuf};
+use std::process::Command;
 use std::time::{Duration, UNIX_EPOCH};
 
 use commander_core::Timestamp;
+use commander_macos::{UF_IMMUTABLE, set_flags};
 
 use crate::generate::GenerateError;
 
@@ -108,4 +111,27 @@ pub(crate) fn set_time(path: &Path, at: Timestamp) -> Result<(), GenerateError> 
 /// Sets the permission bits of a file or a folder.
 pub(crate) fn set_mode(path: &Path, mode: u32) -> Result<(), GenerateError> {
     fs::set_permissions(path, Permissions::from_mode(mode)).map_err(write_error(path))
+}
+
+/// Makes a FIFO with `/usr/bin/mkfifo` (rustix has no `mknodat` on macOS), the path after `--`, its complaint kept in
+/// the error rather than printed; anything already at `path`, a link included, is kept untouched. The FIFO is never
+/// opened.
+pub(crate) fn make_fifo(path: &Path) -> Result<Made, GenerateError> {
+    if look(path)?.is_some() {
+        return Ok(Made::Kept);
+    }
+    match Command::new("/usr/bin/mkfifo").arg("-m").arg("644").arg("--").arg(path).output() {
+        Ok(output) if output.status.success() => Ok(Made::Written),
+        Ok(output) => {
+            let said = String::from_utf8_lossy(&output.stderr);
+            let source = io::Error::other(format!("{}: {}", output.status, said.trim()));
+            Err(GenerateError::Write { path: path.to_path_buf(), source })
+        }
+        Err(source) => Err(GenerateError::Write { path: path.to_path_buf(), source }),
+    }
+}
+
+/// Sets the `uchg` flag of a file the generator wrote.
+pub(crate) fn lock(path: &Path) -> Result<(), GenerateError> {
+    File::open(path).and_then(|file| set_flags(file.as_fd(), UF_IMMUTABLE)).map_err(write_error(path))
 }

@@ -17,17 +17,22 @@ mod run;
 #[expect(dead_code, reason = "a shared test module; this crate uses part of it")]
 mod support;
 
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+
 use commander_core::{
-    ChoiceOption, CommandError, Event, Field, FieldId, FieldKind, FieldProblem, ModuleId, NameSet, QuestionId,
-    QuestionView, Selection, Text, TextKey, TextRule, form_question,
+    ByteSize, CaseRule, ChoiceOption, CommandError, Event, Field, FieldId, FieldKind, FieldProblem, LineKind, ModuleId,
+    NameSet, OperationId, OperationKind, OperationOutcome, OperationProgress, OperationReport, Phase, QuestionId,
+    QuestionView, ReportLine, Selection, Text, TextArg, TextKey, TextRule, form_question,
 };
 use commander_sandbox::{CaseFile, CaseKind, CaseValue, Expected, Step};
 use commander_testing::{FixtureTree, Node};
-use run::{case_files_folder, check_expected, judge, root_reads_a_locked_folder, run_case, run_feature};
+use run::{case_files_folder, check_expected, judge, root_reads_a_locked_folder, run_case, run_feature, volumes_of};
 use support::assert_golden;
 
 /// The features whose case files this test runs.
-const TESTED: [&str; 2] = ["demo", "panels"];
+const TESTED: [&str; 3] = ["demo", "file-operations", "panels"];
 
 /// The core's features with a case file of their own; a later plan adds to it.
 const CORE_FEATURES: &[&str] = &["panels"];
@@ -57,7 +62,16 @@ fn unknown_case_files(modules: &[ModuleId], features: &[String]) -> Vec<String> 
 }
 
 fn expected(path: &str) -> Expected {
-    Expected { path: path.to_owned(), text: None, size: None, folder: None, link: None, absent: None }
+    Expected {
+        path: path.to_owned(),
+        text: None,
+        size: None,
+        folder: None,
+        link: None,
+        absent: None,
+        mode: None,
+        locked: None,
+    }
 }
 
 /// A sandbox folder with `home/a.txt` of three bytes.
@@ -105,6 +119,22 @@ fn answer_step(values: &[(&str, CaseValue)]) -> Step {
 
 fn password() -> CaseValue {
     CaseValue::Text(CANARY.to_owned())
+}
+
+fn text(key: &str) -> Text {
+    Text::new(TextKey::new(key).unwrap())
+}
+
+fn named(key: &str, name: &str) -> Text {
+    text(key).with("name", TextArg::Text(name.to_owned()))
+}
+
+fn finished(outcome: OperationOutcome) -> Event {
+    Event::OperationFinished { operation: OperationId::new(3), outcome, summary: text("core.outcome.copy.done") }
+}
+
+fn line_of(event: &Event, root: &str) -> String {
+    lines::event_line(event, &lines::Names::new(), Path::new(root))
 }
 
 fn assert_feature(feature: &str) {
@@ -215,6 +245,42 @@ mod negative {
     }
 
     #[test]
+    fn an_operation_line_never_holds_a_path_of_the_machine() {
+        let kept = named("core.report.kept.replaced", "a.txt")
+            .with("kept", TextArg::Path("/machine/sandbox/home/n1/.a.txt.ccpart-1-1".to_owned()));
+        let report = OperationReport {
+            lines: vec![ReportLine { kind: LineKind::Failed, text: kept }],
+            ..OperationReport::default()
+        };
+
+        let line = line_of(&finished(OperationOutcome::Done { report }), "/machine/sandbox");
+
+        assert!(!line.contains("/machine"), "{line}");
+        assert!(line.contains("kept=home/n1/.a.txt.ccpart-1-1"), "{line}");
+    }
+
+    #[test]
+    fn a_mode_that_does_not_hold_is_reported() {
+        let tree = sandbox();
+        fs::set_permissions(tree.root().join("home/a.txt"), Permissions::from_mode(0o600)).unwrap();
+
+        let failure = check_expected(tree.root(), &Expected { mode: Some(0o644), ..expected("home/a.txt") });
+
+        let failure = failure.unwrap_err();
+        assert!(failure.contains("0o644") && failure.contains("0o600"), "{failure}");
+    }
+
+    #[test]
+    fn a_locked_expectation_on_an_unlocked_file_fails() {
+        let tree = sandbox();
+
+        let failure = check_expected(tree.root(), &Expected { locked: Some(true), ..expected("home/a.txt") });
+
+        let failure = failure.unwrap_err();
+        assert!(failure.contains("home/a.txt locked") && failure.contains("unlocked"), "{failure}");
+    }
+
+    #[test]
     fn a_change_in_a_negative_case_fails() {
         assert!(judge(CaseKind::Negative, "~ home/a.txt").is_err());
         assert_eq!(judge(CaseKind::Positive, "~ home/a.txt"), Ok("tree changed\n    ~ home/a.txt".to_owned()));
@@ -231,24 +297,23 @@ mod positive {
         let names = lines::Names::new();
 
         assert_eq!(
-            lines::event_line(&asked, &names, std::path::Path::new("/root")),
+            lines::event_line(&asked, &names, Path::new("/root")),
             "question-asked id=1 kind=form title=demo.ask.title() fields=[name:text kind:choice password:secret open:check] answers=[confirm* cancel]"
         );
-        assert_eq!(lines::event_line(&closed, &names, std::path::Path::new("/root")), "question-closed id=1");
+        assert_eq!(lines::event_line(&closed, &names, Path::new("/root")), "question-closed id=1");
     }
 
     #[test]
     fn a_refused_answer_names_its_fields() {
         let problem = |field: &str, key: &str| FieldProblem {
             field: FieldId::new(field).unwrap(),
-            text: Text::new(TextKey::new(key).unwrap())
-                .with("name", commander_core::TextArg::Text("Photos".to_owned())),
+            text: Text::new(TextKey::new(key).unwrap()).with("name", TextArg::Text("Photos".to_owned())),
         };
         let refusal =
             CommandError::InvalidFields { problems: vec![problem("name", "core.field.problem.taken")] }.refusal();
 
         assert_eq!(
-            run::refusal_line(&refusal, std::path::Path::new("/root")),
+            run::refusal_line(&refusal, Path::new("/root")),
             "refused invalid-fields name=core.field.problem.taken(name=Photos)"
         );
     }
@@ -285,6 +350,82 @@ mod positive {
         assert_eq!(folder, Ok("home folder".to_owned()));
         assert_eq!(absent, Ok("home/gone absent".to_owned()));
         assert_eq!(judge(CaseKind::Negative, ""), Ok("tree unchanged".to_owned()));
+    }
+
+    #[test]
+    fn the_operation_lines_name_phase_and_items() {
+        let title = text("core.operation.title.copy").with("count", TextArg::Count(2));
+        let started = Event::OperationStarted { operation: OperationId::new(3), kind: OperationKind::Copy, title };
+        let progress = |phase, items_done, items_total| Event::OperationProgress {
+            operation: OperationId::new(3),
+            progress: OperationProgress {
+                phase,
+                items_done,
+                items_total,
+                bytes_done: ByteSize::new(4096),
+                bytes_total: Some(ByteSize::new(8192)),
+                current: Some("a.txt".to_owned()),
+                seconds_left: Some(9),
+            },
+        };
+        let report = OperationReport {
+            items_done: 1,
+            lines: vec![
+                ReportLine { kind: LineKind::Skipped, text: named("core.report.skipped.answered", "a.txt") },
+                ReportLine { kind: LineKind::KeptPartly, text: named("core.report.kept-partly", "b.txt") },
+            ],
+            ..OperationReport::default()
+        };
+        let failed = OperationOutcome::Failed { reason: text("core.report.failed.failed"), report: report.clone() };
+        let refused = OperationOutcome::Refused { reason: text("core.operation.refused.read-only") };
+
+        assert_eq!(
+            line_of(&started, "/root"),
+            "operation-started id=3 kind=copy title=core.operation.title.copy(count=2)"
+        );
+        assert_eq!(
+            line_of(&progress(Phase::Planning, 0, None), "/root"),
+            "operation-progress id=3 phase=planning items=0/?"
+        );
+        assert_eq!(
+            line_of(&progress(Phase::Acting, 1, Some(2)), "/root"),
+            "operation-progress id=3 phase=acting items=1/2"
+        );
+        assert_eq!(
+            line_of(&finished(OperationOutcome::Done { report }), "/root"),
+            "operation-finished id=3 outcome=done summary=core.outcome.copy.done() \
+             lines=[skipped:core.report.skipped.answered(name=a.txt) kept-partly:core.report.kept-partly(name=b.txt)]"
+        );
+        assert_eq!(
+            line_of(&finished(failed), "/root"),
+            "operation-finished id=3 outcome=failed summary=core.outcome.copy.done() \
+             lines=[skipped:core.report.skipped.answered(name=a.txt) kept-partly:core.report.kept-partly(name=b.txt)] \
+             reason=core.report.failed.failed()"
+        );
+        assert_eq!(
+            line_of(&finished(refused), "/root"),
+            "operation-finished id=3 outcome=refused summary=core.outcome.copy.done() lines=[] \
+             reason=core.operation.refused.read-only()"
+        );
+    }
+
+    #[test]
+    fn a_case_volume_is_answered_for_the_sandbox() {
+        let text = "feature = \"file-operations\"\n[[case]]\nname = \"msdos\"\nkind = \"negative\"\n\
+                    [case.volume]\nfile-system = \"msdos\"\nfile-size-bits = 32\n[case.expect]\n";
+        let file = CaseFile::parse("file-operations", text).unwrap();
+        let tree = sandbox();
+
+        let facts = volumes_of(&file.cases[0], tree.root()).unwrap().facts(&tree.root().join("home")).unwrap();
+
+        assert_eq!(facts.file_system, "msdos");
+        assert_eq!(facts.limits.case, CaseRule::Insensitive);
+        assert_eq!(facts.limits.max_file_size, Some(ByteSize::new((1 << 32) - 1)));
+    }
+
+    #[test]
+    fn the_file_operations_cases_hold() {
+        assert_feature("file-operations");
     }
 
     #[test]

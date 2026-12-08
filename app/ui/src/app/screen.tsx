@@ -12,6 +12,7 @@ import {
   useModuleViews,
   useNotice,
   useOperation,
+  useOutcome,
   usePanel,
   useQuestion,
   useSettingsModel,
@@ -30,6 +31,7 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
   const divider = useDivider();
   const notice = useNotice() ?? themeNotice;
   const operation = useOperation();
+  const outcome = useOutcome();
   const views = useModuleViews();
   const question = useQuestion();
   const loaded = useCore((state) => state.settings !== null);
@@ -46,10 +48,16 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
       left={<PanelSlot id="left" />}
       notice={notice}
       operation={
-        operation === null ? null : (
+        operation === null ? (
+          outcome === null ? null : (
+            <kit.Outcome outcome={outcome} />
+          )
+        ) : (
           <kit.Progress
+            current={operation.current}
+            detail={operation.detail}
             done={operation.done}
-            label={operation.label}
+            label={operation.title}
             onCancel={operation.cancel}
             total={operation.total}
           />

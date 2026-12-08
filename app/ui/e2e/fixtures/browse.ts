@@ -27,6 +27,7 @@ const readLocale = (path: string): Dictionary =>
 export const dictionary = (): Dictionary => ({
   ...readLocale('../../../../crates/core/locales/en.json'),
   ...readLocale('../../../../modules/demo/locales/en.json'),
+  ...readLocale('../../../../modules/file-operations/locales/en.json'),
   'demo.flag.description': 'A setting only the tests have.',
   'demo.flag.label': 'Demo flag',
   'demo.module.description': 'What the demo module does.',
@@ -130,6 +131,7 @@ export const browseSnapshot = (
   keymap: KEYMAP,
   left: over.left ?? panelView({ cursor, entries: HOME_ENTRIES }),
   locale: 'en',
+  operation: null,
   question: null,
   right: over.right ?? panelView({ cursor: null, entries: HOME_ENTRIES }),
   theme: 'modern',

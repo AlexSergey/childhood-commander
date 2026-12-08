@@ -5,10 +5,12 @@
 
 mod clock;
 mod local_source;
+mod local_volumes;
 mod local_zones;
 mod probe;
 
 pub use clock::SystemClock;
 pub use local_source::LocalFolderSource;
+pub use local_volumes::LocalVolumes;
 pub use local_zones::LocalZones;
 pub use probe::{SystemProbe, VolumeProbe};

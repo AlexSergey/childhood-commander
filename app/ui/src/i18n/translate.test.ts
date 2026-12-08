@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import type { TextArg } from '../ipc/bindings.generated';
+
 import { EN, RU } from './fixtures';
 import { translate, translateText } from './translate';
 
@@ -13,6 +15,10 @@ describe('translate', () => {
       expect(translate(EN, 'en', 'core.free.space', { size: { kind: 'size', value: 1500 } })).toBe(
         '1.5 kB free on {name}',
       );
+    });
+
+    it('resolves an empty list to an empty string', () => {
+      expect(translate({ 'core.x.y': '[{lost}]' }, 'en', 'core.x.y', { lost: { kind: 'list', value: [] } })).toBe('[]');
     });
 
     it('falls back to .other when the locale category is missing', () => {
@@ -47,6 +53,25 @@ describe('translate', () => {
           where: { kind: 'path', value: '/tmp' },
         }),
       ).toBe('Jan 1, 1970 /tmp');
+    });
+
+    it("joins a list in the locale's words", () => {
+      const dictionary = {
+        'core.metadata.permissions': 'its permissions',
+        'core.metadata.tags': 'its Finder tags',
+        'core.report.kept-partly': '“{name}” was copied without {lost}.',
+      };
+      const lost: TextArg = {
+        kind: 'list',
+        value: [
+          { args: {}, key: 'core.metadata.permissions' },
+          { args: {}, key: 'core.metadata.tags' },
+        ],
+      };
+      expect(translate(dictionary, 'en', 'core.metadata.permissions')).toBe('its permissions');
+      expect(
+        translate(dictionary, 'en', 'core.report.kept-partly', { lost, name: { kind: 'text', value: 'a.txt' } }),
+      ).toBe('“a.txt” was copied without its permissions and its Finder tags.');
     });
 
     it('translates a Text from the core', () => {

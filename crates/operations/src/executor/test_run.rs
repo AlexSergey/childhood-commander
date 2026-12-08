@@ -1,0 +1,40 @@
+//! A run over a test sandbox, for the executor's unit tests.
+
+use std::sync::Arc;
+
+use commander_core::{CancelToken, OperationReport, RunPolicies};
+use commander_testing::{FakeCopier, FakeTrash, FakeVolumes, ScriptedQuestions, ScriptedReply, apfs_volume};
+
+use super::Run;
+use crate::test_sandbox::TestSandbox;
+use crate::{DiskCopier, DiskPorts, Reach};
+
+/// Runs `act` on a run over the sandbox, its volumes `apfs_volume(1)`, answering with `replies`.
+pub(crate) fn with_run<T>(
+    sandbox: &TestSandbox,
+    replies: Vec<ScriptedReply>,
+    act: impl FnOnce(&mut Run<'_>) -> T,
+) -> T {
+    let reach = Reach::Sandbox(sandbox.root.clone());
+    let ports = DiskPorts {
+        trash: Arc::new(FakeTrash::new()),
+        copier: Arc::new(FakeCopier::new(Arc::new(DiskCopier))),
+        volumes: Arc::new(FakeVolumes::new().with(sandbox.root.path(), apfs_volume(1))),
+    };
+    let cancel = CancelToken::new();
+    let mut progress = Vec::new();
+    let questions = ScriptedQuestions::new(replies);
+    let mut run = Run {
+        number: 1,
+        reach: &reach,
+        ports: &ports,
+        cancel: &cancel,
+        progress: &mut progress,
+        questions: &questions,
+        report: OperationReport::default(),
+        policies: RunPolicies::default(),
+        items_total: None,
+        bytes_total: None,
+    };
+    act(&mut run)
+}

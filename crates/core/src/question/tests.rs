@@ -4,14 +4,24 @@ use std::path::Path;
 use crate::confirmations::Confirmation;
 use crate::conflict::{ConflictPair, ItemFacts, Prefix, conflict_question};
 use crate::entry::EntryKind;
-use crate::form::{ChoiceOption, FieldId, FieldKind, FieldValue, Selection, TextRule, form_question};
+use crate::form::{
+    ChoiceOption, FieldId, FieldKind, FieldValue, FieldViewKind, Selection, TextRange, TextRule, form_question,
+};
 use crate::locale::shipped_locales;
+use crate::name_question::{NamePurpose, name_question};
+use crate::names::NameSet;
 use crate::run_policies::{Why, error_question, protected_question};
 use crate::size::Timestamp;
 use crate::texts::{
-    ANSWER_CANCEL_LABEL, ANSWER_DELETE_KEY, ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, QUESTION_DELETE_DANGER,
-    QUESTION_MORE_NAMES, QUESTION_SIZE, QUESTION_TRASH_TITLE, core_dictionary, core_text,
+    ANSWER_CANCEL_LABEL, ANSWER_COPY_LABEL, ANSWER_CREATE_LABEL, ANSWER_DELETE_KEY, ANSWER_RENAME_LABEL,
+    ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, FIELD_PROBLEM_DOT_NAME, FIELD_PROBLEM_PATTERN_TWO_BARS, FIELD_PROBLEM_SLASH,
+    FIELD_PROBLEM_TAKEN, QUESTION_DELETE_DANGER, QUESTION_MORE_NAMES, QUESTION_NO_TRASH_MESSAGE, QUESTION_SIZE,
+    QUESTION_TRANSFER_CONFLICTS, QUESTION_TRANSFER_MORE_REFUSED, QUESTION_TRANSFER_SPACE, QUESTION_TRASH_TITLE,
+    core_dictionary, core_text,
 };
+
+const PURPOSES: [NamePurpose; 4] =
+    [NamePurpose::NewFolder, NamePurpose::NewFile, NamePurpose::Rename, NamePurpose::CopyAs];
 
 fn parts() -> QuestionParts {
     QuestionParts {
@@ -80,6 +90,18 @@ fn names(count: usize) -> Vec<String> {
     (0..count).map(|number| format!("item-{number}")).collect()
 }
 
+fn copy(fields: Vec<Field>, facts: TransferFacts) -> Question {
+    transfer_question(Transfer::Copy, 1, None, names(1), fields, facts).unwrap()
+}
+
+fn refused(count: usize) -> Vec<RefusedView> {
+    (0..count).map(|number| RefusedView { name: format!("bad-{number}:"), reason: text("demo.form.problem") }).collect()
+}
+
+fn notes() -> Vec<Text> {
+    vec![conflicts_note(3), space_note(ByteSize::new(4096), ByteSize::new(1024))]
+}
+
 fn every_builder() -> Vec<Question> {
     let mut questions = Vec::new();
     for mode in [DeleteMode::Trash, DeleteMode::Permanent] {
@@ -91,8 +113,28 @@ fn every_builder() -> Vec<Question> {
     }
     for transfer in [Transfer::Copy, Transfer::Move, Transfer::DropCopy, Transfer::DropMove] {
         for count in [1_usize, 42] {
-            let asked = transfer_question(transfer, count as u64, None, names(count), vec![destination()]);
+            let asked = transfer_question(
+                transfer,
+                count as u64,
+                None,
+                names(count),
+                vec![destination()],
+                TransferFacts::default(),
+            );
             questions.push(asked.unwrap());
+            let facts = TransferFacts { refused: refused(count), notes: notes() };
+            let asked = transfer_question(transfer, count as u64, None, names(count), transfer_fields("/to"), facts);
+            questions.push(asked.unwrap());
+        }
+    }
+    for purpose in PURPOSES {
+        for kind in [EntryKind::File, EntryKind::Folder] {
+            questions.push(name_question(purpose, "notes.txt", kind, NameSet::new(["a".to_owned()])));
+        }
+    }
+    for count in [1_usize, 42] {
+        for size in [None, Some(ByteSize::new(2048))] {
+            questions.push(no_trash_question(count as u64, size, names(count), "The volume has no Trash."));
         }
     }
     questions.push(form(vec![destination()]));
@@ -116,6 +158,13 @@ fn file_facts(name: &str, size: u64) -> ItemFacts {
 
 fn folder_facts(name: &str) -> ItemFacts {
     ItemFacts { name: name.to_owned(), kind: EntryKind::Folder, size: None, modified: None }
+}
+
+fn name_selection(question: &Question) -> TextRange {
+    match &question.view(QuestionId::new(1)).fields[0].kind {
+        FieldViewKind::Text { selection, .. } => *selection,
+        other => unreachable!("{other:?}"),
+    }
 }
 
 fn conflict_pair(existing: ItemFacts, incoming: ItemFacts) -> ConflictPair {
@@ -276,6 +325,80 @@ mod negative {
             QuestionBody::Delete { mode: DeleteMode::Trash, count: 42, size: None, names: kept, more: Some(more) };
         assert_eq!(question.body(), &expected);
     }
+
+    #[test]
+    fn the_name_question_is_never_skipped() {
+        for purpose in PURPOSES {
+            let question = name_question(purpose, "a", EntryKind::Folder, NameSet::default());
+            assert_eq!(question.confirmation(), None, "{purpose:?}");
+            assert_eq!(question.body(), &QuestionBody::Form);
+        }
+    }
+
+    #[test]
+    fn the_no_trash_question_defaults_to_cancel() {
+        let question = no_trash_question(3, None, names(3), "The volume has no Trash.");
+        assert_eq!(question.default(), AnswerKey::Cancel);
+        assert_eq!(question.confirmation(), Some(Confirmation::PermanentDelete));
+        let confirm = question.answers().iter().find(|answer| answer.key == AnswerKey::Confirm).unwrap();
+        assert_eq!(confirm.tone, Tone::Danger);
+        assert!(question.parts.danger.is_some());
+        let message =
+            core_text(QUESTION_NO_TRASH_MESSAGE).with("detail", TextArg::Text("The volume has no Trash.".to_owned()));
+        assert_eq!(question.parts.message, Some(message));
+    }
+
+    #[test]
+    fn every_new_builder_defaults_to_an_answer_that_destroys_nothing() {
+        let label_of_default = |question: &Question| {
+            let default = question.answers().iter().find(|answer| answer.key == question.default()).unwrap();
+            (default.key, default.label.key().as_str().to_owned(), default.tone)
+        };
+        let expected = [
+            (NamePurpose::NewFolder, ANSWER_CREATE_LABEL),
+            (NamePurpose::NewFile, ANSWER_CREATE_LABEL),
+            (NamePurpose::Rename, ANSWER_RENAME_LABEL),
+            (NamePurpose::CopyAs, ANSWER_COPY_LABEL),
+        ];
+        for (purpose, label) in expected {
+            let question = name_question(purpose, "a", EntryKind::File, NameSet::default());
+            assert_eq!(label_of_default(&question), (AnswerKey::Confirm, label.as_str().to_owned(), Tone::Normal));
+        }
+        let no_trash = no_trash_question(1, None, names(1), "detail");
+        assert_eq!(label_of_default(&no_trash).0, AnswerKey::Cancel);
+        let transfer = copy(transfer_fields("/to"), TransferFacts { refused: refused(2), notes: notes() });
+        assert_eq!(
+            label_of_default(&transfer),
+            (AnswerKey::Confirm, ANSWER_COPY_LABEL.as_str().to_owned(), Tone::Normal)
+        );
+    }
+
+    #[test]
+    fn a_bad_pattern_is_refused_under_only() {
+        let question = copy(transfer_fields("/to"), TransferFacts::default());
+        let refused =
+            question.check(AnswerKey::Confirm, false, vec![sent("only", FieldValue::Text("*|a|b".to_owned()))]);
+        let problem =
+            FieldProblem { field: FieldId::new("only").unwrap(), text: core_text(FIELD_PROBLEM_PATTERN_TWO_BARS) };
+        assert_eq!(refused, Err(AnswerError::Fields { problems: vec![problem] }));
+    }
+
+    #[test]
+    fn a_new_folder_named_dot_is_refused() {
+        let question =
+            name_question(NamePurpose::NewFolder, "New folder", EntryKind::Folder, NameSet::new(["Photos".to_owned()]));
+        let cases = [
+            (".", core_text(FIELD_PROBLEM_DOT_NAME)),
+            ("a/b", core_text(FIELD_PROBLEM_SLASH)),
+            ("Photos", core_text(FIELD_PROBLEM_TAKEN).with("name", TextArg::Text("Photos".to_owned()))),
+        ];
+        for (typed, expected) in cases {
+            let refused =
+                question.check(AnswerKey::Confirm, false, vec![sent("name", FieldValue::Text(typed.to_owned()))]);
+            let problem = FieldProblem { field: FieldId::new("name").unwrap(), text: expected };
+            assert_eq!(refused, Err(AnswerError::Fields { problems: vec![problem] }), "{typed}");
+        }
+    }
 }
 
 mod positive {
@@ -318,7 +441,9 @@ mod positive {
 
     #[test]
     fn each_question_names_its_confirmation() {
-        let transfer = |transfer| transfer_question(transfer, 1, None, names(1), vec![destination()]).unwrap();
+        let transfer = |transfer| {
+            transfer_question(transfer, 1, None, names(1), vec![destination()], TransferFacts::default()).unwrap()
+        };
         let mut checked = conflict_pair(file_facts("a", 5), file_facts("a", 9));
         checked.prefix = Prefix::Matches;
         let cases = [
@@ -336,6 +461,66 @@ mod positive {
         for (question, confirmation) in cases {
             assert_eq!(question.confirmation(), confirmation);
         }
+    }
+
+    #[test]
+    fn transfer_fields_are_worded_by_the_core() {
+        let fields: Vec<FieldView> = transfer_fields("/Users/me/to").iter().map(Field::view).collect();
+        let ids: Vec<&str> = fields.iter().map(|field| field.id.as_str()).collect();
+        assert_eq!(ids, ["destination", "only", "verify"]);
+        let labels: Vec<&str> = fields.iter().map(|field| field.label.key().as_str()).collect();
+        assert_eq!(labels, ["core.field.destination.label", "core.field.only.label", "core.field.verify.label"]);
+        assert_eq!(fields[1].hint.as_ref().map(|hint| hint.key().as_str()), Some("core.field.only.hint"));
+        let end = TextRange { start: 12, end: 12 };
+        assert_eq!(
+            fields[0].kind,
+            FieldViewKind::Text { value: "/Users/me/to".to_owned(), placeholder: None, selection: end }
+        );
+        let all = TextRange { start: 0, end: 1 };
+        assert_eq!(fields[1].kind, FieldViewKind::Text { value: "*".to_owned(), placeholder: None, selection: all });
+        assert_eq!(fields[2].kind, FieldViewKind::Check { on: false });
+        let reply = copy(transfer_fields("/to"), TransferFacts::default()).check(AnswerKey::Confirm, false, Vec::new());
+        assert_eq!(reply.map(|reply| reply.values.text("only").map(str::to_owned)), Ok(Some("*".to_owned())));
+    }
+
+    #[test]
+    fn refused_names_stop_at_ten() {
+        let question = copy(transfer_fields("/to"), TransferFacts { refused: refused(12), notes: Vec::new() });
+        let QuestionBody::Transfer { refused: kept, more_refused, .. } = question.body() else {
+            unreachable!("{:?}", question.body())
+        };
+        assert_eq!(kept, &refused(12)[..FIRST_NAMES]);
+        assert_eq!(more_refused, &Some(core_text(QUESTION_TRANSFER_MORE_REFUSED).with("count", TextArg::Count(2))));
+    }
+
+    #[test]
+    fn a_rename_selects_the_stem() {
+        let taken = NameSet::default();
+        let rename = name_question(NamePurpose::Rename, "notes.txt", EntryKind::File, taken.clone());
+        assert_eq!(name_selection(&rename), TextRange { start: 0, end: 5 });
+        let copy_as = name_question(NamePurpose::CopyAs, "notes.txt", EntryKind::File, taken.clone());
+        assert_eq!(name_selection(&copy_as), TextRange { start: 0, end: 5 });
+        let new_file = name_question(NamePurpose::NewFile, "notes.txt", EntryKind::File, taken);
+        assert_eq!(name_selection(&new_file), TextRange { start: 0, end: 9 });
+        let view = rename.view(QuestionId::new(1));
+        assert_eq!(view.title.key().as_str(), "core.question.name.rename.title");
+        assert_eq!(view.fields[0].label.key().as_str(), "core.field.name.label");
+    }
+
+    #[test]
+    fn the_notes_are_given_in_order() {
+        let question = copy(transfer_fields("/to"), TransferFacts { refused: Vec::new(), notes: notes() });
+        let QuestionBody::Transfer { notes: given, refused, more_refused, .. } = question.body() else {
+            unreachable!("{:?}", question.body())
+        };
+        assert_eq!(given, &notes());
+        assert_eq!(refused, &[]);
+        assert_eq!(more_refused, &None);
+        assert_eq!(conflicts_note(3), core_text(QUESTION_TRANSFER_CONFLICTS).with("count", TextArg::Count(3)));
+        let space = core_text(QUESTION_TRANSFER_SPACE)
+            .with("needed", TextArg::Size(ByteSize::new(4096)))
+            .with("free", TextArg::Size(ByteSize::new(1024)));
+        assert_eq!(given[1], space);
     }
 
     #[test]
@@ -399,7 +584,7 @@ mod positive {
 
     #[test]
     fn a_view_holds_no_rule_and_no_taken_name() {
-        let taken = crate::names::NameSet::new(["Photos".to_owned()]);
+        let taken = NameSet::new(["Photos".to_owned()]);
         let question = form(vec![text_field("name", "new", TextRule::NewName { taken })]);
         let json = serde_json::to_string(&question.view(QuestionId::new(1))).unwrap();
         assert!(!json.contains("Photos"));
@@ -432,7 +617,8 @@ mod positive {
             (Transfer::DropMove, "core.question.drop-move.title", "core.answer.move.label"),
         ];
         for (transfer, title, label) in cases {
-            let question = transfer_question(transfer, 3, None, names(3), vec![destination()]).unwrap();
+            let question =
+                transfer_question(transfer, 3, None, names(3), vec![destination()], TransferFacts::default()).unwrap();
             let view = question.view(QuestionId::new(1));
             assert_eq!(view.title.key().as_str(), title);
             assert_eq!(view.answers[0].label.key().as_str(), label);
@@ -485,5 +671,11 @@ mod positive {
         assert_eq!(check, FieldValue::Check(true));
         assert_eq!(serde_json::to_string(&AnswerKey::KeepBoth).unwrap(), "\"keep-both\"");
         assert_eq!(serde_json::from_str::<AnswerKey>("\"keep-both\"").unwrap(), AnswerKey::KeepBoth);
+        let refusing = copy(transfer_fields("/to"), TransferFacts { refused: refused(11), notes: notes() });
+        let json = serde_json::to_value(refusing.view(QuestionId::new(9))).unwrap();
+        assert_eq!(json["body"]["kind"], "transfer");
+        assert_eq!(json["body"]["refused"][0]["name"], "bad-0:");
+        assert_eq!(json["body"]["moreRefused"]["key"], "core.question.transfer.more-refused");
+        assert_eq!(json["body"]["notes"][0]["key"], "core.question.transfer.conflicts");
     }
 }

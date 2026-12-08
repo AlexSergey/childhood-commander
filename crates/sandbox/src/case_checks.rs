@@ -10,6 +10,9 @@ use crate::case_file::{Case, CaseFile, CaseFileError, CaseKind, Expected, Step};
 use crate::case_path::{age_seconds, in_trash, link_stays_inside, plain_path};
 
 const MAX_MODE: u32 = 0o777;
+const MAX_NAME: u32 = 1024;
+const MIN_SIZE_BITS: u32 = 32;
+const MAX_SIZE_BITS: u32 = 64;
 
 pub(crate) fn check(feature: &str, file: &CaseFile) -> Result<(), CaseFileError> {
     check_feature(feature, file)?;
@@ -21,6 +24,7 @@ pub(crate) fn check(feature: &str, file: &CaseFile) -> Result<(), CaseFileError>
     check_text_and_size(file)?;
     check_ages(file)?;
     check_modes(file)?;
+    check_volumes(file)?;
     check_links(file)?;
     check_answers(file)?;
     check_expectations(file)
@@ -62,7 +66,8 @@ fn laid_out(case: &Case) -> impl Iterator<Item = &str> {
     let dirs = case.dirs.iter().map(|dir| dir.path.as_str());
     let files = case.files.iter().map(|file| file.path.as_str());
     let links = case.links.iter().map(|link| link.path.as_str());
-    dirs.chain(files).chain(links)
+    let fifos = case.fifos.iter().map(|fifo| fifo.path.as_str());
+    dirs.chain(files).chain(links).chain(fifos)
 }
 
 fn check_paths(file: &CaseFile) -> Result<(), CaseFileError> {
@@ -117,7 +122,12 @@ fn check_under_a_file(file: &CaseFile) -> Result<(), CaseFileError> {
         .cases
         .iter()
         .flat_map(|case| {
-            case.files.iter().map(|file| file.path.as_str()).chain(case.links.iter().map(|l| l.path.as_str()))
+            let fifos = case.fifos.iter().map(|fifo| fifo.path.as_str());
+            case.files
+                .iter()
+                .map(|file| file.path.as_str())
+                .chain(case.links.iter().map(|l| l.path.as_str()))
+                .chain(fifos)
         })
         .collect();
     for case in &file.cases {
@@ -157,10 +167,34 @@ fn check_ages(file: &CaseFile) -> Result<(), CaseFileError> {
 
 fn check_modes(file: &CaseFile) -> Result<(), CaseFileError> {
     for case in &file.cases {
-        let dirs = case.dirs.iter().filter_map(|dir| dir.mode);
-        let files = case.files.iter().filter_map(|file| file.mode);
-        if let Some(mode) = dirs.chain(files).find(|mode| *mode > MAX_MODE) {
-            return Err(CaseFileError::BadMode { case: case.name.clone(), mode });
+        let dirs = case.dirs.iter().map(|dir| (dir.path.as_str(), dir.mode));
+        let files = case.files.iter().map(|file| (file.path.as_str(), file.mode));
+        let expected = case.expect.after.iter().map(|expected| (expected.path.as_str(), expected.mode));
+        let over = dirs
+            .chain(files)
+            .chain(expected)
+            .find_map(|(path, mode)| mode.filter(|mode| *mode > MAX_MODE).map(|mode| (path, mode)));
+        if let Some((path, mode)) = over {
+            return Err(CaseFileError::ModeOutOfRange { case: case.name.clone(), path: path.to_owned(), mode });
+        }
+    }
+    Ok(())
+}
+
+fn check_volumes(file: &CaseFile) -> Result<(), CaseFileError> {
+    for case in &file.cases {
+        let Some(volume) = &case.volume else { continue };
+        let reason = if volume.name_max.is_some_and(|max| !(1..=MAX_NAME).contains(&max)) {
+            Some("name-max is 1 to 1024")
+        } else if volume.file_size_bits.is_some_and(|bits| !(MIN_SIZE_BITS..=MAX_SIZE_BITS).contains(&bits)) {
+            Some("file-size-bits is 32 to 64")
+        } else if volume.file_system.as_deref().is_some_and(str::is_empty) {
+            Some("file-system is empty")
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            return Err(CaseFileError::BadVolume { case: case.name.clone(), reason: reason.to_owned() });
         }
     }
     Ok(())
@@ -190,24 +224,32 @@ fn check_answers(file: &CaseFile) -> Result<(), CaseFileError> {
     Ok(())
 }
 
-/// Exactly one of the five is set; `folder` and `absent` say something only when `true`.
-fn says_one_thing(expected: &Expected) -> bool {
+/// How many of the checks an expectation says; `folder` and `absent` say something only when `true`.
+fn said(expected: &Expected) -> Option<usize> {
+    if expected.folder == Some(false) || expected.absent == Some(false) {
+        return None;
+    }
     let said = [
         expected.text.is_some(),
         expected.size.is_some(),
         expected.folder.is_some(),
         expected.link.is_some(),
         expected.absent.is_some(),
+        expected.mode.is_some(),
+        expected.locked.is_some(),
     ];
-    said.into_iter().filter(|said| *said).count() == 1
-        && expected.folder != Some(false)
-        && expected.absent != Some(false)
+    Some(said.into_iter().filter(|said| *said).count())
 }
 
 fn check_expectations(file: &CaseFile) -> Result<(), CaseFileError> {
     for case in &file.cases {
-        if let Some(expected) = case.expect.after.iter().find(|expected| !says_one_thing(expected)) {
-            return Err(CaseFileError::ExpectationShape { case: case.name.clone(), path: expected.path.clone() });
+        for expected in &case.expect.after {
+            let path = expected.path.clone();
+            match said(expected) {
+                Some(1) => {}
+                Some(0) => return Err(CaseFileError::NothingToCheck { case: case.name.clone(), path }),
+                _ => return Err(CaseFileError::ExpectationShape { case: case.name.clone(), path }),
+            }
         }
     }
     Ok(())

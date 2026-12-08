@@ -22,7 +22,7 @@ import { browseSnapshot, panelView } from './fixtures/browse';
 
 export type SandboxCase = {
   readonly actions: readonly ActionView[];
-  readonly folders: Readonly<Record<string, readonly SandboxEntry[]>>;
+  readonly folders: Folders;
   readonly keymap: readonly KeyBinding[];
   readonly kind: 'negative' | 'positive';
   readonly name: string;
@@ -50,24 +50,55 @@ export type SandboxStep = (
 ) &
   StepCore;
 
+type Folders = Readonly<Record<string, readonly SandboxEntry[]>>;
+
+/**
+ * A golden as the runner writes it: what every case answered alike (the actions, the keymap, each folder every case
+ * listed the same) once for the feature, the rest per case.
+ */
+type GoldenCases = {
+  readonly actions: readonly ActionView[];
+  readonly cases: readonly Omit<SandboxCase, 'actions' | 'keymap'>[];
+  readonly feature: string;
+  readonly folders: Folders;
+  readonly keymap: readonly KeyBinding[];
+  readonly now: number;
+};
+
 type PanelStep = { readonly panel: PanelId };
 
 type SandboxEntry = Omit<EntryView, 'id' | 'selected'>;
 
+/** A panel listed again after the operation a step ended: its folder (segments joined with `/`) and its rows. */
+type SandboxListing = { readonly folder: string; readonly rows: readonly SandboxEntry[] };
+
 type StepCore = {
   readonly events: readonly Event[];
   readonly folder: string;
+  readonly listed?: Readonly<Partial<Record<PanelId, SandboxListing>>>;
   readonly refusal: null | Refusal;
 };
 
 const GOLDEN = fileURLToPath(new URL('../../../fixtures/sandboxes/golden/', import.meta.url));
+
+/** A golden's cases, each with the feature's actions, keymap and shared folders. */
+const expanded = (golden: GoldenCases): SandboxCases => ({
+  cases: golden.cases.map((sandboxCase) => ({
+    ...sandboxCase,
+    actions: golden.actions,
+    folders: { ...golden.folders, ...sandboxCase.folders },
+    keymap: golden.keymap,
+  })),
+  feature: golden.feature,
+  now: golden.now,
+});
 
 /** Every `fixtures/sandboxes/golden/*.json`, by feature name. */
 export const sandboxCases = (): readonly SandboxCases[] => {
   const features = readdirSync(GOLDEN)
     .filter((file) => file.endsWith('.json'))
     .sort()
-    .map((file) => JSON.parse(readFileSync(`${GOLDEN}${file}`, 'utf8')) as SandboxCases);
+    .map((file) => expanded(JSON.parse(readFileSync(`${GOLDEN}${file}`, 'utf8')) as GoldenCases));
 
   if (features.length === 0 || features.some((feature) => feature.cases.length === 0)) {
     throw new Error('A sandbox golden is missing or holds no case: run `UPDATE_GOLDEN=1 npm run test:e2e:core`');
@@ -88,6 +119,11 @@ const folderView = (sandboxCase: SandboxCase, folder: string): PanelView => {
     throw new Error(`The case "${sandboxCase.name}" lists no folder "${folder}"`);
   }
 
+  return rowsView({ folder, rows });
+};
+
+/** The `PanelView` of `rows` in `folder`, as `folderView` builds it. */
+const rowsView = ({ folder, rows }: SandboxListing): PanelView => {
   const entries = rows.map((row, position): EntryView => ({ ...row, id: position + 1, selected: false }));
 
   return panelView({
@@ -97,6 +133,17 @@ const folderView = (sandboxCase: SandboxCase, folder: string): PanelView => {
     segments: folder === '' ? [] : folder.split('/'),
   });
 };
+
+/** The panels the operation a step ended listed again, left first, as the core sent them. */
+export const listedAgain = (step: SandboxStep): readonly (readonly [PanelId, SandboxListing])[] =>
+  (['left', 'right'] as const).flatMap((panel) => {
+    const listing = step.listed?.[panel];
+
+    return listing === undefined ? [] : [[panel, listing] as const];
+  });
+
+const relisted = (step: SandboxStep): Event[] =>
+  listedAgain(step).map(([panel, listing]) => ({ panel, type: 'panel-changed', view: rowsView(listing) }));
 
 /**
  * The `hello` answer: both panels on `home`, the left active, the case's actions and keymap; zones, locale and theme
@@ -120,6 +167,15 @@ const listed = (sandboxCase: SandboxCase, step: SandboxPanelStep): Event => ({
   view: folderView(sandboxCase, step.folder),
 });
 
+/**
+ * Whether a person can give `step`: every step but an answer the shown question does not offer (the core refused it;
+ * the screen has no button for it).
+ */
+export const playable = (sandboxCase: SandboxCase, step: SandboxStep): boolean =>
+  step.do !== 'answer' ||
+  step.answer === 'cancel' ||
+  questionBefore(sandboxCase, step).answers.some((offered) => offered.key === step.answer);
+
 /** The question shown before `step`: the last `question-asked` of the case's earlier steps. */
 export const questionBefore = (sandboxCase: SandboxCase, step: SandboxStep): QuestionView => {
   const events = sandboxCase.steps.slice(0, sandboxCase.steps.indexOf(step)).flatMap((earlier) => earlier.events);
@@ -136,13 +192,15 @@ export const questionBefore = (sandboxCase: SandboxCase, step: SandboxStep): Que
  * The answers of the case's steps, a sequence per command in step order: `openEntry` (`open`), `openParent`
  * (`parent`), `toggleSelect` (one per name of `select`), `runAction` (`run`) — each a refused step's
  * `refusing(refusal)`, an `open` or `parent` `answering(null, [panel-changed of folderView(step.folder), …events])`,
- * the others `answering(null, events)`; `answerQuestion` (`answer`) the same. `moveCursor` and `activatePanel` are answered `null` every time: a click on a
- * row also sends both.
+ * the others `answering(null, events)`, a `run` followed by the `panel-changed` of each panel its operation listed
+ * again; `answerQuestion` (`answer`) the same, but for an answer the question does not offer, which no one can give.
+ * `moveCursor` and `activatePanel` are answered `null` every time: a click on a row also sends both.
  */
 export const caseAnswers = (sandboxCase: SandboxCase): Parameters<typeof mockCore>[1] => {
   const opened = (step: SandboxStep): Scripted[] =>
     step.do === 'answer' ? [] : [scripted(step, [listed(sandboxCase, step), ...step.events])];
-  const ran = (step: SandboxStep): Scripted[] => [scripted(step, step.events)];
+  const ran = (step: SandboxStep): Scripted[] =>
+    playable(sandboxCase, step) ? [scripted(step, [...step.events, ...relisted(step)])] : [];
   const selected = (step: SandboxStep): Scripted[] =>
     step.do === 'select' ? step.names.map((_name, index) => scripted(step, index === 0 ? step.events : [])) : [];
   const turns = (kind: SandboxStep['do'], answer: (step: SandboxStep) => Scripted[]): Sequenced | undefined => {

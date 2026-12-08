@@ -5,10 +5,10 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use commander_core::{
-    ActionDescriptor, ActionId, CancelToken, Dictionary, Entry, EntryId, EntryRef, FolderSource, Location, Module,
-    ModuleContext, ModuleError, ModuleSettings, ModuleView, Operation, Outcome, PanelId, Question, SettingValue,
-    SourceError, Target, Text, TextArg, TextProblem, ViewBody, ZoneId, check_listed, foreign_texts, is_inside,
-    is_own_text, module_may_ask, shipped_locales, sort_for_panel,
+    ActionDescriptor, ActionId, CancelToken, Dictionary, Entry, EntryId, EntryRef, FolderSource, Locale, Location,
+    Module, ModuleContext, ModuleError, ModuleSettings, ModuleView, Operation, Outcome, PanelId, Question,
+    SettingValue, SourceError, Target, Text, TextArg, TextProblem, ViewBody, ZoneId, check_listed, foreign_texts,
+    is_inside, is_own_text, module_may_ask, shipped_locales, sort_for_panel,
 };
 
 use crate::{FakeClock, FakeFolderSource, ScriptedQuestions, ScriptedReply};
@@ -83,6 +83,7 @@ pub struct ModuleHarness<'m> {
     module: &'m dyn Module,
     source: FakeFolderSource,
     folder: PathBuf,
+    other_folder: Option<PathBuf>,
     cursor: Option<String>,
     selected: Vec<String>,
     settings: BTreeMap<String, SettingValue>,
@@ -111,6 +112,7 @@ impl<'m> ModuleHarness<'m> {
             module,
             source,
             folder: folder.to_path_buf(),
+            other_folder: None,
             cursor: None,
             selected: Vec::new(),
             settings,
@@ -119,6 +121,13 @@ impl<'m> ModuleHarness<'m> {
             listing_error: None,
             replies: Vec::new(),
         }
+    }
+
+    /// The other panel shows `path` (zone 1); the harness's own folder until set.
+    #[must_use]
+    pub fn other_folder(mut self, path: &Path) -> Self {
+        self.other_folder = Some(path.to_path_buf());
+        self
     }
 
     /// Puts the cursor on the entry named `name`.
@@ -200,7 +209,8 @@ impl<'m> ModuleHarness<'m> {
             None => &self.source,
         };
         let questions = ScriptedQuestions::new(self.replies.clone());
-        let cx = ModuleContext::new(&self.clock, folders, &settings, &cancel, &questions);
+        let locale = Locale::english();
+        let cx = ModuleContext::new(&self.clock, folders, &settings, &cancel, &questions, &locale);
         let mut outcomes: Vec<Outcome> = Vec::new();
         let result = self.module.run(&id, &target, &cx, &mut outcomes);
         Ok(HarnessRun { outcomes, result, questions: questions.questions() })
@@ -208,7 +218,7 @@ impl<'m> ModuleHarness<'m> {
 
     /// What the engine would refuse in `run`'s outcomes: a text outside the module's namespace, a panel sent outside
     /// the source's root or to another zone, an operation on anything but what the core's `check_listed` allows (the
-    /// harness has one panel, so its folder stands for the other panel's too), a question the core's `module_may_ask`
+    /// other panel's folder is the one set with `other_folder`), a question the core's `module_may_ask`
     /// refuses. `run` calls this itself.
     pub fn check_outcomes(&self, run: &HarnessRun) -> Vec<ContractProblem> {
         let mut problems = check_outcome_texts(self.module, run);
@@ -229,7 +239,7 @@ impl<'m> ModuleHarness<'m> {
                 Outcome::Request(operation)
                     if target
                         .as_ref()
-                        .is_none_or(|target| check_listed(operation, target, &target.folder).is_err()) =>
+                        .is_none_or(|target| check_listed(operation, target, &target.other_folder).is_err()) =>
                 {
                     problems.push(ContractProblem::RequestsUnlisted { operation: operation.clone() });
                 }
@@ -254,6 +264,7 @@ impl<'m> ModuleHarness<'m> {
         sort_for_panel(&mut entries);
         let zone = ZoneId::new(1);
         let folder = Location { zone, path: self.folder.clone() };
+        let other_folder = Location { zone, path: self.other_folder.clone().unwrap_or_else(|| self.folder.clone()) };
         let refs: Vec<EntryRef> = entries
             .into_iter()
             .zip(1_u32..)
@@ -274,7 +285,7 @@ impl<'m> ModuleHarness<'m> {
         let cursor = self.cursor.as_ref().map(find).transpose()?;
         let wanted = self.selected.iter().map(find).collect::<Result<Vec<_>, _>>()?;
         let selected = refs.iter().filter(|entry| wanted.contains(entry)).cloned().collect();
-        Ok(Target { panel: PanelId::Left, folder, cursor, selected })
+        Ok(Target { panel: PanelId::Left, folder, other_folder, cursor, selected })
     }
 }
 
@@ -408,15 +419,16 @@ fn show_arg(arg: &TextArg) -> String {
         TextArg::Date(date) => format!("date:{}", date.secs()),
         TextArg::Path(path) => format!("path:{path:?}"),
         TextArg::Text(text) => format!("text:{text:?}"),
+        TextArg::List(texts) => format!("list:[{}]", texts.iter().map(show_text).collect::<Vec<_>>().join(", ")),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use commander_core::{
-        AnswerKey, Applies, DeleteMode, Field, FieldAnswer, FieldId, FieldKind, FieldValue, Locales, ModuleDescriptor,
-        ModuleId, Outcomes, Selection, SettingDescriptor, SettingKey, SettingKind, TextKey, TextProblem, TextRule,
-        core_keys, delete_question, form_question,
+        AnswerKey, Applies, DeleteMode, Destination, Field, FieldAnswer, FieldId, FieldKind, FieldValue, Locales,
+        ModuleDescriptor, ModuleId, Outcomes, Selection, SettingDescriptor, SettingKey, SettingKind, TextKey,
+        TextProblem, TextRule, core_keys, delete_question, form_question,
     };
 
     use super::*;
@@ -464,6 +476,19 @@ mod tests {
             if action.name() == "erase" {
                 let a = Location { zone: ZoneId::new(1), path: "/fixture/a.txt".into() };
                 out.request(Operation::Delete { items: vec![a], mode: DeleteMode::Trash });
+                return Ok(());
+            }
+            if let Some(to) = match action.name() {
+                "copy-elsewhere" => Some(Location { zone: ZoneId::new(1), path: "/elsewhere".into() }),
+                "copy-other" => Some(target.other_folder.clone()),
+                _ => None,
+            } {
+                let items = target.cursor.iter().map(|entry| entry.location.clone()).collect();
+                out.request(Operation::Copy {
+                    items,
+                    to: Destination::Into(to),
+                    options: commander_core::CopyOptions::default(),
+                });
                 return Ok(());
             }
             if action.name() == "stray" {
@@ -522,7 +547,11 @@ mod tests {
         ScriptedReply::Answer { answer: AnswerKey::Confirm, for_all: false, values }
     }
 
-    const KEYS: [&str; 26] = [
+    const KEYS: [&str; 30] = [
+        "demo.action.copy-elsewhere.name",
+        "demo.action.copy-elsewhere.description",
+        "demo.action.copy-other.name",
+        "demo.action.copy-other.description",
         "demo.action.ask.name",
         "demo.action.ask.description",
         "demo.action.ask-trash.name",
@@ -560,7 +589,7 @@ mod tests {
     fn action(name: &str) -> ActionDescriptor {
         let id = ActionId::new(&ModuleId::new("demo").unwrap(), name).unwrap();
         let applies = if name == "touch" { Applies::Entry } else { Applies::Anywhere };
-        ActionDescriptor { id, applies, default_key: None }
+        ActionDescriptor { id, applies, default_keys: Vec::new() }
     }
 
     fn demo_with(english: &'static str, actions: Vec<ActionDescriptor>) -> Demo {
@@ -582,9 +611,22 @@ mod tests {
     }
 
     fn all_actions() -> Vec<ActionDescriptor> {
-        ["peek", "list", "stray", "wander", "go", "erase", "touch", "ask", "ask-trash", "ask-stray"]
-            .map(action)
-            .to_vec()
+        [
+            "peek",
+            "list",
+            "stray",
+            "wander",
+            "go",
+            "erase",
+            "touch",
+            "ask",
+            "ask-trash",
+            "ask-stray",
+            "copy-elsewhere",
+            "copy-other",
+        ]
+        .map(action)
+        .to_vec()
     }
 
     fn complete() -> Demo {
@@ -715,6 +757,14 @@ mod tests {
         }
 
         #[test]
+        fn a_copy_to_a_folder_not_shown_is_unlisted() {
+            let module = complete();
+            let error = harness(&module).cursor("a.txt").run("copy-elsewhere").unwrap_err();
+            let HarnessError::Contract(problems) = error else { unreachable!("a contract error") };
+            assert!(matches!(problems.as_slice(), [ContractProblem::RequestsUnlisted { .. }]), "{problems:?}");
+        }
+
+        #[test]
         fn an_action_that_does_not_apply_is_an_error() {
             let module = complete();
             let error = harness(&module).run("touch").unwrap_err();
@@ -752,6 +802,19 @@ mod tests {
         use super::*;
 
         #[test]
+        fn a_list_argument_is_shown_text_by_text() {
+            let key = |key: &str| TextKey::new(key).unwrap();
+            let inner = Text::new(key("core.metadata.tags")).with("n", TextArg::Count(1));
+            let text = Text::new(key("core.report.kept-partly"))
+                .with("lost", TextArg::List(vec![Text::new(key("core.metadata.acl")), inner]));
+
+            assert_eq!(
+                show_text(&text),
+                "core.report.kept-partly(lost=list:[core.metadata.acl, core.metadata.tags(n=count:1)])"
+            );
+        }
+
+        #[test]
         fn answering_replies_and_records_the_questions() {
             let module = complete();
             let run = harness(&module).answering(vec![named(""), named("Photos")]).run("ask").unwrap();
@@ -775,6 +838,14 @@ mod tests {
                 let run = harness.run("erase").unwrap();
                 assert!(matches!(run.outcomes.as_slice(), [Outcome::Request(Operation::Delete { .. })]));
             }
+        }
+
+        #[test]
+        fn the_other_folder_is_shown() {
+            let module = complete();
+            let other = harness(&module).cursor("a.txt").other_folder(Path::new("/fixture/docs"));
+            let run = other.run("copy-other").unwrap();
+            assert!(matches!(run.outcomes.as_slice(), [Outcome::Request(Operation::Copy { .. })]));
         }
 
         #[test]

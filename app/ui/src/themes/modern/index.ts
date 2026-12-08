@@ -12,7 +12,9 @@ import './modern.css';
 import './controls.css';
 import './dialogs.css';
 import './settings-screen.css';
+import './operation.css';
 import { ModuleView } from './module-view';
+import { Outcome } from './outcome';
 import { Panel } from './panel';
 import { Progress } from './progress';
 import { Question } from './question';
@@ -28,6 +30,7 @@ export const modernKit = {
   Frame,
   ModuleView,
   name: 'modern',
+  Outcome,
   Panel,
   Progress,
   Question,

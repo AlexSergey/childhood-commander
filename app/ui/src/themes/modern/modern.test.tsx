@@ -67,7 +67,7 @@ describe('modern kit', () => {
     });
 
     it('a progress with no cancel draws no cancel button', () => {
-      show(<modernKit.Progress done={1} label="1 of 4 done" onCancel={null} total={4} />);
+      show(<modernKit.Progress current={null} detail={null} done={1} label="1 of 4 done" onCancel={null} total={4} />);
 
       expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
       expect(screen.getByRole('progressbar', { name: '1 of 4 done' })).toHaveAttribute('max', '4');
@@ -431,9 +431,28 @@ describe('modern kit', () => {
       expect(screen.getByText('1 GB free')).toBeTruthy();
     });
 
+    it('the progress draws the current item and the detail under its title', () => {
+      show(
+        <modernKit.Progress
+          current="holiday.mov"
+          detail="3 kB of 8 kB, about 3 minutes left"
+          done={3000}
+          label="Copying 4 items"
+          onCancel={null}
+          total={8000}
+        />,
+      );
+
+      expect(screen.getByRole('progressbar', { name: 'Copying 4 items' })).toHaveAttribute('max', '8000');
+      expect(screen.getByText('holiday.mov')).toHaveClass('mk-progress-current');
+      expect(screen.getByText('3 kB of 8 kB, about 3 minutes left')).toHaveClass('mk-progress-detail');
+    });
+
     it('the progress shows a cancel button when it can be cancelled', () => {
       const onCancel = vi.fn();
-      show(<modernKit.Progress done={1} label="1 of ?" onCancel={onCancel} total={null} />);
+      show(
+        <modernKit.Progress current={null} detail={null} done={1} label="1 of ?" onCancel={onCancel} total={null} />,
+      );
 
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 

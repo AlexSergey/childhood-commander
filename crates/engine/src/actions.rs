@@ -7,7 +7,7 @@ use std::sync::Arc;
 use commander_core::{
     ActionId, CancelToken, CommandError, CoreKey, ERROR_INTERNAL, Event, Location, MODULE_FAILED, ModuleContext,
     ModuleError, ModuleId, Outcome, PANEL_ZONE_GONE, PanelId, Text, ViewId, core_text, foreign_texts, is_inside,
-    is_own_text,
+    is_own_text, shipped_locales,
 };
 
 use crate::engine::Inner;
@@ -36,7 +36,8 @@ pub(crate) fn start_action(inner: &Arc<Inner>, action: &ActionId, panel: PanelId
     if state.shut_down {
         return Ok(());
     }
-    let target = state.panels.get(panel).target(panel);
+    let other = state.panels.get(panel.other()).location().clone();
+    let target = state.panels.get(panel).target(panel, &other);
     if !target.applies(descriptor.applies) {
         return Err(CommandError::NotApplicable { action: action.clone() });
     }
@@ -48,6 +49,7 @@ pub(crate) fn start_action(inner: &Arc<Inner>, action: &ActionId, panel: PanelId
     let settings = state.settings.module(action.module());
     let started: BTreeMap<PanelId, Location> =
         [PanelId::Left, PanelId::Right].map(|shown| (shown, state.panels.get(shown).location().clone())).into();
+    let locale = state.settings.locale(&shipped_locales());
     let cancel = CancelToken::new();
     state.action = Some(cancel.clone());
     drop(state);
@@ -70,7 +72,7 @@ pub(crate) fn start_action(inner: &Arc<Inner>, action: &ActionId, panel: PanelId
         let ran = catch_unwind(AssertUnwindSafe(|| {
             let descriptor = module.descriptor();
             let mut outcomes = Vec::new();
-            let cx = ModuleContext::new(&*worker.ports.clock, &*source, &settings, &cancel, &questions);
+            let cx = ModuleContext::new(&*worker.ports.clock, &*source, &settings, &cancel, &questions, &locale);
             let ran = module.run(&id, &target, &cx, &mut outcomes);
             (descriptor.id().clone(), ran.map(|()| outcomes))
         }));

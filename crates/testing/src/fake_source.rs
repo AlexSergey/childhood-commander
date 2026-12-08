@@ -1,6 +1,8 @@
 //! A folder tree in memory that lists like a real source, slow or vanishing on demand.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -93,6 +95,20 @@ impl FakeFolderSource {
         self
     }
 
+    /// Renames the node at `path` (relative to the root) to the exact bytes `name` in the same folder; a node that is
+    /// not in the tree is ignored.
+    #[must_use]
+    pub fn with_exact(mut self, path: &str, name: &[u8]) -> Self {
+        if let Ok(full) = inside(&self.root, path)
+            && let Some(record) = self.nodes.remove(&full)
+            && let Some(parent) = full.parent()
+        {
+            let renamed = parent.join(OsString::from_vec(name.to_vec()));
+            self.nodes.insert(renamed, record);
+        }
+        self
+    }
+
     /// Marks the given paths (relative to the root) hidden, as the system's flag does: a name with a leading dot is
     /// hidden anyway. A path that is not in the tree is ignored.
     #[must_use]
@@ -160,8 +176,7 @@ impl FakeFolderSource {
             .iter()
             .filter(|(path, _)| path.parent() == Some(folder))
             .filter_map(|(path, record)| {
-                let name = path.file_name()?.to_string_lossy().into_owned();
-                let entry = Entry::new(name, record.kind, record.size).with_hidden(record.hidden);
+                let entry = Entry::from_os(path.file_name()?, record.kind, record.size).with_hidden(record.hidden);
                 Some(match record.modified {
                     Some(at) => entry.with_modified(at),
                     None => entry,
@@ -303,6 +318,7 @@ mod tests {
     }
 
     mod positive {
+        use std::os::unix::ffi::OsStrExt;
         use std::path::Path;
 
         use commander_core::{
@@ -321,6 +337,18 @@ mod tests {
             fn page(&mut self, entries: Vec<Entry>) {
                 self.0.push(entries.len());
             }
+        }
+
+        #[test]
+        fn with_exact_lists_the_exact_name() {
+            let source = FakeFolderSource::new(root(), &[Node::File("a", 1)]).unwrap().with_exact("a", b"bad\xff");
+            let mut listed: Vec<Entry> = Vec::new();
+
+            source.list(root(), &CancelToken::new(), &mut listed).unwrap();
+
+            assert_eq!(listed.len(), 1);
+            assert_eq!(listed[0].os_name(), std::ffi::OsStr::from_bytes(b"bad\xff"));
+            assert!(listed[0].name.contains('\u{FFFD}'));
         }
 
         #[test]

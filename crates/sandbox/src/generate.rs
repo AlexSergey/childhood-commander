@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use commander_core::{SANDBOX_MARKER, SANDBOX_MARKER_LIMIT, SandboxMarker, Timestamp};
 
-use crate::careful_fs::{Content, Made, make_folders, make_link, set_mode, set_time, write_file};
+use crate::careful_fs::{Content, Made, lock, make_fifo, make_folders, make_link, set_mode, set_time, write_file};
 use crate::case_file::{Case, CaseFile};
 use crate::case_path::{HOME, TRASH, moment};
 use crate::checklist::checklist;
@@ -167,7 +167,7 @@ struct Run {
     root: PathBuf,
     written: Vec<PathBuf>,
     kept: Vec<PathBuf>,
-    /// The written paths that are links; they get no time and no mode.
+    /// The written paths that are links or FIFOs; they get no time and no mode, and are never opened.
     links: Vec<PathBuf>,
 }
 
@@ -188,6 +188,11 @@ impl Run {
             self.parents(Path::new(&link.path))?;
             let made = make_link(&self.root.join(&link.path), &link.target)?;
             self.record(Path::new(&link.path), made, true);
+        }
+        for fifo in &case.fifos {
+            self.parents(Path::new(&fifo.path))?;
+            let made = make_fifo(&self.root.join(&fifo.path))?;
+            self.record(Path::new(&fifo.path), made, true);
         }
         Ok(())
     }
@@ -242,7 +247,7 @@ impl Run {
         }
     }
 
-    /// The times, then the modes, both deepest first; then the report.
+    /// The times, then the modes, both deepest first; then the locks; then the report.
     fn finish(self, case_file: &CaseFile, now: Timestamp, fresh: bool) -> Result<Generated, GenerateError> {
         let mut specs: HashMap<&str, (Option<&str>, Option<u32>)> = HashMap::new();
         for case in &case_file.cases {
@@ -263,6 +268,12 @@ impl Run {
         for path in &deepest_first {
             if let Some(mode) = spec_of(path).1 {
                 set_mode(&self.root.join(path), mode)?;
+            }
+        }
+        let locked = case_file.cases.iter().flat_map(|case| &case.files).filter(|file| file.locked == Some(true));
+        for file in locked {
+            if self.written.iter().any(|path| path == Path::new(&file.path)) {
+                lock(&self.root.join(&file.path))?;
             }
         }
         Ok(Generated { fresh, written: self.written, kept: self.kept })

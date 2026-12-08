@@ -9,6 +9,7 @@ use ts_rs::TS;
 use crate::answer::{Answer, AnswerKey, cancel_answer};
 use crate::entry::{EntryKind, split_extension};
 use crate::ids::{IdError, check_kebab};
+use crate::name_pattern::{NamePattern, PatternProblem};
 use crate::names::{NameSet, check_new_name};
 use crate::question::{Question, QuestionBody, QuestionError, QuestionParts};
 use crate::secret::Secret;
@@ -27,6 +28,12 @@ impl FieldId {
     pub fn new(id: &str) -> Result<Self, IdError> {
         check_kebab(id)?;
         Ok(Self(id.to_owned()))
+    }
+
+    /// One of the core's own ids, a kebab-case literal, so it is well formed.
+    pub(crate) fn core(id: &'static str) -> Self {
+        debug_assert!(check_kebab(id).is_ok(), "`{id}` is not a kebab-case field id");
+        Self(id.to_owned())
     }
 
     /// The id as text.
@@ -158,6 +165,8 @@ pub enum TextRule {
         /// The names already in the folder.
         taken: NameSet,
     },
+    /// A name pattern ("Only files matching"): refused as `NamePattern::parse` refuses it.
+    Pattern,
 }
 
 /// The field as the UI draws it: a secret has no value, a rule is not sent.
@@ -287,6 +296,7 @@ impl Field {
             TextRule::Any => None,
             TextRule::Required => text.trim().is_empty().then(|| core_text(FIELD_PROBLEM_EMPTY)),
             TextRule::NewName { taken } => check_new_name(text, taken).err().map(|problem| problem.text(text)),
+            TextRule::Pattern => NamePattern::parse(text).err().map(PatternProblem::text),
         }
     }
 }

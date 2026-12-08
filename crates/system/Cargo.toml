@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 commander-core = { path = "../core" }
+commander-macos = { path = "../macos" }
 notify = { workspace = true }
 rustix = { workspace = true }
 

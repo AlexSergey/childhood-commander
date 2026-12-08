@@ -5,7 +5,7 @@ use ts_rs::TS;
 
 use crate::ids::{ActionId, ModuleId, OperationId, PanelId, QuestionId, ViewId};
 use crate::locale::Locale;
-use crate::operation::{OperationOutcome, OperationProgress};
+use crate::operation::{OperationKind, OperationOutcome, OperationProgress};
 use crate::panel::PanelView;
 use crate::question::QuestionView;
 use crate::settings::SettingValue;
@@ -69,6 +69,16 @@ pub enum Event {
         /// Why, in the core's words.
         reason: Text,
     },
+    /// An operation was launched; its progress and its end follow.
+    #[serde(rename_all = "camelCase")]
+    OperationStarted {
+        /// The operation.
+        operation: OperationId,
+        /// What it is.
+        kind: OperationKind,
+        /// Its title while it runs, in the core's words.
+        title: Text,
+    },
     /// A running operation advanced.
     #[serde(rename_all = "camelCase")]
     OperationProgress {
@@ -84,6 +94,8 @@ pub enum Event {
         operation: OperationId,
         /// How it ended.
         outcome: OperationOutcome,
+        /// How it ended, in one sentence of the core's.
+        summary: Text,
     },
     /// A setting changed.
     #[serde(rename_all = "camelCase")]
@@ -141,10 +153,13 @@ mod tests {
         #[test]
         fn event_fields_are_camel_case_whatever_the_payload() {
             let progress = OperationProgress {
+                phase: crate::Phase::Acting,
                 items_done: 1,
                 items_total: Some(2),
                 bytes_done: crate::size::ByteSize::new(10),
                 bytes_total: None,
+                current: None,
+                seconds_left: None,
             };
             let event = Event::OperationProgress { operation: OperationId::new(7), progress };
             let json = serde_json::to_value(&event).unwrap();
@@ -170,6 +185,29 @@ mod tests {
             assert_eq!(json["type"], "action-failed");
             assert_eq!(json["action"], "demo.peek");
             assert_eq!(json["reason"]["key"], "core.error.internal");
+        }
+
+        #[test]
+        fn operation_started_serializes_kebab_case() {
+            let title = Text::new(crate::text::TextKey::new("core.operation.title.copy").unwrap());
+            let event = Event::OperationStarted { operation: OperationId::new(2), kind: OperationKind::Copy, title };
+            let json = serde_json::to_value(&event).unwrap();
+            assert_eq!(json["type"], "operation-started");
+            assert_eq!(json["operation"], 2);
+            assert_eq!(json["kind"], "copy");
+            assert_eq!(json["title"]["key"], "core.operation.title.copy");
+        }
+
+        #[test]
+        fn operation_finished_carries_its_summary() {
+            let outcome = OperationOutcome::Done { report: crate::OperationReport::default() };
+            let summary = crate::summary(OperationKind::Trash, &outcome);
+            let event = Event::OperationFinished { operation: OperationId::new(2), outcome, summary };
+            let json = serde_json::to_value(&event).unwrap();
+            assert_eq!(json["type"], "operation-finished");
+            assert_eq!(json["outcome"]["kind"], "done");
+            assert_eq!(json["summary"]["key"], "core.outcome.trash.done");
+            assert_eq!(json["summary"]["args"]["count"], serde_json::json!({ "kind": "count", "value": 0 }));
         }
 
         #[test]

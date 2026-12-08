@@ -21,7 +21,7 @@ export function ModuleView({ view }: ModuleViewProps): ReactElement {
         </ul>
       ) : null}
       {body.kind === 'progress' ? (
-        <Progress done={body.done} label={body.label} onCancel={null} total={body.total} />
+        <Progress current={null} detail={null} done={body.done} label={body.label} onCancel={null} total={body.total} />
       ) : null}
     </Dialog>
   );

@@ -7,8 +7,8 @@ fix yet.
 
 ## Format
 
-One file per issue, named `<part>-<name>.md` (`core-`, `engine-`, `macos-`, `system-`, `store-`, `modules-`, `app-`,
-`ui-`, `repo-`). Each opens with a status line and the date it was last updated:
+One file per issue, named `<part>-<name>.md` (`core-`, `engine-`, `macos-`, `operations-`, `system-`, `store-`,
+`modules-`, `app-`, `ui-`, `repo-`). Each opens with a status line and the date it was last updated:
 
 ```markdown
 # <Issue>
@@ -31,16 +31,19 @@ moves to the table of fixed issues below. Links to it are updated in the same ch
 
 | Issue                                                                                  | Part   | Status | What                                                                    |
 | -------------------------------------------------------------------------------------- | ------ | ------ | ----------------------------------------------------------------------- |
-| [A name that is not valid UTF-8 gets a lossy name and a wrong path](./system-non-utf8-names.md) | system | open   | the entry's path is built from a lossy name; fix before plan 005 |
 | [The free space may be less than the available space macOS shows](./system-free-space-purgeable.md) | system | open | `statfs` does not count the space macOS can purge |
 | [A slow volume can delay every panel's listing](./engine-zones-list-delays-listings.md) | engine | open | each ready listing waits for `Zones::list()`, which reads every volume's space under one lock |
 | [The volumes watcher holds the engine while it refreshes the zones](./system-watcher-holds-the-engine.md) | system | parked | unreachable today; the fix is a channel an engine worker drains |
 | [Two quick Backspaces while an open is pending go up only one level](./engine-quick-backspaces-go-up-one-level.md) | engine | open | `open_parent` counts from the folder on screen, not the one being opened |
 | [After `⌘,` and `Escape` the focus goes to the page, not the panel](./ui-focus-after-settings-goes-to-body.md) | ui | open | the panels hold no focusable list; the keys work at once |
 | [A click on an action bar button leaves no focus to give back in WebKit](./ui-action-bar-click-gives-no-focus.md) | ui | open | WebKit does not focus a clicked button; a dialog gives the focus to the body |
+| [Two incoming names that differ only in Unicode normalisation are not found as a case clash](./core-case-clash-without-normalisation.md) | core | open | `case_clashes` lowercases without NFC/NFD; the exclusive rename fails the second item, never replaces |
+| [A walk goes on into a volume mounted inside a folder](./operations-walk-crosses-mount-points.md) | operations | parked | the walk does not compare devices; a delete or a move of the folder reaches the mounted volume's files |
+| [A change of case may replace an item put at the new name in the instant before the rename](./operations-rename-case-race.md) | operations | parked | `rename_case` checks the identity, then `renameat`; needs a case-sensitive volume, a hard link and a race |
+| [On the real disk, paths under `/tmp`, `/var` and `/etc` are refused](./operations-real-disk-refuses-system-links.md) | operations | parked | the reach walks from `/` and those are links into `/private`; safe, release builds only |
 
 ## Fixed
 
 | Issue    | Part | Fixed by |
 | -------- | ---- | -------- |
-| None yet |      |          |
+| [A name that is not valid UTF-8 gets a lossy name and a wrong path](./fixed/system-non-utf8-names.md) | system | [plan 005, step 01/02](../plans/005-first-operations/01-contracts/02-exact-names.md) |

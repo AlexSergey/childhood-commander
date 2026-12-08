@@ -1,0 +1,1071 @@
+feature file-operations
+case 1 negative: a delete cancelled changes nothing
+  step 1 open left n1
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n1 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right n1
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n1 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor left a.txt
+    panel-changed panel=Left folder=/home/n1 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 run left file-operations.trash
+    operation-started id=1 kind=trash title=core.operation.title.trash(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=delete title=core.question.trash.title(count=1) fields=[] answers=[confirm* cancel]
+  step 5 answer cancel
+    question-closed id=1
+    operation-finished id=1 outcome=cancelled summary=core.outcome.trash.cancelled(count=0, failed=0) lines=[]
+  tree unchanged
+  after home/n1/a.txt text "a": ok
+case 2 negative: a permanent delete answered with its default changes nothing
+  step 1 open left n2
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n2 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right n2
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n2 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor left a.txt
+    panel-changed panel=Left folder=/home/n2 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 run left file-operations.delete
+    operation-started id=1 kind=delete-permanently title=core.operation.title.delete-permanently(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=delete title=core.question.delete.title(count=1) fields=[] answers=[confirm cancel*]
+  step 5 answer cancel
+    question-closed id=1
+    operation-finished id=1 outcome=cancelled summary=core.outcome.delete-permanently.cancelled(count=0, failed=0) lines=[]
+  tree unchanged
+  after home/n2/a.txt text "a": ok
+case 3 negative: a Trash that cannot take the item deletes nothing on Cancel
+  step 1 open left n3
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n3 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right n3
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n3 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor left a.txt
+    panel-changed panel=Left folder=/home/n3 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 run left file-operations.trash
+    operation-started id=1 kind=trash title=core.operation.title.trash(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=delete title=core.question.trash.title(count=1) fields=[] answers=[confirm* cancel]
+  step 5 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=2 kind=delete title=core.question.no-trash.title(count=1) fields=[] answers=[confirm cancel*]
+  step 6 answer cancel
+    question-closed id=2
+    operation-finished id=1 outcome=cancelled summary=core.outcome.trash.cancelled(count=0, failed=1) lines=[failed:core.report.trash-unavailable(detail=the sandbox's volume has no Trash, name=a.txt)]
+    panel-changed panel=Left folder=/home/n3 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n3 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/n3 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n3 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  after home/n3/a.txt text "a": ok
+case 4 negative: a copy onto an existing file answered Skip keeps it
+  step 1 open left n4
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/n4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n4/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right n4
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/n4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n4/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 cursor left a.txt
+    panel-changed panel=Left folder=/home/n4/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+  step 7 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    question-asked id=2 kind=conflict title=core.question.conflict.title(name=a.txt) fields=[] answers=[replace keep-both rename-existing replace-if-older replace-if-size-differs skip* cancel]
+  step 8 answer skip
+    question-closed id=2
+    operation-progress id=1 phase=acting items=0/1
+    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.answered(name=a.txt)]
+    panel-changed panel=Left folder=/home/n4/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n4/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/n4/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n4/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  after home/n4/dst/a.txt text "old": ok
+case 5 negative: "replace if older" for all skips a newer item
+  step 1 open left n5
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/n5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n5/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 3 open right n5
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/n5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n5/dst total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 5 select left a.txt, b.txt
+    panel-changed panel=Left folder=/home/n5/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=1 listing=Ready status=core.panel.summary(count=2, selected=1)
+    panel-changed panel=Left folder=/home/n5/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=2 listing=Ready status=core.panel.summary(count=2, selected=2)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=2)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/2
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=2) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+  step 7 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/2
+    question-asked id=2 kind=conflict title=core.question.conflict.title(name=a.txt) fields=[] answers=[replace keep-both rename-existing replace-if-older replace-if-size-differs skip* cancel]
+  step 8 answer replace-if-older for-all
+    question-closed id=2
+    operation-progress id=1 phase=acting items=0/2
+    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.not-older(name=a.txt) skipped:core.report.skipped.not-older(name=b.txt)]
+    panel-changed panel=Left folder=/home/n5/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=2 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n5/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+    panel-changed panel=Right folder=/home/n5/dst total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n5/dst total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  tree unchanged
+  after home/n5/dst/a.txt text "old a": ok
+  after home/n5/dst/b.txt text "old b": ok
+case 6 negative: Resume is refused on a file that is not a prefix
+  step 1 open left n6
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n6 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/n6 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n6/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right n6
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n6 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/n6 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n6/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 cursor left a.txt
+    panel-changed panel=Left folder=/home/n6/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+  step 7 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    question-asked id=2 kind=conflict title=core.question.conflict.title(name=a.txt) fields=[] answers=[replace keep-both rename-existing replace-if-older replace-if-size-differs skip* cancel]
+  step 8 answer resume
+    refused bad-answer
+  step 9 answer skip
+    question-closed id=2
+    operation-progress id=1 phase=acting items=0/1
+    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.answered(name=a.txt)]
+    panel-changed panel=Left folder=/home/n6/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n6/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/n6/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n6/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  after home/n6/dst/a.txt text "xy": ok
+case 7 negative: a locked item is never replaced without its own answer
+  step 1 open left n7
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n7 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/n7 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n7/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right n7
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n7 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/n7 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n7/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 cursor left a.txt
+    panel-changed panel=Left folder=/home/n7/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+  step 7 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    question-asked id=2 kind=protected title=core.question.protected.title(name=a.txt) fields=[] answers=[replace skip* cancel]
+  step 8 answer skip
+    question-closed id=2
+    operation-progress id=1 phase=acting items=0/1
+    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.answered(name=a.txt)]
+    panel-changed panel=Left folder=/home/n7/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n7/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/n7/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n7/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  after home/n7/dst/a.txt text "old": ok
+  after home/n7/dst/a.txt locked: ok
+case 8 negative: a copy into its own child is refused
+  step 1 open left n8
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n8 total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right n8
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n8 total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right tree
+    panel-changed panel=Right folder=/home/n8 total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n8/tree total=2 rows=0..2 [.. .. sub] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 open right sub
+    panel-changed panel=Right folder=/home/n8/tree total=2 rows=0..2 [.. .. sub] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n8/tree/sub total=2 rows=0..2 [.. .. x.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 cursor left tree
+    panel-changed panel=Left folder=/home/n8 total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-finished id=1 outcome=refused summary=core.outcome.copy.refused() lines=[] reason=core.operation.refused.into-itself(name=tree)
+  tree unchanged
+  after home/n8/tree/sub/tree absent: ok
+case 9 negative: a read-only volume is refused
+  step 1 open left n9
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n9 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/n9 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n9/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right n9
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n9 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/n9 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n9/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 5 cursor left a.txt
+    panel-changed panel=Left folder=/home/n9/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-finished id=1 outcome=refused summary=core.outcome.copy.refused() lines=[] reason=core.operation.refused.read-only()
+  tree unchanged
+  after home/n9/dst/a.txt absent: ok
+case 10 negative: Cancel on a conflict question leaves no half file
+  step 1 open left n10
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n10 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/n10 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n10/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right n10
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n10 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/n10 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n10/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 cursor left a.txt
+    panel-changed panel=Left folder=/home/n10/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+  step 7 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    question-asked id=2 kind=conflict title=core.question.conflict.title(name=a.txt) fields=[] answers=[replace keep-both rename-existing replace-if-older replace-if-size-differs skip* cancel]
+  step 8 answer cancel
+    question-closed id=2
+    operation-finished id=1 outcome=cancelled summary=core.outcome.copy.cancelled(count=0, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/n10/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n10/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/n10/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n10/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  after home/n10/dst/a.txt text "old": ok
+case 11 negative: a name the destination refuses is listed and not written
+  step 1 open left n11
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n11 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/n11 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n11/src total=2 rows=0..2 [.. .. a:b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right n11
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n11 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/n11 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n11/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 5 cursor left a:b.txt
+    panel-changed panel=Left folder=/home/n11/src total=2 rows=0..2 [.. .. a:b.txt] cursor=a:b.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=planning items=0/?
+    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=0, failed=0) lines=[refused:core.report.refused.invalid-character(character=:, name=a:b.txt)]
+    panel-changed panel=Left folder=/home/n11/src total=2 rows=0..2 [.. .. a:b.txt] cursor=a:b.txt@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n11/src total=2 rows=0..2 [.. .. a:b.txt] cursor=a:b.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/n11/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n11/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  tree unchanged
+  after home/n11/dst/a:b.txt absent: ok
+case 12 negative: a name that differs only in case from an existing one is a conflict on a case-insensitive disk, kept on Skip
+  step 1 open left n12
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n12 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/n12 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n12/src total=2 rows=0..2 [.. .. photo] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right n12
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n12 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/n12 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n12/dst total=2 rows=0..2 [.. .. PHOTO] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 cursor left photo
+    panel-changed panel=Left folder=/home/n12/src total=2 rows=0..2 [.. .. photo] cursor=photo@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+  step 7 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    question-asked id=2 kind=conflict title=core.question.conflict.title(name=photo) fields=[] answers=[replace keep-both rename-existing replace-if-older replace-if-size-differs skip* cancel]
+  step 8 answer skip
+    question-closed id=2
+    operation-progress id=1 phase=acting items=0/1
+    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.answered(name=photo)]
+    panel-changed panel=Left folder=/home/n12/src total=2 rows=0..2 [.. .. photo] cursor=photo@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n12/src total=2 rows=0..2 [.. .. photo] cursor=photo@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/n12/dst total=2 rows=0..2 [.. .. PHOTO] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n12/dst total=2 rows=0..2 [.. .. PHOTO] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  after home/n12/dst/PHOTO text "old": ok
+case 13 negative: a 5 GB file is refused by a volume of 32-bit file sizes
+  step 1 open left n13
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n13 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/n13 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n13/src total=2 rows=0..2 [.. .. big.bin] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right n13
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n13 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/n13 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n13/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 5 cursor left big.bin
+    panel-changed panel=Left folder=/home/n13/src total=2 rows=0..2 [.. .. big.bin] cursor=big.bin@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=planning items=0/?
+    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=0, failed=0) lines=[refused:core.report.refused.too-large(max=4294967295B, name=big.bin)]
+    panel-changed panel=Left folder=/home/n13/src total=2 rows=0..2 [.. .. big.bin] cursor=big.bin@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n13/src total=2 rows=0..2 [.. .. big.bin] cursor=big.bin@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/n13/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n13/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  tree unchanged
+  after home/n13/dst/big.bin absent: ok
+case 14 negative: a FIFO is refused
+  step 1 open left n14
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n14 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/n14 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n14/src total=2 rows=0..2 [.. .. pipe] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right n14
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n14 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/n14 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n14/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 5 cursor left pipe
+    panel-changed panel=Left folder=/home/n14/src total=2 rows=0..2 [.. .. pipe] cursor=pipe@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=planning items=0/?
+    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=0, failed=0) lines=[refused:core.report.failed.special(name=pipe)]
+    panel-changed panel=Left folder=/home/n14/src total=2 rows=0..2 [.. .. pipe] cursor=pipe@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n14/src total=2 rows=0..2 [.. .. pipe] cursor=pipe@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/n14/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n14/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  tree unchanged
+  after home/n14/dst/pipe absent: ok
+case 15 negative: a new folder with a taken name is asked again
+  step 1 open left n15
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n15 total=2 rows=0..2 [.. .. taken] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right n15
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n15 total=2 rows=0..2 [.. .. taken] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 run left file-operations.make-folder
+    operation-started id=1 kind=make-folder title=core.operation.title.make-folder(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/?
+    question-asked id=1 kind=form title=core.question.name.new-folder.title() fields=[name:text] answers=[confirm* cancel]
+  step 4 answer confirm name=taken
+    refused invalid-fields name=core.field.problem.taken(name=taken)
+  step 5 answer cancel
+    question-closed id=1
+    operation-finished id=1 outcome=cancelled summary=core.outcome.make-folder.cancelled(count=0, failed=0) lines=[]
+  tree unchanged
+  after home/n15/taken folder: ok
+case 16 negative: a new file never replaces
+  step 1 open left n16
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n16 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right n16
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n16 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 run left file-operations.make-file
+    operation-started id=1 kind=make-file title=core.operation.title.make-file(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/?
+    question-asked id=1 kind=form title=core.question.name.new-file.title() fields=[name:text] answers=[confirm* cancel]
+  step 4 answer confirm name=a.txt
+    refused invalid-fields name=core.field.problem.taken(name=a.txt)
+  step 5 answer cancel
+    question-closed id=1
+    operation-finished id=1 outcome=cancelled summary=core.outcome.make-file.cancelled(count=0, failed=0) lines=[]
+  tree unchanged
+  after home/n16/a.txt text "a": ok
+case 17 positive: a new folder is made and the cursor lands on it
+  step 1 open left p1
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p1 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 2 open right p1
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p1 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 3 run left file-operations.make-folder
+    operation-started id=1 kind=make-folder title=core.operation.title.make-folder(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/?
+    question-asked id=1 kind=form title=core.question.name.new-folder.title() fields=[name:text] answers=[confirm* cancel]
+  step 4 answer confirm name=albums
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/?
+    operation-finished id=1 outcome=done summary=core.outcome.make-folder.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p1 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p1 total=2 rows=0..2 [.. .. albums] cursor=albums@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/p1 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p1 total=2 rows=0..2 [.. .. albums] cursor=albums@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p1
+    + home/p1/albums
+  after home/p1/albums folder: ok
+case 18 positive: a new file is made empty and the cursor lands on it
+  step 1 open left p2
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p2 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 2 open right p2
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p2 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 3 run left file-operations.make-file
+    operation-started id=1 kind=make-file title=core.operation.title.make-file(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/?
+    question-asked id=1 kind=form title=core.question.name.new-file.title() fields=[name:text] answers=[confirm* cancel]
+  step 4 answer confirm name=notes.txt
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/?
+    operation-finished id=1 outcome=done summary=core.outcome.make-file.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p2 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p2 total=2 rows=0..2 [.. .. notes.txt] cursor=notes.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/p2 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p2 total=2 rows=0..2 [.. .. notes.txt] cursor=notes.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p2
+    + home/p2/notes.txt
+  after home/p2/notes.txt size 0: ok
+case 19 positive: a tree is copied
+  step 1 open left p3
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p3 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/p3 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p3/src total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right p3
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p3 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/p3 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p3/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 5 cursor left tree
+    panel-changed panel=Left folder=/home/p3/src total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+  step 7 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p3/src total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p3/src total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/p3/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p3/dst total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p3/dst
+    + home/p3/dst/tree
+    + home/p3/dst/tree/a.txt
+    + home/p3/dst/tree/sub
+    + home/p3/dst/tree/sub/b.txt
+  after home/p3/dst/tree/a.txt text "a": ok
+  after home/p3/dst/tree/sub/b.txt text "b": ok
+  after home/p3/src/tree/a.txt text "a": ok
+case 20 positive: a tree is moved
+  step 1 open left p4
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/p4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p4/src total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right p4
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/p4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p4/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 5 cursor left tree
+    panel-changed panel=Left folder=/home/p4/src total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.move
+    operation-started id=1 kind=move title=core.operation.title.move(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.move.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+  step 7 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done summary=core.outcome.move.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p4/src total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p4/src total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+    panel-changed panel=Right folder=/home/p4/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p4/dst total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p4/dst
+    + home/p4/dst/tree
+    + home/p4/dst/tree/a.txt
+    + home/p4/dst/tree/sub
+    + home/p4/dst/tree/sub/b.txt
+    ~ home/p4/src
+    - home/p4/src/tree
+    - home/p4/src/tree/a.txt
+    - home/p4/src/tree/sub
+    - home/p4/src/tree/sub/b.txt
+  after home/p4/dst/tree/a.txt text "a": ok
+  after home/p4/dst/tree/sub/b.txt text "b": ok
+  after home/p4/src/tree absent: ok
+case 21 positive: a copy by mask *.txt creates no empty folder
+  step 1 open left p5
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/p5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p5/src total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right p5
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/p5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p5/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 5 cursor left tree
+    panel-changed panel=Left folder=/home/p5/src total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+  step 7 answer confirm only=*.txt
+    question-closed id=1
+    operation-progress id=1 phase=planning items=0/1
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=2 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+  step 8 answer confirm
+    question-closed id=2
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p5/src total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p5/src total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/p5/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p5/dst total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p5/dst
+    + home/p5/dst/tree
+    + home/p5/dst/tree/a.txt
+  after home/p5/dst/tree/a.txt text "a": ok
+  after home/p5/dst/tree/b.jpg absent: ok
+  after home/p5/dst/tree/pics absent: ok
+case 22 positive: a copy under a new name stays in its folder
+  step 1 open left p6
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p6 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right p6
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p6 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor left a.txt
+    panel-changed panel=Left folder=/home/p6 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 run left file-operations.copy-as
+    operation-started id=1 kind=copy-as title=core.operation.title.copy-as(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/?
+    question-asked id=1 kind=form title=core.question.name.copy-as.title() fields=[name:text] answers=[confirm* cancel]
+  step 5 answer confirm name=b.txt
+    question-closed id=1
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done summary=core.outcome.copy-as.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p6 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p6 total=3 rows=0..3 [.. .. b.txt] cursor=b.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+    panel-changed panel=Right folder=/home/p6 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p6 total=3 rows=0..3 [.. .. b.txt] cursor=b.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  tree changed
+    ~ home/p6
+    + home/p6/b.txt
+  after home/p6/a.txt text "a": ok
+  after home/p6/b.txt text "a": ok
+case 23 positive: a file is renamed
+  step 1 open left p7
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p7 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right p7
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p7 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor left a.txt
+    panel-changed panel=Left folder=/home/p7 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 run left file-operations.rename
+    operation-started id=1 kind=rename title=core.operation.title.rename(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/?
+    question-asked id=1 kind=form title=core.question.name.rename.title() fields=[name:text] answers=[confirm* cancel]
+  step 5 answer confirm name=b.txt
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/?
+    operation-finished id=1 outcome=done summary=core.outcome.rename.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p7 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p7 total=2 rows=0..2 [.. .. b.txt] cursor=b.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/p7 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p7 total=2 rows=0..2 [.. .. b.txt] cursor=b.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p7
+    - home/p7/a.txt
+    + home/p7/b.txt
+  after home/p7/a.txt absent: ok
+  after home/p7/b.txt text "a": ok
+case 24 positive: Replace writes the new file
+  step 1 open left p8
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p8 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/p8 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p8/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right p8
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p8 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/p8 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p8/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 cursor left a.txt
+    panel-changed panel=Left folder=/home/p8/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+  step 7 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    question-asked id=2 kind=conflict title=core.question.conflict.title(name=a.txt) fields=[] answers=[replace keep-both rename-existing replace-if-older replace-if-size-differs skip* cancel]
+  step 8 answer replace
+    question-closed id=2
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p8/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p8/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/p8/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p8/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p8/dst
+    ~ home/p8/dst/a.txt
+  after home/p8/dst/a.txt text "new": ok
+case 25 positive: Keep both numbers the new file
+  step 1 open left p9
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p9 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/p9 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p9/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right p9
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p9 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/p9 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p9/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 cursor left a.txt
+    panel-changed panel=Left folder=/home/p9/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+  step 7 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    question-asked id=2 kind=conflict title=core.question.conflict.title(name=a.txt) fields=[] answers=[replace keep-both rename-existing replace-if-older replace-if-size-differs skip* cancel]
+  step 8 answer keep-both
+    question-closed id=2
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p9/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p9/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/p9/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p9/dst total=3 rows=0..3 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  tree changed
+    ~ home/p9/dst
+    + home/p9/dst/a 2.txt
+  after home/p9/dst/a.txt text "old": ok
+  after home/p9/dst/a 2.txt text "new": ok
+case 26 positive: Rename the existing keeps both
+  step 1 open left p10
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p10 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/p10 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p10/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right p10
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p10 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/p10 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p10/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 cursor left a.txt
+    panel-changed panel=Left folder=/home/p10/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+  step 7 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    question-asked id=2 kind=conflict title=core.question.conflict.title(name=a.txt) fields=[] answers=[replace keep-both rename-existing replace-if-older replace-if-size-differs skip* cancel]
+  step 8 answer rename-existing
+    question-closed id=2
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p10/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p10/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/p10/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p10/dst total=3 rows=0..3 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  tree changed
+    ~ home/p10/dst
+    + home/p10/dst/a 2.txt
+    ~ home/p10/dst/a.txt
+  after home/p10/dst/a.txt text "new": ok
+  after home/p10/dst/a 2.txt text "old": ok
+case 27 positive: Resume completes a checked prefix
+  step 1 open left p11
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p11 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/p11 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p11/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right p11
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p11 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/p11 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p11/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 cursor left a.txt
+    panel-changed panel=Left folder=/home/p11/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+  step 7 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    question-asked id=2 kind=conflict title=core.question.conflict.title(name=a.txt) fields=[] answers=[replace keep-both rename-existing replace-if-older replace-if-size-differs resume skip* cancel]
+  step 8 answer resume
+    question-closed id=2
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p11/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p11/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/p11/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p11/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p11/dst/a.txt
+  after home/p11/dst/a.txt text "abcdef": ok
+case 28 positive: a move within the volume moves the file
+  step 1 open left p12
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p12 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/p12 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p12/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right p12
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p12 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/p12 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p12/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 5 cursor left a.txt
+    panel-changed panel=Left folder=/home/p12/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.move
+    operation-started id=1 kind=move title=core.operation.title.move(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.move.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+  step 7 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done summary=core.outcome.move.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p12/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p12/src total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+    panel-changed panel=Right folder=/home/p12/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p12/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p12/dst
+    + home/p12/dst/a.txt
+    ~ home/p12/src
+    - home/p12/src/a.txt
+  after home/p12/src/a.txt absent: ok
+  after home/p12/dst/a.txt text "a": ok
+case 29 positive: a delete goes to the sandbox's Trash
+  step 1 open left p13
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p13 total=2 rows=0..2 [.. .. trashed.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right p13
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p13 total=2 rows=0..2 [.. .. trashed.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor left trashed.txt
+    panel-changed panel=Left folder=/home/p13 total=2 rows=0..2 [.. .. trashed.txt] cursor=trashed.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 run left file-operations.trash
+    operation-started id=1 kind=trash title=core.operation.title.trash(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=delete title=core.question.trash.title(count=1) fields=[] answers=[confirm* cancel]
+  step 5 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-finished id=1 outcome=done summary=core.outcome.trash.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p13 total=2 rows=0..2 [.. .. trashed.txt] cursor=trashed.txt@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p13 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+    panel-changed panel=Right folder=/home/p13 total=2 rows=0..2 [.. .. trashed.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p13 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  tree changed
+    ~ home/.Trash
+    + home/.Trash/trashed.txt
+    ~ home/p13
+    - home/p13/trashed.txt
+  after home/p13/trashed.txt absent: ok
+  after home/.Trash/trashed.txt text "t": ok
+case 30 positive: the permanent delete after the no-Trash question removes exactly the listed item
+  step 1 open left p14
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p14 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open right p14
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p14 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 3 cursor left a.txt
+    panel-changed panel=Left folder=/home/p14 total=3 rows=0..3 [.. .. b.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 run left file-operations.trash
+    operation-started id=1 kind=trash title=core.operation.title.trash(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=delete title=core.question.trash.title(count=1) fields=[] answers=[confirm* cancel]
+  step 5 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=2 kind=delete title=core.question.no-trash.title(count=1) fields=[] answers=[confirm cancel*]
+  step 6 answer confirm
+    question-closed id=2
+    operation-progress id=1 phase=acting items=0/1
+    operation-finished id=1 outcome=done summary=core.outcome.trash.deleted-permanently(count=1, failed=0) lines=[deleted-permanently:core.report.deleted-permanently(name=a.txt)]
+    panel-changed panel=Left folder=/home/p14 total=3 rows=0..3 [.. .. b.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p14 total=2 rows=0..2 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/p14 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p14 total=2 rows=0..2 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p14
+    - home/p14/a.txt
+  after home/p14/a.txt absent: ok
+  after home/p14/b.txt text "b": ok
+case 31 positive: a copy of a link copies the link, never its target
+  step 1 open left p15
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p15 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/p15 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p15/src total=3 rows=0..3 [.. .. link] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 3 open right p15
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p15 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/p15 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p15/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 5 cursor left link
+    panel-changed panel=Left folder=/home/p15/src total=3 rows=0..3 [.. .. link] cursor=link@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+  step 7 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p15/src total=3 rows=0..3 [.. .. link] cursor=link@2 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p15/src total=3 rows=0..3 [.. .. link] cursor=link@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+    panel-changed panel=Right folder=/home/p15/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p15/dst total=2 rows=0..2 [.. .. link] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p15/dst
+    + home/p15/dst/link
+  after home/p15/dst/link link a.txt: ok
+  after home/p15/dst/a.txt absent: ok
+case 32 positive: a copy with verify on writes the file
+  step 1 open left p16
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p16 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/p16 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p16/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right p16
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p16 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/p16 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p16/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 5 cursor left a.txt
+    panel-changed panel=Left folder=/home/p16/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+  step 7 answer confirm verify=true
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=verifying items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p16/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p16/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/p16/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p16/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p16/dst
+    + home/p16/dst/a.txt
+  after home/p16/dst/a.txt text "verified": ok
+case 33 positive: a locked item is replaced after its own answer
+  step 1 open left p17
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p17 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/p17 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p17/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right p17
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p17 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/p17 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p17/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 cursor left a.txt
+    panel-changed panel=Left folder=/home/p17/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+  step 7 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    question-asked id=2 kind=protected title=core.question.protected.title(name=a.txt) fields=[] answers=[replace skip* cancel]
+  step 8 answer replace
+    question-closed id=2
+    question-asked id=3 kind=conflict title=core.question.conflict.title(name=a.txt) fields=[] answers=[replace keep-both rename-existing replace-if-older replace-if-size-differs skip* cancel]
+  step 9 answer replace
+    question-closed id=3
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p17/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p17/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/p17/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p17/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p17/dst
+    ~ home/p17/dst/a.txt
+  after home/p17/dst/a.txt text "new": ok
+  after home/p17/dst/a.txt unlocked: ok
+case 34 positive: a permanent delete removes a tree
+  step 1 open left p18
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p18 total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right p18
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p18 total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor left tree
+    panel-changed panel=Left folder=/home/p18 total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 run left file-operations.delete
+    operation-started id=1 kind=delete-permanently title=core.operation.title.delete-permanently(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=delete title=core.question.delete.title(count=1) fields=[] answers=[confirm cancel*]
+  step 5 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-finished id=1 outcome=done summary=core.outcome.delete-permanently.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p18 total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p18 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+    panel-changed panel=Right folder=/home/p18 total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p18 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  tree changed
+    ~ home/p18
+    - home/p18/tree
+    - home/p18/tree/a.txt
+    - home/p18/tree/sub
+    - home/p18/tree/sub/b.txt
+  after home/p18/tree absent: ok
+case 35 positive: a rename takes the cursor's entry while another entry is selected
+  step 1 open left p19
+    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p19 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open right p19
+    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p19 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 3 select left b.txt
+    panel-changed panel=Left folder=/home/p19 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=1 listing=Ready status=core.panel.summary(count=2, selected=1)
+  step 4 cursor left a.txt
+    panel-changed panel=Left folder=/home/p19 total=3 rows=0..3 [.. .. b.txt] cursor=a.txt@1 selected=1 listing=Ready status=core.panel.summary(count=2, selected=1)
+  step 5 run left file-operations.rename
+    operation-started id=1 kind=rename title=core.operation.title.rename(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/?
+    question-asked id=1 kind=form title=core.question.name.rename.title() fields=[name:text] answers=[confirm* cancel]
+  step 6 answer confirm name=c.txt
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/?
+    operation-finished id=1 outcome=done summary=core.outcome.rename.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p19 total=3 rows=0..3 [.. .. b.txt] cursor=a.txt@1 selected=1 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p19 total=3 rows=0..3 [.. .. c.txt] cursor=c.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+    panel-changed panel=Right folder=/home/p19 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p19 total=3 rows=0..3 [.. .. c.txt] cursor=c.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  tree changed
+    ~ home/p19
+    - home/p19/a.txt
+    + home/p19/c.txt
+  after home/p19/a.txt absent: ok
+  after home/p19/b.txt text "b": ok
+  after home/p19/c.txt text "a": ok

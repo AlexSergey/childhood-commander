@@ -405,6 +405,7 @@ fn snapshot_of(state: &State, keymap: Vec<KeyBinding>, actions: Vec<ActionView>)
         locale: state.settings.locale(&shipped_locales()),
         theme: state.settings.theme(),
         question: state.questions.view(),
+        operation: state.operation.as_ref().map(operations::RunningOperation::view),
     }
 }
 

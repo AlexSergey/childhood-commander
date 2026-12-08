@@ -78,6 +78,6 @@ app and in both e2e suites.
 **Left for later**
 
 - A name that is not valid UTF-8 gets a lossy name and a wrong path ([known
-  issue](../../../known-issues/system-non-utf8-names.md), plan 005).
+  issue](../../../known-issues/fixed/system-non-utf8-names.md), plan 005).
 - A test tying the UI's argument names to the Rust parameters
   (deferred, done by plan 006).

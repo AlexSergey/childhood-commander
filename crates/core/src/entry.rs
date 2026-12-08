@@ -1,6 +1,7 @@
 //! An entry of a folder as a panel lists it, and the panel's default order.
 
 use std::cmp::Ordering;
+use std::ffi::{OsStr, OsString};
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -25,8 +26,10 @@ pub enum EntryKind {
 /// hidden.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Entry {
-    /// The name within its folder.
+    /// The name within its folder, for display: lossy (`U+FFFD`) when the system's name is not valid UTF-8.
     pub name: String,
+    /// The system's exact name, set only when `name` differs from it.
+    pub exact: Option<OsString>,
     /// What it is.
     pub kind: EntryKind,
     /// The size in bytes; 0 for a folder.
@@ -42,7 +45,20 @@ impl Entry {
     pub fn new(name: impl Into<String>, kind: EntryKind, size: u64) -> Self {
         let name = name.into();
         let hidden = name.starts_with('.');
-        Self { name, kind, size, modified: None, hidden }
+        Self { name, exact: None, kind, size, modified: None, hidden }
+    }
+
+    /// An entry named by the system's exact name; `exact` is kept only when the name is not valid UTF-8. A name that
+    /// starts with a dot byte is hidden, as in `new`.
+    pub fn from_os(name: &OsStr, kind: EntryKind, size: u64) -> Self {
+        let hidden = name.as_encoded_bytes().starts_with(b".");
+        let exact = name.to_str().is_none().then(|| name.to_os_string());
+        Self { name: name.to_string_lossy().into_owned(), exact, kind, size, modified: None, hidden }
+    }
+
+    /// The system's exact name: `exact`, else `name`. Every path to the entry is joined from it.
+    pub fn os_name(&self) -> &OsStr {
+        self.exact.as_deref().unwrap_or_else(|| OsStr::new(&self.name))
     }
 
     /// The same entry with its last change set.
@@ -101,7 +117,20 @@ mod tests {
     }
 
     mod negative {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+
         use super::{Entry, EntryKind, names, sort_for_panel, split_extension};
+
+        #[test]
+        fn a_lossy_name_keeps_its_exact_bytes() {
+            let bytes = OsStr::from_bytes(b"bad\xff.txt");
+
+            let entry = Entry::from_os(bytes, EntryKind::File, 1);
+
+            assert!(entry.name.contains('\u{FFFD}'));
+            assert_eq!(entry.os_name(), bytes);
+        }
 
         #[test]
         fn a_name_without_an_extension_is_its_own_stem() {
@@ -177,6 +206,20 @@ mod tests {
 
         use super::{Entry, EntryKind, names, sort_for_panel, split_extension};
         use crate::entry::extension_of;
+
+        #[test]
+        fn a_utf8_name_has_no_exact() {
+            let entry = Entry::from_os(std::ffi::OsStr::new("a.txt"), EntryKind::File, 1);
+
+            assert_eq!(entry.exact, None);
+            assert_eq!(entry.os_name(), std::ffi::OsStr::new("a.txt"));
+            assert_eq!(entry, Entry::new("a.txt", EntryKind::File, 1));
+        }
+
+        #[test]
+        fn from_os_hides_a_dot_name() {
+            assert!(Entry::from_os(std::ffi::OsStr::new(".git"), EntryKind::Folder, 0).hidden);
+        }
 
         #[test]
         fn split_extension_cuts_at_the_last_dot() {

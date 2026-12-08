@@ -40,6 +40,7 @@
   --text-tertiary: var(--p-graphite-400);
   --text-disabled: var(--p-graphite-500);
   --text-danger: var(--p-red-400);
+  --text-warning: var(--p-amber-400);
   /* Graphite 100 is 3.6:1 on iris 600, white is 4.7:1. */
   --text-on-accent: var(--p-white);
 

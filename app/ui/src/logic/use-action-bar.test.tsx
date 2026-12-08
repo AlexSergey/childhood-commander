@@ -14,21 +14,24 @@ const withActions = storeWith({
       applies: 'anywhere',
       description: text('demo.action.peek.description'),
       id: 'demo.peek',
-      key: { key: 'F2', modifiers: [] },
+      keys: [
+        { key: 'F2', modifiers: [] },
+        { key: 'Delete', modifiers: [] },
+      ],
       name: text('demo.action.peek.name'),
     },
     {
       applies: 'entry',
       description: text('demo.action.move.description'),
       id: 'demo.move',
-      key: { key: 'F6', modifiers: ['shift'] },
+      keys: [{ key: 'F6', modifiers: ['shift'] }],
       name: text('demo.action.move.name'),
     },
     {
       applies: 'entry',
       description: text('demo.action.none.description'),
       id: 'demo.none',
-      key: null,
+      keys: [],
       name: text('demo.action.none.name'),
     },
   ],
@@ -42,7 +45,7 @@ describe('useActionBar', () => {
       expect(result.current).toEqual([]);
     });
 
-    it('gives an action without a key a null label', () => {
+    it('shows no key for an action without keys', () => {
       const { result } = renderHook(() => useActionBar(), { wrapper: coreWrapper(withActions) });
 
       expect(result.current[2]?.key).toBeNull();
@@ -54,6 +57,12 @@ describe('useActionBar', () => {
       const { result } = renderHook(() => useActionBar(), { wrapper: coreWrapper(withActions) });
 
       expect(result.current.map((action) => action.key)).toEqual(['F2', '⇧F6', null]);
+    });
+
+    it('shows the first of several keys', () => {
+      const { result } = renderHook(() => useActionBar(), { wrapper: coreWrapper(withActions) });
+
+      expect(result.current[0]?.key).toBe('F2');
     });
 
     it('runs an action on the active panel', async () => {

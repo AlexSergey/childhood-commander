@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::case_file::{Case, CaseFile, CaseKind, CaseValue, Expected, Side, Step};
+use crate::case_file::{Case, CaseFile, CaseKind, CaseValue, Expected, Side, Step, VolumeSpec};
 
 /// The checklist of a run by hand: `EXPECTED.md`.
 pub fn checklist(case_file: &CaseFile) -> String {
@@ -22,6 +22,7 @@ fn case_block(number: usize, case: &Case) -> String {
         CaseKind::Positive => "positive",
     };
     let mut lines = vec![format!("- [ ] **{number}. {}** ({kind})", case.name)];
+    lines.extend(layout_lines(case).into_iter().map(|line| format!("  - {line}")));
     lines.extend(case.steps.iter().map(|step| format!("  - {}", step_line(step))));
     let negative = case.kind == CaseKind::Negative;
     lines.extend(
@@ -35,6 +36,65 @@ fn case_block(number: usize, case: &Case) -> String {
         lines.push("  - Nothing in the sandbox changed.".to_owned());
     }
     lines.join("\n")
+}
+
+/// What a person must know about the case's volume and its locked files and FIFOs, before the steps.
+fn layout_lines(case: &Case) -> Vec<String> {
+    let mut lines = Vec::new();
+    if let Some(volume) = &case.volume {
+        lines.push(volume_line(volume));
+        if volume.trash == Some(false) {
+            lines.push(
+                "On such a disk, check by hand that the system's Trash refuses the item and the no-Trash question is asked: no test reaches a real volume without a Trash."
+                    .to_owned(),
+            );
+        }
+    }
+    for file in case.files.iter().filter(|file| file.locked == Some(true)) {
+        let path = &file.path;
+        lines.push(format!("`{path}` is locked: to remove it, run `chflags nouchg {path}` first."));
+    }
+    for link in &case.links {
+        let path = &link.path;
+        lines.push(format!(
+            "`{path}` is a link: if an action sends it to the Trash, check by hand that the Trash takes the link itself and that its target stays where it was."
+        ));
+    }
+    for fifo in &case.fifos {
+        lines.push(format!("`{}` is a FIFO: never open it.", fifo.path));
+    }
+    lines
+}
+
+fn volume_line(volume: &VolumeSpec) -> String {
+    let mut kind = Vec::new();
+    if let Some(file_system) = &volume.file_system {
+        kind.push(format!("`{file_system}`"));
+    }
+    if let Some(sensitive) = volume.case_sensitive {
+        kind.push(format!("case {}", if sensitive { "sensitive" } else { "insensitive" }));
+    }
+    if let Some(max) = volume.name_max {
+        kind.push(format!("names up to `{max}`"));
+    }
+    if let Some(bits) = volume.file_size_bits {
+        kind.push(format!("files up to `{}`", size_of_bits(bits)));
+    }
+    if let Some(read_only) = volume.read_only {
+        kind.push(if read_only { "read only" } else { "writable" }.to_owned());
+    }
+    if let Some(trash) = volume.trash {
+        kind.push(if trash { "with a Trash" } else { "no Trash" }.to_owned());
+    }
+    let kind = if kind.is_empty() { "the sandbox's own".to_owned() } else { kind.join(", ") };
+    format!("Proved by the runner; trying it by hand needs a disk of this kind: {kind}.")
+}
+
+/// `2^bits` bytes in binary units under their usual names: 32 is `4 GB`.
+fn size_of_bits(bits: u32) -> String {
+    const UNITS: [&str; 7] = ["bytes", "KB", "MB", "GB", "TB", "PB", "EB"];
+    let unit = UNITS.get((bits / 10) as usize).copied().unwrap_or("EB");
+    format!("{} {unit}", 1_u64 << (bits % 10))
 }
 
 fn side(side: Side) -> &'static str {
@@ -82,6 +142,11 @@ fn expected_line(expected: &Expected, negative: bool) -> Option<String> {
         Some(format!("`{path}` is {}.", bytes(size)))
     } else if let Some(target) = &expected.link {
         Some(format!("`{path}` is a link to `{target}`."))
+    } else if let Some(mode) = expected.mode {
+        Some(format!("`{path}` has the permissions `{}`.", permissions(mode)))
+    } else if let Some(locked) = expected.locked {
+        let state = if locked { "still locked" } else { "not locked" };
+        Some(format!("`{path}` is {state}."))
     } else if expected.folder == Some(true) {
         Some(format!("`{path}` is a folder."))
     } else if expected.absent == Some(true) {
@@ -89,6 +154,15 @@ fn expected_line(expected: &Expected, negative: bool) -> Option<String> {
     } else {
         None
     }
+}
+
+/// The permission bits as `rwxr-xr-x`.
+fn permissions(mode: u32) -> String {
+    "rwxrwxrwx"
+        .chars()
+        .enumerate()
+        .map(|(index, letter)| if mode & (0o400 >> index) != 0 { letter } else { '-' })
+        .collect()
 }
 
 /// A size with its digits grouped in threes by a space: `2 048 bytes`, `1 byte`.
@@ -105,20 +179,23 @@ fn bytes(size: u64) -> String {
     format!("{grouped} {unit}")
 }
 
+/// How to start again: the folder modes opened and the locked flags cleared first when the case file makes them, since
+/// `rm -rf` stops at either.
 fn restart(case_file: &CaseFile) -> String {
     let feature = &case_file.feature;
-    let closed = case_file
-        .cases
-        .iter()
-        .flat_map(|case| &case.dirs)
-        .any(|dir| dir.mode.is_some_and(|mode| mode & 0o700 != 0o700));
+    let cases = || case_file.cases.iter();
+    let closed = cases().flat_map(|case| &case.dirs).any(|dir| dir.mode.is_some_and(|mode| mode & 0o700 != 0o700));
+    let locked = cases().flat_map(|case| &case.files).any(|file| file.locked == Some(true));
+    let mut commands = Vec::new();
     if closed {
-        format!(
-            "To start again: `chmod -R u+rwx sandbox/{feature}`, then `rm -rf sandbox/{feature}`, then `npm run sandbox -- {feature}`."
-        )
-    } else {
-        format!("To start again: `rm -rf sandbox/{feature}`, then `npm run sandbox -- {feature}`.")
+        commands.push(format!("`chmod -R u+rwx sandbox/{feature}`"));
     }
+    if locked {
+        commands.push(format!("`chflags -R nouchg sandbox/{feature}`"));
+    }
+    commands.push(format!("`rm -rf sandbox/{feature}`"));
+    commands.push(format!("`npm run sandbox -- {feature}`"));
+    format!("To start again: {}.", commands.join(", then "))
 }
 
 #[cfg(test)]
@@ -164,6 +241,23 @@ action = "demo.peek"
 path = "home/photos/a.jpg"
 size = 2048
 "#;
+
+    mod negative {
+        use super::super::*;
+
+        #[test]
+        fn a_case_without_a_volume_has_no_runner_mark() {
+            let text = checklist(
+                &CaseFile::parse(
+                    "demo",
+                    "feature = \"demo\"\n[[case]]\nname = \"one\"\nkind = \"positive\"\n[case.expect]\n",
+                )
+                .unwrap(),
+            );
+            assert!(!text.contains("Proved by the runner"), "{text}");
+            assert!(!text.contains("Trash refuses"), "{text}");
+        }
+    }
 
     mod positive {
         use super::super::*;
@@ -292,6 +386,79 @@ absent = true
             assert!(text.ends_with(
                 "To start again: `chmod -R u+rwx sandbox/demo`, then `rm -rf sandbox/demo`, then `npm run sandbox -- demo`.\n"
             ));
+        }
+
+        const VOLUME: &str = r#"[case.volume]
+file-system = "msdos"
+case-sensitive = false
+name-max = 255
+file-size-bits = 32
+read-only = false
+trash = false
+"#;
+
+        #[test]
+        fn a_case_with_a_volume_is_marked_runner_only() {
+            let text = checklist(&one_case("positive", VOLUME));
+            let mark = "  - Proved by the runner; trying it by hand needs a disk of this kind: `msdos`, case insensitive, names up to `255`, files up to `4 GB`, writable, no Trash.";
+            let trash = "  - On such a disk, check by hand that the system's Trash refuses the item and the no-Trash question is asked: no test reaches a real volume without a Trash.";
+            let lines: Vec<&str> = text.lines().collect();
+            let at = lines.iter().position(|line| *line == mark).expect(&text);
+            assert_eq!(lines[at + 1], trash, "{text}");
+        }
+
+        #[test]
+        fn a_volume_with_a_trash_has_no_by_hand_check_of_it() {
+            let text = checklist(&one_case("positive", "[case.volume]\nfile-system = \"exfat\"\n"));
+            assert!(text.contains("a disk of this kind: `exfat`."), "{text}");
+            assert!(!text.contains("Trash refuses"), "{text}");
+        }
+
+        #[test]
+        fn a_locked_file_clears_its_flag_before_starting_again() {
+            let locked = "[[case.file]]\npath = \"home/a.txt\"\nlocked = true\n";
+            let text = checklist(&one_case("positive", locked));
+            let both =
+                checklist(&one_case("positive", &format!("{locked}[[case.dir]]\npath = \"home/c\"\nmode = 0o000\n")));
+            assert!(text.ends_with(
+                "To start again: `chflags -R nouchg sandbox/demo`, then `rm -rf sandbox/demo`, then `npm run sandbox -- demo`.\n"
+            ), "{text}");
+            assert!(both.ends_with(
+                "To start again: `chmod -R u+rwx sandbox/demo`, then `chflags -R nouchg sandbox/demo`, then `rm -rf sandbox/demo`, then `npm run sandbox -- demo`.\n"
+            ), "{both}");
+        }
+
+        #[test]
+        fn a_locked_file_says_how_to_remove_it() {
+            let text = checklist(&one_case(
+                "positive",
+                "[[case.file]]\npath = \"home/a.txt\"\nlocked = true\n[[case.fifo]]\npath = \"home/pipe\"\n",
+            ));
+            assert!(
+                text.contains("  - `home/a.txt` is locked: to remove it, run `chflags nouchg home/a.txt` first.\n"),
+                "{text}"
+            );
+            assert!(text.contains("  - `home/pipe` is a FIFO: never open it.\n"), "{text}");
+        }
+
+        #[test]
+        fn a_link_says_it_goes_to_the_trash_as_itself() {
+            let text = checklist(&one_case("positive", "[[case.link]]\npath = \"home/l\"\ntarget = \"t\"\n"));
+            assert!(
+                text.contains("  - `home/l` is a link: if an action sends it to the Trash, check by hand that the Trash takes the link itself and that its target stays where it was.\n"),
+                "{text}"
+            );
+        }
+
+        #[test]
+        fn mode_and_locked_have_their_sentences() {
+            let text = checklist(&parse(
+                "feature = \"demo\"\n[[case]]\nname = \"one\"\nkind = \"positive\"\n[case.expect]\n\
+                 [[case.expect.after]]\npath = \"home/a\"\nmode = 0o640\n\
+                 [[case.expect.after]]\npath = \"home/b\"\nlocked = true\n",
+            ));
+            assert!(text.contains("  - `home/a` has the permissions `rw-r-----`.\n"), "{text}");
+            assert!(text.contains("  - `home/b` is still locked.\n"), "{text}");
         }
     }
 }

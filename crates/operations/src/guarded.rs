@@ -4,10 +4,12 @@ use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
 
-use commander_core::{CancelToken, Operation, OperationError, OperationReport, Operations, ProgressSink, Questions};
+use commander_core::{
+    CancelToken, LineKind, Operation, OperationError, OperationKind, OperationReport, Operations, ProgressSink,
+    Questions, ReportLine,
+};
 
-use crate::dry_run::operation_kind;
-use crate::{ActRecord, Check, DryRun, DryRunRecord, OperationKind, Reach, ReachError, Role, WouldBe, would_be_acts};
+use crate::{ActRecord, Check, DryRun, DryRunRecord, Reach, ReachError, Role, WouldBe, would_be_acts};
 
 /// The operations port of every composition: each item checked by the reach before the executor sees it.
 pub struct GuardedOperations {
@@ -39,14 +41,14 @@ impl GuardedOperations {
     /// Checks every act, logs them as one record and does nothing.
     fn dry_run(&self, dry_run: &DryRun, operation: &Operation) -> OperationReport {
         let seq = dry_run.next_seq();
-        let mut failures = Vec::new();
+        let mut lines = Vec::new();
         let mut acts = Vec::new();
         for act in would_be_acts(operation) {
             let checked = each_path(&act, |path, role| self.reach.check(path, role));
             let (check, reason) = match checked {
                 Ok(()) => (Check::Ok, None),
                 Err(error) => {
-                    failures.push(error.text());
+                    lines.push(ReportLine { kind: LineKind::Refused, text: error.text() });
                     (Check::Refused, Some(error.code().to_owned()))
                 }
             };
@@ -58,8 +60,8 @@ impl GuardedOperations {
                 reason,
             });
         }
-        dry_run.record(&DryRunRecord { seq, operation: operation_kind(operation), acts });
-        OperationReport { items_done: 0, failures, dry_run: true }
+        dry_run.record(&DryRunRecord { seq, operation: operation.kind(), acts });
+        OperationReport { lines, dry_run: true, ..OperationReport::default() }
     }
 }
 
@@ -86,15 +88,21 @@ impl fmt::Debug for GuardedOperations {
     }
 }
 
-/// Puts each path of `act` through `check`, `from` as an existing item, then `to` as a path to be made; a copy or a
-/// move with no `to` (an item with no name of its own) is not plain. The first refusal is returned.
+/// Puts each path of `act` through `check`, `from` as an existing item, then `to` as a path to be made; a copy, a
+/// move, a rename or a copy under a new name with no `to` (an item with no name of its own) is not plain. The first
+/// refusal is returned.
 fn each_path(act: &WouldBe, mut check: impl FnMut(&Path, Role) -> Result<(), ReachError>) -> Result<(), ReachError> {
     if let Some(from) = &act.from {
         check(from, Role::Existing)?;
     }
     match (&act.to, &act.from) {
         (Some(to), _) => check(to, Role::New),
-        (None, Some(from)) if matches!(act.act, OperationKind::Copy | OperationKind::Move) => {
+        (None, Some(from))
+            if matches!(
+                act.act,
+                OperationKind::Copy | OperationKind::Move | OperationKind::Rename | OperationKind::CopyAs
+            ) =>
+        {
             Err(ReachError::NotPlain { path: from.clone() })
         }
         (None, _) => Ok(()),

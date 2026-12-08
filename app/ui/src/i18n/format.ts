@@ -67,3 +67,53 @@ export const formatDateTime = (secs: number, locale: Locale): string =>
 /** A moment, given in whole seconds since the Unix epoch, in the medium date style of the locale. */
 export const formatDate = (secs: number, locale: Locale): string =>
   dateFormat(locale, false).format(new Date(secs * 1000));
+
+const SECONDS_PER_MINUTE = 60;
+const MINUTES_PER_HOUR = 60;
+
+type DurationUnit = 'hour' | 'minute' | 'second';
+
+const durationFormats = new Map<string, Intl.NumberFormat>();
+const durationLists = new Map<string, Intl.ListFormat>();
+
+const durationFormat = (locale: Locale, unit: DurationUnit): Intl.NumberFormat => {
+  const key = `${locale}|${unit}`;
+  const cached = durationFormats.get(key);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const format = new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' });
+  durationFormats.set(key, format);
+
+  return format;
+};
+
+const durationList = (locale: Locale): Intl.ListFormat => {
+  const cached = durationLists.get(locale);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const format = new Intl.ListFormat(locale, { style: 'long', type: 'unit' });
+  durationLists.set(locale, format);
+
+  return format;
+};
+
+/**
+ * "45 seconds", "3 minutes", "2 hours, 5 minutes" by `Intl.NumberFormat` units, long display: seconds under a minute,
+ * whole minutes rounded up under an hour, hours and minutes above.
+ */
+export const formatDuration = (seconds: number, locale: Locale): string => {
+  const whole = Math.max(0, Math.ceil(seconds));
+  if (whole < SECONDS_PER_MINUTE) {
+    return durationFormat(locale, 'second').format(whole);
+  }
+  const minutes = Math.ceil(whole / SECONDS_PER_MINUTE);
+  if (minutes < MINUTES_PER_HOUR) {
+    return durationFormat(locale, 'minute').format(minutes);
+  }
+  const hours = durationFormat(locale, 'hour').format(Math.floor(minutes / MINUTES_PER_HOUR));
+  const rest = minutes % MINUTES_PER_HOUR;
+
+  return rest === 0 ? hours : durationList(locale).format([hours, durationFormat(locale, 'minute').format(rest)]);
+};

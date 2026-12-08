@@ -1,4 +1,13 @@
-import type { Event, PanelView, Snapshot } from '../../src/ipc/bindings.generated';
+import type {
+  Event,
+  OperationOutcome,
+  OperationProgress,
+  OperationReport,
+  PanelView,
+  ReportLine,
+  Snapshot,
+  Text,
+} from '../../src/ipc/bindings.generated';
 
 import { browseSnapshot, DOCUMENTS, entry, HOME, NOTES, panelView, PHOTOS, README, text } from './browse';
 import { HUGE, hugeRow } from './huge-folder';
@@ -71,9 +80,130 @@ export const selection = (): Snapshot => {
   });
 };
 
-/** An operation three items into eight. */
-export const operationRunning: Event = {
-  operation: 3,
-  progress: { bytesDone: 3000, bytesTotal: 8000, itemsDone: 3, itemsTotal: 8 },
-  type: 'operation-progress',
+// The operations of the screens: a copy of eight items, operation 3, its events as the core sends them.
+
+const OPERATION = 3;
+const ITEMS = 8;
+
+const counted = (key: string, args: Record<string, number>): Text =>
+  text(key, Object.fromEntries(Object.entries(args).map(([name, value]) => [name, { kind: 'count', value }])));
+
+/** `operation-started` of the copy, titled by the core. */
+export const operationStarted: Event = {
+  kind: 'copy',
+  operation: OPERATION,
+  title: counted('core.operation.title.copy', { count: ITEMS }),
+  type: 'operation-started',
 };
+
+const progressed = (progress: OperationProgress): Event => ({
+  operation: OPERATION,
+  progress,
+  type: 'operation-progress',
+});
+
+/** The copy while the engine counts what it is to do. */
+export const operationPlanning: readonly Event[] = [
+  operationStarted,
+  progressed({
+    bytesDone: 0,
+    bytesTotal: null,
+    current: null,
+    itemsDone: 0,
+    itemsTotal: null,
+    phase: 'planning',
+    secondsLeft: null,
+  }),
+];
+
+/** The copy three items into eight: its start, then its progress. */
+export const operationRunning: readonly Event[] = [
+  operationStarted,
+  progressed({
+    bytesDone: 3000,
+    bytesTotal: 8000,
+    current: 'notes.txt',
+    itemsDone: 3,
+    itemsTotal: ITEMS,
+    phase: 'acting',
+    secondsLeft: 5,
+  }),
+];
+
+/** The copy in a large file, the bytes counted and the time left known. */
+export const operationCopying: readonly Event[] = [
+  operationStarted,
+  progressed({
+    bytesDone: 1_200_000_000,
+    bytesTotal: 3_400_000_000,
+    current: 'holiday.mov',
+    itemsDone: 2,
+    itemsTotal: ITEMS,
+    phase: 'acting',
+    secondsLeft: 150,
+  }),
+];
+
+const named = (key: string, name: string, more: Text['args'] = {}): Text =>
+  text(key, { name: { kind: 'text', value: name }, ...more });
+
+const report = (itemsDone: number, lines: readonly ReportLine[] = [], dryRun = false): OperationReport => ({
+  bytesDone: itemsDone * 1000,
+  dryRun,
+  itemsDone,
+  lines: [...lines],
+});
+
+// The core's summary of the copy's end (`core::summary`): the items done and the failed lines, none for a refusal.
+const summaryOf = (outcome: OperationOutcome): Text =>
+  outcome.kind === 'refused'
+    ? text('core.outcome.copy.refused')
+    : counted(`core.outcome.copy.${outcome.kind}`, {
+        count: outcome.report.itemsDone,
+        failed: outcome.report.lines.filter((line) => line.kind === 'failed').length,
+      });
+
+const finishedEvent = (outcome: OperationOutcome): Event => ({
+  operation: OPERATION,
+  outcome,
+  summary: summaryOf(outcome),
+  type: 'operation-finished',
+});
+
+const finished = (outcome: OperationOutcome): readonly Event[] => [operationStarted, finishedEvent(outcome)];
+
+/** The copy done, nothing to report. */
+export const outcomeDone = finished({ kind: 'done', report: report(ITEMS) });
+
+/** The copy done with a skipped item and one copied without some of its metadata. */
+export const outcomeWarning = finished({
+  kind: 'done',
+  report: report(7, [
+    { kind: 'skipped', text: named('core.report.skipped.answered', 'notes.txt') },
+    {
+      kind: 'kept-partly',
+      text: named('core.report.kept-partly', 'holiday.mov', {
+        lost: { kind: 'list', value: [text('core.metadata.tags'), text('core.metadata.acl')] },
+      }),
+    },
+  ]),
+});
+
+/** The copy stopped: its place went away, after an item that did not fit. */
+export const outcomeFailed = finished({
+  kind: 'failed',
+  reason: text('core.operation.zone-gone'),
+  report: report(2, [{ kind: 'failed', text: named('core.report.failed.no-space', 'holiday.mov') }]),
+});
+
+/** The copy cancelled at its question, nothing done: the core ends it with its outcome all the same. */
+export const cancelledAtItsQuestion: Event = finishedEvent({ kind: 'cancelled', report: report(0) });
+
+/** The copy cancelled after three items. */
+export const outcomeCancelled = finished({ kind: 'cancelled', report: report(3) });
+
+/** The copy checked in a development build outside a sandbox: nothing written. */
+export const outcomeDryRun = finished({ kind: 'done', report: report(ITEMS, [], true) });
+
+/** The copy refused before it started: the items are already in that folder. */
+export const outcomeRefused = finished({ kind: 'refused', reason: text('core.operation.refused.same-folder') });

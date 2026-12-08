@@ -1,0 +1,463 @@
+//! The copy into a folder: planned and confirmed, then acted item by item in the plan's order. A file or a link is
+//! written under a temporary name and renamed into place exclusively (`file.rs`); a folder is made `0700` while it is
+//! filled, its own metadata set after its content; an existing folder is merged. A move across volumes acts the same
+//! and removes each source once its copy is checked.
+
+mod file;
+
+use std::collections::HashSet;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+
+use commander_core::{
+    CopyError, CopyOptions, ErrorDecision, Kept, LineKind, Location, Metadata, OperationError, OperationReport, Phase,
+    REPORT_FAILED_EXISTS, REPORT_SKIPPED_CHANGED, REPORT_SKIPPED_KIND_DIFFERS, Text, Transfer,
+};
+
+pub(super) use file::kept_at;
+use rustix::fs::{Mode, OFlags, mkdirat, open};
+use rustix::io::Errno;
+
+use super::conflict::{Resolution, decide, decide_moving};
+use super::plan::{self, PlannedAct, TransferPlan};
+use super::transfer::{move_item, remove_moved, remove_moved_folder, stamp};
+use super::walk::Found;
+use super::walk::{FoundKind, look, unchanged};
+use super::{Run, name_of, said};
+use crate::deletion::{RenameError, rename_new};
+use crate::disk_copier::{errno_error, io_error};
+use crate::{Admitted, Role};
+
+use file::copy_file;
+
+/// What a copy keeps with `copy_metadata`: everything but the flags, set after the rename into place.
+const KEEP: [Metadata; 8] = [
+    Metadata::Modified,
+    Metadata::Created,
+    Metadata::Permissions,
+    Metadata::Owner,
+    Metadata::Acl,
+    Metadata::ExtendedAttributes,
+    Metadata::Tags,
+    Metadata::Quarantine,
+];
+
+/// How many times a name found taken by the exclusive create or rename is looked at again before the item fails: an
+/// item that keeps coming and going never holds the run.
+pub(super) const TAKEN_ATTEMPTS: u32 = 3;
+
+/// Plans `items` into `to`, asks the transfer question, then acts the copy.
+pub(crate) fn run(
+    run: &mut Run<'_>,
+    items: &[Location],
+    to: &Location,
+    options: &CopyOptions,
+) -> Result<OperationReport, OperationError> {
+    if items.is_empty() {
+        return Ok(run.report.clone());
+    }
+    let confirmed = plan::confirm(run, items, to, options, Transfer::Copy)?;
+    if confirmed.plan.acts.is_empty() {
+        return Ok(run.report.clone());
+    }
+    act(run, &confirmed.plan, &confirmed.options, Acts::Copy)?;
+    Ok(run.report.clone())
+}
+
+/// What acting a plan does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Acts {
+    /// A copy into a folder.
+    Copy,
+    /// A move across volumes: each source removed once its copy is checked; a conflict never offers Resume, so each
+    /// copy is written whole and checked.
+    Move,
+    /// A move within one volume under a mask: each kept file or link renamed into place (its inode kept), each folder
+    /// made or merged, and a source folder removed once emptied; one still holding what the mask left out stays.
+    MoveWithin,
+    /// A copy under a new name: the top item's name was answered in the name question, so a name taken after the plan
+    /// is asked there again, never as a conflict.
+    CopyAs,
+}
+
+impl Acts {
+    /// A move: a conflict never offers Resume, and each source folder is removed once emptied.
+    fn moves(self) -> bool {
+        matches!(self, Acts::Move | Acts::MoveWithin)
+    }
+}
+
+/// How acting a plan ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Acted {
+    /// Every act was tried; the report says how each went.
+    Done,
+    /// A copy under a new name met its name taken after the plan; nothing of it was written.
+    Taken,
+}
+
+/// Why one item was not copied or moved.
+#[derive(Debug)]
+pub(super) enum ItemFailure {
+    /// Left out, with the report's `Skipped` words.
+    Skip(Text),
+    /// Failed, with the report's `Failed` words.
+    Fail(Text),
+    /// The token was set, or a question was cancelled: the run ends `Cancelled`.
+    Cancelled,
+    /// The reach refused an act's path: the run ends `Refused` with these words.
+    Refused(Text),
+    /// The new name of a copy under a new name was taken after the plan: asked again under the name field.
+    Taken,
+}
+
+impl From<OperationError> for ItemFailure {
+    /// The run's own ends inside an item: the reach's refusal, else a cancel (a question unanswered, the token set).
+    fn from(error: OperationError) -> Self {
+        match error {
+            OperationError::Refused { reason } => ItemFailure::Refused(reason),
+            _ => ItemFailure::Cancelled,
+        }
+    }
+}
+
+/// What the acts of one copy share.
+struct Acting<'p> {
+    /// The confirmed plan.
+    plan: &'p TransferPlan,
+    /// Read every written file back and compare.
+    verify: bool,
+    /// Every source and the destination are on one APFS volume: a file is cloned.
+    same_apfs: bool,
+    /// The items this run placed, by device and inode: a clash the plan missed (two spellings of one name) meets one
+    /// of them and fails, never replaces.
+    placed: HashSet<(u64, u64)>,
+    /// What acting the plan does beyond the copy.
+    acts: Acts,
+}
+
+/// A folder made or merged, whose content is being copied.
+#[derive(Debug)]
+struct OpenFolder {
+    source: PathBuf,
+    target: PathBuf,
+    /// Made by this copy: its metadata is set once its content is done; a merged folder is the user's and stays as is.
+    made: bool,
+    /// Its target is not the planned one (Keep both): nothing planned inside it exists.
+    moved: bool,
+    /// Everything inside was copied (and, for a move, its source removed) so far.
+    whole: bool,
+}
+
+/// Acts a confirmed plan in its order: each act's target taken from the folder it lands in, a folder's metadata set
+/// once its content is done, a top item counted when all its content was copied. For a move across volumes each file's
+/// or link's source is removed right after its copy is checked, if it did not change since its copy began, and a
+/// folder's source post-order only when everything inside was moved; a skipped, failed or cancelled item keeps its
+/// source.
+pub(crate) fn act(
+    run: &mut Run<'_>,
+    plan: &TransferPlan,
+    options: &CopyOptions,
+    acts: Acts,
+) -> Result<Acted, OperationError> {
+    let mut acting = Acting {
+        plan,
+        verify: options.verify,
+        same_apfs: plan.same_volume && plan.facts.clones,
+        placed: HashSet::new(),
+        acts,
+    };
+    let mut open: Vec<OpenFolder> = Vec::new();
+    let mut left_out: Vec<PathBuf> = Vec::new();
+    let mut top_done: Option<bool> = None;
+    for (index, planned) in plan.acts.iter().enumerate() {
+        while let Some(folder) = open.pop_if(|folder| !planned.source.path.starts_with(&folder.source)) {
+            if !finish_folder(run, &acting, &folder) {
+                not_whole(&mut open, &mut top_done);
+            }
+        }
+        if planned.top {
+            count_top(run, top_done.replace(true));
+        }
+        if left_out.iter().any(|folder| planned.source.path.starts_with(folder)) {
+            continue;
+        }
+        let act = landing(planned, open.last());
+        run.tell(Phase::Acting, act.source.path.file_name());
+        let more = index + 1 < plan.acts.len();
+        let outcome = match act.source.kind {
+            FoundKind::Folder => make_folder(run, &mut acting, &act, more).map(|folder| open.push(folder)),
+            FoundKind::File | FoundKind::Link => copy_moving(run, &mut acting, &act, more),
+            // The plan refused every special file; one put there since is left alone.
+            FoundKind::Special => Err(ItemFailure::Skip(said(REPORT_SKIPPED_CHANGED, &act.source.path))),
+        };
+        let Err(failure) = outcome else { continue };
+        not_whole(&mut open, &mut top_done);
+        if act.source.kind == FoundKind::Folder {
+            left_out.push(act.source.path.clone());
+        }
+        match failure {
+            ItemFailure::Skip(text) => run.line(LineKind::Skipped, text),
+            ItemFailure::Fail(text) => run.line(LineKind::Failed, text),
+            ItemFailure::Cancelled => {
+                finish_all(run, &acting, &mut open, &mut top_done);
+                return Err(run.cancelled());
+            }
+            ItemFailure::Refused(reason) => {
+                finish_all(run, &acting, &mut open, &mut top_done);
+                return Err(OperationError::Refused { reason });
+            }
+            ItemFailure::Taken => {
+                finish_all(run, &acting, &mut open, &mut top_done);
+                return Ok(Acted::Taken);
+            }
+        }
+    }
+    finish_all(run, &acting, &mut open, &mut top_done);
+    count_top(run, top_done);
+    run.tell(Phase::Acting, None);
+    Ok(Acted::Done)
+}
+
+/// A file or a link copied; for a move, its source removed once the copy is checked, only if the source is as it was
+/// when its copy began; for a move within one volume, renamed into place.
+fn copy_moving(run: &mut Run<'_>, acting: &mut Acting<'_>, act: &PlannedAct, more: bool) -> Result<(), ItemFailure> {
+    match acting.acts {
+        Acts::Copy | Acts::CopyAs => copy_file(run, acting, act, more).map(drop),
+        Acts::MoveWithin => move_item(run, &mut acting.placed, act, more).map(drop),
+        Acts::Move => {
+            let before = stamp(&act.source.path);
+            copy_file(run, acting, act, more)?;
+            remove_moved(run, &act.source, before)
+        }
+    }
+}
+
+/// The resolution of a conflict: a move never offers Resume (its copy is written whole and checked).
+fn resolve(
+    run: &mut Run<'_>,
+    acting: &Acting<'_>,
+    act: &PlannedAct,
+    existing: &Found,
+    more: bool,
+) -> Result<Resolution, OperationError> {
+    if acting.acts.moves() { decide_moving(run, act, existing, more) } else { decide(run, act, existing, more) }
+}
+
+/// The top item of a copy under a new name met its name taken.
+fn named_taken(acting: &Acting<'_>, act: &PlannedAct) -> bool {
+    acting.acts == Acts::CopyAs && act.top
+}
+
+/// The act as it lands: inside an open folder, its target is that folder's target joined with its name, and nothing
+/// planned there exists when the folder is not the planned one.
+fn landing(planned: &PlannedAct, folder: Option<&OpenFolder>) -> PlannedAct {
+    let inside = folder.filter(|folder| planned.source.path.parent() == Some(folder.source.as_path()));
+    let (target, exists) = match (inside, planned.source.path.file_name()) {
+        (Some(folder), Some(name)) => {
+            let exists = if folder.moved { None } else { planned.exists.clone() };
+            (folder.target.join(name), exists)
+        }
+        _ => (planned.target.clone(), planned.exists.clone()),
+    };
+    PlannedAct { target, exists, ..planned.clone() }
+}
+
+/// An item failed or a folder's source was kept: every open folder (each holds it) and its top item are not whole.
+fn not_whole(open: &mut [OpenFolder], top_done: &mut Option<bool>) {
+    for folder in open {
+        folder.whole = false;
+    }
+    *top_done = Some(false);
+}
+
+/// A top item whose content was all copied counts as done.
+fn count_top(run: &mut Run<'_>, done: Option<bool>) {
+    if done == Some(true) {
+        run.report.items_done += 1;
+    }
+}
+
+/// A new folder made `0700` under its real name (an empty folder is no half item); a name taken, planned or meanwhile,
+/// is merged with a folder and asked about otherwise.
+fn make_folder(
+    run: &mut Run<'_>,
+    acting: &mut Acting<'_>,
+    act: &PlannedAct,
+    more: bool,
+) -> Result<OpenFolder, ItemFailure> {
+    run.stop_if_cancelled()?;
+    if !unchanged(&act.source) {
+        return Err(ItemFailure::Skip(said(REPORT_SKIPPED_CHANGED, &act.source.path)));
+    }
+    let mut target = act.target.clone();
+    let mut existing = if act.exists.is_some() { look(&target).ok() } else { None };
+    let opened = |target: PathBuf, made| OpenFolder {
+        source: act.source.path.clone(),
+        moved: target != act.target,
+        target,
+        made,
+        whole: true,
+    };
+    let mut taken = 0;
+    loop {
+        if let Some(there) = existing.take() {
+            // A clash the plan missed (two spellings of one name) meets a folder this run made: never merged.
+            if acting.placed.contains(&(there.device, there.inode)) {
+                return Err(ItemFailure::Fail(said(REPORT_FAILED_EXISTS, &act.source.path)));
+            }
+            match resolve(run, acting, act, &there, more)? {
+                Resolution::Merge => return Ok(opened(target, false)),
+                Resolution::Skip(text) => return Err(ItemFailure::Skip(text)),
+                Resolution::Fail(text) => return Err(ItemFailure::Fail(text)),
+                Resolution::KeepBoth(name) => target = sibling(&target, &name),
+                Resolution::RenameExisting(name) => rename_existing(run, &target, &sibling(&target, &name))?,
+                // Never offered for a folder against another kind.
+                Resolution::Replace { .. } | Resolution::Resume(_) => {
+                    return Err(ItemFailure::Skip(said(REPORT_SKIPPED_KIND_DIFFERS, &act.source.path)));
+                }
+            }
+        }
+        let admitted = run.admit(&target, Role::New)?;
+        match make_new_folder(&admitted) {
+            Ok(()) => {
+                if let Ok(made) = look(&target) {
+                    acting.placed.insert((made.device, made.inode));
+                }
+                return Ok(opened(target, true));
+            }
+            Err(Errno::EXIST) if named_taken(acting, act) => return Err(ItemFailure::Taken),
+            Err(Errno::EXIST) => {
+                taken += 1;
+                if taken >= TAKEN_ATTEMPTS {
+                    return Err(ItemFailure::Fail(said(REPORT_FAILED_EXISTS, &act.source.path)));
+                }
+                existing = look(&target).ok();
+            }
+            Err(errno) => retry_or(run, act, &errno_error(errno), more)?,
+        }
+    }
+}
+
+/// The admitted path's folder opened without following a link, then `mkdirat` with `0o700`.
+fn make_new_folder(target: &Admitted) -> Result<(), Errno> {
+    let (Some(folder), Some(name)) = (target.path().parent(), target.path().file_name()) else {
+        return Err(Errno::INVAL);
+    };
+    let folder = open(folder, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())?;
+    mkdirat(&folder, name, Mode::from_raw_mode(0o700))
+}
+
+/// A made folder's metadata, flags and read-back, after its content; a merged folder is left as it is. For a move, the
+/// source then removed when everything inside was moved. False when a move keeps the source.
+fn finish_folder(run: &mut Run<'_>, acting: &Acting<'_>, folder: &OpenFolder) -> bool {
+    if folder.made {
+        let copier = run.ports.copier.as_ref();
+        // A failure to set them is seen by the read-back and reported as a loss.
+        let _ = copier.copy_metadata(&folder.source, &folder.target, &KEEP);
+        let _ = copier.copy_flags(&folder.source, &folder.target);
+        report_kept(run, &folder.source, &folder.target);
+    }
+    !acting.acts.moves() || (folder.whole && remove_moved_folder(run, &folder.source))
+}
+
+/// Every open folder finished, the innermost first.
+fn finish_all(run: &mut Run<'_>, acting: &Acting<'_>, open: &mut Vec<OpenFolder>, top_done: &mut Option<bool>) {
+    while let Some(folder) = open.pop() {
+        if !finish_folder(run, acting, &folder) {
+            not_whole(open, top_done);
+        }
+    }
+}
+
+/// The source's and the copy's metadata read back and compared; a loss is a `KeptPartly` line. The owner counts only
+/// when the source's owner is the effective user: the app never elevates.
+fn report_kept(run: &mut Run<'_>, source: &Path, copy: &Path) {
+    let copier = run.ports.copier.as_ref();
+    let (Ok(original), Ok(read_back)) = (copier.read_metadata(source), copier.read_metadata(copy)) else { return };
+    let owner_settable = original.owner.0 == commander_macos::effective_uid();
+    if let Some(text) = Kept::of(&original, &read_back, owner_settable).text(&name_of(source)) {
+        run.line(LineKind::KeptPartly, text);
+    }
+}
+
+/// The existing item at `existing` given the free name `to`, exclusively.
+pub(super) fn rename_existing(run: &mut Run<'_>, existing: &Path, to: &Path) -> Result<(), ItemFailure> {
+    let from = run.admit(existing, Role::Existing)?;
+    let to = run.admit(to, Role::New)?;
+    match rename_new(&from, &to) {
+        Ok(()) => Ok(()),
+        Err(RenameError::Exists) => Err(ItemFailure::Fail(CopyError::Exists.text(&name_of(existing)))),
+        Err(RenameError::Io(error)) => Err(ItemFailure::Fail(io_error(&error).text(&name_of(existing)))),
+    }
+}
+
+/// A failed act's error: a cancel ends the run; a full disk fails the item; anything else asks the error policy, whose
+/// Retry (`Ok`) starts the item again.
+pub(super) fn retry_or(run: &mut Run<'_>, act: &PlannedAct, error: &CopyError, more: bool) -> Result<(), ItemFailure> {
+    let text = error.text(&name_of(&act.source.path));
+    match error {
+        CopyError::Cancelled => Err(ItemFailure::Cancelled),
+        CopyError::NoSpace => Err(ItemFailure::Fail(text)),
+        _ => match run.policies.error(&act.source.path, text.clone(), more, run.questions) {
+            Ok(ErrorDecision::Retry) => Ok(run.stop_if_cancelled()?),
+            Ok(ErrorDecision::Skip) => Err(ItemFailure::Skip(text)),
+            Err(_) => Err(ItemFailure::Cancelled),
+        },
+    }
+}
+
+/// `name` in the folder of `path`.
+pub(super) fn sibling(path: &Path, name: &OsStr) -> PathBuf {
+    path.parent().map_or_else(|| PathBuf::from(name), |folder| folder.join(name))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use commander_testing::apfs_volume;
+
+    use super::*;
+    use crate::executor::test_run::with_run;
+    use crate::test_sandbox::test_sandbox;
+
+    mod negative {
+        use super::*;
+
+        #[test]
+        fn a_folder_this_run_made_is_never_merged_into() {
+            let sandbox = test_sandbox();
+            fs::create_dir_all(sandbox.path("home/t")).unwrap();
+            fs::create_dir_all(sandbox.path("home/dst/t")).unwrap();
+            let made = look(&sandbox.path("home/dst/t")).unwrap();
+            let plan = TransferPlan {
+                destination: sandbox.path("home/dst"),
+                facts: apfs_volume(1),
+                acts: Vec::new(),
+                refused: Vec::new(),
+                same_volume: true,
+                unwalked: false,
+            };
+            let mut acting = Acting {
+                plan: &plan,
+                verify: false,
+                same_apfs: true,
+                placed: HashSet::from([(made.device, made.inode)]),
+                acts: Acts::Copy,
+            };
+            // Planned free (another spelling the plan did not catch): `mkdirat` meets the folder made before.
+            let act = PlannedAct {
+                source: look(&sandbox.path("home/t")).unwrap(),
+                target: sandbox.path("home/dst/t"),
+                top: true,
+                exists: None,
+            };
+
+            let made = with_run(&sandbox, Vec::new(), |run| make_folder(run, &mut acting, &act, false));
+
+            let Err(ItemFailure::Fail(text)) = made else { unreachable!("{made:?}") };
+            assert_eq!(text, said(REPORT_FAILED_EXISTS, &sandbox.path("home/t")));
+        }
+    }
+}

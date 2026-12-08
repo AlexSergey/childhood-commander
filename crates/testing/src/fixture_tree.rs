@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::process::Command;
 
 use tempfile::TempDir;
 
@@ -36,6 +37,26 @@ impl FixtureTree {
             build_node(folder.path(), *node)?;
         }
         Ok(Self { folder })
+    }
+
+    /// Makes a FIFO at `relative` (inside the root) with `/usr/bin/mkfifo`, by its full path; never opens it.
+    pub fn fifo(&self, relative: &str) -> Result<PathBuf, FixtureError> {
+        let target = inside(self.root(), relative)?;
+        let made = Command::new("/usr/bin/mkfifo").arg(&target).status();
+        match made {
+            Ok(status) if status.success() => Ok(target),
+            Ok(status) => Err(FixtureError::Create { path: target, source: std::io::Error::other(status.to_string()) }),
+            Err(source) => Err(FixtureError::Create { path: target, source }),
+        }
+    }
+
+    /// Renames `from` to `to`, both relative to the root and inside it (std's rename: it replaces `to`).
+    pub fn rename(&self, from: &str, to: &str) -> Result<(), FixtureError> {
+        let source = inside(self.root(), from)?;
+        let target = inside(self.root(), to)?;
+        #[expect(clippy::disallowed_methods, reason = "tests rename inside their own fixture tree")]
+        let renamed = fs::rename(&source, &target);
+        renamed.map_err(|source| FixtureError::Create { path: target, source })
     }
 
     /// The tree's root folder.
@@ -88,6 +109,23 @@ mod tests {
         }
 
         #[test]
+        fn fifo_refuses_a_path_outside_the_root() {
+            let tree = FixtureTree::build(&[]).unwrap();
+
+            assert!(matches!(tree.fifo("../pipe"), Err(FixtureError::PathOutsideRoot { .. })));
+            assert!(matches!(tree.fifo("/tmp/pipe"), Err(FixtureError::PathOutsideRoot { .. })));
+        }
+
+        #[test]
+        fn rename_refuses_a_path_outside_the_root() {
+            let tree = FixtureTree::build(&[Node::File("a.txt", 1)]).unwrap();
+
+            assert!(matches!(tree.rename("a.txt", "../x"), Err(FixtureError::PathOutsideRoot { .. })));
+            assert!(matches!(tree.rename("../x", "a.txt"), Err(FixtureError::PathOutsideRoot { .. })));
+            assert!(tree.root().join("a.txt").exists());
+        }
+
+        #[test]
         fn refuses_an_empty_path() {
             let result = FixtureTree::build(&[Node::Folder("")]);
 
@@ -119,6 +157,26 @@ mod tests {
 
             assert!(tree.root().join("empty").is_dir());
             assert_eq!(tree.root().join("docs/notes/big.bin").metadata().unwrap().len(), 10 * 1024 * 1024);
+        }
+
+        #[test]
+        fn fifo_makes_a_fifo() {
+            use std::os::unix::fs::FileTypeExt;
+            let tree = FixtureTree::build(&[]).unwrap();
+
+            let path = tree.fifo("pipe").unwrap();
+
+            assert!(std::fs::symlink_metadata(path).unwrap().file_type().is_fifo());
+        }
+
+        #[test]
+        fn rename_moves_inside_the_tree() {
+            let tree = FixtureTree::build(&[Node::File("a.txt", 3), Node::Folder("docs")]).unwrap();
+
+            tree.rename("a.txt", "docs/b.txt").unwrap();
+
+            assert!(!tree.root().join("a.txt").exists());
+            assert_eq!(tree.root().join("docs/b.txt").metadata().unwrap().len(), 3);
         }
 
         #[test]

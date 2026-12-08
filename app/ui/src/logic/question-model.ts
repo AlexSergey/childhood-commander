@@ -90,7 +90,14 @@ const bodyOf = (body: QuestionBody, i18n: Resolve): QuestionBodyModel => {
       return { item: body.item, kind: 'protected' };
     }
     case 'transfer': {
-      return { kind: 'transfer', more: resolved(body.more, i18n), names: body.names };
+      return {
+        kind: 'transfer',
+        more: resolved(body.more, i18n),
+        moreRefused: resolved(body.moreRefused, i18n),
+        names: body.names,
+        notes: body.notes.map((note) => i18n.tText(note)),
+        refused: body.refused.map((refused) => ({ name: refused.name, reason: i18n.tText(refused.reason) })),
+      };
     }
   }
 };

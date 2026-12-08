@@ -4,10 +4,11 @@ What every part is tested with, and the bars it must pass. Set up by plan
 [001](./plans/001-repository-setup/readme.md), ported from the reference project's setup; this page grows with each
 plan that adds tests.
 
-Measured on 2026-12-07 at the last commit of plan [006](./plans/006-dialogs/readme.md): 1035 Rust tests (34 of them in
-`commander-e2e`), Rust line coverage 97.1 % (regions 96.7 %, functions 94.9 %); 609 UI unit tests in 53 files, 99.2 %
-lines, 94.6 % branches, 100 % functions, 99.3 % statements; 238 Playwright tests (119 tests in each of 2 browsers); 85
-tests of the repository scripts. At the end of plan [004](./plans/004-sandbox/readme.md): 817 Rust tests, 504 UI unit
+Measured on 2026-12-08 at the last commit of plan [005](./plans/005-first-operations/readme.md): 1439 Rust tests (40
+of them in `commander-e2e`), Rust line coverage 96.1 %; 662 UI unit tests in 55 files, 99.2 % lines, 94.9 % branches,
+100 % functions, 99.2 % statements; 344 Playwright tests (172 tests in each of 2 browsers); 93 tests of the repository
+scripts. At the end of plan [006](./plans/006-dialogs/readme.md): 1035 Rust tests, 609 UI unit tests, 238 Playwright
+tests, 85 tests of the scripts; at the end of plan [004](./plans/004-sandbox/readme.md): 817 Rust tests, 504 UI unit
 tests, 158 Playwright tests, 85 tests of the scripts; at the end of plan
 [008](./plans/008-depth-and-settings/readme.md): 625 Rust tests, 494 UI unit tests, 140 Playwright tests, 75 tests of
 the scripts; at the end of plan [003](./plans/003-base-ui/readme.md): 603 Rust tests, 375 UI unit tests, 84 Playwright
@@ -81,6 +82,16 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   - `FakeFolderSource::new(root, &nodes)` — an in-memory `FolderSource` built from the same `Node`s (pages, links,
     capabilities, `held()`, `disappear()`, a count of listings).
   - `FakeZones` and `startup_disk(root, name)` — an in-memory `Zones` that calls its watcher on `add` and `remove`.
+  - `FakeTrash` — a `Trash` that touches no file: it records each item it takes (`trashed()`, in order) and answers
+    `/fake-trash/<file name>`; `unavailable_for(items, detail)` makes those items answer `Unavailable` unrecorded.
+  - `FakeVolumes` and `apfs_volume(device)` — a `Volumes` that answers the `VolumeFacts` a test names for a path
+    prefix (`with(prefix, facts)`, the longest prefix wins, `Unreadable` outside every prefix); `apfs_volume` is an
+    ordinary APFS folder (writable, clones, a Trash, 1 TiB free, 255 bytes, 56 file size bits as a real disk reports).
+  - `FakeCopier::new(inner)` — a `Copier` that wraps another (tests pass `Arc::new(DiskCopier)`) and records every
+    call (`calls()`, `CopierCall` by its first path); `losing(metadata)` drops a kind from `copy_metadata`'s `keep`
+    (`Flags`: `copy_flags` does nothing), `corrupting_byte(offset)` inverts a byte of the copied data,
+    `failing_at(bytes, error)` writes the first bytes itself and answers the error, `no_clones()` refuses to clone,
+    `owned_by(path, uid)` answers a foreign owner for that path.
   - `MemorySettingsStore` — a `SettingsStore` in memory: `new()`, `with(settings)`, `failing_load(error)`,
     `failing_save(error)`, and `saved()` for every successful save.
   - `RecordingOperations` — an `Operations` that records what it runs and answers by script (a result, progress
@@ -98,6 +109,18 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
     `foreign_texts` and `is_inside`, the same functions the engine calls; `run_unchecked` skips that. A listing that
     fails (`.listing_fails(error)`) or a cancelled run (`.cancelled()`) comes back as an `Ok` run whose `result` is
     the module's error.
+- **`crates/operations/tests/`** — the executor's integration tests on the crate's public API: `make.rs`,
+  `delete.rs`, `copy_plan.rs`, `copy.rs`, `conflict.rs`, `transfer.rs` and `rename.rs`, each on a sandbox in a fixture
+  tree (`support/mod.rs`: `sandbox`, the executor composed with `FakeTrash`, `FakeCopier` over `DiskCopier` and
+  `FakeVolumes` by `fakes`, `run` with a recording sink, `run_cancelling` that cancels at the first progress a test
+  names, and `Meanwhile`, a `Questions` that changes the tree when a given question is asked, then answers by
+  script; `copying/mod.rs` for the copy's tests). They prove what a case file cannot make: a cancel inside a file or
+  the verify, an item added between the confirmation and the act, a source changed meanwhile, a foreign owner; every
+  copy and cross-volume move ends by checking that no `.ccpart-` name is left.
+- **A test that runs only in a release build**: `the_release_composition_uses_the_mac_trash`
+  (`app/tauri/src/compose/trash.rs`, `#[cfg(not(debug_assertions))]`) checks that the release mode composes
+  `MacTrash`; it calls no Trash. `npm test` and `npm run pre-push` build in debug and skip it; it runs with
+  `cargo nextest run -p commander-app --release`.
 - **`crates/e2e`** (`commander-e2e`) — the core's end-to-end and golden tests, a crate with tests only.
   `tests/smoke.rs` proves the harness: a fixture tree is built and its report matches `fixtures/golden/smoke.txt`.
   `tests/demo.rs` runs the engine with the demo module on the real local folder source over a fixture tree: the events
@@ -139,6 +162,9 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   empty, failed, loading, a folder of 100 000 entries the mock builds from the asked window, long names, the
   narrowest window; and, by computed styles, nothing glowing under increased contrast with the focus ring still
   visible and nothing moving under reduced motion);
+  `operations` (on the mocked core, negative cases first: Escape on the transfer question and Enter on the no-Trash
+  question send Cancel, a refused outcome shows its reason; then F5's question, progress and outcome, F7's name and
+  the outcome's Close);
   `questions` (the dialog by the keyboard alone, negative cases first: Enter on a permanent delete cancels, a letter in
   a field types, ⌘ with a letter answers nothing, a second Enter sends nothing, Tab stays inside, no panel key reaches
   the core; then Enter, Escape, each letter, "for all" and a refused field); they share `e2e/open-browse.ts`, the
@@ -162,7 +188,8 @@ Development only; the app never depends on it.
   from the case file) and `.commander-data/`.
 - **The generator**: `npm run sandbox -- <feature|all>`, run at the repository's root. It tops up and never removes or
   overwrites: what is already there is kept and listed as `kept`. A fresh start is `rm -rf sandbox/<feature>`, after
-  `chmod -R u+rwx sandbox/<feature>` when a case made a `0o000` folder. Its tests run on temporary folders only.
+  `chmod -R u+rwx sandbox/<feature>` when a case made a `0o000` folder and `chflags -R nouchg sandbox/<feature>` when
+  a case locked a file (`EXPECTED.md` ends with the line to run). Its tests run on temporary folders only.
 - **Trying a feature by hand**: `npm run dev:sandbox -- <feature>` tops the sandbox up and starts the app inside it;
   follow the sandbox's `EXPECTED.md`. A folder path works too when it holds the marker.
 - **Every case, run**: `crates/e2e/tests/sandboxes.rs` runs every case of every case file, each in its own temporary
@@ -177,13 +204,29 @@ Development only; the app never depends on it.
   compared with `fixtures/sandboxes/golden/<feature>.txt`, rewritten by `UPDATE_GOLDEN=1 npm run test:e2e:core`, and
   `every_case_file_has_its_test` fails for a case file the runner does not run.
 - **The UI plays the same cases**: the same run writes `fixtures/sandboxes/golden/<feature>.json` (compared like the
-  report, left alone by Prettier through `.prettierignore`): per case its actions and keymap, the rows of every folder
-  a panel showed (no entry id, no selection), and per step the panel's folder after it, its events but
-  `panel-changed`, and its refusal; a golden holding a path of the machine fails the case. `app/ui/e2e/sandbox-cases.ts`
+  report, left alone by Prettier through `.prettierignore`): once for the feature its actions, its keymap and the rows
+  of each folder every case listed the same (`home`), then per case the rows of every other folder a panel showed (no
+  entry id, no selection) and per step the panel's folder after it, its events but `panel-changed`, and its refusal;
+  `sandbox-cases.ts` gives each case the feature's part back. A golden holding a path of the machine outside the
+  sandbox fails the case (a path inside it is written `/sandbox`, below). `app/ui/e2e/sandbox-cases.ts`
   reads these files and turns each case into the answers of the mocked core (`inSequence` in `core-mock.ts` answers a
   command by each answer in turn); `app/ui/e2e/sandboxes.spec.ts` plays every case as a person would (a click, a
   double click, `Backspace`, `Space`, the action bar's button) and checks that what the core answered is on the screen.
   One set of cases for the core and the screen, with no TOML reader in Node.
+- **A volume, locked files and FIFOs**: `[case.volume]` simulates a volume for every path of the case; each key is
+  optional and a key left out takes the sandbox's own volume: `file-system` (`msdos`, `exfat`, `ntfs`, `apfs`, a
+  driver's name), `case-sensitive`, `name-max` (1 to 1024), `file-size-bits` (32 to 64), `read-only` and `trash`. The
+  runner composes such a case with a `FakeVolumes` answering, for every path under the sandbox, the sandbox's own
+  `LocalVolumes` facts with the case's keys laid over them (`volumes_of`; the others run on `LocalVolumes`), and the
+  sandbox's own Trash reads the same volumes; a case with a volume is marked in `EXPECTED.md` as proved by the runner
+  only, because trying it by hand needs a disk of that kind, and with `trash = false` it asks for the by-hand check
+  that the system's Trash refuses the item and the no-Trash question is asked (no test reaches a real volume without a
+  Trash). A link is marked there too: check by hand that the Trash takes the link itself, never its target.
+  `locked = true` on a `[[case.file]]` sets `uchg` after the file is written, and `EXPECTED.md` says to run
+  `chflags nouchg <path>` before removing it; `[[case.fifo]]` makes a FIFO (with `/usr/bin/mkfifo`, never opened). An
+  expectation may also say `mode` (the permission bits, up to `0o777`, a link not followed) or `locked` (whether `uchg`
+  is set); the runner's guard clears the locked flag of every file the case file locks before the folder modes are
+  given back and the temporary folder goes.
 - **The `answer` step**: a step may answer the question the previous steps brought up: `do = "answer"`, `answer` (an
   `AnswerKey`'s kebab name, `confirm`, `cancel`, `replace`, ...; any other name is refused when the file is read),
   `for-all` (the "for all" check box) and `values` by field id. The runner types each value by the kind of the field
@@ -198,6 +241,25 @@ Development only; the app never depends on it.
   the case. In the UI the answer is played by the keyboard: each field found by its label, a text typed after its text
   was selected, a choice's option and a switch chosen with `Space`, then `Escape` for Cancel or `Enter` on the default
   answer's button; a refusal leaves the dialog with `aria-invalid` and the problem under each refused field.
+- **The operations**: `file-operations.toml` proves every operation of the module `file-operations` on real files, 16
+  negative and 19 positive cases, each in its own folder (`home/n<k>/`, `home/p<k>/`), the right panel being the
+  destination. A `run` step whose events bring an `operation-started`, and an `answer` step while an operation runs,
+  wait for the operation's `operation-finished` (a Cancel on its question ends it too) and then, unless the operation
+  changed nothing (refused, or cancelled before its acting phase, as the engine lists nothing again then), for a `Ready`
+  `panel-changed` of each panel whose folder the operation touched (both for a copy or a move into the other panel; else
+  the acting panel and the other one when it shows the same folder), so the re-listing never races the barrier; the two
+  listings race each other, so their lines are written the left panel's first. The operation lines are
+  `operation-started id kind title`, `operation-progress id phase items=<done>/<total or ?>` and `operation-finished id
+  outcome summary lines=[<kind>:<text> ..]` with ` reason=<text>` for a failed or refused one: the bytes and the time
+  left are left out, so a golden does not depend on the disk's speed, and the throttle runs on the runner's `FakeClock`,
+  which never moves, so a run's progress lines are its first, each change of phase and its last. In the JSON a step that
+  ended an operation holds `listed`: the folder and rows of each panel listed again, which the UI's mocked core sends
+  after the step's events; a destination field holds an absolute path, so the sandbox's path is written `/sandbox`; a
+  date an operation wrote by the machine's clock (later than the sandbox's "now") is written as that "now".
+  `sandboxes.spec.ts` then checks the outcome's summary in the frame's status, its reason and its lines behind Details,
+  each question's dialog with the core's fields, and each re-listed panel's rows; an answer the shown question does not
+  offer (Resume on a file that is not a prefix) has no button and is not played, the core's refusal being the golden's.
+  The spec's viewport is tall enough for every row of `home`.
 - **The rule**: every module the app registers (`commander_app::module_ids()`) and every feature of the core with
   behaviour a person can try (`CORE_FEATURES` in `sandboxes.rs`, now `panels`) has its case file.
   `missing_case_files` lists the registered modules without one, `unknown_case_files` the case files of a feature that

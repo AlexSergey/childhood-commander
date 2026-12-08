@@ -2,10 +2,10 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use commander_core::{DeleteMode, Location, Operation, Timestamp, ZoneId};
+use commander_core::{CopyOptions, DeleteMode, Destination, Location, Operation, OperationKind, Timestamp, ZoneId};
 use commander_testing::{FixtureTree, Node};
 
-use super::{ActRecord, Check, DryRun, DryRunRecord, OperationKind, WouldBe, operation_kind, would_be_acts};
+use super::{ActRecord, Check, DryRun, DryRunRecord, WouldBe, would_be_acts};
 use crate::{JsonlRunLog, RunId, RunLogError};
 
 fn run() -> RunId {
@@ -20,6 +20,22 @@ fn tree() -> (FixtureTree, PathBuf) {
     let tree = FixtureTree::build(&[Node::Folder("home")]).unwrap();
     let root = fs::canonicalize(tree.root()).unwrap();
     (tree, root)
+}
+
+fn into(to: &str) -> Destination {
+    Destination::Into(at(to))
+}
+
+fn as_name(folder: &str, name: &str) -> Destination {
+    Destination::As { folder: at(folder), name: name.into() }
+}
+
+fn copy_of(items: Vec<Location>, to: Destination) -> Operation {
+    Operation::Copy { items, to, options: CopyOptions::default() }
+}
+
+fn move_of(items: Vec<Location>, to: Destination) -> Operation {
+    Operation::Move { items, to, options: CopyOptions::default() }
 }
 
 fn copy_record(seq: u64, from: &str, to: &str) -> DryRunRecord {
@@ -129,15 +145,21 @@ mod positive {
     #[test]
     fn the_record_names_each_operations_kind() {
         let make = Operation::MakeFolder { parent: at("/h"), name: "new".to_owned() };
-        let copy = Operation::Copy { items: vec![at("/h/a")], to: at("/d") };
-        let moved = Operation::Move { items: vec![at("/h/a")], to: at("/d") };
+        let make_file = Operation::MakeFile { parent: at("/h"), name: "new".to_owned() };
+        let copy = copy_of(vec![at("/h/a")], into("/d"));
+        let copy_as = copy_of(vec![at("/h/a")], as_name("/d", "b"));
+        let moved = move_of(vec![at("/h/a")], into("/d"));
+        let rename = move_of(vec![at("/h/a")], as_name("/h", "b"));
         let trash = Operation::Delete { items: vec![at("/h/a")], mode: DeleteMode::Trash };
         let permanent = Operation::Delete { items: vec![at("/h/a")], mode: DeleteMode::Permanent };
-        let named = |operation: &Operation| serde_json::to_value(operation_kind(operation)).unwrap();
+        let named = |operation: &Operation| serde_json::to_value(operation.kind()).unwrap();
 
         assert_eq!(named(&make), "make-folder");
+        assert_eq!(named(&make_file), "make-file");
         assert_eq!(named(&copy), "copy");
+        assert_eq!(named(&copy_as), "copy-as");
         assert_eq!(named(&moved), "move");
+        assert_eq!(named(&rename), "rename");
         assert_eq!(named(&trash), "trash");
         assert_eq!(named(&permanent), "delete-permanently");
     }
@@ -145,11 +167,14 @@ mod positive {
     #[test]
     fn would_be_acts_of_each_operation() {
         let make = Operation::MakeFolder { parent: at("/h"), name: "new".to_owned() };
-        let copy = Operation::Copy { items: vec![at("/h/a"), at("/h/b")], to: at("/d") };
-        let moved = Operation::Move { items: vec![at("/h/a")], to: at("/d") };
+        let make_file = Operation::MakeFile { parent: at("/h"), name: "new".to_owned() };
+        let copy = copy_of(vec![at("/h/a"), at("/h/b")], into("/d"));
+        let copy_as = copy_of(vec![at("/h/a")], as_name("/d", "z"));
+        let moved = move_of(vec![at("/h/a")], into("/d"));
+        let rename = move_of(vec![at("/h/a")], as_name("/h", "z"));
         let trash = Operation::Delete { items: vec![at("/h/a")], mode: DeleteMode::Trash };
         let permanent = Operation::Delete { items: vec![at("/h/a")], mode: DeleteMode::Permanent };
-        let nameless = Operation::Copy { items: vec![at("/")], to: at("/d") };
+        let nameless = copy_of(vec![at("/")], into("/d"));
         let act = |act, from: Option<&str>, to: Option<&str>| WouldBe {
             act,
             from: from.map(PathBuf::from),
@@ -165,6 +190,9 @@ mod positive {
             ]
         );
         assert_eq!(would_be_acts(&moved), vec![act(OperationKind::Move, Some("/h/a"), Some("/d/a"))]);
+        assert_eq!(would_be_acts(&make_file), vec![act(OperationKind::MakeFile, None, Some("/h/new"))]);
+        assert_eq!(would_be_acts(&copy_as), vec![act(OperationKind::CopyAs, Some("/h/a"), Some("/d/z"))]);
+        assert_eq!(would_be_acts(&rename), vec![act(OperationKind::Rename, Some("/h/a"), Some("/h/z"))]);
         assert_eq!(would_be_acts(&trash), vec![act(OperationKind::Trash, Some("/h/a"), None)]);
         assert_eq!(would_be_acts(&permanent), vec![act(OperationKind::DeletePermanently, Some("/h/a"), None)]);
         assert_eq!(would_be_acts(&nameless), vec![act(OperationKind::Copy, Some("/"), None)]);
@@ -178,10 +206,10 @@ mod positive {
         let path = log.path().to_path_buf();
         let dry_run = DryRun::new(Some(log), |_| {});
         let from = root.join("home").join("secret.txt");
-        let copy = Operation::Copy {
-            items: vec![Location { zone: ZoneId::new(1), path: from.clone() }],
-            to: Location { zone: ZoneId::new(1), path: root.join("home") },
-        };
+        let copy = copy_of(
+            vec![Location { zone: ZoneId::new(1), path: from.clone() }],
+            Destination::Into(Location { zone: ZoneId::new(1), path: root.join("home") }),
+        );
         let acts = would_be_acts(&copy)
             .into_iter()
             .map(|a| ActRecord {

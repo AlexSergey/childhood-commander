@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatCount, formatDate, formatDateTime, formatSize } from './format';
+import { formatCount, formatDate, formatDateTime, formatDuration, formatSize } from './format';
 
 describe('format', () => {
   describe('negative cases', () => {
@@ -49,6 +49,37 @@ describe('format', () => {
 
     it('formats dates in UTC in tests', () => {
       expect(formatDate(86_400, 'en')).toBe('Jan 2, 1970');
+    });
+  });
+});
+
+describe('formatDuration', () => {
+  describe('negative cases', () => {
+    it('zero seconds reads as 0 seconds', () => {
+      expect(formatDuration(0, 'en')).toBe('0 seconds');
+    });
+
+    it('a fraction rounds up', () => {
+      expect(formatDuration(0.2, 'en')).toBe('1 second');
+      expect(formatDuration(59.5, 'en')).toBe('1 minute');
+    });
+  });
+
+  describe('positive cases', () => {
+    it('45 seconds', () => {
+      expect(formatDuration(45, 'en')).toBe('45 seconds');
+    });
+
+    it('150 seconds read as 3 minutes', () => {
+      expect(formatDuration(150, 'en')).toBe('3 minutes');
+    });
+
+    it('7500 seconds read as 2 hours, 5 minutes', () => {
+      expect(formatDuration(7500, 'en')).toBe('2 hours, 5 minutes');
+    });
+
+    it('whole hours read without minutes', () => {
+      expect(formatDuration(7200, 'en')).toBe('2 hours');
     });
   });
 });

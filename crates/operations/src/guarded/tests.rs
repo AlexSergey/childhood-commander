@@ -4,14 +4,15 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use commander_core::{
-    AnswerKey, CancelToken, DeleteMode, Location, Operation, OperationError, OperationProgress, OperationReport,
-    Operations, SANDBOX_MARKER, Timestamp, ZoneId, delete_question,
+    AnswerKey, CancelToken, CopyOptions, DeleteMode, Destination, LineKind, Location, Operation, OperationError,
+    OperationKind, OperationProgress, OperationReport, Operations, ReportLine, SANDBOX_MARKER, Timestamp, ZoneId,
+    delete_question,
 };
 use commander_testing::{RecordingOperations, ScriptedQuestions, ScriptedReply};
 
 use super::{GuardedOperations, each_path};
 use crate::test_sandbox::{TestSandbox, test_sandbox};
-use crate::{DryRun, JsonlRunLog, OperationKind, Reach, ReachError, RunId, WouldBe};
+use crate::{DryRun, JsonlRunLog, Reach, ReachError, RunId, WouldBe};
 
 fn at(path: PathBuf) -> Location {
     Location { zone: ZoneId::new(1), path }
@@ -41,7 +42,7 @@ fn run(operations: &GuardedOperations, operation: &Operation) -> Result<Operatio
 }
 
 fn copy(from: PathBuf, to: PathBuf) -> Operation {
-    Operation::Copy { items: vec![at(from)], to: at(to) }
+    Operation::Copy { items: vec![at(from)], to: Destination::Into(at(to)), options: CopyOptions::default() }
 }
 
 fn refused(error: &ReachError) -> Result<OperationReport, OperationError> {
@@ -76,6 +77,40 @@ mod negative {
     }
 
     #[test]
+    fn a_sandbox_refuses_a_new_file_outside_and_never_calls_the_executor() {
+        let sandbox = test_sandbox();
+        let outside = sandbox.root.path().with_file_name("outside");
+        fs::create_dir(&outside).unwrap();
+        let (operations, executor) = in_sandbox(&sandbox);
+        let make = Operation::MakeFile { parent: at(outside.clone()), name: "New file".to_owned() };
+
+        let result = run(&operations, &make);
+
+        assert_eq!(result, refused(&ReachError::OutsideSandbox { path: outside.join("New file") }));
+        assert_eq!(executor.recorded(), Vec::new());
+        assert!(!outside.join("New file").exists());
+    }
+
+    #[test]
+    fn a_sandbox_refuses_a_name_given_outside_and_never_calls_the_executor() {
+        let sandbox = test_sandbox();
+        let outside = sandbox.root.path().with_file_name("outside");
+        fs::create_dir(&outside).unwrap();
+        let (operations, executor) = in_sandbox(&sandbox);
+        let copy_as = Operation::Copy {
+            items: vec![at(sandbox.path("home/a.txt"))],
+            to: Destination::As { folder: at(outside.clone()), name: "b.txt".into() },
+            options: CopyOptions::default(),
+        };
+
+        let result = run(&operations, &copy_as);
+
+        assert_eq!(result, refused(&ReachError::OutsideSandbox { path: outside.join("b.txt") }));
+        assert_eq!(executor.recorded(), Vec::new());
+        assert!(!outside.join("b.txt").exists());
+    }
+
+    #[test]
     fn a_sandbox_refuses_a_destination_through_a_link() {
         let sandbox = test_sandbox();
         symlink(sandbox.path("home/docs"), sandbox.path("home/via")).unwrap();
@@ -92,7 +127,7 @@ mod negative {
     fn a_lost_marker_refuses_the_next_operation() {
         let sandbox = test_sandbox();
         let (operations, executor) = in_sandbox(&sandbox);
-        fs::rename(sandbox.path(SANDBOX_MARKER), sandbox.tree.root().join("moved-marker")).unwrap();
+        sandbox.tree.rename(&format!("sandbox/{SANDBOX_MARKER}"), "moved-marker").unwrap();
 
         let first = run(&operations, &copy(sandbox.path("home/a.txt"), sandbox.path("home/docs")));
         let second = run(&operations, &Operation::MakeFolder { parent: at(sandbox.path("home")), name: "new".into() });
@@ -109,6 +144,28 @@ mod negative {
         let result = each_path(&nameless, |_, _| Ok(()));
 
         assert_eq!(result, Err(ReachError::NotPlain { path: PathBuf::from("/") }));
+    }
+
+    #[test]
+    fn a_rename_without_a_destination_name_is_not_plain() {
+        let nameless = WouldBe { act: OperationKind::Rename, from: Some(PathBuf::from("/")), to: None };
+
+        let result = each_path(&nameless, |_, _| Ok(()));
+
+        assert_eq!(result, Err(ReachError::NotPlain { path: PathBuf::from("/") }));
+    }
+
+    #[test]
+    fn a_new_folder_with_an_empty_name_is_not_plain() {
+        let sandbox = test_sandbox();
+        let (operations, executor) = in_sandbox(&sandbox);
+        let make = Operation::MakeFolder { parent: at(sandbox.path("home")), name: String::new() };
+
+        let result = run(&operations, &make);
+
+        let not_plain = ReachError::NotPlain { path: sandbox.path("home").join("") };
+        assert_eq!(result, refused(&not_plain));
+        assert_eq!(executor.recorded(), Vec::new());
     }
 
     #[test]
@@ -133,7 +190,7 @@ mod negative {
         let operation = copy(sandbox.path("home/a.txt"), sandbox.path("home/docs"));
         let result = operations.run(&operation, &cancel, &mut progress, &ScriptedQuestions::new(Vec::new()));
 
-        assert_eq!(result, Ok(OperationReport { items_done: 0, failures: Vec::new(), dry_run: true }));
+        assert_eq!(result, Ok(OperationReport { dry_run: true, ..OperationReport::default() }));
         assert_eq!(executor.recorded(), Vec::new());
         assert_eq!(progress, Vec::new());
     }
@@ -150,12 +207,12 @@ mod negative {
         let operation = Operation::Delete { items: vec![at(sandbox.path("home/a.txt"))], mode: DeleteMode::Trash };
         let result = operations.run(&operation, &CancelToken::new(), &mut Vec::new(), &script);
 
-        assert_eq!(result, Ok(OperationReport { items_done: 0, failures: Vec::new(), dry_run: true }));
+        assert_eq!(result, Ok(OperationReport { dry_run: true, ..OperationReport::default() }));
         assert_eq!(script.questions(), []);
     }
 
     #[test]
-    fn a_dry_run_lists_each_refusal_as_a_failure() {
+    fn a_dry_run_lists_each_refusal_as_a_refused_line() {
         let sandbox = test_sandbox();
         symlink(sandbox.path("home/docs"), sandbox.path("home/via")).unwrap();
         let locked = sandbox.path("home/locked");
@@ -176,12 +233,13 @@ mod negative {
 
         let result = run(&operations, &delete);
 
-        let failures = vec![
-            ReachError::Missing { path: sandbox.path("home/gone.txt") }.text(),
-            ReachError::ThroughLink { path: sandbox.path("home/via/b.txt"), link: sandbox.path("home/via") }.text(),
-            ReachError::Unreadable { path: locked.join("c.txt"), kind: std::io::ErrorKind::PermissionDenied }.text(),
+        let refused = |error: ReachError| ReportLine { kind: LineKind::Refused, text: error.text() };
+        let lines = vec![
+            refused(ReachError::Missing { path: sandbox.path("home/gone.txt") }),
+            refused(ReachError::ThroughLink { path: sandbox.path("home/via/b.txt"), link: sandbox.path("home/via") }),
+            refused(ReachError::Unreadable { path: locked.join("c.txt"), kind: std::io::ErrorKind::PermissionDenied }),
         ];
-        assert_eq!(result, Ok(OperationReport { items_done: 0, failures, dry_run: true }));
+        assert_eq!(result, Ok(OperationReport { lines, dry_run: true, ..OperationReport::default() }));
         assert_eq!(executor.recorded(), Vec::new());
         let text = fs::read_to_string(log).unwrap();
         let line: serde_json::Value = serde_json::from_str(text.trim_end()).unwrap();
@@ -218,7 +276,7 @@ mod positive {
     #[test]
     fn a_sandbox_hands_an_admitted_operation_to_the_executor() {
         let sandbox = test_sandbox();
-        let answer = Ok(OperationReport { items_done: 7, failures: Vec::new(), dry_run: false });
+        let answer = Ok(OperationReport { items_done: 7, ..OperationReport::default() });
         let executor = Arc::new(RecordingOperations::new().answering(answer.clone()));
         let port: Arc<dyn Operations> = Arc::<RecordingOperations>::clone(&executor);
         let operations = GuardedOperations::new(Reach::Sandbox(sandbox.root.clone()), port);
@@ -249,17 +307,32 @@ mod positive {
     }
 
     #[test]
+    fn a_sandbox_admits_a_new_file() {
+        let sandbox = test_sandbox();
+        let (operations, executor) = in_sandbox(&sandbox);
+        let make = Operation::MakeFile { parent: at(sandbox.path("home")), name: "New file".to_owned() };
+
+        let result = run(&operations, &make);
+
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(executor.recorded(), vec![make]);
+    }
+
+    #[test]
     fn a_dry_run_logs_each_operation_and_reports_dry_run() {
         let sandbox = test_sandbox();
         let (operations, executor, log) = dry_run(&sandbox);
         let make = Operation::MakeFolder { parent: at(sandbox.path("home")), name: "new".to_owned() };
-        let relocate =
-            Operation::Move { items: vec![at(sandbox.path("home/a.txt"))], to: at(sandbox.path("home/docs")) };
+        let relocate = Operation::Move {
+            items: vec![at(sandbox.path("home/a.txt"))],
+            to: Destination::Into(at(sandbox.path("home/docs"))),
+            options: CopyOptions::default(),
+        };
 
         let first = run(&operations, &make);
         run(&operations, &relocate).unwrap();
 
-        assert_eq!(first, Ok(OperationReport { items_done: 0, failures: Vec::new(), dry_run: true }));
+        assert_eq!(first, Ok(OperationReport { dry_run: true, ..OperationReport::default() }));
         assert_eq!(executor.recorded(), Vec::new());
         let text = fs::read_to_string(log).unwrap();
         let lines: Vec<serde_json::Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();

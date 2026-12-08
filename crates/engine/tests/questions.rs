@@ -8,9 +8,10 @@ mod support;
 use commander_core::{
     AnswerKey, ByteSize, ChoiceOption, CommandError, ConflictPair, CursorMove, DeleteMode, EntryKind, Event, Field,
     FieldAnswer, FieldId, FieldKind, FieldValue, ItemFacts, ModuleError, OPERATION_ZONE_GONE, OperationId,
-    OperationOutcome, OperationProgress, OperationReport, PanelId, Prefix, Question, QuestionId, QuestionView, Secret,
-    Selection, SettingUpdate, SettingValue, StoredSettings, Text, TextKey, TextRule, Transfer, Why, ZoneInfo, ZoneKey,
-    ZoneKind, conflict_question, core_text, delete_question, form_question, protected_question, transfer_question,
+    OperationOutcome, OperationProgress, OperationReport, PanelId, Phase, Prefix, Question, QuestionId, QuestionView,
+    Secret, Selection, SettingUpdate, SettingValue, StoredSettings, Text, TextKey, TextRule, Transfer, TransferFacts,
+    Why, ZoneInfo, ZoneKey, ZoneKind, conflict_question, core_text, delete_question, form_question, protected_question,
+    transfer_question,
 };
 use std::path::Path;
 use std::sync::Arc;
@@ -132,17 +133,24 @@ mod helpers {
             rule: TextRule::Required,
         };
         let fields = vec![field("destination", "ask.form.name", kind)];
-        transfer_question(Transfer::Copy, 1, None, vec!["docs".to_owned()], fields).unwrap()
+        transfer_question(Transfer::Copy, 1, None, vec!["docs".to_owned()], fields, TransferFacts::default()).unwrap()
     }
 
     pub(crate) fn report(items_done: u64) -> OperationReport {
-        OperationReport { items_done, failures: Vec::new(), dry_run: false }
+        OperationReport { items_done, ..OperationReport::default() }
     }
 
     /// An operations port that reports 2 items done, then asks `questions`.
     pub(crate) fn asking_operations(questions: Vec<Question>) -> Arc<RecordingOperations> {
-        let step =
-            OperationProgress { items_done: 2, items_total: Some(3), bytes_done: ByteSize::new(0), bytes_total: None };
+        let step = OperationProgress {
+            phase: Phase::Acting,
+            items_done: 2,
+            items_total: Some(3),
+            bytes_done: ByteSize::new(0),
+            bytes_total: None,
+            current: None,
+            seconds_left: None,
+        };
         Arc::new(RecordingOperations::new().with_progress(vec![step]).asking(questions))
     }
 

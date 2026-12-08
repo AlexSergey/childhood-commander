@@ -1,5 +1,6 @@
 //! A sandbox's folder, opened once.
 
+use std::ffi::OsStr;
 use std::fs::{self, File, Metadata};
 use std::io::{ErrorKind, Read};
 use std::os::unix::fs::MetadataExt;
@@ -128,6 +129,12 @@ impl SandboxRoot {
         let text = String::from_utf8(bytes).map_err(|_| no_marker())?;
         SandboxMarker::parse(&text).map_err(|error| SandboxError::Marker { path: self.root.clone(), error })
     }
+}
+
+/// Whether `name` is the name of the sandbox's Trash, ASCII case ignored: the volume may not tell `.TRASH` from
+/// `.Trash`.
+pub(crate) fn names_the_trash(name: &OsStr) -> bool {
+    name.eq_ignore_ascii_case(TRASH)
 }
 
 /// Whether two metadata describe the same file system object: the same device, inode and kind.

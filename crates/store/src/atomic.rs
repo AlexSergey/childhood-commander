@@ -22,7 +22,9 @@ pub(crate) fn write_atomic(folder: &DataFolder, name: &str, bytes: &[u8]) -> Res
         .map_err(io)?;
     temporary.write_all(bytes).map_err(io)?;
     temporary.as_file().sync_all().map_err(io)?;
-    temporary.persist(&target).map_err(|error| io(error.error))?;
+    #[expect(clippy::disallowed_methods, reason = "the app's own data folder, never a user file")]
+    let persisted = temporary.persist(&target);
+    persisted.map_err(|error| io(error.error))?;
     File::open(folder.path()).and_then(|handle| handle.sync_all()).map_err(io)
 }
 

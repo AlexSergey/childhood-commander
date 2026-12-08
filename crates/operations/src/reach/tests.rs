@@ -194,7 +194,7 @@ mod negative {
     #[test]
     fn a_marker_removed_since_opening_refuses_every_act() {
         let sandbox = test_sandbox();
-        fs::rename(sandbox.path(SANDBOX_MARKER), sandbox.tree.root().join("moved-marker")).unwrap();
+        sandbox.tree.rename(&format!("sandbox/{SANDBOX_MARKER}"), "moved-marker").unwrap();
 
         assert_eq!(refusal(&sandbox, &sandbox.path("home/a.txt"), Role::Existing), ReachError::Marker);
         assert_eq!(refusal(&sandbox, &sandbox.path("home/docs/new.txt"), Role::New), ReachError::Marker);

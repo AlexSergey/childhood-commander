@@ -6,7 +6,8 @@ import { dirname, join } from 'node:path';
 // table of docs/architecture/README.md, "Crates"; every crate root but commander-macos's forbids unsafe code; no
 // module's source names `std::process` or `std::env`, reaches them another way (an alias of `std`, `extern crate`,
 // `include!`, `#[path]`), depends on a third-party crate outside its short list, or has a build script; and no code of
-// `crates/` or `modules/` starts an external program by its bare name, which the system would look up in `PATH`.
+// `crates/` or `modules/` starts an external program by its bare name, which the system would look up in `PATH`; and
+// only the single deletion point and its short allowlist silence the ban of clippy.toml's `disallowed-methods`.
 
 export type DependencyKind = 'build' | 'dev' | 'normal';
 
@@ -60,7 +61,7 @@ const TABLE: ReadonlyMap<string, Allowed> = new Map<string, Allowed>([
   ['commander-engine', ['commander-core']],
   ['commander-macos', ['commander-core']],
   ['commander-operations', ['commander-core', 'commander-macos']],
-  ['commander-sandbox', ['commander-core']],
+  ['commander-sandbox', ['commander-core', 'commander-macos']],
   ['commander-store', ['commander-core']],
   ['commander-system', ['commander-core', 'commander-macos']],
   ['commander-testing', ['commander-core']],
@@ -292,6 +293,83 @@ export const findBareProgramViolations = (
       ),
   );
 
+// The only files that may silence the ban of clippy.toml's disallowed-methods, each with how many `expect`s it holds:
+// one per banned call, so a second call never rides on an existing one.
+const DELETION_POINT_ALLOWLIST: ReadonlyMap<string, number> = new Map([
+  ['app/tauri/src/lib.rs', 1],
+  ['crates/macos/src/ffi.rs', 1],
+  ['crates/macos/src/trash.rs', 1],
+  ['crates/operations/src/deletion.rs', 4],
+  ['crates/store/src/atomic.rs', 1],
+  ['crates/store/src/settings_file.rs', 1],
+  ['crates/testing/src/fixture_tree.rs', 1],
+]);
+// The lint itself, which only an allowlisted file may expect, and the groups that hold it (`clippy::style`, which
+// `clippy::all` holds, and `warnings`), which no file may silence.
+const DISALLOWED_METHODS = /\bclippy\s*::\s*disallowed_methods\b/;
+const HOLDING_GROUPS = /\bclippy\s*::\s*(?:all|style)\b|\bwarnings\b/;
+const ATTRIBUTE_START = /#\s*(?:!\s*)?\[/g;
+const LINT_LEVEL = /\b(allow|expect)\s*\(/g;
+// A comment, a string or a char literal: blanked, so neither a comment nor a reason's text is taken for code.
+const NOT_CODE = /\/\/.*$|\/\*[\s\S]*?\*\/|'(?:[^'\\\n]|\\[^'\n]{1,10})'|"(?:[^"\\]|\\[\s\S])*"/gm;
+
+const blankNotCode = (source: string): string =>
+  source.replace(NOT_CODE, (match) => (match.startsWith('"') ? '""' : match.startsWith("'") ? "' '" : ' '));
+
+// The text between the opening bracket at `start - 1` and its match.
+const balanced = (code: string, start: number, open: string, close: string): string => {
+  let depth = 1;
+  let end = start;
+
+  while (depth > 0 && end < code.length) {
+    depth += code[end] === open ? 1 : code[end] === close ? -1 : 0;
+    end += 1;
+  }
+
+  return code.slice(start, end - 1);
+};
+
+type LintLevel = { readonly inner: boolean; readonly level: string; readonly lints: string };
+
+// Every `allow(...)` and `expect(...)` of every attribute, `cfg_attr`'s included: whether its attribute is inner
+// (`#![...]`, the whole module or crate), its level and its lints.
+const lintLevels = (code: string): LintLevel[] =>
+  [...code.matchAll(ATTRIBUTE_START)].flatMap((match) => {
+    const attribute = balanced(code, match.index + match[0].length, '[', ']');
+    const inner = match[0].includes('!');
+
+    return [...attribute.matchAll(LINT_LEVEL)].map((level) => ({
+      inner,
+      level: level[1] ?? '',
+      lints: balanced(attribute, level.index + level[0].length, '(', ')'),
+    }));
+  });
+
+// A group that holds the lint anywhere, the lint in an inner attribute or allowed, or more `expect`s of it than the
+// file's count.
+const silences = (code: string, expects: number): boolean => {
+  const levels = lintLevels(code);
+  const named = levels.filter(({ lints }) => DISALLOWED_METHODS.test(lints));
+
+  return (
+    levels.some(({ lints }) => HOLDING_GROUPS.test(lints)) ||
+    named.some(({ inner, level }) => inner || level === 'allow') ||
+    named.length > expects
+  );
+};
+
+/** Every `allow(clippy::disallowed_methods`, every inner `#![...]` naming it, every `expect` of it past the allowlist's
+ * count for its file (none outside the allowlist), and every `allow` or `expect` of a group that holds the lint
+ * (`clippy::all`, `clippy::style`, `warnings`) anywhere, `cfg_attr` included, in a Rust file of the workspace (paths
+ * relative to the repository root); a comment or a string is not code. */
+export const findDeletionPointViolations = (files: readonly SourceFile[]): Violation[] =>
+  files
+    .filter((file) => silences(blankNotCode(file.text), DELETION_POINT_ALLOWLIST.get(file.path) ?? 0))
+    .map((file) => ({
+      crate: 'workspace',
+      reason: `${file.path} silences clippy::disallowed_methods: only the single deletion point may (docs/restrictions/deletion-safety.md)`,
+    }));
+
 const rustFiles = (folder: string): SourceFile[] =>
   readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
     const path = join(folder, entry.name);
@@ -326,6 +404,7 @@ if (import.meta.main) {
     ...findUnsafeViolations(metadata, (path) => readFileSync(path, 'utf8')),
     ...findModuleViolations(metadata, rustFiles),
     ...findBareProgramViolations(metadata, rustFiles),
+    ...findDeletionPointViolations(['crates', 'modules', 'app/tauri/src'].flatMap((folder) => rustFiles(folder))),
   ];
 
   for (const violation of violations) {

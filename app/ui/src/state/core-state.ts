@@ -3,6 +3,7 @@ import type {
   Dictionary,
   ModuleView,
   OperationId,
+  OperationKind,
   OperationOutcome,
   OperationProgress,
   QuestionView,
@@ -18,7 +19,8 @@ export type CoreState = {
   /** The window's title. */
   readonly appInfo: AppInfo | null;
   readonly dictionary: Dictionary | null;
-  readonly lastOutcome: null | OperationOutcome;
+  /** How the last operation ended, until the next one starts. */
+  readonly lastOutcome: null | OperationEnd;
   /**
    * What the UI must tell the user: a refused command's text or a failed action's reason (`action-failed`); cleared
    * by the next successful command unless it was set while that command ran. The screen draws it.
@@ -39,7 +41,16 @@ export type CoreState = {
 
 export type OpenView = { readonly content: ModuleView; readonly id: ViewId; readonly module: string };
 
-export type RunningOperation = { readonly id: OperationId; readonly progress: OperationProgress };
+/** The running operation; `progress` is `null` until its first progress. */
+export type RunningOperation = {
+  readonly id: OperationId;
+  readonly kind: OperationKind;
+  readonly progress: null | OperationProgress;
+  readonly title: Text;
+};
+
+/** An operation's end, with the core's sentence for it. */
+type OperationEnd = { readonly id: OperationId; readonly outcome: OperationOutcome; readonly summary: Text };
 
 export const initialState: CoreState = {
   appInfo: null,

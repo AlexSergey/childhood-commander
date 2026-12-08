@@ -12,7 +12,8 @@ use crate::ReportError;
 const BYTES_LIMIT: u64 = 64 * 1024;
 
 /// A tree as it is on disk: each entry's kind, size, mode, modification time, link target and, for a file of at most
-/// 64 KiB, its bytes; never follows a link; a folder it cannot read is recorded as such.
+/// 64 KiB, its bytes; never follows a link; a folder it cannot read is recorded as such; a FIFO, a socket or a device is
+/// recorded by its mode and date only and never opened (reading a FIFO would block).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TreeSnapshot(BTreeMap<PathBuf, EntryState>);
 
@@ -23,6 +24,7 @@ enum EntryState {
     Unreadable { mode: u32, modified: SystemTime },
     File { size: u64, mode: u32, modified: SystemTime, bytes: Option<Vec<u8>> },
     Link { target: PathBuf, mode: u32, modified: SystemTime },
+    Special { mode: u32, modified: SystemTime },
 }
 
 impl TreeSnapshot {
@@ -73,6 +75,8 @@ fn record(root: &Path, relative: PathBuf, entries: &mut BTreeMap<PathBuf, EntryS
             }
             Err(_) => EntryState::Unreadable { mode, modified },
         }
+    } else if !metadata.is_file() {
+        EntryState::Special { mode, modified }
     } else {
         EntryState::File { size: metadata.len(), mode, modified, bytes: bytes(&path, &metadata)? }
     };
@@ -128,6 +132,17 @@ mod tests {
 
     mod negative {
         use super::*;
+
+        #[test]
+        fn a_fifo_is_recorded_never_opened() {
+            let tree = tree();
+            tree.fifo("pipe").unwrap();
+
+            let snapshot = take(tree.root());
+
+            assert!(format!("{snapshot:?}").contains("Special { mode: "), "{snapshot:?}");
+            assert_eq!(snapshot.diff(&take(tree.root())), "");
+        }
 
         #[test]
         fn a_changed_byte_differs() {

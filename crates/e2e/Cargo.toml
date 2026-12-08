@@ -16,6 +16,7 @@ workspace = true
 commander-app = { path = "../../app/tauri" }
 commander-core = { path = "../core" }
 commander-engine = { path = "../engine" }
+commander-macos = { path = "../macos" }
 commander-module-demo = { path = "../../modules/demo" }
 commander-operations = { path = "../operations" }
 commander-sandbox = { path = "../sandbox" }

@@ -1,0 +1,152 @@
+/* The running operation's detail and the last operation's outcome, in the frame's operation slot. */
+
+[data-theme='modern'] .mk-progress-title {
+  font-size: var(--type-body-strong-size);
+  line-height: var(--type-body-strong-line);
+  font-weight: var(--type-body-strong-weight);
+  letter-spacing: var(--type-body-strong-tracking);
+}
+
+[data-theme='modern'] .mk-progress-current {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
+}
+
+[data-theme='modern'] .mk-progress-detail {
+  color: var(--text-secondary);
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
+  font-weight: var(--type-footnote-weight);
+  letter-spacing: var(--type-footnote-tracking);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-theme='modern'] .mk-frame-operation > .mk-outcome {
+  margin: var(--space-2) var(--space-2) 0;
+}
+
+[data-theme='modern'] .mk-outcome {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-5);
+  background-color: var(--surface-raised);
+  color: var(--text-primary);
+}
+
+[data-theme='modern'] .mk-outcome-icon {
+  display: inline-flex;
+  flex: none;
+  padding-top: var(--space-0-5);
+  color: var(--accent-text);
+}
+
+[data-theme='modern'] .mk-outcome[data-tone='warning'] .mk-outcome-icon {
+  color: var(--text-warning);
+}
+
+[data-theme='modern'] .mk-outcome[data-tone='failed'] .mk-outcome-icon,
+[data-theme='modern'] .mk-outcome[data-tone='refused'] .mk-outcome-icon {
+  color: var(--text-danger);
+}
+
+[data-theme='modern'] .mk-outcome[data-tone='cancelled'] .mk-outcome-icon {
+  color: var(--text-secondary);
+}
+
+[data-theme='modern'] .mk-outcome-body {
+  display: grid;
+  flex: 1;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+[data-theme='modern'] .mk-outcome-summary {
+  margin: 0;
+  font-size: var(--type-body-strong-size);
+  line-height: var(--type-body-strong-line);
+  font-weight: var(--type-body-strong-weight);
+  letter-spacing: var(--type-body-strong-tracking);
+}
+
+[data-theme='modern'] .mk-outcome-dry-run {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
+  font-weight: var(--type-footnote-weight);
+  letter-spacing: var(--type-footnote-tracking);
+}
+
+[data-theme='modern'] .mk-outcome-toggle {
+  width: max-content;
+  border-radius: var(--radius-3);
+  color: var(--accent-text);
+  cursor: pointer;
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
+  font-weight: var(--type-footnote-weight);
+}
+
+[data-theme='modern'] .mk-outcome-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+[data-theme='modern'] .mk-outcome-lines {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Each line names its kind in small caps; the dot before it repeats the kind's tone and is only decoration. */
+[data-theme='modern'] .mk-outcome-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
+}
+
+[data-theme='modern'] .mk-outcome-kind {
+  flex: none;
+  color: var(--text-primary);
+  font-variant-caps: all-small-caps;
+  font-weight: var(--type-caption-weight);
+  letter-spacing: var(--type-caption-tracking);
+}
+
+[data-theme='modern'] .mk-outcome-line::before {
+  content: '';
+  flex: none;
+  width: var(--space-1-5);
+  height: var(--space-1-5);
+  border-radius: var(--radius-pill);
+  background-color: var(--text-secondary);
+}
+
+[data-theme='modern'] .mk-outcome-line[data-kind='deleted-permanently']::before,
+[data-theme='modern'] .mk-outcome-line[data-kind='failed']::before,
+[data-theme='modern'] .mk-outcome-line[data-kind='refused']::before {
+  background-color: var(--text-danger);
+}
+
+[data-theme='modern'] .mk-outcome-line[data-kind='skipped']::before {
+  background-color: var(--text-warning);
+}
+
+[data-theme='modern'] .mk-outcome-line[data-kind='kept-partly']::before {
+  background-color: var(--accent-text);
+}
+
+[data-theme='modern'] .mk-outcome > .mk-button {
+  flex: none;
+}

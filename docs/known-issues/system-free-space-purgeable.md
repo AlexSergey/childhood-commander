@@ -27,5 +27,6 @@ person at the Mac and is part of the user's pending look at the app
 ## Options left
 
 - Ask the system for the "available for important usage" capacity of the volume, through the macOS calls of
-  `commander-macos` when that crate exists, and show it next to (or instead of) the `statfs` figure.
+  `commander-macos` (it exists since plan 005 and holds the macOS calls `rustix` lacks), and show it next to (or
+  instead of) the `statfs` figure.
 - Keep `statfs` and say in the tab's tooltip that purgeable space is not counted.

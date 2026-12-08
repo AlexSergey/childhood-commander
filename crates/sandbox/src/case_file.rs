@@ -39,6 +39,11 @@ pub struct Case {
     /// The symbolic links to make.
     #[serde(default, rename = "link")]
     pub links: Vec<LinkSpec>,
+    /// The volume the runner simulates for every path of the case; `None` is the real one.
+    pub volume: Option<VolumeSpec>,
+    /// The FIFOs to make.
+    #[serde(default, rename = "fifo")]
+    pub fifos: Vec<FifoSpec>,
     /// The steps a test runs.
     #[serde(default, rename = "step")]
     pub steps: Vec<Step>,
@@ -82,6 +87,34 @@ pub struct FileSpec {
     pub mode: Option<u32>,
     /// How long before the sandbox's "now" it was changed: `<n><s|m|h|d>`.
     pub age: Option<String>,
+    /// Whether the `uchg` flag is set after the file is written.
+    pub locked: Option<bool>,
+}
+
+/// A simulated volume; a key left out takes the value of the sandbox's own volume.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct VolumeSpec {
+    /// `msdos`, `exfat`, `ntfs`, `apfs` or a driver's name.
+    pub file_system: Option<String>,
+    /// Whether names that differ in case are different names.
+    pub case_sensitive: Option<bool>,
+    /// The longest name, in bytes, 1 to 1024.
+    pub name_max: Option<u32>,
+    /// The bits of a file's size, 32 to 64: a file may hold up to `2^bits` bytes.
+    pub file_size_bits: Option<u32>,
+    /// Whether nothing can be written.
+    pub read_only: Option<bool>,
+    /// Whether the volume has a Trash.
+    pub trash: Option<bool>,
+}
+
+/// A FIFO to make; it is never opened.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct FifoSpec {
+    /// The path under `home/`.
+    pub path: String,
 }
 
 /// A symbolic link to make, never followed.
@@ -194,6 +227,10 @@ pub struct Expected {
     pub link: Option<String>,
     /// Nothing there; only `true` says something.
     pub absent: Option<bool>,
+    /// The permission bits, at most `0o777`, read without following a link.
+    pub mode: Option<u32>,
+    /// Whether the `uchg` flag is set.
+    pub locked: Option<bool>,
 }
 
 /// Why a case file is refused.
@@ -297,12 +334,22 @@ pub enum CaseFileError {
         age: String,
     },
     /// A mode above `0o777`.
-    #[error("`{case}`: mode {mode:o} is more than 0o777")]
-    BadMode {
+    #[error("`{case}`: the mode {mode:o} of `{path}` is more than 0o777")]
+    ModeOutOfRange {
         /// The case's name.
         case: String,
+        /// The path of the folder, the file or the expectation.
+        path: String,
         /// The mode.
         mode: u32,
+    },
+    /// A volume that cannot exist.
+    #[error("`{case}`: the volume is not valid: {reason}")]
+    BadVolume {
+        /// The case's name.
+        case: String,
+        /// What is wrong with it.
+        reason: String,
     },
     /// A link whose target leaves the sandbox.
     #[error("`{case}`: the link `{path}` points out of the sandbox")]
@@ -323,6 +370,14 @@ pub enum CaseFileError {
     /// An expectation that does not say exactly one thing.
     #[error("`{case}`: the expectation of `{path}` must say one thing")]
     ExpectationShape {
+        /// The case's name.
+        case: String,
+        /// The expectation's path.
+        path: String,
+    },
+    /// An expectation that checks nothing.
+    #[error("`{case}`: the expectation of `{path}` checks nothing")]
+    NothingToCheck {
         /// The case's name.
         case: String,
         /// The expectation's path.
@@ -506,7 +561,61 @@ mod tests {
         #[test]
         fn rejects_a_mode_above_0o777() {
             let body = "[[case.dir]]\npath = \"home/a\"\nmode = 0o1000\n";
-            assert!(matches!(refused(&one_case(body)), CaseFileError::BadMode { mode: 0o1000, .. }));
+            assert!(matches!(refused(&one_case(body)), CaseFileError::ModeOutOfRange { mode: 0o1000, .. }));
+        }
+
+        #[test]
+        fn rejects_an_unknown_volume_key() {
+            let error = refused(&one_case("[case.volume]\ncolour = \"red\"\n"));
+            assert!(matches!(&error, CaseFileError::Parse { message, .. } if message.contains("colour")), "{error}");
+        }
+
+        #[test]
+        fn rejects_a_mode_over_0o777_in_expect() {
+            let after = "[case.expect]\nafter = [{ path = \"home/a\", mode = 0o1777 }]\n";
+            let text = one_case("").replace(EMPTY_EXPECT, after);
+            assert!(matches!(
+                refused(&text),
+                CaseFileError::ModeOutOfRange { path, mode: 0o1777, .. } if path == "home/a"
+            ));
+        }
+
+        #[test]
+        fn rejects_a_bad_volume() {
+            for volume in
+                ["name-max = 0", "name-max = 1025", "file-size-bits = 31", "file-size-bits = 65", "file-system = \"\""]
+            {
+                let error = refused(&one_case(&format!("[case.volume]\n{volume}\n")));
+                assert!(matches!(&error, CaseFileError::BadVolume { case, .. } if case == "one"), "{volume}: {error}");
+            }
+        }
+
+        #[test]
+        fn rejects_a_name_max_of_zero() {
+            let error = refused(&one_case("[case.volume]\nname-max = 0\n"));
+            assert!(matches!(error, CaseFileError::BadVolume { .. }));
+        }
+
+        #[test]
+        fn rejects_a_fifo_in_the_trash() {
+            let error = refused(&one_case("[[case.fifo]]\npath = \"home/.Trash/pipe\"\n"));
+            assert!(matches!(error, CaseFileError::InTrash { path, .. } if path == "home/.Trash/pipe"));
+        }
+
+        #[test]
+        fn rejects_a_fifo_path_written_twice() {
+            let body = "[[case.file]]\npath = \"home/pipe\"\n[[case.fifo]]\npath = \"home/pipe\"\n";
+            assert!(matches!(
+                refused(&one_case(body)),
+                CaseFileError::PathTwice { path, first, second } if path == "home/pipe" && first == "one" && second == "one"
+            ));
+        }
+
+        #[test]
+        fn rejects_an_expectation_with_nothing_to_check() {
+            let after = "[case.expect]\nafter = [{ path = \"home/a\" }]\n";
+            let text = one_case("").replace(EMPTY_EXPECT, after);
+            assert!(matches!(refused(&text), CaseFileError::NothingToCheck { path, .. } if path == "home/a"));
         }
 
         #[test]
@@ -535,9 +644,13 @@ mod tests {
 
         #[test]
         fn rejects_an_expectation_saying_two_things() {
-            for said in
-                ["text = \"a\", size = 1", "folder = false", "absent = false", "text = \"a\", folder = true", ""]
-            {
+            for said in [
+                "text = \"a\", size = 1",
+                "folder = false",
+                "absent = false",
+                "text = \"a\", folder = true",
+                "mode = 0o644, locked = true",
+            ] {
                 let after = format!("[case.expect]\nafter = [{{ path = \"home/a\", {said} }}]\n");
                 let text = one_case("").replace(EMPTY_EXPECT, &after);
                 assert!(matches!(refused(&text), CaseFileError::ExpectationShape { .. }), "{said}");
@@ -580,7 +693,7 @@ mod tests {
         fn every_case_file_of_the_repository_is_valid() {
             let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sandboxes");
             let features = CaseFile::features(&folder).unwrap();
-            assert_eq!(features, ["demo", "panels"]);
+            assert_eq!(features, ["demo", "file-operations", "panels"]);
             for feature in &features {
                 CaseFile::read(&folder, feature).unwrap();
             }
@@ -615,11 +728,20 @@ after = [{ path = "home/right/photos/a.jpg", size = 2048 }]
 "#;
 
         fn spec(path: &str) -> FileSpec {
-            FileSpec { path: path.to_owned(), text: None, size: None, mode: None, age: None }
+            FileSpec { path: path.to_owned(), text: None, size: None, mode: None, age: None, locked: None }
         }
 
         fn expected(path: &str) -> Expected {
-            Expected { path: path.to_owned(), text: None, size: None, folder: None, link: None, absent: None }
+            Expected {
+                path: path.to_owned(),
+                text: None,
+                size: None,
+                folder: None,
+                link: None,
+                absent: None,
+                mode: None,
+                locked: None,
+            }
         }
 
         #[test]
@@ -635,6 +757,8 @@ after = [{ path = "home/right/photos/a.jpg", size = 2048 }]
                     FileSpec { text: Some("old".to_owned()), ..spec("home/right/report.txt") },
                 ],
                 links: vec![],
+                volume: None,
+                fifos: vec![],
                 steps: vec![],
                 expect: Expect {
                     after: vec![Expected { text: Some("old".to_owned()), ..expected("home/right/report.txt") }],
@@ -646,10 +770,59 @@ after = [{ path = "home/right/photos/a.jpg", size = 2048 }]
                 dirs: vec![DirSpec { path: "home/pictures/photos".to_owned(), mode: None, age: None }],
                 files: vec![FileSpec { size: Some(2048), ..spec("home/pictures/photos/a.jpg") }],
                 links: vec![],
+                volume: None,
+                fifos: vec![],
                 steps: vec![],
                 expect: Expect { after: vec![Expected { size: Some(2048), ..expected("home/right/photos/a.jpg") }] },
             };
             assert_eq!(file, CaseFile { feature: "demo".to_owned(), cases: vec![first, second] });
+        }
+
+        #[test]
+        fn reads_a_volume() {
+            let body = "[case.volume]\nfile-system = \"msdos\"\ncase-sensitive = false\nname-max = 255\nfile-size-bits = 32\nread-only = true\ntrash = false\n";
+            let text =
+                format!("feature = \"demo\"\n[[case]]\nname = \"one\"\nkind = \"positive\"\n{body}[case.expect]\n");
+            let file = CaseFile::parse("demo", &text).unwrap();
+            let volume = VolumeSpec {
+                file_system: Some("msdos".to_owned()),
+                case_sensitive: Some(false),
+                name_max: Some(255),
+                file_size_bits: Some(32),
+                read_only: Some(true),
+                trash: Some(false),
+            };
+            assert_eq!(file.cases[0].volume, Some(volume));
+
+            let empty = text.replace(body, "[case.volume]\n");
+            assert_eq!(CaseFile::parse("demo", &empty).unwrap().cases[0].volume, Some(VolumeSpec::default()));
+            let none = text.replace(body, "");
+            assert_eq!(CaseFile::parse("demo", &none).unwrap().cases[0].volume, None);
+        }
+
+        #[test]
+        fn reads_a_locked_file_and_a_fifo() {
+            let body = "[[case.file]]\npath = \"home/a\"\nlocked = true\n[[case.fifo]]\npath = \"home/pipe\"\n";
+            let text =
+                format!("feature = \"demo\"\n[[case]]\nname = \"one\"\nkind = \"positive\"\n{body}[case.expect]\n");
+            let case = CaseFile::parse("demo", &text).unwrap().cases.remove(0);
+            assert_eq!(case.files, vec![FileSpec { locked: Some(true), ..spec("home/a") }]);
+            assert_eq!(case.fifos, vec![FifoSpec { path: "home/pipe".to_owned() }]);
+        }
+
+        #[test]
+        fn reads_mode_and_locked_in_expect() {
+            let after = "[[case.expect.after]]\npath = \"home/a\"\nmode = 0o644\n[[case.expect.after]]\npath = \"home/b\"\nlocked = false\n";
+            let text =
+                format!("feature = \"demo\"\n[[case]]\nname = \"one\"\nkind = \"positive\"\n[case.expect]\n{after}");
+            let case = CaseFile::parse("demo", &text).unwrap().cases.remove(0);
+            assert_eq!(
+                case.expect.after,
+                vec![
+                    Expected { mode: Some(0o644), ..expected("home/a") },
+                    Expected { locked: Some(false), ..expected("home/b") },
+                ]
+            );
         }
 
         #[test]

@@ -1,5 +1,6 @@
 use std::fs;
-use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+use std::os::macos::fs::MetadataExt as _;
+use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
 use commander_core::{MarkerError, SANDBOX_MARKER, SandboxMarker, Timestamp};
@@ -39,6 +40,17 @@ struct GiveBack(PathBuf);
 impl Drop for GiveBack {
     fn drop(&mut self) {
         let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o700));
+    }
+}
+
+/// Clears the `uchg` flag of a file when dropped, so the temporary folder can be removed.
+struct Unlock(PathBuf);
+
+impl Drop for Unlock {
+    fn drop(&mut self) {
+        if let Ok(file) = fs::File::open(&self.0) {
+            let _ = commander_macos::set_flags(std::os::fd::AsFd::as_fd(&file), 0);
+        }
     }
 }
 
@@ -159,6 +171,18 @@ mod negative {
         assert_eq!(fs::read_to_string(tree.root().join("home/a")).unwrap(), "lower");
         assert!(result.is_ok(), "{result:?}");
     }
+
+    #[test]
+    fn a_locked_file_is_locked_after_its_content() {
+        let tree = tree();
+        let folder = tree.root().join("sb");
+        let sandbox = case_file("demo", "[[case.file]]\npath = \"home/a.txt\"\ntext = \"notes\"\nlocked = true\n");
+        generate(&sandbox, &folder, now()).unwrap();
+        let path = folder.join("home/a.txt");
+        let _unlock = Unlock(path.clone());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "notes");
+        assert!(commander_macos::is_locked(fs::symlink_metadata(&path).unwrap().st_flags()));
+    }
 }
 
 mod positive {
@@ -228,7 +252,7 @@ mod positive {
         let tree = FixtureTree::build(&[Node::Folder("aside")]).unwrap();
         let folder = tree.root().join("sb");
         generate(&notes("demo"), &folder, now()).unwrap();
-        fs::rename(folder.join("home/notes.txt"), tree.root().join("aside/notes.txt")).unwrap();
+        tree.rename("sb/home/notes.txt", "aside/notes.txt").unwrap();
         let grown = case_file(
             "demo",
             "[[case.file]]\npath = \"home/notes.txt\"\ntext = \"notes\"\n[[case.file]]\npath = \"home/new.txt\"\n",
@@ -279,5 +303,17 @@ mod positive {
         symlink(tree.root().join("real"), tree.root().join("via")).unwrap();
         generate(&notes("demo"), &tree.root().join("via/demo"), now()).unwrap();
         assert!(tree.root().join("real/demo").join(SANDBOX_MARKER).is_file());
+    }
+
+    #[test]
+    fn makes_a_fifo_never_opening_it() {
+        let tree = tree();
+        let folder = tree.root().join("sb");
+        let sandbox = case_file("demo", "[[case.fifo]]\npath = \"home/pipe\"\n");
+        let report = generate(&sandbox, &folder, now()).unwrap();
+        assert!(report.written.contains(&PathBuf::from("home/pipe")));
+        let meta = fs::symlink_metadata(folder.join("home/pipe")).unwrap();
+        assert!(meta.file_type().is_fifo());
+        assert_eq!(meta.mode() & 0o777, 0o644);
     }
 }

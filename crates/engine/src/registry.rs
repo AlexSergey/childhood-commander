@@ -60,7 +60,8 @@ impl Registry {
     }
 
     /// Refuses a second module of one id, texts with problems (`ModuleDescriptor::check_texts`), and a default key
-    /// already bound.
+    /// already bound: by the default keymap, an earlier module or an earlier key of this module (its own action's
+    /// included).
     pub fn register(&mut self, module: Box<dyn Module>) -> Result<(), RegistryError> {
         let descriptor = module.descriptor();
         let id = descriptor.id();
@@ -73,7 +74,7 @@ impl Registry {
             return Err(RegistryError::Texts { module: name, problems });
         }
         let mut taken: Vec<_> = self.keymap().into_iter().map(|binding| binding.chord).collect();
-        for chord in descriptor.actions().iter().filter_map(|action| action.default_key.clone()) {
+        for chord in descriptor.actions().iter().flat_map(|action| action.default_keys.iter().cloned()) {
             if taken.contains(&chord) {
                 return Err(RegistryError::KeyTaken { module: name, key: chord.key().to_owned() });
             }
@@ -120,11 +121,11 @@ impl Registry {
         Some((module, action))
     }
 
-    /// `default_keymap()` followed by every action's default key, in registration order.
+    /// `default_keymap()` followed by one binding per default key of every action, in registration order.
     pub fn keymap(&self) -> Vec<KeyBinding> {
-        let keys = self.modules().flat_map(|module| module.descriptor().actions()).filter_map(|action| {
-            let chord = action.default_key.clone()?;
-            Some(KeyBinding { chord, command: KeyCommand::RunAction { action: action.id.clone() } })
+        let keys = self.modules().flat_map(|module| module.descriptor().actions()).flat_map(|action| {
+            let command = KeyCommand::RunAction { action: action.id.clone() };
+            action.default_keys.iter().map(move |chord| KeyBinding { chord: chord.clone(), command: command.clone() })
         });
         default_keymap().into_iter().chain(keys).collect()
     }
@@ -136,7 +137,7 @@ impl Registry {
             .map(|action| ActionView {
                 id: action.id.clone(),
                 applies: action.applies,
-                key: action.default_key.clone(),
+                keys: action.default_keys.clone(),
                 name: Text::new(action.name_key()),
                 description: Text::new(action.description_key()),
             })
@@ -173,7 +174,13 @@ impl fmt::Debug for Registry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{TestModule, descriptor};
+    use crate::testing::{TestModule, descriptor, with_keys};
+
+    fn register_keys(registry: &mut Registry, action: &str, keys: &[&str]) -> Result<(), RegistryError> {
+        let module = action.split('.').next().unwrap_or_default();
+        let described = with_keys(&descriptor(module, &[(action, None)]), keys);
+        registry.register(Box::new(TestModule::new(described)))
+    }
 
     fn register(registry: &mut Registry, id: &str, actions: &[(&str, Option<&str>)]) -> Result<(), RegistryError> {
         registry.register(Box::new(TestModule::new(descriptor(id, actions))))
@@ -239,6 +246,21 @@ mod tests {
         }
 
         #[test]
+        fn a_key_bound_twice_by_one_action_is_refused() {
+            let mut registry = Registry::new().unwrap();
+            let error = register_keys(&mut registry, "demo.trash", &["F8", "F8"]).unwrap_err();
+            assert_eq!(error, RegistryError::KeyTaken { module: "demo".to_owned(), key: "F8".to_owned() });
+        }
+
+        #[test]
+        fn a_second_key_taken_by_the_keymap_is_refused() {
+            let mut registry = Registry::new().unwrap();
+            let error = register_keys(&mut registry, "demo.trash", &["F8", "Enter"]).unwrap_err();
+            assert_eq!(error, RegistryError::KeyTaken { module: "demo".to_owned(), key: "Enter".to_owned() });
+            assert_eq!(registry.keymap(), default_keymap());
+        }
+
+        #[test]
         fn a_refused_module_leaves_the_registry_unchanged() {
             let mut registry = Registry::new().unwrap();
             register(&mut registry, "first", &[("first.peek", Some("F3"))]).unwrap();
@@ -294,6 +316,29 @@ mod tests {
             let command = KeyCommand::RunAction { action: ActionId::parse("demo.peek").unwrap() };
             assert_eq!(keymap[defaults.len()].command, command);
             assert_eq!(keymap[defaults.len()].chord.key(), "F3");
+        }
+
+        #[test]
+        fn every_default_key_is_a_binding() {
+            let mut registry = Registry::new().unwrap();
+            register_keys(&mut registry, "demo.trash", &["F8", "Delete"]).unwrap();
+            let defaults = default_keymap();
+            let added = &registry.keymap()[defaults.len()..];
+            let keys: Vec<&str> = added.iter().map(|binding| binding.chord.key()).collect();
+            assert_eq!(keys, ["F8", "Delete"]);
+            let command = KeyCommand::RunAction { action: ActionId::parse("demo.trash").unwrap() };
+            assert!(added.iter().all(|binding| binding.command == command));
+        }
+
+        #[test]
+        fn the_action_view_lists_its_keys() {
+            let mut registry = Registry::new().unwrap();
+            register_keys(&mut registry, "demo.trash", &["F8", "Delete"]).unwrap();
+            register(&mut registry, "other", &[("other.peek", None)]).unwrap();
+            let actions = registry.actions();
+            let keys: Vec<Vec<&str>> =
+                actions.iter().map(|action| action.keys.iter().map(commander_core::KeyChord::key).collect()).collect();
+            assert_eq!(keys, [vec!["F8", "Delete"], vec![]]);
         }
 
         #[test]

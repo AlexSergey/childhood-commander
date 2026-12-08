@@ -97,7 +97,9 @@ fn save_with(folder: &DataFolder, settings: &StoredSettings, current: u32) -> Re
 fn keep_aside(folder: &DataFolder) -> Result<(), StoreError> {
     let from = folder.file(FILE).map_err(|_| StoreError::Io { kind: ErrorKind::InvalidInput })?;
     let to = folder.file(BROKEN_FILE).map_err(|_| StoreError::Io { kind: ErrorKind::InvalidInput })?;
-    fs::rename(from, to).map_err(|error| StoreError::Io { kind: error.kind() })
+    #[expect(clippy::disallowed_methods, reason = "the app's own data folder, never a user file")]
+    let moved = fs::rename(from, to);
+    moved.map_err(|error| StoreError::Io { kind: error.kind() })
 }
 
 #[cfg(test)]

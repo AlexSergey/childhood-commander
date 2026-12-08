@@ -11,6 +11,7 @@ import { modernKit } from './index';
 
 const names: readonly IconName[] = [
   'alert',
+  'check',
   'chevron-down',
   'chevron-left',
   'close',
@@ -18,6 +19,7 @@ const names: readonly IconName[] = [
   'folder',
   'gear',
   'link',
+  'minus',
   'parent',
   'search',
   'startup-disk',

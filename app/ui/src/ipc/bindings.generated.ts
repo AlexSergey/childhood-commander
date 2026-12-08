@@ -79,7 +79,7 @@ export type TextKey = string;
 /**
  * A typed argument of a `Text`.
  */
-export type TextArg = { "kind": "count", "value": number } | { "kind": "size", "value": ByteSize } | { "kind": "date", "value": Timestamp } | { "kind": "path", "value": string } | { "kind": "text", "value": string };
+export type TextArg = { "kind": "count", "value": number } | { "kind": "size", "value": ByteSize } | { "kind": "date", "value": Timestamp } | { "kind": "path", "value": string } | { "kind": "text", "value": string } | { "kind": "list", "value": Array<Text> };
 
 /**
  * What the core says instead of prose: a key and its typed arguments, in key order.
@@ -424,6 +424,19 @@ export type Newer = "existing" | "incoming" | "same";
 export type Why = "locked" | "read-only" | "not-owner";
 
 /**
+ * An item the destination cannot take, with the reason naming it.
+ */
+export type RefusedView = { 
+/**
+ * The item's name.
+ */
+name: string, 
+/**
+ * Why the destination refuses it.
+ */
+reason: Text, };
+
+/**
  * What the question is about, drawn by every kit; the facts are data, the wording is the core's texts.
  */
 export type QuestionBody = { "kind": "delete", 
@@ -466,7 +479,19 @@ names: Array<string>,
 /**
  * "and {count} more" when names were left out; `None` when every name is listed.
  */
-more: Text | null, } | { "kind": "error", 
+more: Text | null, 
+/**
+ * The first items the destination cannot take, at most `FIRST_NAMES`, each with its reason.
+ */
+refused: Array<RefusedView>, 
+/**
+ * "and {count} more that cannot be written there" when refused items were left out.
+ */
+moreRefused: Text | null, 
+/**
+ * Lines under the names (the conflicts, the space), in order.
+ */
+notes: Array<Text>, } | { "kind": "error", 
 /**
  * The item's path.
  */
@@ -706,9 +731,23 @@ title: Text,
 body: ViewBody, };
 
 /**
+ * What an operation or an act is.
+ */
+export type OperationKind = "make-folder" | "make-file" | "copy" | "move" | "rename" | "copy-as" | "trash" | "delete-permanently";
+
+/**
+ * What a running operation is doing.
+ */
+export type Phase = "planning" | "confirming" | "acting" | "verifying";
+
+/**
  * How far a running operation is; a total is `None` while it is not known.
  */
 export type OperationProgress = { 
+/**
+ * What the operation is doing now.
+ */
+phase: Phase, 
 /**
  * Items finished so far.
  */
@@ -724,10 +763,36 @@ bytesDone: ByteSize,
 /**
  * Bytes to handle, when known.
  */
-bytesTotal: ByteSize | null, };
+bytesTotal: ByteSize | null, 
+/**
+ * The item being handled, its display name.
+ */
+current: string | null, 
+/**
+ * Filled by the engine from its clock and the bytes per second so far; `None` until a second has passed.
+ */
+secondsLeft: number | null, };
 
 /**
- * What was done; `failures` holds the core's text for each item that failed, in order.
+ * What became of an item a report line is about.
+ */
+export type LineKind = "failed" | "skipped" | "refused" | "kept-partly" | "deleted-permanently";
+
+/**
+ * One line of a report: what became of one item, in the core's words.
+ */
+export type ReportLine = { 
+/**
+ * What kind of line it is.
+ */
+kind: LineKind, 
+/**
+ * What happened, naming the item.
+ */
+text: Text, };
+
+/**
+ * What was done.
  */
 export type OperationReport = { 
 /**
@@ -735,9 +800,13 @@ export type OperationReport = {
  */
 itemsDone: number, 
 /**
- * One text per failed item, in order.
+ * Bytes handled.
  */
-failures: Array<Text>, 
+bytesDone: ByteSize, 
+/**
+ * One line per item that failed, was skipped, was refused by the destination, or kept its metadata in part.
+ */
+lines: Array<ReportLine>, 
 /**
  * Checked and logged, nothing done: a development build outside a sandbox.
  */
@@ -767,6 +836,27 @@ report: OperationReport, } | { "kind": "refused",
  * Why it did not start.
  */
 reason: Text, };
+
+/**
+ * The running operation, as a UI that connects mid-run draws it.
+ */
+export type OperationView = { 
+/**
+ * The operation.
+ */
+id: OperationId, 
+/**
+ * What it is.
+ */
+kind: OperationKind, 
+/**
+ * Its title, in the core's words.
+ */
+title: Text, 
+/**
+ * The last progress sent; `None` right after the start.
+ */
+progress: OperationProgress | null, };
 
 /**
  * What a setting holds.
@@ -1002,9 +1092,9 @@ id: ActionId,
  */
 applies: Applies, 
 /**
- * The key bound to it, if any.
+ * The keys bound to it, in order; empty when none.
  */
-key: KeyChord | null, 
+keys: Array<KeyChord>, 
 /**
  * Its name.
  */
@@ -1053,7 +1143,11 @@ theme: string,
 /**
  * The question shown now, if any.
  */
-question: QuestionView | null, };
+question: QuestionView | null, 
+/**
+ * The operation running now, if any.
+ */
+operation: OperationView | null, };
 
 /**
  * Everything that goes up, through one channel.
@@ -1106,7 +1200,19 @@ action: ActionId,
 /**
  * Why, in the core's words.
  */
-reason: Text, } | { "type": "operation-progress", 
+reason: Text, } | { "type": "operation-started", 
+/**
+ * The operation.
+ */
+operation: OperationId, 
+/**
+ * What it is.
+ */
+kind: OperationKind, 
+/**
+ * Its title while it runs, in the core's words.
+ */
+title: Text, } | { "type": "operation-progress", 
 /**
  * The operation.
  */
@@ -1122,7 +1228,11 @@ operation: OperationId,
 /**
  * How it ended.
  */
-outcome: OperationOutcome, } | { "type": "setting-changed", 
+outcome: OperationOutcome, 
+/**
+ * How it ended, in one sentence of the core's.
+ */
+summary: Text, } | { "type": "setting-changed", 
 /**
  * The setting's key.
  */

@@ -1,5 +1,6 @@
 //! A panel's listing: one thread per listing, a new one cancels the old.
 
+use std::ffi::OsString;
 use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
@@ -22,10 +23,16 @@ pub(crate) enum Arrival {
     /// A command went up from the folder `left`: the cursor lands on it.
     Up {
         /// The name of the folder that was left.
-        left: String,
+        left: OsString,
     },
     /// The panel's zone is gone and the panel is moved home.
     ZoneGone,
+    /// An operation's end lists the folder again: the cursor stays on its entry's name (unless the operation names one
+    /// to land on), and the selection is kept by name when `keep_selection` (a run that did not complete).
+    Refreshed {
+        /// Keep the selected entries that are still there.
+        keep_selection: bool,
+    },
 }
 
 /// Cancels the panel's running listing, shows the panel `Loading` and lists `location` on a thread; the result is
@@ -67,7 +74,7 @@ pub(crate) fn prepare_listing(
     } else {
         let kept = shown.window().count;
         *shown = match arrival {
-            Arrival::Opened => Panel::loading(location.clone(), root),
+            Arrival::Opened | Arrival::Refreshed { .. } => Panel::loading(location.clone(), root),
             Arrival::Up { left } => {
                 let mut loading = Panel::loading(location.clone(), root);
                 loading.land_on(left);

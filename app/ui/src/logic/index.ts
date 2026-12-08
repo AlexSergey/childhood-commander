@@ -5,6 +5,7 @@ export { useKeymap } from './use-keymap';
 export { useModuleViews } from './use-module-views';
 export { useNotice } from './use-notice';
 export { useOperation } from './use-operation';
+export { useOutcome } from './use-outcome';
 export { usePanel } from './use-panel';
 export { useQuestion } from './use-question';
 export { useSettingsModel } from './use-settings';

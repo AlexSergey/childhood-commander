@@ -35,7 +35,7 @@ mod tests {
 
     fn demo_module(translation: Option<&'static str>) -> Box<TestModule> {
         let id = ActionId::parse("demo.peek").unwrap();
-        let actions = vec![ActionDescriptor { id, applies: Applies::Anywhere, default_key: None }];
+        let actions = vec![ActionDescriptor { id, applies: Applies::Anywhere, default_keys: Vec::new() }];
         let locales = match translation {
             Some(json) => Locales::new(ENGLISH).with(ru(), json),
             None => Locales::new(ENGLISH),

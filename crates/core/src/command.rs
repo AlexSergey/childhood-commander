@@ -4,10 +4,11 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::confirmations::AlwaysAskedView;
-use crate::ids::{ActionId, PanelId};
+use crate::ids::{ActionId, OperationId, PanelId};
 use crate::keymap::{KeyBinding, KeyChord};
 use crate::locale::Locale;
 use crate::module::Applies;
+use crate::operation::{OperationKind, OperationProgress};
 use crate::panel::PanelView;
 use crate::question::QuestionView;
 use crate::settings::{SettingKind, SettingValue};
@@ -40,6 +41,22 @@ pub struct Snapshot {
     pub theme: String,
     /// The question shown now, if any.
     pub question: Option<QuestionView>,
+    /// The operation running now, if any.
+    pub operation: Option<OperationView>,
+}
+
+/// The running operation, as a UI that connects mid-run draws it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationView {
+    /// The operation.
+    pub id: OperationId,
+    /// What it is.
+    pub kind: OperationKind,
+    /// Its title, in the core's words.
+    pub title: Text,
+    /// The last progress sent; `None` right after the start.
+    pub progress: Option<OperationProgress>,
 }
 
 /// An action as the action bar shows it.
@@ -50,8 +67,8 @@ pub struct ActionView {
     pub id: ActionId,
     /// Where it applies.
     pub applies: Applies,
-    /// The key bound to it, if any.
-    pub key: Option<KeyChord>,
+    /// The keys bound to it, in order; empty when none.
+    pub keys: Vec<KeyChord>,
     /// Its name.
     pub name: Text,
     /// Its description.
@@ -272,9 +289,11 @@ mod tests {
                 locale: Locale::parse("en").unwrap(),
                 theme: "classic".to_owned(),
                 question: None,
+                operation: None,
             };
             let json = serde_json::to_value(&snapshot).unwrap();
             assert!(json["question"].is_null());
+            assert!(json["operation"].is_null());
             assert_eq!(json["active"], "left");
             assert_eq!(json["left"]["zone"], 1);
             assert_eq!(json["theme"], "classic");

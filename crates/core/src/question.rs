@@ -7,7 +7,10 @@ use ts_rs::TS;
 use crate::answer::{Answer, AnswerKey, ForAll, cancel_answer};
 use crate::confirmations::Confirmation;
 use crate::conflict::{ItemFacts, Newer};
-use crate::form::{AnswerError, Field, FieldAnswer, FieldProblem, FieldView, Reply, Values, check_values};
+use crate::form::{
+    AnswerError, Field, FieldAnswer, FieldId, FieldKind, FieldProblem, FieldView, Reply, Selection, TextRule, Values,
+    check_values,
+};
 use crate::ids::QuestionId;
 use crate::operation::DeleteMode;
 use crate::run_policies::Why;
@@ -15,9 +18,11 @@ use crate::size::ByteSize;
 use crate::text::{Text, TextArg};
 use crate::texts::{
     ANSWER_COPY_KEY, ANSWER_COPY_LABEL, ANSWER_DELETE_KEY, ANSWER_DELETE_LABEL, ANSWER_MOVE_KEY, ANSWER_MOVE_LABEL,
-    ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, QUESTION_COPY_TITLE, QUESTION_DELETE_DANGER, QUESTION_DELETE_TITLE,
-    QUESTION_DROP_COPY_TITLE, QUESTION_DROP_MOVE_TITLE, QUESTION_MORE_NAMES, QUESTION_MOVE_TITLE, QUESTION_SIZE,
-    QUESTION_TRASH_TITLE, core_text,
+    ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, FIELD_DESTINATION_LABEL, FIELD_ONLY_HINT, FIELD_ONLY_LABEL,
+    FIELD_VERIFY_LABEL, QUESTION_COPY_TITLE, QUESTION_DELETE_DANGER, QUESTION_DELETE_TITLE, QUESTION_DROP_COPY_TITLE,
+    QUESTION_DROP_MOVE_TITLE, QUESTION_MORE_NAMES, QUESTION_MOVE_TITLE, QUESTION_NO_TRASH_DANGER,
+    QUESTION_NO_TRASH_MESSAGE, QUESTION_NO_TRASH_TITLE, QUESTION_SIZE, QUESTION_TRANSFER_CONFLICTS,
+    QUESTION_TRANSFER_MORE_REFUSED, QUESTION_TRANSFER_SPACE, QUESTION_TRASH_TITLE, core_text,
 };
 use crate::view::Tone;
 
@@ -40,7 +45,7 @@ pub enum Transfer {
 
 /// What the question is about, drawn by every kit; the facts are data, the wording is the core's texts.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(tag = "kind", rename_all = "kebab-case")]
+#[serde(tag = "kind", rename_all = "kebab-case", rename_all_fields = "camelCase")]
 pub enum QuestionBody {
     /// Before a delete: the count, the total size when known and the first names.
     Delete {
@@ -56,7 +61,8 @@ pub enum QuestionBody {
         /// "and {count} more" when names were left out; `None` when every name is listed.
         more: Option<Text>,
     },
-    /// Before a copy or a move: the same facts; the destination is a field.
+    /// Before a copy or a move: the same facts, the items the destination refuses and the notes; the destination is
+    /// a field.
     Transfer {
         /// Which of the four.
         transfer: Transfer,
@@ -69,6 +75,12 @@ pub enum QuestionBody {
         names: Vec<String>,
         /// "and {count} more" when names were left out; `None` when every name is listed.
         more: Option<Text>,
+        /// The first items the destination cannot take, at most `FIRST_NAMES`, each with its reason.
+        refused: Vec<RefusedView>,
+        /// "and {count} more that cannot be written there" when refused items were left out.
+        more_refused: Option<Text>,
+        /// Lines under the names (the conflicts, the space), in order.
+        notes: Vec<Text>,
     },
     /// A failure on one item: its path and the reason in the core's words.
     Error {
@@ -95,6 +107,25 @@ pub enum QuestionBody {
     },
     /// Only the fields.
     Form,
+}
+
+/// An item the destination cannot take, with the reason naming it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct RefusedView {
+    /// The item's name.
+    pub name: String,
+    /// Why the destination refuses it.
+    pub reason: Text,
+}
+
+/// What the executor found before a copy or a move, said in its question.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TransferFacts {
+    /// The items the destination refuses, every one; the question lists the first `FIRST_NAMES`.
+    pub refused: Vec<RefusedView>,
+    /// The notes (`conflicts_note`, `space_note`), in order.
+    pub notes: Vec<Text>,
 }
 
 /// What a question is made of.
@@ -334,7 +365,7 @@ pub struct QuestionView {
 }
 
 /// The first `FIRST_NAMES` names and "and {count} more" for the rest.
-fn first_names(count: u64, mut names: Vec<String>) -> (Vec<String>, Option<Text>) {
+pub(crate) fn first_names(count: u64, mut names: Vec<String>) -> (Vec<String>, Option<Text>) {
     names.truncate(FIRST_NAMES);
     let left_out = count.saturating_sub(names.len() as u64);
     let more = (left_out > 0).then(|| core_text(QUESTION_MORE_NAMES).with("count", TextArg::Count(left_out)));
@@ -383,13 +414,16 @@ pub fn delete_question(mode: DeleteMode, count: u64, size: Option<ByteSize>, nam
 }
 
 /// Before a copy or a move: as `delete_question` for the names, `more` and the size; the answers are Confirm (Copy for
-/// a copy and a drop copy, Move for the others) and Cancel, the default Confirm; the fields as given (the destination).
+/// a copy and a drop copy, Move for the others) and Cancel, the default Confirm; the fields as given
+/// (`transfer_fields`). The facts' refused items are cut to the first `FIRST_NAMES`, the rest said by `more_refused`;
+/// the notes are kept as given.
 pub fn transfer_question(
     transfer: Transfer,
     count: u64,
     size: Option<ByteSize>,
     names: Vec<String>,
     fields: Vec<Field>,
+    facts: TransferFacts,
 ) -> Result<Question, QuestionError> {
     let (title, label, letter) = match transfer {
         Transfer::Copy => (QUESTION_COPY_TITLE, ANSWER_COPY_LABEL, ANSWER_COPY_KEY),
@@ -398,6 +432,11 @@ pub fn transfer_question(
         Transfer::DropMove => (QUESTION_DROP_MOVE_TITLE, ANSWER_MOVE_LABEL, ANSWER_MOVE_KEY),
     };
     let (kept, left_out) = first_names(count, names);
+    let mut refused = facts.refused;
+    let refused_out = refused.len().saturating_sub(FIRST_NAMES) as u64;
+    refused.truncate(FIRST_NAMES);
+    let more_refused =
+        (refused_out > 0).then(|| core_text(QUESTION_TRANSFER_MORE_REFUSED).with("count", TextArg::Count(refused_out)));
     let confirm = Answer {
         key: AnswerKey::Confirm,
         label: core_text(label),
@@ -405,7 +444,16 @@ pub fn transfer_question(
         tone: Tone::Normal,
     };
     Question::new(QuestionParts {
-        body: QuestionBody::Transfer { transfer, count, size, names: kept, more: left_out },
+        body: QuestionBody::Transfer {
+            transfer,
+            count,
+            size,
+            names: kept,
+            more: left_out,
+            refused,
+            more_refused,
+            notes: facts.notes,
+        },
         title: core_text(title).with("count", TextArg::Count(count)),
         message: size.map(|size| core_text(QUESTION_SIZE).with("size", TextArg::Size(size))),
         danger: None,
@@ -414,6 +462,74 @@ pub fn transfer_question(
         for_all: None,
         fields,
     })
+}
+
+/// The fields of the transfer dialog, worded by the core: `destination` (text, required, the caret at the end),
+/// `only` (text, a name pattern, `*` selected whole, with its hint) and `verify` (a check box, off).
+pub fn transfer_fields(destination: &str) -> Vec<Field> {
+    vec![
+        Field {
+            id: FieldId::core("destination"),
+            label: core_text(FIELD_DESTINATION_LABEL),
+            hint: None,
+            kind: FieldKind::Text {
+                value: destination.to_owned(),
+                placeholder: None,
+                select: Selection::End,
+                rule: TextRule::Required,
+            },
+        },
+        Field {
+            id: FieldId::core("only"),
+            label: core_text(FIELD_ONLY_LABEL),
+            hint: Some(core_text(FIELD_ONLY_HINT)),
+            kind: FieldKind::Text {
+                value: "*".to_owned(),
+                placeholder: None,
+                select: Selection::All,
+                rule: TextRule::Pattern,
+            },
+        },
+        Field {
+            id: FieldId::core("verify"),
+            label: core_text(FIELD_VERIFY_LABEL),
+            hint: None,
+            kind: FieldKind::Check { on: false },
+        },
+    ]
+}
+
+/// When the Trash cannot take items: a permanent delete's question (the names cut as for a delete) with its own
+/// title, `detail` as the message and the danger said in words; the only destructive answer is the permanent delete,
+/// the default Cancel. Always asked (`PermanentDelete`).
+pub fn no_trash_question(count: u64, size: Option<ByteSize>, names: Vec<String>, detail: &str) -> Question {
+    let (kept, left_out) = first_names(count, names);
+    let confirm = Answer {
+        key: AnswerKey::Confirm,
+        label: core_text(ANSWER_DELETE_LABEL),
+        letter: Some(core_text(ANSWER_DELETE_KEY)),
+        tone: Tone::Danger,
+    };
+    Question::built(QuestionParts {
+        body: QuestionBody::Delete { mode: DeleteMode::Permanent, count, size, names: kept, more: left_out },
+        title: core_text(QUESTION_NO_TRASH_TITLE).with("count", TextArg::Count(count)),
+        message: Some(core_text(QUESTION_NO_TRASH_MESSAGE).with("detail", TextArg::Text(detail.to_owned()))),
+        danger: Some(core_text(QUESTION_NO_TRASH_DANGER)),
+        answers: vec![confirm, cancel_answer()],
+        default: AnswerKey::Cancel,
+        for_all: None,
+        fields: Vec::new(),
+    })
+}
+
+/// The transfer's note on the items already at the destination: `core.question.transfer.conflicts`, `count`.
+pub fn conflicts_note(count: u64) -> Text {
+    core_text(QUESTION_TRANSFER_CONFLICTS).with("count", TextArg::Count(count))
+}
+
+/// The transfer's note on the space: `core.question.transfer.space`, `needed` and `free` as sizes.
+pub fn space_note(needed: ByteSize, free: ByteSize) -> Text {
+    core_text(QUESTION_TRANSFER_SPACE).with("needed", TextArg::Size(needed)).with("free", TextArg::Size(free))
 }
 
 #[cfg(test)]

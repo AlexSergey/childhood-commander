@@ -576,8 +576,8 @@ pub enum OperationError { …, Refused { reason: Text } }    // + never started;
 | `core.operation.refused.unreadable`      | {path} could not be checked; nothing was done.                |
 | `core.operation.refused.sandbox-marker`  | The sandbox's marker is missing or damaged; nothing was done. |
 
-Nothing draws an operation's outcome yet (deferred [Showing an operation's outcome in the
-UI](../../deferred/operation-outcome-in-ui.md), due at plan 005); that item gains the line "a report with `dryRun`
+Nothing draws an operation's outcome yet (deferred "Showing an operation's outcome in the
+UI", due at plan 005, done by its step 04/02); that item gains the line "a report with `dryRun`
 ends with `core.operation.dry-run`", which makes decision 1's "the report in the window ends 'a dry run'" true when it
 is drawn. Every `OperationReport { … }` of the engine, `commander-testing` and the tests gains `dry_run: false`; the
 bindings are regenerated and the UI's fixtures follow.
@@ -976,7 +976,7 @@ Made with the section "Implementation" (2026-12-07):
     meets when starting a sandbox by a link; `dev:sandbox` passes the canonical path.
 12. **`OperationReport.dryRun` and `OperationError::Refused` are added now** (one IPC change), so decision 1's "the
     report ends 'a dry run'" is carried by the core; drawing it stays with the deferred
-    [operation outcome](../../deferred/operation-outcome-in-ui.md), due at plan 005. Cost if wrong: the field moves to
+    operation outcome (deferred), due at plan 005. Cost if wrong: the field moves to
     plan 005.
 13. **The dry run's log folder is found at compile time** (`CARGO_MANIFEST_DIR`, debug builds only), not from a second
     variable; a log that cannot be made is told on stderr and the dry run goes on without it. Cost if wrong: a

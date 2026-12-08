@@ -1,10 +1,15 @@
 //! Operations as data and their port: a module describes what it wants, the engine hands it to `Operations`.
 
+use std::ffi::OsString;
+use std::path::PathBuf;
+
 use serde::Serialize;
 use ts_rs::TS;
 
 use crate::cancel::CancelToken;
+use crate::destination::Destination;
 use crate::location::Location;
+use crate::name_pattern::NamePattern;
 use crate::questions::Questions;
 use crate::size::ByteSize;
 use crate::text::Text;
@@ -20,19 +25,30 @@ pub enum Operation {
         /// The name of the new folder.
         name: String,
     },
-    /// Copy `items` into the folder `to`.
+    /// Create an empty file named `name` inside `parent`.
+    MakeFile {
+        /// The folder to create it in.
+        parent: Location,
+        /// The name of the new file.
+        name: String,
+    },
+    /// Copy `items` to `to`.
     Copy {
         /// What to copy.
         items: Vec<Location>,
-        /// The destination folder.
-        to: Location,
+        /// Into a folder, or one item under a new name.
+        to: Destination,
+        /// Which names to take, and whether to verify.
+        options: CopyOptions,
     },
-    /// Move `items` into the folder `to`.
+    /// Move `items` to `to`.
     Move {
         /// What to move.
         items: Vec<Location>,
-        /// The destination folder.
-        to: Location,
+        /// Into a folder, or one item under a new name.
+        to: Destination,
+        /// Which names to take, and whether to verify.
+        options: CopyOptions,
     },
     /// Delete `items` the way `mode` says.
     Delete {
@@ -48,11 +64,60 @@ impl Operation {
     /// check.
     pub fn locations(&self) -> Vec<&Location> {
         match self {
-            Self::MakeFolder { parent, .. } => vec![parent],
-            Self::Copy { items, to } | Self::Move { items, to } => items.iter().chain(std::iter::once(to)).collect(),
+            Self::MakeFolder { parent, .. } | Self::MakeFile { parent, .. } => vec![parent],
+            Self::Copy { items, to, .. } | Self::Move { items, to, .. } => {
+                items.iter().chain(std::iter::once(to.folder())).collect()
+            }
             Self::Delete { items, .. } => items.iter().collect(),
         }
     }
+
+    /// What the operation is, a rename or a copy under a new name by its destination, a delete by its mode.
+    pub fn kind(&self) -> OperationKind {
+        match self {
+            Self::MakeFolder { .. } => OperationKind::MakeFolder,
+            Self::MakeFile { .. } => OperationKind::MakeFile,
+            Self::Copy { to: Destination::Into(_), .. } => OperationKind::Copy,
+            Self::Copy { to: Destination::As { .. }, .. } => OperationKind::CopyAs,
+            Self::Move { items, to, .. } if matches!(items.as_slice(), [item] if to.is_rename_of(item)) => {
+                OperationKind::Rename
+            }
+            Self::Move { .. } => OperationKind::Move,
+            Self::Delete { mode: DeleteMode::Trash, .. } => OperationKind::Trash,
+            Self::Delete { mode: DeleteMode::Permanent, .. } => OperationKind::DeletePermanently,
+        }
+    }
+}
+
+/// The options of a copy or a move across volumes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CopyOptions {
+    /// Only the names this mask takes; none takes all.
+    pub only: Option<NamePattern>,
+    /// Read every written file back and compare.
+    pub verify: bool,
+}
+
+/// What an operation or an act is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum OperationKind {
+    /// Make a folder.
+    MakeFolder,
+    /// Make an empty file.
+    MakeFile,
+    /// Copy.
+    Copy,
+    /// Move.
+    Move,
+    /// Rename: a move of one item under a new name in its own folder.
+    Rename,
+    /// Copy one item under a new name.
+    CopyAs,
+    /// Move to the Trash.
+    Trash,
+    /// Delete for good.
+    DeletePermanently,
 }
 
 /// The Trash by default; a permanent delete is a separate, explicit choice.
@@ -92,9 +157,11 @@ impl ProgressSink for Vec<OperationProgress> {
 }
 
 /// How far a running operation is; a total is `None` while it is not known.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct OperationProgress {
+    /// What the operation is doing now.
+    pub phase: Phase,
     /// Items finished so far.
     #[ts(type = "number")]
     pub items_done: u64,
@@ -105,19 +172,75 @@ pub struct OperationProgress {
     pub bytes_done: ByteSize,
     /// Bytes to handle, when known.
     pub bytes_total: Option<ByteSize>,
+    /// The item being handled, its display name.
+    pub current: Option<String>,
+    /// Filled by the engine from its clock and the bytes per second so far; `None` until a second has passed.
+    #[ts(type = "number | null")]
+    pub seconds_left: Option<u64>,
 }
 
-/// What was done; `failures` holds the core's text for each item that failed, in order.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+/// What a running operation is doing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum Phase {
+    /// Walking the items and checking the destination.
+    Planning,
+    /// Waiting for the user's answer before the first act.
+    Confirming,
+    /// Acting item by item.
+    Acting,
+    /// Reading the written files back.
+    Verifying,
+}
+
+/// What was done.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct OperationReport {
     /// Items finished without a failure.
     #[ts(type = "number")]
     pub items_done: u64,
-    /// One text per failed item, in order.
-    pub failures: Vec<Text>,
+    /// Bytes handled.
+    pub bytes_done: ByteSize,
+    /// One line per item that failed, was skipped, was refused by the destination, or kept its metadata in part.
+    pub lines: Vec<ReportLine>,
     /// Checked and logged, nothing done: a development build outside a sandbox.
     pub dry_run: bool,
+    /// The name the panel puts its cursor on after the run (a new item, a renamed one, a copy under a new name);
+    /// never sent.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub land_on: Option<OsString>,
+    /// The folder actually written when the user typed another destination than the proposed one; never sent.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub written_to: Option<PathBuf>,
+}
+
+/// One line of a report: what became of one item, in the core's words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportLine {
+    /// What kind of line it is.
+    pub kind: LineKind,
+    /// What happened, naming the item.
+    pub text: Text,
+}
+
+/// What became of an item a report line is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum LineKind {
+    /// It failed.
+    Failed,
+    /// It was skipped.
+    Skipped,
+    /// The destination or the guard refused it.
+    Refused,
+    /// It was done, without some of its metadata.
+    KeptPartly,
+    /// A delete to the Trash removed it permanently instead, after the user confirmed the no-Trash question.
+    DeletedPermanently,
 }
 
 /// Why a run did not finish.
@@ -137,8 +260,8 @@ pub enum OperationError {
     Failed {
         /// Why it stopped.
         reason: Text,
-        /// What was done before it stopped.
-        report: OperationReport,
+        /// What was done before it stopped; boxed, so a `Result` of a run stays small.
+        report: Box<OperationReport>,
     },
     /// Never started: a path was refused before anything was done.
     #[error("the operation was refused")]
@@ -181,7 +304,7 @@ impl From<Result<OperationReport, OperationError>> for OperationOutcome {
         match result {
             Ok(report) => Self::Done { report },
             Err(OperationError::Cancelled { report }) => Self::Cancelled { report },
-            Err(OperationError::Failed { reason, report }) => Self::Failed { reason, report },
+            Err(OperationError::Failed { reason, report }) => Self::Failed { reason, report: *report },
             Err(OperationError::Refused { reason }) => Self::Refused { reason },
             Err(OperationError::Unavailable) => {
                 Self::Refused { reason: texts::core_text(texts::OPERATION_UNAVAILABLE) }
@@ -203,7 +326,7 @@ mod tests {
     }
 
     fn report(items_done: u64) -> OperationReport {
-        OperationReport { items_done, failures: Vec::new(), dry_run: false }
+        OperationReport { items_done, ..OperationReport::default() }
     }
 
     fn reason() -> Text {
@@ -231,17 +354,53 @@ mod tests {
             _: &dyn Questions,
         ) -> Result<OperationReport, OperationError> {
             progress.progress(OperationProgress {
+                phase: Phase::Acting,
                 items_done: 1,
                 items_total: Some(2),
                 bytes_done: ByteSize::new(10),
                 bytes_total: None,
+                current: None,
+                seconds_left: None,
             });
             self.0.clone()
         }
     }
 
+    fn copy_into(items: Vec<Location>, to: &str) -> Operation {
+        Operation::Copy { items, to: Destination::Into(at(to)), options: CopyOptions::default() }
+    }
+
+    fn move_into(items: Vec<Location>, to: &str) -> Operation {
+        Operation::Move { items, to: Destination::Into(at(to)), options: CopyOptions::default() }
+    }
+
     mod negative {
         use super::*;
+
+        #[test]
+        fn a_report_never_sends_land_on() {
+            let report = OperationReport {
+                land_on: Some(OsString::from("new")),
+                written_to: Some(PathBuf::from("/typed")),
+                ..OperationReport::default()
+            };
+            let json = serde_json::to_value(report).unwrap();
+            assert_eq!(json, serde_json::json!({ "itemsDone": 0, "bytesDone": 0, "lines": [], "dryRun": false }));
+        }
+
+        #[test]
+        fn an_as_destination_takes_one_item() {
+            let to = Destination::As { folder: at("/h"), name: "n".into() };
+            let two = Operation::Move { items: vec![at("/h/a"), at("/h/b")], to, options: CopyOptions::default() };
+            assert_eq!(two.kind(), OperationKind::Move);
+        }
+
+        #[test]
+        fn a_move_as_in_another_folder_is_a_move() {
+            let to = Destination::As { folder: at("/other"), name: "n".into() };
+            let moved = Operation::Move { items: vec![at("/h/a")], to, options: CopyOptions::default() };
+            assert_eq!(moved.kind(), OperationKind::Move);
+        }
 
         #[test]
         fn an_unavailable_operation_is_refused_with_its_text() {
@@ -264,7 +423,7 @@ mod tests {
 
         #[test]
         fn a_failed_run_keeps_its_reason_and_report() {
-            let error = OperationError::Failed { reason: reason(), report: report(2) };
+            let error = OperationError::Failed { reason: reason(), report: Box::new(report(2)) };
             assert_eq!(
                 OperationOutcome::from(Err(error)),
                 OperationOutcome::Failed { reason: reason(), report: report(2) }
@@ -282,15 +441,59 @@ mod tests {
         }
 
         #[test]
-        fn a_copy_lists_every_source_then_the_destination() {
-            let copy = Operation::Copy { items: vec![at("/a"), at("/b")], to: at("/to") };
+        fn a_copy_lists_its_sources_then_the_destinations_folder() {
+            let copy = copy_into(vec![at("/a"), at("/b")], "/to");
             assert_eq!(copy.locations(), vec![&at("/a"), &at("/b"), &at("/to")]);
         }
 
         #[test]
-        fn a_move_lists_every_source_then_the_destination() {
-            let relocate = Operation::Move { items: vec![at("/a"), at("/b")], to: at("/to") };
+        fn a_move_lists_its_sources_then_the_destinations_folder() {
+            let relocate = Operation::Move {
+                items: vec![at("/a"), at("/b")],
+                to: Destination::Into(at("/to")),
+                options: CopyOptions::default(),
+            };
             assert_eq!(relocate.locations(), vec![&at("/a"), &at("/b"), &at("/to")]);
+        }
+
+        #[test]
+        fn make_file_lists_its_parent() {
+            let make = Operation::MakeFile { parent: at("/p"), name: "x".to_owned() };
+            assert_eq!(make.locations(), vec![&at("/p")]);
+        }
+
+        #[test]
+        fn kind_names_rename_and_copy_as() {
+            let to = Destination::As { folder: at("/h"), name: "n".into() };
+            let rename = Operation::Move { items: vec![at("/h/a")], to: to.clone(), options: CopyOptions::default() };
+            let copy_as = Operation::Copy { items: vec![at("/h/a")], to, options: CopyOptions::default() };
+            assert_eq!(rename.kind(), OperationKind::Rename);
+            assert_eq!(copy_as.kind(), OperationKind::CopyAs);
+        }
+
+        #[test]
+        fn kind_names_every_shape() {
+            let kind = |operation: Operation| operation.kind();
+            let delete = |mode| Operation::Delete { items: vec![at("/h/a")], mode };
+            assert_eq!(kind(Operation::MakeFolder { parent: at("/h"), name: "n".into() }), OperationKind::MakeFolder);
+            assert_eq!(kind(Operation::MakeFile { parent: at("/h"), name: "n".into() }), OperationKind::MakeFile);
+            assert_eq!(kind(copy_into(vec![at("/h/a")], "/d")), OperationKind::Copy);
+            assert_eq!(kind(move_into(vec![at("/h/a")], "/d")), OperationKind::Move);
+            assert_eq!(kind(delete(DeleteMode::Trash)), OperationKind::Trash);
+            assert_eq!(kind(delete(DeleteMode::Permanent)), OperationKind::DeletePermanently);
+            let to = Destination::As { folder: at("/h"), name: "n".into() };
+            let options = CopyOptions::default();
+            assert_eq!(
+                kind(Operation::Move { items: vec![at("/h/a")], to: to.clone(), options: options.clone() }),
+                OperationKind::Rename
+            );
+            assert_eq!(kind(Operation::Copy { items: vec![at("/h/a")], to, options }), OperationKind::CopyAs);
+        }
+
+        #[test]
+        fn an_operation_kind_serializes_kebab_case() {
+            assert_eq!(serde_json::to_string(&OperationKind::CopyAs).unwrap(), "\"copy-as\"");
+            assert_eq!(serde_json::to_string(&OperationKind::DeletePermanently).unwrap(), "\"delete-permanently\"");
         }
 
         #[test]
@@ -317,10 +520,17 @@ mod tests {
 
         #[test]
         fn outcome_serializes_tagged_kebab() {
-            let json = serde_json::to_value(OperationOutcome::Done { report: report(4) }).unwrap();
+            let line = ReportLine { kind: LineKind::KeptPartly, text: reason() };
+            let done = OperationReport { lines: vec![line], bytes_done: ByteSize::new(7), ..report(4) };
+            let json = serde_json::to_value(OperationOutcome::Done { report: done }).unwrap();
             assert_eq!(
                 json,
-                serde_json::json!({ "kind": "done", "report": { "itemsDone": 4, "failures": [], "dryRun": false } })
+                serde_json::json!({ "kind": "done", "report": {
+                    "itemsDone": 4,
+                    "bytesDone": 7,
+                    "lines": [{ "kind": "kept-partly", "text": { "key": "core.operation.disk-full", "args": {} } }],
+                    "dryRun": false,
+                } })
             );
             let refused = serde_json::to_value(OperationOutcome::Refused { reason: reason() }).unwrap();
             assert_eq!(refused["kind"], "refused");
@@ -328,9 +538,39 @@ mod tests {
 
         #[test]
         fn a_report_serializes_dry_run_as_camel_case() {
-            let report = OperationReport { items_done: 0, failures: Vec::new(), dry_run: true };
+            let line = ReportLine { kind: LineKind::Refused, text: reason() };
+            let report = OperationReport { lines: vec![line], dry_run: true, ..OperationReport::default() };
             let json = serde_json::to_value(report).unwrap();
-            assert_eq!(json, serde_json::json!({ "itemsDone": 0, "failures": [], "dryRun": true }));
+            assert_eq!(json["dryRun"], true);
+            assert_eq!(json["bytesDone"], 0);
+            assert_eq!(json["lines"][0]["kind"], "refused");
+        }
+
+        #[test]
+        fn a_progress_serializes_its_phase_kebab_case() {
+            let progress = OperationProgress {
+                phase: Phase::Verifying,
+                items_done: 1,
+                items_total: None,
+                bytes_done: ByteSize::new(3),
+                bytes_total: Some(ByteSize::new(9)),
+                current: Some("a.txt".to_owned()),
+                seconds_left: Some(4),
+            };
+            let json = serde_json::to_value(progress).unwrap();
+            assert_eq!(
+                json,
+                serde_json::json!({
+                    "phase": "verifying",
+                    "itemsDone": 1,
+                    "itemsTotal": null,
+                    "bytesDone": 3,
+                    "bytesTotal": 9,
+                    "current": "a.txt",
+                    "secondsLeft": 4,
+                })
+            );
+            assert_eq!(serde_json::to_string(&Phase::Planning).unwrap(), "\"planning\"");
         }
 
         #[test]

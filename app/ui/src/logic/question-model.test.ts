@@ -7,6 +7,7 @@ import {
   conflictQuestion,
   conflictVariants,
   copyQuestion,
+  copyRefusedQuestion,
   errorQuestion,
   formQuestion,
   permanentQuestion,
@@ -46,6 +47,10 @@ describe('questionModel', () => {
 
       expect(model.body).toMatchObject({ kind: 'delete', more: null });
       expect(model.body.kind === 'delete' ? model.body.names : []).toHaveLength(10);
+    });
+
+    it('a transfer without refusals has none', () => {
+      expect(modelOf(copyQuestion()).body).toMatchObject({ moreRefused: null, notes: [], refused: [] });
     });
 
     it('no "for all" when the core offers none', () => {
@@ -136,7 +141,28 @@ describe('questionModel', () => {
       });
 
       expect(model.body).toEqual({ kind: 'delete', mode: 'trash', more: 'and 32 more', names: ['only.txt'] });
-      expect(modelOf(copyQuestion()).body).toEqual({ kind: 'transfer', more: null, names: ['notes.txt', 'photo.png'] });
+      expect(modelOf(copyQuestion()).body).toEqual({
+        kind: 'transfer',
+        more: null,
+        moreRefused: null,
+        names: ['notes.txt', 'photo.png'],
+        notes: [],
+        refused: [],
+      });
+    });
+
+    it('resolves the refused reasons, the rest and the notes', () => {
+      const { body } = modelOf(copyRefusedQuestion(12));
+
+      expect(body).toMatchObject({
+        moreRefused: 'and 2 more that cannot be written there',
+        notes: ['3 items already exist there; you will be asked about each', '4 MB needed, 1 MB free'],
+      });
+      expect(body.kind === 'transfer' ? body.refused : []).toHaveLength(10);
+      expect(body.kind === 'transfer' ? body.refused[0] : null).toEqual({
+        name: 'refused-1.txt',
+        reason: 'The name is too long.',
+      });
     });
 
     it('the size line is the message', () => {

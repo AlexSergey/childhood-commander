@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use commander_core::{DeleteMode, Location, Operation};
+use commander_core::{Operation, OperationKind};
 use serde::Serialize;
 
 use crate::{JsonlRunLog, RunLogError};
@@ -61,22 +61,6 @@ pub struct DryRunRecord {
     pub acts: Vec<ActRecord>,
 }
 
-/// What an operation or an act is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum OperationKind {
-    /// Make a folder.
-    MakeFolder,
-    /// Copy.
-    Copy,
-    /// Move.
-    Move,
-    /// Move to the Trash.
-    Trash,
-    /// Delete for good.
-    DeletePermanently,
-}
-
 /// One would-be act and whether the reach would let it through.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -119,39 +103,19 @@ pub struct WouldBe {
 
 /// The acts `operation` would make, in order.
 pub fn would_be_acts(operation: &Operation) -> Vec<WouldBe> {
+    let act = operation.kind();
     match operation {
-        Operation::MakeFolder { parent, name } => {
-            vec![WouldBe { act: OperationKind::MakeFolder, from: None, to: Some(parent.path.join(name)) }]
+        Operation::MakeFolder { parent, name } | Operation::MakeFile { parent, name } => {
+            vec![WouldBe { act, from: None, to: Some(parent.path.join(name)) }]
         }
-        Operation::Copy { items, to } => into_folder(OperationKind::Copy, items, to),
-        Operation::Move { items, to } => into_folder(OperationKind::Move, items, to),
+        Operation::Copy { items, to, .. } | Operation::Move { items, to, .. } => items
+            .iter()
+            .map(|item| WouldBe { act, from: Some(item.path.clone()), to: to.target_of(&item.path) })
+            .collect(),
         Operation::Delete { items, .. } => {
-            let act = operation_kind(operation);
             items.iter().map(|item| WouldBe { act, from: Some(item.path.clone()), to: None }).collect()
         }
     }
-}
-
-/// What `operation` is, a delete by its mode.
-pub(crate) fn operation_kind(operation: &Operation) -> OperationKind {
-    match operation {
-        Operation::MakeFolder { .. } => OperationKind::MakeFolder,
-        Operation::Copy { .. } => OperationKind::Copy,
-        Operation::Move { .. } => OperationKind::Move,
-        Operation::Delete { mode: DeleteMode::Trash, .. } => OperationKind::Trash,
-        Operation::Delete { mode: DeleteMode::Permanent, .. } => OperationKind::DeletePermanently,
-    }
-}
-
-fn into_folder(act: OperationKind, items: &[Location], to: &Location) -> Vec<WouldBe> {
-    items
-        .iter()
-        .map(|item| WouldBe {
-            act,
-            from: Some(item.path.clone()),
-            to: item.path.file_name().map(|name| to.path.join(name)),
-        })
-        .collect()
 }
 
 #[cfg(test)]

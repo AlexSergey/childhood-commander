@@ -5,8 +5,11 @@ import type { Dictionary, Event, QuestionView, Refusal } from '../../src/ipc/bin
 import {
   conflictVariants,
   copyQuestion,
+  copyRefusedQuestion,
   errorQuestion,
   formQuestion,
+  nameQuestion,
+  noTrashQuestion,
   permanentQuestion,
   protectedQuestion,
   trashQuestion,
@@ -25,28 +28,11 @@ const MANY = 42;
 const names = (count: number): readonly string[] =>
   Array.from({ length: count }, (_, index) => `item-${index + 1}.txt`);
 
-const DESTINATION = 'e2e.destination.label';
-
-/** The words of the screens (the core's and the demo's, as their files hold them) and the destination label. */
-export const askingDictionary = (): Dictionary => ({
-  ...dictionary(),
-  [DESTINATION]: 'Destination',
-});
-
-const withDestination = (question: QuestionView): QuestionView => ({
-  ...question,
-  fields: [
-    {
-      hint: null,
-      id: 'destination',
-      kind: { kind: 'text', placeholder: null, selection: { end: 0, start: 0 }, value: '/Users/me/Documents' },
-      label: { args: {}, key: DESTINATION },
-    },
-  ],
-});
+/** The words of the screens: the core's and the demo's, as their files hold them. */
+export const askingDictionary = (): Dictionary => dictionary();
 
 const copied = copyQuestion();
-const moveQuestion: QuestionView = withDestination({
+const moveQuestion: QuestionView = {
   ...copied,
   answers: copied.answers.map((answer) =>
     answer.key === 'confirm'
@@ -59,7 +45,7 @@ const moveQuestion: QuestionView = withDestination({
   ),
   body: copied.body.kind === 'transfer' ? { ...copied.body, transfer: 'move' } : copied.body,
   title: { args: { count: { kind: 'count', value: 2 } }, key: 'core.question.move.title' },
-});
+};
 
 /** Every question the core can ask, each in the states the screenshots show. */
 export const questions = {
@@ -67,12 +53,16 @@ export const questions = {
   conflictDateUnknown: conflictVariants.dateUnknown(),
   conflictEveryAnswer: conflictVariants.everyAnswer(),
   conflictKindDiffers: conflictVariants.kindDiffers(),
-  copy: withDestination(copyQuestion()),
+  copy: copyQuestion(),
+  copyRefused: copyRefusedQuestion(12),
   deletePermanent: permanentQuestion(),
   error: errorQuestion(false),
   errorSkipAll: errorQuestion(true),
   form: formQuestion(),
   move: moveQuestion,
+  nameNewFolder: nameQuestion('new-folder'),
+  nameRename: nameQuestion('rename'),
+  noTrash: noTrashQuestion(['Photos', 'notes.txt'], 'The disk has no Trash.'),
   protectedLocked: protectedQuestion('locked'),
   protectedReadOnly: protectedQuestion('read-only'),
   trash: trashQuestion(['Photos', 'notes.txt']),
@@ -96,6 +86,9 @@ export const titles = {
   error: '“notes.txt” could not be done',
   form: 'Make something',
   move: 'Move 2 items?',
+  nameNewFolder: 'New folder',
+  nameRename: 'Rename',
+  noTrash: 'The Trash cannot take 2 items',
   protected: '“notes.txt” is protected',
   trash: 'Move 2 items to the Trash?',
   trashMany: 'Move 42 items to the Trash?',

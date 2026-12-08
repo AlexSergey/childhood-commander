@@ -74,13 +74,15 @@ export function Question({ question }: QuestionProps): ReactElement {
         }}
         ref={ref}
       >
-        {message === null ? null : (
-          <p className="mk-question-size" id={messageId}>
-            {message}
-          </p>
-        )}
-        <QuestionBody body={question.body} />
-        <QuestionFields disabled={pending} fields={question.fields} />
+        <div className="mk-question-content">
+          {message === null ? null : (
+            <p className="mk-question-size" id={messageId}>
+              {message}
+            </p>
+          )}
+          <QuestionBody body={question.body} />
+          <QuestionFields disabled={pending} fields={question.fields} />
+        </div>
         {danger === null ? null : (
           <p className="mk-question-danger" id={dangerId}>
             <Icon name="alert" />

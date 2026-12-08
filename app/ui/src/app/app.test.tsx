@@ -227,12 +227,12 @@ describe('App', () => {
       renderApp();
       await screen.findByRole('region', { name: 'Left panel' });
 
-      pushEvents(events.operationProgress);
+      pushEvents(events.operationStarted, events.operationProgress);
 
-      expect(await screen.findByText('1 of 4 done')).toBeInTheDocument();
+      expect(await screen.findByRole('progressbar', { name: 'Copying 4 items' })).toBeInTheDocument();
       pushEvents(events.operationFinished);
       await waitFor(() => {
-        expect(screen.queryByText('1 of 4 done')).not.toBeInTheDocument();
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
       });
     });
 

@@ -23,6 +23,7 @@ import { plainKit } from '../test/plain-kit';
 import {
   conflictQuestion,
   copyQuestion,
+  copyRefusedQuestion,
   errorQuestion,
   formQuestion,
   permanentQuestion,
@@ -48,7 +49,7 @@ const withKeys: Snapshot = {
       applies: 'anywhere',
       description: text('demo.action.peek.description'),
       id: 'demo.peek',
-      key: chord('F2'),
+      keys: [chord('F2')],
       name: text('demo.action.peek.name'),
     },
   ],
@@ -220,6 +221,17 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
       expect(answersSent()[0]?.args).toEqual({ answer: 'cancel', forAll: false, id: 1, values: [] });
     });
 
+    it('draws the refused reasons and the notes of a transfer', async () => {
+      await show(kit);
+      const dialog = within(await asked(copyRefusedQuestion(12)));
+
+      expect(dialog.getByText('refused-1.txt')).toBeInTheDocument();
+      expect(dialog.getAllByText('The name is too long.')).toHaveLength(10);
+      expect(dialog.getByText('and 2 more that cannot be written there')).toBeInTheDocument();
+      expect(dialog.getByText('3 items already exist there; you will be asked about each')).toBeInTheDocument();
+      expect(dialog.getByText('4 MB needed, 1 MB free')).toBeInTheDocument();
+    });
+
     it('draws the banner of a sandbox', async () => {
       await show(kit, { appInfo: () => ({ ...appInfo, build: { kind: 'sandbox', path: '/s' } }) });
 
@@ -281,17 +293,56 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
       expect(sent()).toContainEqual({ args: { panel: 'left', to: { entry: 11, kind: 'to' } }, command: 'move_cursor' });
     });
 
-    it('a running operation is drawn as a progress bar', async () => {
+    it('a running operation is drawn with its title and detail', async () => {
       await show(kit);
 
-      pushEvents(events.operationProgress);
+      pushEvents(events.operationStarted, events.operationProgress);
 
-      expect(await screen.findByRole('progressbar', { name: '1 of 4 done' })).toHaveAttribute('max', '4');
+      expect(await screen.findByRole('progressbar', { name: 'Copying 4 items' })).toHaveAttribute('max', '100');
+      expect(screen.getByText('a.txt')).toBeInTheDocument();
+      expect(screen.getByText('10 bytes of 100 bytes')).toBeInTheDocument();
 
       pushEvents(events.operationFinished);
 
       await waitFor(() => {
         expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      });
+    });
+
+    it('an outcome is drawn after the operation ends and closes', async () => {
+      await show(kit);
+
+      pushEvents(events.operationStarted, events.operationProgress, {
+        operation: 3,
+        outcome: {
+          kind: 'done',
+          report: {
+            bytesDone: 100,
+            dryRun: true,
+            itemsDone: 4,
+            lines: [
+              {
+                kind: 'skipped',
+                text: { args: { name: { kind: 'text', value: 'a.txt' } }, key: 'core.report.skipped.answered' },
+              },
+            ],
+          },
+        },
+        summary: events.operationFinished.summary,
+        type: 'operation-finished',
+      });
+
+      const outcome = await screen.findByRole('status');
+      expect(outcome).toHaveTextContent('Copied 4 items.');
+      expect(outcome).toHaveTextContent('A dry run: everything was checked and nothing was changed.');
+      expect(within(outcome).getByText('Details')).toBeInTheDocument();
+      expect(within(outcome).getByText('“a.txt” was skipped.')).toBeInTheDocument();
+      expect(within(outcome).getByText('Skipped')).toBeInTheDocument();
+
+      fireEvent.click(within(outcome).getByRole('button', { name: 'Close' }));
+
+      await waitFor(() => {
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
       });
     });
 
@@ -538,7 +589,16 @@ describe('the kits together', () => {
           (dialog): void => {
             fireEvent.click(within(dialog).getByRole('button', { name: 'Copy' }));
           },
-          { answer: 'confirm', forAll: false, id: 1, values: [] },
+          {
+            answer: 'confirm',
+            forAll: false,
+            id: 1,
+            values: [
+              { field: 'destination', value: { kind: 'text', value: '/Users/me/Documents' } },
+              { field: 'only', value: { kind: 'text', value: '*' } },
+              { field: 'verify', value: { kind: 'check', value: false } },
+            ],
+          },
         ],
         [
           'conflict with for all on',

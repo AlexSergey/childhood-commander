@@ -132,6 +132,32 @@ export const plainKit = {
     );
   },
   name: 'modern',
+  Outcome: ({ outcome }): ReactElement => {
+    const { t } = useI18n();
+
+    return (
+      <div role="status">
+        <p>{outcome.summary}</p>
+        {outcome.dryRun === null ? null : <p>{outcome.dryRun}</p>}
+        {outcome.lines.length === 0 ? null : (
+          <details open={outcome.linesOpen}>
+            <summary>{t('ui.outcome.lines')}</summary>
+            <ul>
+              {outcome.lines.map((line, index) => (
+                // eslint-disable-next-line @eslint-react/no-array-index-key -- lines may repeat
+                <li key={`${index}-${line.text}`}>
+                  <span>{line.label}</span> <span>{line.text}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        <button onClick={outcome.close} type="button">
+          {t('ui.outcome.close')}
+        </button>
+      </div>
+    );
+  },
   Panel: ({ panel, zoneTabs }): ReactElement => {
     const { t } = useI18n();
 
@@ -175,11 +201,24 @@ export const plainKit = {
       </section>
     );
   },
-  Progress: ({ done, label, total }): ReactElement => (
-    <progress aria-label={label} max={total ?? undefined} value={total === null ? undefined : done}>
-      {label}
-    </progress>
-  ),
+  Progress: ({ current, detail, done, label, onCancel, total }): ReactElement => {
+    const { t } = useI18n();
+
+    return (
+      <div>
+        <progress aria-label={label} max={total ?? undefined} value={total === null ? undefined : done}>
+          {label}
+        </progress>
+        {current === null ? null : <p>{current}</p>}
+        {detail === null ? null : <p>{detail}</p>}
+        {onCancel === null ? null : (
+          <button onClick={onCancel} type="button">
+            {t('ui.kit.cancel')}
+          </button>
+        )}
+      </div>
+    );
+  },
   Question: ({ question }): ReactElement => <PlainQuestion question={question} />,
   SettingsScreen: ({ model }): ReactElement => {
     const { t } = useI18n();
@@ -268,8 +307,7 @@ function PlainBody({ body }: { readonly body: QuestionBodyModel }): null | React
         </ul>
       );
     }
-    case 'delete':
-    case 'transfer': {
+    case 'delete': {
       return <PlainNames more={body.more} names={body.names} />;
     }
     case 'error': {
@@ -285,6 +323,28 @@ function PlainBody({ body }: { readonly body: QuestionBodyModel }): null | React
     }
     case 'protected': {
       return <PlainNames more={null} names={[body.item]} />;
+    }
+    case 'transfer': {
+      return (
+        <>
+          <PlainNames more={body.more} names={body.names} />
+          {body.refused.length === 0 ? null : (
+            <ul>
+              {body.refused.map((item, index) => (
+                // eslint-disable-next-line @eslint-react/no-array-index-key -- names may repeat
+                <li key={`${index}-${item.name}`}>
+                  <span>{item.name}</span> <span>{item.reason}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {body.moreRefused === null ? null : <p>{body.moreRefused}</p>}
+          {body.notes.map((note, index) => (
+            // eslint-disable-next-line @eslint-react/no-array-index-key -- notes may repeat
+            <p key={`${index}-${note}`}>{note}</p>
+          ))}
+        </>
+      );
     }
   }
 }

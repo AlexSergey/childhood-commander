@@ -1,6 +1,6 @@
 [package]
 name = "commander-operations"
-description = "The file operations of Childhood Commander: how far they may reach, the dry run, the Trash port and the guard; the executor comes with plan 005."
+description = "The file operations of Childhood Commander: how far they may reach, the dry run, the Trash port, the guard and the executor."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,7 +11,10 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+blake3.workspace = true
 commander-core = { path = "../core" }
+commander-macos = { path = "../macos" }
+rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

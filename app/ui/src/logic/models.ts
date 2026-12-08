@@ -1,9 +1,9 @@
-import type { AnswerKey, DeleteMode, EntryKind, PanelId, Tone, ZoneKind } from '../ipc/bindings.generated';
+import type { AnswerKey, DeleteMode, EntryKind, LineKind, PanelId, Tone, ZoneKind } from '../ipc/bindings.generated';
 
 export type ActionModel = {
   readonly description: string;
   readonly id: string;
-  /** The action's key as written on a keyboard: `F2`, `⇧F6`. */
+  /** The action's first key as written on a keyboard: `F2`, `⇧F6`; `null` when it has none. */
   readonly key: null | string;
   readonly name: string;
   readonly run: () => void;
@@ -98,11 +98,30 @@ export type ModuleViewModel = {
 
 export type OperationModel = {
   readonly cancel: () => void;
+  /** The item being handled, its display name; null between items and while planning. */
+  readonly current: null | string;
+  /** `ui.operation.planning` while planning; else the bytes or the items done, with the time left when known. */
+  readonly detail: string;
   readonly done: number;
-  /** `ui.operation.running` with the items done and their total. */
-  readonly label: string;
+  /** The core's title of the operation (`OperationStarted.title`), resolved. */
+  readonly title: string;
   readonly total: null | number;
 };
+
+export type OutcomeModel = {
+  readonly close: () => void;
+  /** `core.operation.dry-run`, resolved, for a dry run's report; null otherwise. */
+  readonly dryRun: null | string;
+  /** The report's lines, resolved, in the core's order; `label` names the line's kind (`ui.outcome.kind.*`). */
+  readonly lines: readonly { readonly kind: LineKind; readonly label: string; readonly text: string }[];
+  /** The lines are shown without a click: a failure's or a refusal's reason is never hidden. */
+  readonly linesOpen: boolean;
+  /** The core's summary, resolved; a failure's or a refusal's reason is the first of `lines`. */
+  readonly summary: string;
+  readonly tone: OutcomeTone;
+};
+
+export type OutcomeTone = 'cancelled' | 'done' | 'failed' | 'refused' | 'warning';
 
 export type PanelModel = {
   readonly activate: () => void;
@@ -150,7 +169,16 @@ export type QuestionBodyModel =
       readonly names: readonly string[];
     }
   | { readonly kind: 'form' }
-  | { readonly kind: 'transfer'; readonly more: null | string; readonly names: readonly string[] };
+  | {
+      readonly kind: 'transfer';
+      readonly more: null | string;
+      /** "and N more that cannot be written there", resolved; `null` when every refused item is listed. */
+      readonly moreRefused: null | string;
+      readonly names: readonly string[];
+      /** The notes (the conflicts, the space), resolved, in the core's order. */
+      readonly notes: readonly string[];
+      readonly refused: readonly RefusedModel[];
+    };
 
 /** The question the core shows, its texts resolved and its answers bound. */
 export type QuestionModel = {
@@ -175,6 +203,9 @@ export type QuestionModel = {
   readonly pending: boolean;
   readonly title: string;
 };
+
+/** An item the destination refuses, with its reason resolved. */
+export type RefusedModel = { readonly name: string; readonly reason: string };
 
 export type SettingRowModel = {
   readonly control: AlwaysControl | ChoiceControl | ToggleControl;

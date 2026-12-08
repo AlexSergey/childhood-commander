@@ -204,7 +204,7 @@ pub(crate) fn descriptor(id: &str, actions: &[(&str, Option<&str>)]) -> ModuleDe
         .map(|(action, key)| ActionDescriptor {
             id: ActionId::parse(action).expect("a test action id"),
             applies: Applies::Anywhere,
-            default_key: key.map(|key| KeyChord::new(key, &[]).expect("a test key")),
+            default_keys: key.map(|key| KeyChord::new(key, &[]).expect("a test key")).into_iter().collect(),
         })
         .collect();
     let entries: Vec<String> = declared
@@ -227,6 +227,21 @@ pub(crate) fn with_english(descriptor: &ModuleDescriptor, english: &'static str)
         descriptor.settings().to_vec(),
         &[],
         Locales::new(english),
+    )
+    .expect("a test descriptor")
+}
+
+/// `descriptor` with every action bound to `keys`, in order.
+pub(crate) fn with_keys(descriptor: &ModuleDescriptor, keys: &[&str]) -> ModuleDescriptor {
+    let chords: Vec<KeyChord> = keys.iter().map(|key| KeyChord::new(key, &[]).expect("a test key")).collect();
+    let actions =
+        descriptor.actions().iter().map(|action| ActionDescriptor { default_keys: chords.clone(), ..action.clone() });
+    ModuleDescriptor::new(
+        descriptor.id().clone(),
+        actions.collect(),
+        descriptor.settings().to_vec(),
+        &[],
+        descriptor.locales().clone(),
     )
     .expect("a test descriptor")
 }

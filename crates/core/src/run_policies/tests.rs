@@ -140,6 +140,17 @@ mod negative {
     }
 
     #[test]
+    fn a_protected_for_all_is_kept_per_why() {
+        let answers = Answers::new(vec![say_for_all(AnswerKey::Replace), say(AnswerKey::Skip)]);
+        let mut policies = RunPolicies::default();
+        assert_eq!(policies.protected(item(), Why::Locked, true, &answers), Ok(ProtectedDecision::Replace));
+        assert_eq!(policies.protected(item(), Why::ReadOnly, true, &answers), Ok(ProtectedDecision::Skip));
+        assert_eq!(policies.protected(item(), Why::Locked, true, &answers), Ok(ProtectedDecision::Replace));
+        assert_eq!(answers.asked().len(), 2);
+        assert!(matches!(answers.asked()[1].body(), QuestionBody::Protected { why: Why::ReadOnly, .. }));
+    }
+
+    #[test]
     fn not_owner_is_skipped_without_asking() {
         let answers = Answers::new(vec![say_for_all(AnswerKey::Replace)]);
         let mut policies = RunPolicies::default();
@@ -238,11 +249,11 @@ mod positive {
     }
 
     #[test]
-    fn a_protected_answer_for_all_is_reused() {
+    fn a_read_only_for_all_answers_later_read_only_items() {
         let answers = Answers::new(vec![say_for_all(AnswerKey::Replace)]);
         let mut policies = RunPolicies::default();
-        for why in [Why::Locked, Why::ReadOnly, Why::Locked] {
-            assert_eq!(policies.protected(item(), why, true, &answers), Ok(ProtectedDecision::Replace));
+        for _ in 0..3 {
+            assert_eq!(policies.protected(item(), Why::ReadOnly, true, &answers), Ok(ProtectedDecision::Replace));
         }
         assert_eq!(answers.asked().len(), 1);
     }

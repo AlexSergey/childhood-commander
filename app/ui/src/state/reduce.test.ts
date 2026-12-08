@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { events, FILE_ENTRIES, progress, settingsView, snapshot, text } from '../test/fixtures';
+import { events, FILE_ENTRIES, progress, runningOperation, settingsView, snapshot, text } from '../test/fixtures';
 import { type CoreState, initialState } from './core-state';
 import { reduce } from './reduce';
 
@@ -26,6 +26,45 @@ describe('reduce', () => {
 
       expect(reduce(loaded, events.questionClosed)).toBe(loaded);
       expect(reduce(asked, { question: 6, type: 'question-closed' })).toBe(asked);
+    });
+
+    it('ignores a progress with no started operation', () => {
+      expect(reduce(loaded, events.operationProgress)).toBe(loaded);
+
+      const started = reduce(loaded, events.operationStarted);
+
+      expect(reduce(started, { ...events.operationProgress, operation: 4 })).toBe(started);
+    });
+
+    it('keeps lastOutcome when a refused request finishes without a start', () => {
+      const finished = reduce(
+        reduce(reduce(loaded, events.operationStarted), events.operationProgress),
+        events.operationFinished,
+      );
+      const refused = {
+        operation: 4,
+        outcome: { kind: 'refused', reason: text('core.error.busy') },
+        summary: text('core.outcome.copy.refused'),
+        type: 'operation-finished',
+      } as const;
+
+      const next = reduce(finished, refused);
+
+      expect(next.lastOutcome).toEqual({ id: 4, outcome: refused.outcome, summary: refused.summary });
+      expect(next.operation).toBeNull();
+    });
+
+    it('keeps the running operation when another request is refused', () => {
+      const running = reduce(loaded, events.operationStarted);
+
+      const next = reduce(running, {
+        operation: 4,
+        outcome: { kind: 'refused', reason: text('core.error.busy') },
+        summary: text('core.outcome.copy.refused'),
+        type: 'operation-finished',
+      });
+
+      expect(next.operation).toBe(running.operation);
     });
 
     it('a setting-changed before the settings are loaded changes nothing', () => {
@@ -147,15 +186,51 @@ describe('reduce', () => {
       expect(next.views[1]?.content).toBe(other.content);
     });
 
-    it('tracks an operation from progress to finished', () => {
-      const running = reduce(loaded, events.operationProgress);
+    it('stores a started operation', () => {
+      expect(reduce(loaded, events.operationStarted).operation).toEqual({
+        id: 3,
+        kind: 'copy',
+        progress: null,
+        title: events.operationStarted.title,
+      });
+    });
 
-      expect(running.operation).toEqual({ id: 3, progress });
+    it('keeps the title across progress', () => {
+      const running = reduce(reduce(loaded, events.operationStarted), events.operationProgress);
+
+      expect(running.operation).toEqual(runningOperation);
+      expect(running.operation?.progress).toBe(progress);
+    });
+
+    it('stores the summary with the outcome', () => {
+      const running = reduce(reduce(loaded, events.operationStarted), events.operationProgress);
 
       const finished = reduce(running, events.operationFinished);
 
       expect(finished.operation).toBeNull();
-      expect(finished.lastOutcome).toEqual(events.operationFinished.outcome);
+      expect(finished.lastOutcome).toEqual({
+        id: 3,
+        outcome: events.operationFinished.outcome,
+        summary: events.operationFinished.summary,
+      });
+    });
+
+    it('clears the last outcome when the next operation starts', () => {
+      const finished = reduce(reduce(loaded, events.operationStarted), events.operationFinished);
+
+      const next = reduce(finished, { ...events.operationStarted, operation: 4 });
+
+      expect(next.lastOutcome).toBeNull();
+      expect(next.operation?.id).toBe(4);
+    });
+
+    it('takes the running operation from the snapshot', () => {
+      const next = reduce(initialState, {
+        snapshot: { ...snapshot, operation: runningOperation },
+        type: 'snapshot-loaded',
+      });
+
+      expect(next.operation).toEqual(runningOperation);
     });
 
     it('updates the theme and the locale', () => {

@@ -51,7 +51,7 @@ expression over the content (the user, 2026-12-06).
 
 ### Where the code lives
 
-- **`commander-core`**: `NamePattern` (`crates/core/src/pattern.rs`), the one pattern language of search, selection
+- **`commander-core`**: `NamePattern` (`crates/core/src/name_pattern.rs`), the one pattern language of search, selection
   (009) and the quick filter (010), created by whichever of them is built first; the query as data (`SearchQuery`),
   the ports `ContentSource` (a file read in blocks, the same port the viewer of plan 013 reads through) and
   `FileIndex`; the result types and the new events.

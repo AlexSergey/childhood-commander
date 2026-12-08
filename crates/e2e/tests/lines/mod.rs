@@ -5,9 +5,10 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use commander_core::{
-    AnswerKey, EntryId, EntryView, Event, FieldViewKind, ModuleView, PanelView, QuestionBody, QuestionView, Text,
-    TextArg, ViewBody,
+    AnswerKey, EntryId, EntryView, Event, FieldViewKind, ModuleView, OperationOutcome, OperationProgress, PanelView,
+    QuestionBody, QuestionView, Text, TextArg, ViewBody,
 };
+use serde::Serialize;
 
 /// The names of the entries seen so far, by id.
 pub(crate) type Names = BTreeMap<EntryId, String>;
@@ -59,6 +60,13 @@ pub(crate) fn event_line(event: &Event, names: &Names, root: &Path) -> String {
         ),
         Event::QuestionAsked { question } => question_line(question, root),
         Event::QuestionClosed { question } => format!("question-closed id={}", question.get()),
+        Event::OperationStarted { operation, kind, title } => {
+            format!("operation-started id={} kind={} title={}", operation.get(), kebab(kind), text_line(title, root))
+        }
+        Event::OperationProgress { operation, progress } => progress_line(operation.get(), progress),
+        Event::OperationFinished { operation, outcome, summary } => {
+            finished_line(operation.get(), outcome, summary, root)
+        }
         other => format!("{other:?}"),
     }
 }
@@ -105,7 +113,40 @@ fn question_line(question: &QuestionView, root: &Path) -> String {
 
 /// An answer's kebab name, the case file's.
 fn answer_word(key: AnswerKey) -> String {
-    serde_json::to_value(key).ok().and_then(|word| word.as_str().map(str::to_owned)).unwrap_or_default()
+    kebab(&key)
+}
+
+/// A unit enum's kebab name, as the wire writes it.
+fn kebab(value: &impl Serialize) -> String {
+    serde_json::to_value(value).ok().and_then(|word| word.as_str().map(str::to_owned)).unwrap_or_default()
+}
+
+/// `operation-progress id phase items=<done>/<total or ?>`: the bytes and the time left are left out, so a golden does
+/// not depend on the disk's speed.
+fn progress_line(id: u32, progress: &OperationProgress) -> String {
+    let total = progress.items_total.map_or("?".to_owned(), |total| total.to_string());
+    format!("operation-progress id={id} phase={} items={}/{total}", kebab(&progress.phase), progress.items_done)
+}
+
+/// `operation-finished id outcome summary lines=[<kind>:<text> ..]`, then ` reason=<text>` for a failed or refused one.
+fn finished_line(id: u32, outcome: &OperationOutcome, summary: &Text, root: &Path) -> String {
+    let (word, report, reason) = match outcome {
+        OperationOutcome::Done { report } => ("done", Some(report), None),
+        OperationOutcome::Cancelled { report } => ("cancelled", Some(report), None),
+        OperationOutcome::Failed { reason, report } => ("failed", Some(report), Some(reason)),
+        OperationOutcome::Refused { reason } => ("refused", None, Some(reason)),
+    };
+    let lines: Vec<String> = report
+        .map(|report| report.lines.iter().map(|line| format!("{}:{}", kebab(&line.kind), text_line(&line.text, root))))
+        .into_iter()
+        .flatten()
+        .collect();
+    let reason = reason.map_or(String::new(), |reason| format!(" reason={}", text_line(reason, root)));
+    format!(
+        "operation-finished id={id} outcome={word} summary={} lines=[{}]{reason}",
+        text_line(summary, root),
+        lines.join(" ")
+    )
 }
 
 fn view_line(view: &ModuleView, root: &Path) -> String {
@@ -133,6 +174,9 @@ pub(crate) fn text_line(text: &Text, root: &Path) -> String {
                     Path::new(path).strip_prefix(root).unwrap_or(Path::new(path)).display().to_string()
                 }
                 TextArg::Text(text) => text.clone(),
+                TextArg::List(texts) => {
+                    format!("[{}]", texts.iter().map(|text| text_line(text, root)).collect::<Vec<_>>().join(", "))
+                }
             };
             format!("{name}={value}")
         })

@@ -180,7 +180,7 @@ impl Asking {
         let go = ActionDescriptor {
             id: ActionId::new(&module, "go").expect("an action id"),
             applies: Applies::Anywhere,
-            default_key: None,
+            default_keys: Vec::new(),
         };
         let keys = ["ask.action.go.name", "ask.action.go.description"].into_iter().chain(ASKING_TEXTS);
         let entries: Vec<String> = keys.map(|key| format!("\"{key}\": \"{{answer}}\"")).collect();
@@ -248,7 +248,7 @@ impl Requesting {
         let go = ActionDescriptor {
             id: ActionId::new(&module, "go").expect("an action id"),
             applies: Applies::Anywhere,
-            default_key: None,
+            default_keys: Vec::new(),
         };
         let english = r#"{"request.action.go.name": "Go", "request.action.go.description": "Go"}"#;
         let descriptor = ModuleDescriptor::new(module, vec![go], vec![], &[], Locales::new(english))

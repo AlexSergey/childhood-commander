@@ -5,9 +5,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use commander_core::{
-    ActionId, CancelToken, CommandError, Event, Location, OPERATION_ZONE_GONE, Operation, OperationError, OperationId,
-    OperationOutcome, OperationProgress, OperationReport, PanelId, ProgressSink, Timestamp, ZoneId, check_listed,
-    core_text,
+    ActionId, ByteSize, CancelToken, CommandError, Destination, Event, Location, OPERATION_ZONE_GONE, Operation,
+    OperationError, OperationId, OperationKind, OperationOutcome, OperationProgress, OperationReport, OperationView,
+    PanelId, Phase, ProgressSink, Text, Timestamp, ZoneId, check_listed, core_text, operation_title, summary,
 };
 
 use crate::engine::Inner;
@@ -22,11 +22,22 @@ const THREAD_NAME: &str = "commander-operation";
 #[derive(Debug)]
 pub(crate) struct RunningOperation {
     id: OperationId,
+    kind: OperationKind,
+    title: Text,
+    /// The last progress sent.
+    progress: Option<OperationProgress>,
     cancel: CancelToken,
     /// The zones the operation reads or changes.
     zones: BTreeSet<ZoneId>,
     /// One of `zones` went away during the run.
     zone_gone: bool,
+}
+
+impl RunningOperation {
+    /// The operation as the snapshot shows it.
+    pub(crate) fn view(&self) -> OperationView {
+        OperationView { id: self.id, kind: self.kind, title: self.title.clone(), progress: self.progress.clone() }
+    }
 }
 
 /// An operation accepted under the lock, to be started once it is released.
@@ -36,30 +47,32 @@ pub(crate) struct Launch {
     cancel: CancelToken,
 }
 
-/// Under the state lock: accepts `operation`, requested by an action of `panel`, or queues the refusal. It is
-/// checked now, against what `panel` lists now, not against what it listed when the action started.
+/// Under the state lock: accepts `operation`, requested by an action of `panel`, and queues its start, or queues the
+/// refusal. It is checked now, against what `panel` lists now, not against what it listed when the action started.
 pub(crate) fn request(state: &mut State, action: &ActionId, panel: PanelId, operation: Operation) -> Option<Launch> {
     let Ok(number) = state.operation_ids.next() else {
         state.queue(Event::ActionFailed { action: action.clone(), reason: CommandError::Internal.text() });
         return None;
     };
     let id = OperationId::new(number);
-    let target = state.panels.get(panel).target(panel);
     let other = state.panels.get(panel.other()).location();
+    let target = state.panels.get(panel).target(panel, other);
     let refusal = match &state.operation {
         Some(running) => Some(CommandError::Busy { running: running.id }),
         None => check_listed(&operation, &target, other).err(),
     };
     if let Some(error) = refusal {
-        state.queue(Event::OperationFinished {
-            operation: id,
-            outcome: OperationOutcome::Refused { reason: error.text() },
-        });
+        let outcome = OperationOutcome::Refused { reason: error.text() };
+        let summary = summary(operation.kind(), &outcome);
+        state.queue(Event::OperationFinished { operation: id, outcome, summary });
         return None;
     }
     let cancel = CancelToken::new();
     let zones = operation.locations().iter().map(|location| location.zone).collect();
-    state.operation = Some(RunningOperation { id, cancel: cancel.clone(), zones, zone_gone: false });
+    let (kind, title) = (operation.kind(), operation_title(&operation));
+    state.queue(Event::OperationStarted { operation: id, kind, title: title.clone() });
+    state.operation =
+        Some(RunningOperation { id, kind, title, progress: None, cancel: cancel.clone(), zones, zone_gone: false });
     Some(Launch { id, operation, cancel })
 }
 
@@ -70,7 +83,7 @@ pub(crate) fn launch(inner: &Arc<Inner>, launch: Launch) {
     let kept = operation.clone();
     let spawned = inner.workers.spawn(THREAD_NAME, move || run(&worker, id, &operation, &cancel));
     if spawned.is_err() {
-        end(inner, id, &kept, None, Err(failed(0)));
+        end(inner, id, &kept, None, false, Err(failed(0)));
     }
 }
 
@@ -127,27 +140,33 @@ pub(crate) fn shut_down(state: &mut State) {
 fn failed(items_done: u64) -> OperationError {
     OperationError::Failed {
         reason: CommandError::Internal.text(),
-        report: OperationReport { items_done, failures: Vec::new(), dry_run: false },
+        report: Box::new(OperationReport { items_done, ..OperationReport::default() }),
     }
 }
 
 /// The thread's work: runs the port, asking through the engine's questions, a panic of which ends the operation as
 /// failed.
 fn run(inner: &Arc<Inner>, id: OperationId, operation: &Operation, cancel: &CancelToken) {
-    let mut throttle = Throttle { inner, id, last_sent: None, unsent: None, items_done: 0 };
+    let mut throttle = Throttle { inner, id, last_sent: None, first_acting: None, unsent: None, items_done: 0 };
     let questions = EngineQuestions::new(Arc::downgrade(inner), Asker::Operation(id), cancel.clone());
     let ran =
         catch_unwind(AssertUnwindSafe(|| inner.ports.operations.run(operation, cancel, &mut throttle, &questions)));
     let result = ran.unwrap_or_else(|_| Err(failed(throttle.items_done)));
-    end(inner, id, operation, throttle.unsent, result);
+    let acted = throttle.first_acting.is_some();
+    end(inner, id, operation, throttle.unsent, acted, result);
 }
 
-/// Frees the slot and turns the end into events; the panels showing a folder the operation touched are listed again.
+/// Frees the slot and turns the end into events with the summary; the panels showing a folder the operation touched
+/// or the report's `written_to` are listed again, each cursor kept on its entry's name, the one showing the landing
+/// folder with its cursor on `land_on`; the selection is cleared by a completed run and kept by name otherwise. A
+/// refused run, or one cancelled before it `acted` (it never told the acting phase), changed nothing: no panel is
+/// listed again.
 fn end(
     inner: &Arc<Inner>,
     id: OperationId,
     operation: &Operation,
     unsent: Option<OperationProgress>,
+    acted: bool,
     result: Result<OperationReport, OperationError>,
 ) {
     let mut guard = inner.state.lock_lenient();
@@ -164,21 +183,47 @@ fn end(
         state.queue(Event::OperationProgress { operation: id, progress });
     }
     let outcome = match result {
-        Err(OperationError::Cancelled { report } | OperationError::Failed { report, .. }) if zone_gone => {
+        Err(OperationError::Cancelled { report }) if zone_gone => {
             OperationOutcome::Failed { reason: core_text(OPERATION_ZONE_GONE), report }
+        }
+        Err(OperationError::Failed { report, .. }) if zone_gone => {
+            OperationOutcome::Failed { reason: core_text(OPERATION_ZONE_GONE), report: *report }
         }
         other => OperationOutcome::from(other),
     };
-    state.queue(Event::OperationFinished { operation: id, outcome });
+    let (land_on, written_to) = match &outcome {
+        OperationOutcome::Done { report }
+        | OperationOutcome::Cancelled { report }
+        | OperationOutcome::Failed { report, .. } => (report.land_on.clone(), report.written_to.clone()),
+        OperationOutcome::Refused { .. } => (None, None),
+    };
+    let unchanged = match &outcome {
+        OperationOutcome::Refused { .. } => true,
+        OperationOutcome::Cancelled { .. } => !acted,
+        OperationOutcome::Done { .. } | OperationOutcome::Failed { .. } => false,
+    };
+    let arrival = Arrival::Refreshed { keep_selection: !matches!(outcome, OperationOutcome::Done { .. }) };
+    let summary = summary(operation.kind(), &outcome);
+    state.queue(Event::OperationFinished { operation: id, outcome, summary });
+    if unchanged {
+        drop(guard);
+        inner.send_events();
+        return;
+    }
     let touched = touched_folders(operation);
+    let landing = landing_folder(operation);
     let mut listings = Vec::new();
     for panel in [PanelId::Left, PanelId::Right] {
         let shown = state.panels.get(panel).location().clone();
-        if !touched.contains(&shown) {
+        if !touched.contains(&shown) && written_to.as_deref() != Some(shown.path.as_path()) {
             continue;
         }
         // A panel whose zone is gone was moved home already: there is nothing to list again.
-        if let Ok((key, cancel)) = prepare_listing(state, panel, &shown, Arrival::Opened) {
+        if let Ok((key, cancel)) = prepare_listing(state, panel, &shown, arrival.clone()) {
+            // After the listing is prepared, which may make the panel anew.
+            if let Some(name) = land_on.clone().filter(|_| landing == Some(&shown)) {
+                state.panels.get_mut(panel).land_on(name);
+            }
             listings.push((panel, shown.path, key, cancel));
         }
     }
@@ -194,38 +239,74 @@ fn end(
 fn touched_folders(operation: &Operation) -> Vec<Location> {
     let parent = |item: &Location| item.path.parent().map(|path| Location { zone: item.zone, path: path.to_owned() });
     match operation {
-        Operation::MakeFolder { parent, .. } => vec![parent.clone()],
-        Operation::Copy { items, to } | Operation::Move { items, to } => {
-            items.iter().filter_map(parent).chain(std::iter::once(to.clone())).collect()
+        Operation::MakeFolder { parent, .. } | Operation::MakeFile { parent, .. } => vec![parent.clone()],
+        Operation::Copy { items, to, .. } | Operation::Move { items, to, .. } => {
+            items.iter().filter_map(parent).chain(std::iter::once(to.folder().clone())).collect()
         }
         Operation::Delete { items, .. } => items.iter().filter_map(parent).collect(),
     }
 }
 
-/// Sends the first progress at once and then at most one per clock second; the last one is kept for the end.
+/// The folder whose panel puts its cursor on the report's `land_on`: the parent of a new item, the `As` folder of a
+/// copy or a move; an `Into` copy or move and a delete land nowhere.
+fn landing_folder(operation: &Operation) -> Option<&Location> {
+    match operation {
+        Operation::MakeFolder { parent, .. } | Operation::MakeFile { parent, .. } => Some(parent),
+        Operation::Copy { to: Destination::As { folder, .. }, .. }
+        | Operation::Move { to: Destination::As { folder, .. }, .. } => Some(folder),
+        Operation::Copy { .. } | Operation::Move { .. } | Operation::Delete { .. } => None,
+    }
+}
+
+/// The seconds left at `progress`, from the clock second and bytes of the first acting progress: `None` within that
+/// second, without a total, or with no byte done since; else the bytes left at the rate so far, rounded up.
+fn seconds_left(first: (Timestamp, ByteSize), now: Timestamp, progress: &OperationProgress) -> Option<u64> {
+    let (first_at, first_bytes) = first;
+    let elapsed = now.secs().saturating_sub(first_at.secs());
+    let total = progress.bytes_total?.get();
+    let done = progress.bytes_done.get();
+    let gained = done.checked_sub(first_bytes.get()).filter(|gained| *gained > 0)?;
+    if elapsed == 0 {
+        return None;
+    }
+    let left = u128::from(total.saturating_sub(done)) * u128::from(elapsed);
+    Some(u64::try_from(left.div_ceil(u128::from(gained))).unwrap_or(u64::MAX))
+}
+
+/// Sends the first progress and each change of phase at once, else at most one per clock second; the last one is kept
+/// for the end. It fills each progress's `seconds_left` from the clock.
 struct Throttle<'a> {
     inner: &'a Inner,
     id: OperationId,
-    /// The clock second of the last progress sent.
-    last_sent: Option<Timestamp>,
+    /// The phase and the clock second of the last progress sent.
+    last_sent: Option<(Phase, Timestamp)>,
+    /// The clock second and the bytes done of the first acting progress.
+    first_acting: Option<(Timestamp, ByteSize)>,
     /// The newest progress not sent yet.
     unsent: Option<OperationProgress>,
     items_done: u64,
 }
 
 impl ProgressSink for Throttle<'_> {
-    fn progress(&mut self, progress: OperationProgress) {
+    fn progress(&mut self, mut progress: OperationProgress) {
         self.items_done = progress.items_done;
         let now = self.inner.ports.clock.now();
-        if self.last_sent.is_some_and(|sent| now.secs() <= sent.secs()) {
+        if progress.phase == Phase::Acting && self.first_acting.is_none() {
+            self.first_acting = Some((now, progress.bytes_done));
+        }
+        progress.seconds_left = self.first_acting.and_then(|first| seconds_left(first, now, &progress));
+        if self.last_sent.is_some_and(|(phase, sent)| phase == progress.phase && now.secs() <= sent.secs()) {
             self.unsent = Some(progress);
             return;
         }
-        self.last_sent = Some(now);
+        self.last_sent = Some((progress.phase, now));
         self.unsent = None;
         let mut state = self.inner.state.lock_lenient();
         if state.shut_down {
             return;
+        }
+        if let Some(running) = state.operation.as_mut().filter(|running| running.id == self.id) {
+            running.progress = Some(progress.clone());
         }
         state.queue(Event::OperationProgress { operation: self.id, progress });
         drop(state);
@@ -238,10 +319,12 @@ mod tests {
     use std::sync::mpsc::{Receiver, channel};
     use std::time::{Duration, Instant};
 
+    use std::ffi::OsString;
+
     use commander_core::{
-        AnswerKey, ByteSize, Clock, CursorMove, DeleteMode, ERROR_INTERNAL, ListingState, Module, Operations, Question,
-        QuestionId, QuestionView, Questions, Target, Text, TextKey, ZoneInfo, ZoneKey, ZoneKind, delete_question,
-        form_question,
+        AnswerKey, ByteSize, Clock, CopyOptions, CursorMove, DeleteMode, Destination, ERROR_INTERNAL, ListingState,
+        Module, NamePattern, OperationKind, OperationView, Operations, Phase, Question, QuestionId, QuestionView,
+        Questions, Target, Text, TextKey, ZoneInfo, ZoneKey, ZoneKind, delete_question, form_question, operation_title,
     };
     use commander_testing::{FakeClock, FakeFolderSource, Gate, Node, RecordingOperations};
 
@@ -258,7 +341,28 @@ mod tests {
     }
 
     fn step(items_done: u64) -> OperationProgress {
-        OperationProgress { items_done, items_total: Some(9), bytes_done: ByteSize::new(0), bytes_total: None }
+        OperationProgress {
+            phase: Phase::Acting,
+            items_done,
+            items_total: Some(9),
+            bytes_done: ByteSize::new(0),
+            bytes_total: None,
+            current: None,
+            seconds_left: None,
+        }
+    }
+
+    fn planning() -> OperationProgress {
+        OperationProgress { phase: Phase::Planning, ..step(0) }
+    }
+
+    /// An acting progress at `bytes_done` of 400 bytes.
+    fn acting(items_done: u64, bytes_done: u64) -> OperationProgress {
+        OperationProgress {
+            bytes_done: ByteSize::new(bytes_done),
+            bytes_total: Some(ByteSize::new(400)),
+            ..step(items_done)
+        }
     }
 
     fn at(path: &str) -> Location {
@@ -283,6 +387,37 @@ mod tests {
         Operation::Delete { items, mode: DeleteMode::Trash }
     }
 
+    /// Deletes the selected entries.
+    fn delete_selection() -> Vec<Box<dyn Module>> {
+        requesting(|target| delete(target.selected.iter().map(|entry| entry.location.clone()).collect()))
+    }
+
+    /// The names of the left panel's cursor entry and selected entries, from the engine's snapshot.
+    fn left_cursor_and_selection(setup: &Setup) -> (String, Vec<String>) {
+        let left = setup.engine.snapshot().unwrap().left;
+        let cursor = left.cursor.map(|cursor| cursor.entry);
+        let on = left.rows.entries.iter().find(|entry| Some(entry.id) == cursor).map(|entry| entry.name.clone());
+        let selected =
+            left.rows.entries.iter().filter(|entry| entry.selected).map(|entry| entry.name.clone()).collect();
+        (on.unwrap_or_default(), selected)
+    }
+
+    /// Selects `a.txt` in the left panel, the cursor staying on `docs`.
+    fn select_a(setup: &Setup) {
+        let file = setup.engine.snapshot().unwrap().left.rows.entries[2].id;
+        setup.engine.toggle_select(PanelId::Left, file).unwrap();
+        next_event(&setup.events, |event| matches!(event, Event::PanelChanged { panel: PanelId::Left, .. }));
+    }
+
+    /// The left panel listed again and ready.
+    fn left_listed_again(setup: &Setup) {
+        next_event(
+            &setup.events,
+            |event| matches!(event, Event::PanelChanged { panel: PanelId::Left, view } if view.listing == ListingState::Ready),
+        );
+        assert!(setup.engine.wait_idle(GUARD));
+    }
+
     fn is_ready(event: &Event) -> bool {
         matches!(event, Event::PanelChanged { view, .. } if view.listing == ListingState::Ready)
     }
@@ -293,7 +428,16 @@ mod tests {
     }
 
     fn ready_on(modules: Vec<Box<dyn Module>>, clock: Arc<dyn Clock>, operations: Arc<dyn Operations>) -> Setup {
-        let setup = engine_with_ports(TREE, modules, clock, operations);
+        ready_in(TREE, modules, clock, operations)
+    }
+
+    fn ready_in(
+        tree: &[Node<'_>],
+        modules: Vec<Box<dyn Module>>,
+        clock: Arc<dyn Clock>,
+        operations: Arc<dyn Operations>,
+    ) -> Setup {
+        let setup = engine_with_ports(tree, modules, clock, operations);
         for _ in 0..2 {
             next_event(&setup.events, is_ready);
         }
@@ -309,7 +453,7 @@ mod tests {
     }
 
     fn next_finished(events: &Receiver<Event>) -> (OperationId, OperationOutcome) {
-        let Event::OperationFinished { operation, outcome } =
+        let Event::OperationFinished { operation, outcome, .. } =
             next_event(events, |event| matches!(event, Event::OperationFinished { .. }))
         else {
             unreachable!("only finished operations are awaited")
@@ -326,15 +470,33 @@ mod tests {
         (operation, progress)
     }
 
-    /// The `items_done` of every progress event up to the operation's end.
-    fn progress_before_finish(events: &Receiver<Event>) -> Vec<u64> {
+    /// Every progress event up to the operation's end.
+    fn progresses_before_finish(events: &Receiver<Event>) -> Vec<OperationProgress> {
         let mut sent = Vec::new();
         loop {
             match next_event(events, |event| {
                 matches!(event, Event::OperationProgress { .. } | Event::OperationFinished { .. })
             }) {
-                Event::OperationProgress { progress, .. } => sent.push(progress.items_done),
+                Event::OperationProgress { progress, .. } => sent.push(progress),
                 _ => return sent,
+            }
+        }
+    }
+
+    /// The `items_done` of every progress event up to the operation's end.
+    fn progress_before_finish(events: &Receiver<Event>) -> Vec<u64> {
+        progresses_before_finish(events).iter().map(|progress| progress.items_done).collect()
+    }
+
+    /// Every event up to and with the operation's end.
+    fn events_until_finished(events: &Receiver<Event>) -> Vec<Event> {
+        let mut seen = Vec::new();
+        loop {
+            let event = next_event(events, |_| true);
+            let finished = matches!(event, Event::OperationFinished { .. });
+            seen.push(event);
+            if finished {
+                return seen;
             }
         }
     }
@@ -344,13 +506,13 @@ mod tests {
     }
 
     fn report(items_done: u64) -> OperationReport {
-        OperationReport { items_done, failures: Vec::new(), dry_run: false }
+        OperationReport { items_done, ..OperationReport::default() }
     }
 
-    /// An operations port that moves the clock after each of its steps.
+    /// An operations port that sends each progress, then moves the clock by its seconds.
     struct Ticking {
         clock: Arc<FakeClock>,
-        steps: Vec<(u64, u64)>,
+        steps: Vec<(OperationProgress, u64)>,
     }
 
     impl Operations for Ticking {
@@ -361,8 +523,8 @@ mod tests {
             progress: &mut dyn ProgressSink,
             _: &dyn Questions,
         ) -> Result<OperationReport, OperationError> {
-            for (items_done, advance) in &self.steps {
-                progress.progress(step(*items_done));
+            for (sent, advance) in &self.steps {
+                progress.progress(sent.clone());
                 self.clock.advance(*advance);
             }
             Ok(report(0))
@@ -382,7 +544,7 @@ mod tests {
         ) -> Result<OperationReport, OperationError> {
             progress.progress(step(2));
             Gate::new().wait_or_cancel(cancel);
-            Err(OperationError::Failed { reason: CommandError::Internal.text(), report: report(2) })
+            Err(OperationError::Failed { reason: CommandError::Internal.text(), report: Box::new(report(2)) })
         }
     }
 
@@ -454,6 +616,33 @@ mod tests {
         use super::*;
 
         #[test]
+        fn a_cancel_before_any_act_lists_nothing_again() {
+            let cancelled = Err(OperationError::Cancelled { report: report(0) });
+            let setup = ready(delete_cursor(), Arc::new(RecordingOperations::new().answering(cancelled)));
+            let before = setup.source.listings();
+
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            next_finished(&setup.events);
+            assert!(setup.engine.wait_idle(GUARD));
+            assert_eq!(setup.source.listings(), before);
+            assert_eq!(left_cursor_and_selection(&setup).0, "docs");
+        }
+
+        #[test]
+        fn a_refused_run_lists_nothing_again() {
+            let refused = Err(OperationError::Refused { reason: CommandError::Internal.text() });
+            let setup = ready(delete_selection(), Arc::new(RecordingOperations::new().answering(refused)));
+            select_a(&setup);
+            let before = setup.source.listings();
+
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            next_finished(&setup.events);
+            assert!(setup.engine.wait_idle(GUARD));
+            assert_eq!(setup.source.listings(), before);
+            assert_eq!(left_cursor_and_selection(&setup), ("docs".to_owned(), vec!["a.txt".to_owned()]));
+        }
+
+        #[test]
         fn a_request_outside_the_listing_is_refused_as_not_listed() {
             let operations = Arc::new(RecordingOperations::new());
             let modules = requesting(|_| delete(vec![at("/disk/home/ghost.txt")]));
@@ -468,7 +657,8 @@ mod tests {
             let operations = Arc::new(RecordingOperations::new());
             let modules = requesting(|target| Operation::Copy {
                 items: target.cursor.iter().map(|entry| entry.location.clone()).collect(),
-                to: at("/disk/elsewhere"),
+                to: Destination::Into(at("/disk/elsewhere")),
+                options: CopyOptions::default(),
             });
             let setup = ready(modules, Arc::clone(&operations));
             setup.engine.run_action(&go(), PanelId::Left).unwrap();
@@ -511,6 +701,40 @@ mod tests {
             assert_eq!(outcome, refused(&CommandError::Busy { running }));
             gate.open();
             assert_eq!(next_finished(&setup.events).0, running);
+        }
+
+        #[test]
+        fn a_progress_without_a_second_has_no_time_left() {
+            let clock = Arc::new(FakeClock::at(0));
+            let ticking = Ticking { clock: Arc::clone(&clock), steps: vec![(acting(1, 100), 0), (acting(2, 200), 0)] };
+            let setup = ready_on(delete_cursor(), clock, Arc::new(ticking));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+
+            let sent = progresses_before_finish(&setup.events);
+            assert_eq!(sent.iter().map(|progress| progress.seconds_left).collect::<Vec<_>>(), [None, None]);
+        }
+
+        #[test]
+        fn a_phase_change_is_sent_at_once() {
+            let operations = RecordingOperations::new().with_progress(vec![planning(), step(1), step(2)]);
+            let setup = ready(delete_cursor(), Arc::new(operations));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            // The clock stands still: planning at once, acting at once as a new phase, the last at the end.
+            assert_eq!(progress_before_finish(&setup.events), [0, 1, 2]);
+        }
+
+        #[test]
+        fn a_refused_request_sends_no_start() {
+            let operations = Arc::new(RecordingOperations::new());
+            let setup = ready(requesting(|_| delete(vec![at("/disk/home/ghost.txt")])), operations);
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+
+            let seen = events_until_finished(&setup.events);
+            assert!(!seen.iter().any(|event| matches!(event, Event::OperationStarted { .. })));
+            let Some(Event::OperationFinished { outcome, summary, .. }) = seen.last() else {
+                unreachable!("the events end with the finish")
+            };
+            assert_eq!(summary, &commander_core::summary(OperationKind::Trash, outcome));
         }
 
         #[test]
@@ -557,7 +781,7 @@ mod tests {
 
         #[test]
         fn a_failing_port_ends_the_operation_failed_with_its_report() {
-            let failure = OperationError::Failed { reason: core_text(ERROR_INTERNAL), report: report(1) };
+            let failure = OperationError::Failed { reason: core_text(ERROR_INTERNAL), report: Box::new(report(1)) };
             let operations = RecordingOperations::new().answering(Err(failure));
             let setup = ready(delete_cursor(), Arc::new(operations));
             setup.engine.run_action(&go(), PanelId::Left).unwrap();
@@ -640,11 +864,48 @@ mod tests {
         use super::*;
 
         #[test]
+        fn a_listing_again_keeps_the_cursor_on_its_name() {
+            let setup = ready(delete_cursor(), Arc::new(RecordingOperations::new()));
+            setup.engine.move_cursor(PanelId::Left, CursorMove::Next).unwrap();
+            next_event(&setup.events, |event| matches!(event, Event::PanelChanged { panel: PanelId::Left, .. }));
+
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            next_finished(&setup.events);
+            left_listed_again(&setup);
+            assert_eq!(left_cursor_and_selection(&setup).0, "a.txt");
+        }
+
+        #[test]
+        fn a_run_cancelled_after_acting_keeps_the_selection_by_name() {
+            let cancelled = Err(OperationError::Cancelled { report: report(0) });
+            let operations = RecordingOperations::new().with_progress(vec![step(0)]).answering(cancelled);
+            let setup = ready(delete_selection(), Arc::new(operations));
+            select_a(&setup);
+
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            next_finished(&setup.events);
+            left_listed_again(&setup);
+            assert_eq!(left_cursor_and_selection(&setup), ("docs".to_owned(), vec!["a.txt".to_owned()]));
+        }
+
+        #[test]
+        fn a_done_run_clears_the_selection() {
+            let setup = ready(delete_selection(), Arc::new(RecordingOperations::new()));
+            select_a(&setup);
+
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            next_finished(&setup.events);
+            left_listed_again(&setup);
+            assert_eq!(left_cursor_and_selection(&setup), ("docs".to_owned(), Vec::new()));
+        }
+
+        #[test]
         fn a_requested_operation_is_handed_to_the_port_as_built() {
             let operations = Arc::new(RecordingOperations::new().answering(Ok(report(1))));
             let modules = requesting(|target| Operation::Copy {
                 items: target.cursor.iter().map(|entry| entry.location.clone()).collect(),
-                to: target.folder.clone(),
+                to: Destination::Into(target.folder.clone()),
+                options: CopyOptions { only: NamePattern::parse("*.txt").ok(), verify: true },
             });
             let setup = ready(modules, Arc::clone(&operations));
             setup.engine.run_action(&go(), PanelId::Left).unwrap();
@@ -654,13 +915,127 @@ mod tests {
             let zone = setup.engine.snapshot().unwrap().left.zone;
             let docs = Location { zone, path: crate::testing::home().join("docs") };
             let home = Location { zone, path: crate::testing::home() };
-            assert_eq!(operations.recorded(), [Operation::Copy { items: vec![docs], to: home }]);
+            let options = CopyOptions { only: NamePattern::parse("*.txt").ok(), verify: true };
+            assert_eq!(
+                operations.recorded(),
+                [Operation::Copy { items: vec![docs], to: Destination::Into(home), options }]
+            );
+        }
+
+        #[test]
+        fn operation_started_carries_its_title() {
+            let setup = ready(delete_cursor(), Arc::new(RecordingOperations::new()));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+
+            let started = next_event(&setup.events, |event| matches!(event, Event::OperationStarted { .. }));
+            let Event::OperationStarted { operation, kind, title } = started else {
+                unreachable!("only a start is awaited")
+            };
+            let zone = setup.engine.snapshot().unwrap().left.zone;
+            let docs = Location { zone, path: crate::testing::home().join("docs") };
+            assert_eq!(kind, OperationKind::Trash);
+            assert_eq!(title, operation_title(&delete(vec![docs])));
+            assert_eq!(next_finished(&setup.events).0, operation);
+        }
+
+        #[test]
+        fn the_snapshot_holds_the_running_operation() {
+            let (held, gate) = RecordingOperations::new().with_progress(vec![step(1), step(2)]).held();
+            let setup = ready(delete_cursor(), Arc::new(held));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            let (running, _) = next_progress(&setup.events);
+
+            let shown = setup.engine.snapshot().unwrap().operation.unwrap();
+            let OperationView { id, kind, title, progress } = shown;
+            assert_eq!((id, kind, progress), (running, OperationKind::Trash, Some(step(1))));
+            assert_eq!(title.key().as_str(), "core.operation.title.trash");
+            gate.open();
+            next_finished(&setup.events);
+            assert_eq!(setup.engine.snapshot().unwrap().operation, None);
+        }
+
+        #[test]
+        fn the_summary_comes_with_the_outcome() {
+            let setup = ready(delete_cursor(), Arc::new(RecordingOperations::new().answering(Ok(report(2)))));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+
+            let finished = next_event(&setup.events, |event| matches!(event, Event::OperationFinished { .. }));
+            let Event::OperationFinished { outcome, summary, .. } = finished else {
+                unreachable!("only a finish is awaited")
+            };
+            assert_eq!(outcome, OperationOutcome::Done { report: report(2) });
+            assert_eq!(summary, commander_core::summary(OperationKind::Trash, &outcome));
+        }
+
+        #[test]
+        fn time_left_follows_the_fake_clock() {
+            let clock = Arc::new(FakeClock::at(0));
+            let ticking = Ticking { clock: Arc::clone(&clock), steps: vec![(acting(1, 100), 2), (acting(2, 200), 0)] };
+            let setup = ready_on(delete_cursor(), clock, Arc::new(ticking));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+
+            // (400 - 200) bytes left at (200 - 100) bytes per 2 seconds.
+            let sent = progresses_before_finish(&setup.events);
+            assert_eq!(sent.iter().map(|progress| progress.seconds_left).collect::<Vec<_>>(), [None, Some(4)]);
+        }
+
+        #[test]
+        fn the_panel_lands_on_the_new_folder() {
+            const WITH_NEW: &[Node<'_>] =
+                &[Node::Folder("home/docs"), Node::Folder("home/new"), Node::File("home/a.txt", 5)];
+            let made =
+                OperationReport { items_done: 1, land_on: Some(OsString::from("new")), ..OperationReport::default() };
+            let operations = Arc::new(RecordingOperations::new().answering(Ok(made)));
+            let modules = requesting(|target| Operation::MakeFolder {
+                parent: target.folder.clone(),
+                name: "New folder".to_owned(),
+            });
+            let setup = ready_in(WITH_NEW, modules, Arc::new(FakeClock::at(0)), operations);
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+
+            next_finished(&setup.events);
+            next_event(
+                &setup.events,
+                |event| matches!(event, Event::PanelChanged { panel: PanelId::Left, view } if view.listing == ListingState::Ready),
+            );
+            let left = setup.engine.snapshot().unwrap().left;
+            let cursor = left.cursor.unwrap().entry;
+            let on = left.rows.entries.iter().find(|entry| entry.id == cursor).unwrap();
+            assert_eq!(on.name, "new");
+        }
+
+        #[test]
+        fn a_typed_destination_is_listed_again() {
+            let written = OperationReport { written_to: Some(crate::testing::home().join("docs")), ..report(1) };
+            let operations = Arc::new(RecordingOperations::new().answering(Ok(written)));
+            let modules = requesting(|target| Operation::Copy {
+                items: target.cursor.iter().map(|entry| entry.location.clone()).collect(),
+                to: Destination::Into(target.folder.clone()),
+                options: CopyOptions::default(),
+            });
+            let setup = ready(modules, operations);
+            let docs = setup.engine.snapshot().unwrap().right.rows.entries[1].id;
+            setup.engine.open_entry(PanelId::Right, docs).unwrap();
+            next_event(&setup.events, is_ready);
+            assert!(setup.engine.wait_idle(GUARD));
+
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            next_finished(&setup.events);
+            // The right panel shows `docs`, which the operation names nowhere: only `written_to` lists it again.
+            next_event(
+                &setup.events,
+                |event| matches!(event, Event::PanelChanged { panel: PanelId::Right, view } if view.listing == ListingState::Loading),
+            );
+            next_event(
+                &setup.events,
+                |event| matches!(event, Event::PanelChanged { panel: PanelId::Right, view } if view.listing == ListingState::Ready),
+            );
         }
 
         #[test]
         fn progress_is_throttled_by_the_clock() {
             let clock = Arc::new(FakeClock::at(0));
-            let steps = vec![(1, 0), (2, 1), (3, 0), (4, 0)];
+            let steps = vec![(step(1), 0), (step(2), 1), (step(3), 0), (step(4), 0)];
             let ticking = Ticking { clock: Arc::clone(&clock), steps };
             let setup = ready_on(delete_cursor(), clock, Arc::new(ticking));
             setup.engine.run_action(&go(), PanelId::Left).unwrap();
@@ -704,11 +1079,35 @@ mod tests {
         }
 
         #[test]
+        fn a_finished_rename_lists_its_folder_again() {
+            let setup = ready(
+                requesting(|target| Operation::Move {
+                    items: target.cursor.iter().map(|entry| entry.location.clone()).collect(),
+                    to: Destination::As { folder: target.folder.clone(), name: "renamed".into() },
+                    options: CopyOptions::default(),
+                }),
+                Arc::new(RecordingOperations::new()),
+            );
+            let docs = setup.engine.snapshot().unwrap().right.rows.entries[1].id;
+            setup.engine.open_entry(PanelId::Right, docs).unwrap();
+            next_event(&setup.events, is_ready);
+            assert!(setup.engine.wait_idle(GUARD));
+            let before = setup.source.listings();
+
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            next_finished(&setup.events);
+            next_event(&setup.events, is_ready);
+            assert!(setup.engine.wait_idle(GUARD));
+            assert_eq!(setup.source.listings(), before + 1);
+        }
+
+        #[test]
         fn a_copy_to_the_other_panel_lists_both_panels_again() {
             let setup = ready(
                 requesting(|target| Operation::Copy {
                     items: target.cursor.iter().map(|entry| entry.location.clone()).collect(),
-                    to: Location { zone: target.folder.zone, path: crate::testing::home().join("docs") },
+                    to: Destination::Into(target.other_folder.clone()),
+                    options: CopyOptions::default(),
                 }),
                 Arc::new(RecordingOperations::new()),
             );

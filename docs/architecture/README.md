@@ -7,7 +7,10 @@ ports, adapters injected by a thin shell, a typed IPC to an interface that only 
 [003](../plans/003-base-ui/readme.md) added the volumes and their space, the row window, going up and the modern
 kit's window and settings screen ([`../plans/003-base-ui/00-design.md`](../plans/003-base-ui/00-design.md)). Plan
 [004](../plans/004-sandbox/readme.md) added the reach of the file operations, the dry run and the sandboxes
-("Development builds and sandboxes").
+("Development builds and sandboxes"). Plan [006](../plans/006-dialogs/readme.md) added the questions. Plan
+[005](../plans/005-first-operations/readme.md) added the first file operations: the executor on its three ports (the
+Trash, the copier, the volumes), the single deletion point, `commander-macos` and the module `file-operations`
+([`../plans/005-first-operations/00-design.md`](../plans/005-first-operations/00-design.md)).
 
 ## Layers
 
@@ -27,9 +30,13 @@ commander-engine: the module registry, the event bus, the zones and the panels' 
   Zones, FolderSource    Clock              SettingsStore         Operations             modules/*
   commander-system       commander-system   commander-store       GuardedOperations      one crate each,
   (the startup disk,     (SystemClock)      (settings.json in     (the reach) in front   behind `Module`
-  the volumes,                              the data folder)      of a stand-in that
-  local folders)                                                  refuses every
-                                                                  operation (below)
+  the volumes,                              the data folder)      of the Executor
+  local folders)                                                  (commander-operations)
+                                                                        │  DiskPorts (traits of commander-core)
+                                                                        ├── Trash: MacTrash | SandboxTrash
+                                                                        │          | RefusingTrash
+                                                                        ├── Copier: DiskCopier
+                                                                        └── Volumes: LocalVolumes
 ```
 
 - **The engine depends on the core alone**: everything it needs from outside is a port (a trait) in `commander-core`,
@@ -38,12 +45,13 @@ commander-engine: the module registry, the event bus, the zones and the panels' 
 - **Events, not polling**: the engine streams typed events to the UI through one channel; a command returns at once.
 - **No async runtime in the core**: `std::thread` and `std::sync::mpsc`; Tauri's runtime stays in the shell.
 - **The app composes from injected paths**: `compose(Paths { data_folder, home, volumes, startup_root }, Host {
-  probe, clock }, Mode)`. The binary builds the real places once in its setup (`Places::macos`); the shell's tests
-  pass fixture folders and a fake clock only, so no test reaches the real home or the real data folder.
-- **No file operations yet**: `commander-operations` has no executor yet. In every composition the stand-in
-  `NoOperations` (`app/tauri/src/adapters.rs`) sits behind `GuardedOperations`, so every operation is checked by the
-  reach and then answered `Unavailable`; a dry run is answered by the guard itself
-  ([`../hacks/README.md`](../hacks/README.md), "No file operations until plan 005").
+  probe, clock, volumes }, Mode)`. The binary builds the real places once in its setup (`Places::macos`); the shell's
+  tests pass fixture folders and a fake clock only, so no test reaches the real home or the real data folder.
+- **The executor behind the guard in every mode**: `compose` puts `GuardedOperations` in front of the `Executor` on
+  the same reach (`GuardedOperations::new(reach.clone(), Arc::new(Executor::new(reach, ports)))`), so every path is
+  checked by the reach before the executor runs and each act's path is admitted again right before it; the ports are
+  the Trash of the mode (`app/tauri/src/compose/trash.rs`), `DiskCopier` and `Host.volumes`. A dry run is answered by
+  the guard itself and never reaches the executor.
 
 ## Crates
 
@@ -51,17 +59,17 @@ How to add a module (a feature crate): [`modules.md`](./modules.md).
 
 | Crate                   | Folder              | Status        | Responsibility and API                                                                                                                                                                                                                                                                                                                                                                                                    | May depend on |
 | ----------------------- | ------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `commander-core`        | `crates/core`       | built         | types, ports and contracts, no IO: ids, `Text` and the core's text catalog, `Locale`, `Dictionary`, zones, `FolderSource`, `PanelView`, `Module`, `Operation`, settings, `Event`, `Refusal`, the sandbox marker                                                                                                                                                                                                           | —             |
-| `commander-macos`       | `crates/macos`      | planned       | the only crate with `unsafe` (in `mod ffi`): the macOS calls                                                                                                                                                                                                                                                                                                                                                              | core          |
-| `commander-operations`  | `crates/operations` | built in part | how far the operations may reach: `SandboxRoot`, `Reach` (strictly inside a sandbox's `home`), `Admitted`, the dry run (`DryRun`, its JSON-lines log), the `Trash` port with `SandboxTrash` and `RefusingTrash` (the real Trash comes with plan 005), `GuardedOperations` (the operations port that puts every path through the reach before the executor); the executor and the single deletion point come with plan 005 | core, macos   |
-| `commander-system`      | `crates/system`     | built         | the safe adapters of the system: `LocalZones` (with `VolumeProbe`, `SystemProbe`, the `notify` watcher), `LocalFolderSource`, `SystemClock`                                                                                                                                                                                                                                                                               | core, macos   |
+| `commander-core`        | `crates/core`       | built         | types, ports and contracts, no IO: ids, `Text` and the core's text catalog, `Locale`, `Dictionary`, zones, `FolderSource`, `Trash` (with `TrashError`), `Copier` (with `CopyError`, `Metadata`, `MetadataFacts` and the pure `Kept::of` comparison of what a copy kept), `Volumes` (with `VolumeFacts` and the pure `DestinationLimits` check), `PanelView`, `Module`, `Operation`, settings, `Event`, `Refusal`, the sandbox marker                                                                                                                                                                                                           | —             |
+| `commander-macos`       | `crates/macos`      | built         | the only crate with `unsafe` (in its private `ffi`, one operation per block): the macOS calls `rustix` lacks, behind safe functions: `path_limits` (`PathLimits`: a volume's name length, case sensitivity, file size bits), `copy_acl`, `acl_text`, `acl_text_of`, `set_created`, `set_flags`, `is_locked`, `UF_IMMUTABLE`, `effective_uid`, and `MacTrash`, the system's Trash with Put Back (`NSFileManager`, through `objc2-foundation`, on the path's exact bytes), composed by the app in a release build only | core          |
+| `commander-operations`  | `crates/operations` | built         | how far the operations may reach: `SandboxRoot`, `Reach` (strictly inside a sandbox's `home`), `Admitted`, the dry run (`DryRun`, its JSON-lines log), `SandboxTrash` and `RefusingTrash`, two adapters of the core's `Trash` port (the sandbox's admits the item and its place through `Reach` and renames through the single deletion point, exclusively, numbering with the core's `free_name`; a FIFO, socket or device is refused), the single deletion point (`deletion.rs`, the only code that removes, replaces or renames onto a name, on `Admitted` paths: the exclusive rename, the atomic swap of a Replace, the removal of a file, a link or an empty folder, the one call of the Trash), `GuardedOperations` (the operations port that puts every path through the reach before the executor), `DiskCopier` (the core's `Copier` through `rustix` and `commander-macos`: the APFS clone, the data in cancellable 1 MiB blocks created exclusively, each kind of metadata on its own, the flags, the read-back and a reader past the cache, never following a link), the executor's frame (`Executor` on `DiskPorts`: the Trash, the copier and the volumes; the phases told in the progress; each act's path admitted again right before it): a new folder and a new file (the name asked with the start name proposed, checked against the volume's limits, created exclusively and never replacing, asked again when taken meanwhile) and the delete (to the Trash without a walk, each item checked again before its act; a Trash that cannot take an item asks the no-Trash question, default Cancel, for it and every item left before any permanent delete; permanently, the walk (`walk.rs`, never following a link, a FIFO never opened) removed post-order, a folder only when empty, a locked item never unlocked, a permission error asked) and the copy (planned and confirmed, then each item written under a hidden temporary name, checked by size or by its BLAKE3 hash read back, renamed into place exclusively, its metadata read back; a link as a link; a folder made `0700` while filled; the conflicts asked, a protected item first, and Replace, Keep both, Rename the existing and Resume applied), the move (within a volume by an exclusive rename, across volumes as a copy whose source is removed only after its copy is checked), the rename and the copy under a new name; the app composes the executor behind the guard in every mode | core, macos   |
+| `commander-system`      | `crates/system`     | built         | the safe adapters of the system: `LocalZones` (with `VolumeProbe`, `SystemProbe`, the `notify` watcher), `LocalFolderSource`, `LocalVolumes` (a volume's device, file system, free space and limits), `SystemClock`                                                                                                                                                                                                                                                                               | core, macos   |
 | `commander-store`       | `crates/store`      | built         | the only crate that touches the app's data folder: `DataFolder`, `FileSettingsStore`                                                                                                                                                                                                                                                                                                                                      | core          |
 | `commander-engine`      | `crates/engine`     | built         | `Engine` (one method per command, `subscribe`, `shutdown`), `Registry`, `EventBus`, `Ports`                                                                                                                                                                                                                                                                                                                               | core          |
-| `commander-module-<id>` | `modules/<id>`      | built         | one feature behind `Module`; never knows another module (`demo`: development only)                                                                                                                                                                                                                                                                                                                                        | core          |
+| `commander-module-<id>` | `modules/<id>`      | built         | one feature behind `Module`; never knows another module (`demo`: development only, registered in a debug build; `file-operations`: registered in every build)                                                                                                                                                                                                                                                                                                                                        | core          |
 | `commander-testing`     | `crates/testing`    | built         | fixture trees, `TreeSnapshot`, the fakes of every port, `ModuleHarness` and `check_module` (dev only)                                                                                                                                                                                                                                                                                                                     | core          |
-| `commander-sandbox`     | `crates/sandbox`    | built         | development only: the case files, their checks and the generator; a dev-dependency of `commander-e2e` alone                                                                                                                                                                                                                                                                                                               | core          |
+| `commander-sandbox`     | `crates/sandbox`    | built         | development only: the case files, their checks and the generator (the locked flag of a case's file comes from `commander-macos`); a dev-dependency of `commander-e2e` alone                                                                                                                                                                                                                                                                                                               | core, macos |
 | `commander-e2e`         | `crates/e2e`        | built         | end-to-end and golden tests of the core (tests only)                                                                                                                                                                                                                                                                                                                                                                      | anything      |
-| `commander-app`         | `app/tauri`         | built         | the composition root: `compose` (`Paths`, `Host`, `Mode`, `Composition`), the modes, the adapters, the modules, the commands, the event forwarder                                                                                                                                                                                                                                                                         | anything      |
+| `commander-app`         | `app/tauri`         | built         | the composition root: `compose` (`Paths`, `Host`, `Mode`, `Composition`), the modes, the Trash of each mode, the modules, the commands, the event forwarder                                                                                                                                                                                                                                                                         | anything      |
 
 The "May depend on" column lists normal dependencies; `commander-testing` is allowed as a dev-dependency of any crate,
 and a module never depends on another module. The column is the constant `TABLE` (and `MODULE_ALLOWED`) of
@@ -75,8 +83,8 @@ Rules of the layout:
 
 - The core crates know nothing about Tauri; the shell knows nothing about the core's internals.
 - Only one place deletes a file: the single deletion point of the file operations, enforced by Clippy's
-  `disallowed-methods` (`clippy.toml`; [`../restrictions/deletion-safety.md`](../restrictions/deletion-safety.md)).
-  Until that plan, no code may delete.
+  `disallowed-methods` (`clippy.toml`) and the allowlist guard of `scripts/check-crate-deps.ts`
+  ([`../restrictions/deletion-safety.md`](../restrictions/deletion-safety.md)): `crates/operations/src/deletion.rs`.
 - The home folder is looked up once, in the app's setup (`clippy.toml`); everything else gets its roots injected, so a
   test never reaches the real home.
 
@@ -103,7 +111,9 @@ The engine owns everything a command acts on: for each panel (`PanelId`: left, r
 listing, the sort, the selection and the cursor; and which panel is active. A listing is read on a worker thread
 through the zone's `FolderSource` (cancellable; a source may be slow or disappear) and sent as `PanelChanged` with
 the panel's `PanelView`. Entries carry listing-scoped `EntryId`s, the UI's only handle: commands take ids, never
-paths. The UI keeps only what changes nothing for a command (the scroll offset, the focus ring).
+paths. A row's path is joined from the system's exact name (`Entry.exact`, set when the name is not valid UTF-8), so
+two lossy names never share a path; the displayed name stays lossy. The UI keeps only what changes nothing for a
+command (the scroll offset, the focus ring).
 
 A `PanelView` does not carry the whole listing: it carries a window of at most 256 rows (`RowWindow`: the index of
 the first row and the rows), the total, the cursor's entry and index (`CursorAt`) and the count of the selection. The
@@ -129,25 +139,88 @@ A module (`Module`: a `ModuleDescriptor` and `run`) reads through the ports of i
 outcomes: a typed view (`ModuleView`: text, list, progress), an operation as data (`Operation`) or a
 navigation. The engine checks every outcome before it reaches the UI or the operations port:
 
+Its `Target` carries the panel's folder, the other panel's folder (`other_folder`, for a copy or a move) and the
+cursor and selection; its `ModuleContext` carries the user's `locale`.
+
 - **Texts**: a module shows and fails only with keys of its own namespace (`<id>.*`), never a core key. A failing port
   is passed through as `ModuleError::Source(SourceError)`, and the engine words it with its `core.source.*` texts.
   The engine and the harness share one check, `crates/core/src/module_texts.rs` (`is_own_text`, `foreign_texts`,
   `is_inside`, and `module_may_ask` for a question).
 - **Navigation** stays inside the root of the panel's zone.
+- **The operation's shapes** (`crates/core/src/operation.rs`): `MakeFolder` and `MakeFile` (a parent and one plain
+  name), `Copy` and `Move` (items, a `Destination` and `CopyOptions`) and `Delete` (items and a mode). A
+  `Destination` is `Into` a folder (each item keeps its name) or `As` (one item under a new name, which makes a rename
+  and a copy under a new name). `CopyOptions` holds the mask (`NamePattern`, `crates/core/src/name_pattern.rs`, no IO)
+  and the verify flag. `Operation::kind()` names what it is (`OperationKind`: make-folder, make-file, copy, move,
+  rename, copy-as, trash, delete-permanently), for the dry run's log and the report.
 - **Operations**: one at a time, cancellable, each ending in a defined state (`OperationFinished`). An operation acts
-  on the panel's selection when it is not empty, otherwise exactly on the cursor's entry; it is checked again against
+  on the panel's selection when it is not empty, otherwise exactly on the cursor's entry; a rename and a copy under a
+  new name (`Destination::As`) act on the cursor's entry whatever is selected; it is checked again against
   the panel's current listing when it starts (`check_listed`, `crates/core/src/listed.rs`, which the module harness
   applies too), and anything the panel does not list now is refused `not-listed`. The harness also refuses to run an
   action whose `Applies` the cursor and selection given do not meet, as the engine does. A run refused by the guard
   (`GuardedOperations`) ends `Refused` with the reach's reason, and a dry run's report carries `dryRun`. A run gets
   the port `questions`: `GuardedOperations` passes it to the executor and its dry run never asks. A Cancel answer to
   its question cancels the run (its token cancelled before the run wakes); cancelling the run (`cancel_operation`, its
-  zone gone, shutdown) closes its question and wakes it.
+  zone gone, shutdown) closes its question and wakes it. At the end the panels showing a folder the run touched are
+  listed again (`Arrival::Refreshed`): each cursor stays on its entry's name (unless the run names one to land on),
+  a completed run clears the selection and any other keeps it by name; a refused run, or one cancelled before its
+  acting phase, changed nothing and lists nothing again.
+
+The executor (`crates/operations/src/executor/`) runs an operation in four phases, each told in the progress: plan,
+confirm, act and report. The plan writes nothing. For a copy or a move (`plan.rs`) it admits the destination and every
+source, refuses a read-only volume, a destination inside a source and a copy into its own folder, walks the sources
+without following a link (a move within one volume walks only under a mask), keeps what the mask matches, and checks
+each target against the destination's limits (characters, length, case clashes among the incoming names, file size): an
+item the destination refuses is listed in the question and in the report, never attempted. It also counts the targets
+already there (on a case-insensitive volume a name in another case is the same item: a conflict, or a merge of two
+folders) and compares the space needed with the space free; both are notes in the question, never refusals. A plan that
+keeps nothing asks nothing. A destination or a mask the user edits in the question is planned again against the new
+values and the question asked again with the values kept; a typed destination that is missing or refused by the reach is
+asked again under its field, and one confirmed becomes the report's `written_to`.
+
+A copy then acts item by item in the plan's order (`copy.rs`, `copy/file.rs`, `conflict.rs`), each source read again and
+compared with the plan (a change skips it) and each path admitted again right before its act. A file is cloned within
+one APFS volume, else its data copied in blocks of 1 MiB (the bytes told as they go, the token checked between blocks)
+and its metadata copied (dates, permissions, owner, ACL, extended attributes, tags, the quarantine mark), all under a
+hidden temporary name (`temp_name.rs`); then its size, or with the verify its BLAKE3 hash read back past the system's
+cache (`verify.rs`), is compared; then the exclusive rename gives it its name, its flags are set after it and its
+metadata read back: what it could not keep is a `KeptPartly` line (a foreign owner, which the app never may set, is not
+a loss). A link is copied as a link, its target never read. A folder is made `0700` while it is filled and gets its own
+metadata after its content; an existing folder is merged. An existing target is a conflict: another user's item is
+skipped, a locked or read-only one asks the protected question first (owner, flags and mode read with
+`symlink_metadata`; an item whose metadata cannot be read is asked as read-only), then the conflict's question; Replace
+writes the new file in full and swaps it with the old one, only if the item at the name is still the one answered about
+(else it is asked about again), and the old one is then removed through the deletion point; Keep both and Rename the
+existing take a free name; Resume checks the existing file's start again and appends. A cancel or a failure removes the
+temporary file this attempt made (a name already taken is never written to nor removed; one that cannot be removed is a
+report line naming it), so no half file ever has a real name; a full disk fails the item and the copy goes on; other
+errors ask the error question. A top item counts as done when all its content was copied.
+
+A move (`transfer.rs`) is planned and asked as a copy. Within one volume each top item takes its new name by the
+exclusive rename, so it keeps its inode; a taken name is asked as for a copy (Resume is never offered), and two folders
+are merged by moving each item inside the same way, the emptied source folder then removed. Under a mask the folders
+are walked and each kept entry is renamed on its own, folders made as for a copy; a source folder still holding what
+the mask left out stays. Across volumes it is the
+copy's acts (Resume never offered, so each copy is written whole), and each file's or link's source is removed through
+the deletion point right after its copy is checked, only if it did not change since its copy began (permanently: the
+item exists at the destination); a folder's source is removed post-order only when everything inside
+was moved, so a skipped, failed or cancelled item keeps its source. A rename and a copy under a new name are `Move` and
+`Copy` with `Destination::As` in the item's own folder: the executor asks `name_question` (never the transfer question)
+with the item's own name left out of the taken names, so a change of case passes; an unchanged name does nothing. A
+rename is the exclusive rename, a change of case on a case-insensitive volume `rename_case` onto the same inode; a copy
+under a new name is planned into its own folder under the new name and acted as a copy. A name taken meanwhile is asked
+again under the field, and the cursor lands on the new name.
 
 An operation or a module asks the user through the port `Questions` (`crates/core/src/questions.rs`) and waits for a
-`Reply` or an `Unanswered`. Every question is built by the core (`delete_question`, `transfer_question`,
-`conflict_question`, `error_question`, `protected_question`, `form_question`), checked by `Question::new`, and its
-answer checked by `Question::check`; the answers given "for all" in a run live in `RunPolicies`.
+`Reply` or an `Unanswered`. Every question is built by the core (`delete_question`, `transfer_question` with
+`transfer_fields` and the `TransferFacts` it found, `no_trash_question`, `name_question`, `conflict_question`,
+`error_question`, `protected_question`, `form_question`), checked by `Question::new`, and its answer checked by
+`Question::check`; the answers given "for all" in a run live in `RunPolicies`, a protected item's per `Why`. The
+executor asks every question of an operation, the name of a new folder, a new file, a rename and a copy under a new
+name included (`name_question`, never skipped by a setting): the module only proposes the start name and the
+destination. The answered destination is parsed without IO by `destination_answer`; whether it is a folder and is there
+is found on disk by the executor.
 
 A module asks with `cx.ask(question)` and its action's thread waits for the answer; the UI's thread and the engine's
 lock never wait. The engine accepts from a module only a form whose texts are the module's own (the core's Cancel
@@ -174,8 +247,19 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   message. `fields` holds the problem under each refused field of a question, empty but for `invalid-fields`.
 - **Events**: one `Event` enum (`#[serde(tag = "type")]`, a discriminated union in TypeScript) through the one channel
   `subscribe` opens: `PanelChanged`, `ActivePanelChanged`, `ZonesChanged`, `ModuleShows`, `ViewClosed`,
-  `ActionFailed`, `OperationProgress`, `OperationFinished`, `SettingChanged`, `LocaleChanged`, `ThemeChanged`,
-  `OpenFailed` (an open that failed while the panel kept its folder), `QuestionAsked` and `QuestionClosed`.
+  `ActionFailed`, `OperationStarted`, `OperationProgress`, `OperationFinished`, `SettingChanged`, `LocaleChanged`,
+  `ThemeChanged`, `OpenFailed` (an open that failed while the panel kept its folder), `QuestionAsked` and
+  `QuestionClosed`.
+- **A running operation**: `OperationStarted` carries its kind and title (`core.operation.title.<kind>`) when the
+  engine launches it; a refused request sends no start, only its end. Each `OperationProgress` tells its phase
+  (planning, confirming, acting, verifying), the item being handled and the seconds left, which the engine computes
+  from its clock and the bytes per second since the first acting progress (`None` until a second has passed); a
+  change of phase is sent at once, else at most one progress per clock second. `OperationFinished` carries the
+  outcome and its summary (`core.outcome.<kind>.<end>`); the UI draws the title, the progress and the summary with
+  the report's lines (see "UI"). The running operation is in the snapshot (`Snapshot.operation`, its last progress
+  `null` right after the start), so a UI that connects mid-run draws it.
+  After the run the engine lists again the panels showing a touched folder or the folder a typed destination wrote
+  (the report's `written_to`), and the panel showing the new or renamed item puts its cursor on it (`land_on`).
 - **Questions**: the engine keeps one queue per window (`crates/engine/src/questions.rs`): one question shown, the
   others waiting in the order asked. The shown one is published with `QuestionAsked` and is in the snapshot
   (`Snapshot.question`); an answer the question refuses leaves it shown (`bad-answer`, or `invalid-fields` with its
@@ -246,14 +330,16 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
 ## Development builds and sandboxes
 
 The app is composed in one of three modes, chosen once in its setup (`app/tauri/src/mode.rs`,
-`app/tauri/src/compose.rs`). The operations port of every mode is `GuardedOperations` in front of the executor (today
-the stand-in `NoOperations`), so every operation passes the reach first.
+`app/tauri/src/compose.rs`). The operations port of every mode is `GuardedOperations` in front of the `Executor`, so
+every operation passes the reach first and the executor admits each act again. The Trash of the executor is chosen by
+the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a sandbox, `RefusingTrash` in a dry run
+(which acts on nothing), the system's `MacTrash` in a release build only.
 
-| Mode    | Build                                     | Paths                                                               | Reach                                                                     |
-| ------- | ----------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| release | release                                   | the data folder, the home, `/Volumes`, `/`                          | `RealDisk` (exists only in a release build)                               |
-| dry run | debug, `COMMANDER_SANDBOX` unset or empty | the development identifier's data folder, the home, `/Volumes`, `/` | `DryRun`: checked and logged, nothing done                                |
-| sandbox | debug, `COMMANDER_SANDBOX=<folder>`       | `<folder>/.commander-data`, `<folder>/home`, `/Volumes`, `/`        | `Sandbox`: strictly inside `<folder>/home`, never the sandbox's own files |
+| Mode    | Build                                     | Paths                                                               | Reach                                                                     | Trash                         |
+| ------- | ----------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------- |
+| release | release                                   | the data folder, the home, `/Volumes`, `/`                          | `RealDisk` (exists only in a release build)                               | `MacTrash`, the system's      |
+| dry run | debug, `COMMANDER_SANDBOX` unset or empty | the development identifier's data folder, the home, `/Volumes`, `/` | `DryRun`: checked and logged, nothing done                                | `RefusingTrash`               |
+| sandbox | debug, `COMMANDER_SANDBOX=<folder>`       | `<folder>/.commander-data`, `<folder>/home`, `/Volumes`, `/`        | `Sandbox`: strictly inside `<folder>/home`, never the sandbox's own files | `SandboxTrash`, `home/.Trash` |
 
 - **The variable is read once, by a debug build only**: `COMMANDER_SANDBOX` exists only in debug code; a release
   build ignores it whatever it holds and always runs on the real disk.
@@ -336,7 +422,21 @@ the stand-in `NoOperations`), so every operation passes the reach first.
   its `value` attribute; it stays only across a refusal of the same question, after which the focus goes to the first
   refused field, else back. On open the first field takes the focus with the core's selection, else the default answer,
   which is never the destructive one; on close it goes back. While a question is shown the keymap is paused, so no panel
-  key reaches the core.
+  key reaches the core. A dialog is never taller than the window: its title, the danger and the answers stay in
+  view and the question's content scrolls.
+- **The operation and its outcome**: the frame's slot `FrameProps.operation` holds the kit's `Progress` while an
+  operation runs, else its `Outcome` while the last outcome is shown, else nothing, so the two never show together.
+  `useOperation` (`logic/use-operation.ts`) gives the core's title (`OperationStarted.title`), the item being handled
+  and one detail line, all the core's or a `ui.*` text: `ui.operation.planning` while the engine plans, else the bytes
+  (`ui.operation.bytes`) when their total is known or the items (`ui.operation.items`), as
+  `ui.operation.time-left` when the engine has a time left (`formatDuration` of `i18n/format.ts`); its `cancel` sends
+  `cancel_operation`. `useOutcome` (`logic/use-outcome.ts`) resolves the last `operation-finished`: the core's summary,
+  a tone (done, done with warnings when the report has lines, failed, cancelled, refused), the report's lines in the
+  core's order (a failure's or a refusal's reason first) and `core.operation.dry-run` for a dry run; it is shown until
+  Close (the closed id kept in React state, never sent) or the next `operation-started`, which clears it. Each line
+  names its kind in words (`ui.outcome.kind.*`), so colour is never the only sign, and a failure's or a refusal's
+  lines are open without a click (`linesOpen`). The modern kit draws it as a `role="status"` strip with its lines
+  under "Details"; Escape does nothing there.
 - **The virtual list**: the panel's list is a scroller with a block of `total` rows' height; it draws only the rows of
   the core's window, shifted into place. `kit/virtual-range.ts` (pure arithmetic every kit may share) turns the scroll
   offset into the range of rows to ask for, and the kit sends `show_rows` on every change of it. Beside it,

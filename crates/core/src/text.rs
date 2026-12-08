@@ -94,6 +94,8 @@ pub enum TextArg {
     Path(String),
     /// Free text, such as a name, shown as is.
     Text(String),
+    /// Texts resolved one by one and joined in the user's locale ("a, b and c").
+    List(Vec<Text>),
 }
 
 /// What the core says instead of prose: a key and its typed arguments, in key order.
@@ -125,6 +127,17 @@ impl Text {
     /// The arguments by name.
     pub fn args(&self) -> &BTreeMap<String, TextArg> {
         &self.args
+    }
+
+    /// This text, then every text of its list arguments, depth first.
+    pub(crate) fn with_nested(&self) -> Vec<&Text> {
+        let mut texts = vec![self];
+        for arg in self.args.values() {
+            if let TextArg::List(items) = arg {
+                texts.extend(items.iter().flat_map(Text::with_nested));
+            }
+        }
+        texts
     }
 }
 
@@ -176,6 +189,20 @@ mod tests {
                 serde_json::to_string(&text).unwrap(),
                 r#"{"key":"core.copy.done","args":{"count":{"kind":"count","value":3},"size":{"kind":"size","value":10},"zeta":{"kind":"text","value":"z"}}}"#
             );
+        }
+
+        #[test]
+        fn a_list_argument_serializes_kind_list() {
+            let text = Text::new(key("core.report.kept-partly"))
+                .with("lost", TextArg::List(vec![Text::new(key("core.metadata.tags"))]));
+
+            let json = serde_json::to_string(&text).unwrap();
+
+            assert_eq!(
+                json,
+                r#"{"key":"core.report.kept-partly","args":{"lost":{"kind":"list","value":[{"key":"core.metadata.tags","args":{}}]}}}"#
+            );
+            assert_eq!(serde_json::from_str::<Text>(&json).unwrap(), text);
         }
 
         #[test]

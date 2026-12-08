@@ -2,7 +2,6 @@
 
 #![forbid(unsafe_code)]
 
-mod adapters;
 mod commands;
 mod compose;
 mod events;

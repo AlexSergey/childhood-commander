@@ -76,6 +76,18 @@ describe('Screen', () => {
       expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     });
 
+    it('no outcome while an operation runs', () => {
+      const store = started();
+      show(store);
+      act(() => {
+        store.dispatch(events.operationFinished);
+        store.dispatch({ ...events.operationStarted, operation: 4 });
+      });
+
+      expect(screen.getByRole('progressbar', { name: 'Copying 4 items' })).toBeInTheDocument();
+      expect(screen.queryByText('Copied 4 items.')).not.toBeInTheDocument();
+    });
+
     it('keys do not reach the core while the settings are open', () => {
       mockCore({});
       show(started(), null, modernKit);
@@ -187,6 +199,24 @@ describe('Screen', () => {
   });
 
   describe('positive cases', () => {
+    it('the outcome replaces the progress when the operation ends', () => {
+      const store = started();
+      show(store);
+      act(() => {
+        store.dispatch(events.operationStarted);
+        store.dispatch(events.operationProgress);
+      });
+
+      expect(screen.getByRole('progressbar', { name: 'Copying 4 items' })).toBeInTheDocument();
+
+      act(() => {
+        store.dispatch(events.operationFinished);
+      });
+
+      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('Copied 4 items.');
+    });
+
     it('the question slot draws the shown question', () => {
       const store = started();
       show(store);

@@ -1,0 +1,17 @@
+[package]
+name = "commander-module-file-operations"
+description = "New folder, new file, copy, move, rename and delete: each action requests one operation; the executor asks and acts."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+commander-core = { path = "../../crates/core" }
+
+[dev-dependencies]
+commander-testing = { path = "../../crates/testing" }

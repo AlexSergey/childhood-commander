@@ -186,7 +186,7 @@ mod tests {
         let actions = vec![ActionDescriptor {
             id: ActionId::parse("demo.peek").unwrap(),
             applies: Applies::Anywhere,
-            default_key: None,
+            default_keys: Vec::new(),
         }];
         let module_id = ModuleId::new("demo").unwrap();
         ModuleDescriptor::new(module_id, actions, vec![flag], &[], Locales::new(english)).unwrap()

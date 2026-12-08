@@ -205,7 +205,7 @@ mode = 0o000
         fn a_folder_of_another_feature_is_refused() {
             let tree = repository(&[("demo", DEMO), ("panels", PANELS)]);
             assert_eq!(go(tree.root(), &["panels"]).status, 0);
-            fs::rename(tree.root().join("sandbox/panels"), tree.root().join("sandbox/demo")).unwrap();
+            tree.rename("sandbox/panels", "sandbox/demo").unwrap();
             fs::set_permissions(tree.root().join("sandbox/demo/home/locked"), fs::Permissions::from_mode(0o700))
                 .unwrap();
             let made = go(tree.root(), &["demo"]);

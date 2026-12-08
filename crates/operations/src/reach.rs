@@ -10,7 +10,7 @@ use commander_core::{
     OPERATION_REFUSED_UNREADABLE, Text, TextArg, core_text,
 };
 
-use crate::sandbox_root::same_file;
+use crate::sandbox_root::{names_the_trash, same_file};
 use crate::{DryRun, SandboxRoot};
 
 /// How far the file operations may reach. Made once, in the app's composition.
@@ -196,14 +196,11 @@ fn inside(path: &Path, root: &SandboxRoot) -> Result<(), ReachError> {
     }
 }
 
-/// Only a path strictly inside `<root>/home` and not its Trash itself is not the sandbox's own. The Trash's name is
-/// compared ignoring ASCII case: the volume may not tell `.TRASH` from `.Trash`.
+/// Only a path strictly inside `<root>/home` and not its Trash itself (by `names_the_trash`) is not the sandbox's own.
 fn not_the_sandboxs_own(path: &Path, root: &SandboxRoot) -> Result<(), ReachError> {
     let home = root.home();
-    let trash = root.trash();
-    let names_the_trash = path.parent() == Some(home.as_path())
-        && path.file_name().zip(trash.file_name()).is_some_and(|(name, own)| name.eq_ignore_ascii_case(own));
-    if strictly_below(path, &home) && !names_the_trash {
+    let is_the_trash = path.parent() == Some(home.as_path()) && path.file_name().is_some_and(names_the_trash);
+    if strictly_below(path, &home) && !is_the_trash {
         Ok(())
     } else {
         Err(ReachError::SandboxOwn { path: path.to_path_buf() })
@@ -257,7 +254,8 @@ fn there(path: &Path, role: Role) -> Result<(), ReachError> {
     }
 }
 
-fn io_refusal(path: PathBuf, error: &std::io::Error) -> ReachError {
+/// The reach's refusal of `path` for an IO error: `Missing` when it is not there, else `Unreadable`.
+pub(crate) fn io_refusal(path: PathBuf, error: &std::io::Error) -> ReachError {
     match error.kind() {
         ErrorKind::NotFound => ReachError::Missing { path },
         kind => ReachError::Unreadable { path, kind },

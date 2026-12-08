@@ -83,4 +83,4 @@ On `FixtureTree`s (never the real disk; the volumes folder of `StartupDiskZones`
   read is now left out, and only a folder-level failure ends the listing. `DirEntry::metadata` does not follow links.
 - Cancel is checked before the listing starts and between pages of 256. Fifos and sockets list as files.
 - Known issue: a name that is not valid UTF-8 is listed with a lossy name and gets a wrong path
-  ([`system-non-utf8-names.md`](../../../known-issues/system-non-utf8-names.md)), due before plan 005.
+  ([`system-non-utf8-names.md`](../../../known-issues/fixed/system-non-utf8-names.md)), due before plan 005.

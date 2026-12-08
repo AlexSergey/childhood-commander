@@ -1,6 +1,6 @@
 # A name that is not valid UTF-8 gets a lossy name and a wrong path
 
-**Status:** open · **Updated:** 2026-12-04
+**Status:** fixed ([plan 005, step 01/02](../../plans/005-first-operations/01-contracts/02-exact-names.md)) · **Updated:** 2026-12-08
 
 ## Symptom
 
@@ -15,17 +15,15 @@ The local source turns each name into a `String` with `to_string_lossy` (`crates
 (`crates/engine/src/panels.rs`, `listed`: `location.path.join(name)`). The path of an `EntryRef` is what the listed
 check accepts and what the `Operations` port receives, so an operation would act on the wrong path.
 
-Harmless today: the operations stand-in (`NoOperations`, [`../hacks/`](../hacks/README.md)) refuses every operation.
+Harmless until plan 005: the operations' stand-in of that time refused every operation.
 
 ## What was tried
 
-Nothing yet: the contract (`Entry { name: String }`) was kept for plan 002, by the controller's ruling of the final
-review (2026-12-04).
+Nothing in plan 002: the contract (`Entry { name: String }`) was kept, by the controller's ruling of the final review
+(2026-12-04). Fixed in plan 005, step 01/02.
 
 ## Options left
 
-Must be fixed before plan 005 wires real operations:
-
-- carry the exact OS name through `Entry` and the panel's row (`OsString` or the full `PathBuf`), with the display
-  name the only lossy part; or
-- mark such entries when they are listed and have the listed check refuse any operation on them.
+None. Fixed by the first option: `Entry` carries the system's exact name (`exact`, set only when the name is not valid
+UTF-8), the local source builds entries with `Entry::from_os`, and the panel joins every row's path and every ancestor
+from the exact name, so two lossy names never share a path. The display name stays lossy.

@@ -3,12 +3,37 @@ allow-print-in-tests = true
 allow-unwrap-in-tests = true
 avoid-breaking-exported-api = false
 
-# Nothing deletes a file but the single deletion point of the file operations (docs/restrictions/deletion-safety.md);
-# until that crate exists, no code may delete. The home folder is looked up once, in the app's setup.
+# Nothing removes, replaces or renames an entry but the single deletion point of the file operations,
+# crates/operations/src/deletion.rs (docs/restrictions/deletion-safety.md). The home folder is looked up once, in the
+# app's setup.
 disallowed-methods = [
   { path = "std::fs::remove_file", reason = "only the single deletion point deletes (docs/restrictions/deletion-safety.md)" },
   { path = "std::fs::remove_dir", reason = "only the single deletion point deletes (docs/restrictions/deletion-safety.md)" },
   { path = "std::fs::remove_dir_all", reason = "only the single deletion point deletes (docs/restrictions/deletion-safety.md)" },
+  { path = "std::fs::rename", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "std::fs::copy", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "rustix::fs::unlink", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "rustix::fs::unlinkat", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "rustix::fs::rmdir", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "rustix::fs::rename", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "rustix::fs::renameat", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "rustix::fs::renameat_with", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "objc2_foundation::NSFileManager::removeItemAtURL_error", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "objc2_foundation::NSFileManager::removeItemAtPath_error", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "objc2_foundation::NSFileManager::trashItemAtURL_resultingItemURL_error", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "objc2_foundation::NSFileManager::moveItemAtURL_toURL_error", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "objc2_foundation::NSFileManager::replaceItemAtURL_withItemAtURL_backupItemName_options_resultingItemURL_error", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "tempfile::NamedTempFile::persist", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "tempfile::TempPath::persist", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "libc::unlink", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "libc::unlinkat", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "libc::rmdir", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "libc::rename", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "libc::renameat", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "libc::renamex_np", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "libc::renameatx_np", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "libc::copyfile", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
+  { path = "libc::fcopyfile", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
   { path = "std::env::home_dir", reason = "the home folder is looked up once, in the app's setup; everything else gets its roots injected" },
   { path = "tauri::path::PathResolver::home_dir", reason = "the home folder is looked up once, in the app's setup; everything else gets its roots injected" },
 ]

@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use crate::dictionary::{Dictionary, DictionaryError, PLURAL_FORMS};
 use crate::locale::Locale;
+use crate::report::report_keys;
 use crate::settings::{SettingKind, core_settings};
 use crate::text::{Text, TextKey};
 
@@ -52,6 +53,12 @@ catalog! {
     OPERATION_REFUSED_MISSING = "core.operation.refused.missing";
     /// The reach refused a path it could not check; argument `path`.
     OPERATION_REFUSED_UNREADABLE = "core.operation.refused.unreadable";
+    /// The destination is on a read-only volume; nothing was done.
+    OPERATION_REFUSED_READ_ONLY = "core.operation.refused.read-only";
+    /// A copy or a move into one of its own sources; argument `name`.
+    OPERATION_REFUSED_INTO_ITSELF = "core.operation.refused.into-itself";
+    /// A copy into the folder its items are already in.
+    OPERATION_REFUSED_SAME_FOLDER = "core.operation.refused.same-folder";
     /// The reach refused every act: the sandbox's marker is missing or damaged.
     OPERATION_REFUSED_SANDBOX_MARKER = "core.operation.refused.sandbox-marker";
     /// A dry run: everything was checked and nothing was changed.
@@ -242,6 +249,76 @@ catalog! {
     REPORT_SKIPPED_NOT_RESUMABLE = "core.report.skipped.not-resumable";
     /// A skip because the two items differ in kind; argument `name`.
     REPORT_SKIPPED_KIND_DIFFERS = "core.report.skipped.kind-differs";
+    /// An item a delete to the Trash removed permanently, after the no-Trash question was confirmed; argument `name`.
+    REPORT_DELETED_PERMANENTLY = "core.report.deleted-permanently";
+    /// An item the Trash could not take; arguments `name` and `detail` (the system's words).
+    REPORT_TRASH_UNAVAILABLE = "core.report.trash-unavailable";
+    /// An item refused: the disk does not take a character of its name; arguments `name` and `character`.
+    REPORT_REFUSED_INVALID_CHARACTER = "core.report.refused.invalid-character";
+    /// An item refused: its name is too long for the disk; arguments `name` and `max` (a count).
+    REPORT_REFUSED_NAME_TOO_LONG = "core.report.refused.name-too-long";
+    /// An item refused: its name would be another item's on the disk; arguments `name` and `with`.
+    REPORT_REFUSED_CASE_CLASH = "core.report.refused.case-clash";
+    /// An item refused: it is larger than the disk takes; arguments `name` and `max` (a size).
+    REPORT_REFUSED_TOO_LARGE = "core.report.refused.too-large";
+    /// An item whose act failed; arguments `name` and `kind`.
+    REPORT_FAILED_FAILED = "core.report.failed.failed";
+    /// An item whose copy was cancelled; argument `name`.
+    REPORT_FAILED_CANCELLED = "core.report.failed.cancelled";
+    /// An item not written because an item of its name appeared; argument `name`.
+    REPORT_FAILED_EXISTS = "core.report.failed.exists";
+    /// An item that did not fit on the disk; argument `name`.
+    REPORT_FAILED_NO_SPACE = "core.report.failed.no-space";
+    /// An item not written for want of permission; argument `name`.
+    REPORT_FAILED_PERMISSION_DENIED = "core.report.failed.permission-denied";
+    /// A copy that lost some of its metadata; arguments `name` and `lost` (a list of `core.metadata.*` texts).
+    REPORT_KEPT_PARTLY = "core.report.kept-partly";
+    /// A locked item a delete left alone, never unlocking it; argument `name`.
+    REPORT_FAILED_LOCKED = "core.report.failed.locked";
+    /// A FIFO, a socket or a device an operation left alone, never opening it; argument `name`.
+    REPORT_FAILED_SPECIAL = "core.report.failed.special";
+    /// An item skipped because it changed after the plan checked it; argument `name`.
+    REPORT_SKIPPED_CHANGED = "core.report.skipped.changed";
+    /// A folder a permanent delete kept because something was added to it after the confirmation; argument `name`.
+    REPORT_KEPT_NEW_ITEMS = "core.report.kept.new-items";
+    /// A copy whose read-back did not match its source; argument `name`.
+    REPORT_FAILED_VERIFY = "core.report.failed.verify";
+    /// A Keep both or a Rename the existing that found no free name; argument `name`.
+    REPORT_FAILED_NO_FREE_NAME = "core.report.failed.no-free-name";
+    /// A copy whose size was not the one planned: the source changed while it was copied; argument `name`.
+    REPORT_FAILED_CHANGED = "core.report.failed.changed";
+    /// An existing item another user owns, skipped without a question; argument `name`.
+    REPORT_SKIPPED_NOT_OWNER = "core.report.skipped.not-owner";
+    /// An item the user chose to skip; argument `name`.
+    REPORT_SKIPPED_ANSWERED = "core.report.skipped.answered";
+    /// A Rename the existing refused: the existing item's name is not UTF-8, so numbering it would change it; argument
+    /// `name`.
+    REPORT_FAILED_NOT_RENAMED = "core.report.failed.not-renamed";
+    /// The item a Replace swapped out, which could not be removed and stays at `kept` (a path); argument `name`.
+    REPORT_KEPT_REPLACED = "core.report.kept.replaced";
+    /// A moved item whose source changed after its copy began: the copy is at the destination, the source kept;
+    /// argument `name`.
+    REPORT_KEPT_SOURCE_CHANGED = "core.report.kept.source-changed";
+    /// A copy's unfinished part that could not be removed and stays hidden at `kept` (a path); argument `name`.
+    REPORT_KEPT_TEMPORARY = "core.report.kept.temporary";
+    /// `Metadata::Modified`, as a part of a sentence.
+    METADATA_MODIFIED = "core.metadata.modified";
+    /// `Metadata::Created`.
+    METADATA_CREATED = "core.metadata.created";
+    /// `Metadata::Permissions`.
+    METADATA_PERMISSIONS = "core.metadata.permissions";
+    /// `Metadata::Owner`.
+    METADATA_OWNER = "core.metadata.owner";
+    /// `Metadata::Acl`.
+    METADATA_ACL = "core.metadata.acl";
+    /// `Metadata::ExtendedAttributes`.
+    METADATA_EXTENDED_ATTRIBUTES = "core.metadata.extended-attributes";
+    /// `Metadata::Tags`.
+    METADATA_TAGS = "core.metadata.tags";
+    /// `Metadata::Quarantine`.
+    METADATA_QUARANTINE = "core.metadata.quarantine";
+    /// `Metadata::Flags`.
+    METADATA_FLAGS = "core.metadata.flags";
     /// The settings screen's row for the permanent delete: its label.
     CONFIRM_ALWAYS_PERMANENT_DELETE_LABEL = "core.confirm.always.permanent-delete.label";
     /// Why a permanent delete is always asked.
@@ -264,6 +341,60 @@ catalog! {
     FIELD_PROBLEM_TOO_LONG = "core.field.problem.too-long";
     /// A name already in the folder; argument `name`.
     FIELD_PROBLEM_TAKEN = "core.field.problem.taken";
+    /// A pattern with no mask.
+    FIELD_PROBLEM_PATTERN_EMPTY = "core.field.problem.pattern.empty";
+    /// A pattern with more than one `|`.
+    FIELD_PROBLEM_PATTERN_TWO_BARS = "core.field.problem.pattern.two-bars";
+    /// A pattern with an empty mask between `;` or around `|`.
+    FIELD_PROBLEM_PATTERN_EMPTY_MASK = "core.field.problem.pattern.empty-mask";
+    /// `DestinationProblem::Empty`.
+    FIELD_PROBLEM_DESTINATION_EMPTY = "core.field.problem.destination.empty";
+    /// `DestinationProblem::NotAFolder`.
+    FIELD_PROBLEM_DESTINATION_NOT_A_FOLDER = "core.field.problem.destination.not-a-folder";
+    /// `DestinationProblem::Missing`.
+    FIELD_PROBLEM_DESTINATION_MISSING = "core.field.problem.destination.missing";
+    /// The label of the transfer's destination field.
+    FIELD_DESTINATION_LABEL = "core.field.destination.label";
+    /// The label of the transfer's "Only files matching" field.
+    FIELD_ONLY_LABEL = "core.field.only.label";
+    /// The hint of the transfer's "Only files matching" field.
+    FIELD_ONLY_HINT = "core.field.only.hint";
+    /// The label of the transfer's "Verify" check box.
+    FIELD_VERIFY_LABEL = "core.field.verify.label";
+    /// The label of the name question's field.
+    FIELD_NAME_LABEL = "core.field.name.label";
+    /// The name a new folder starts with.
+    NAME_NEW_FOLDER = "core.name.new-folder";
+    /// The name a new file starts with.
+    NAME_NEW_FILE = "core.name.new-file";
+    /// The title of the name question for a new folder.
+    QUESTION_NAME_NEW_FOLDER_TITLE = "core.question.name.new-folder.title";
+    /// The title of the name question for a new file.
+    QUESTION_NAME_NEW_FILE_TITLE = "core.question.name.new-file.title";
+    /// The title of the name question for a rename.
+    QUESTION_NAME_RENAME_TITLE = "core.question.name.rename.title";
+    /// The title of the name question for a copy under a new name.
+    QUESTION_NAME_COPY_AS_TITLE = "core.question.name.copy-as.title";
+    /// The label of a new item's confirm.
+    ANSWER_CREATE_LABEL = "core.answer.create.label";
+    /// The letter of a new item's confirm.
+    ANSWER_CREATE_KEY = "core.answer.create.key";
+    /// The label of a rename's confirm.
+    ANSWER_RENAME_LABEL = "core.answer.rename.label";
+    /// The letter of a rename's confirm.
+    ANSWER_RENAME_KEY = "core.answer.rename.key";
+    /// The title of the question when the Trash cannot take items (plural on `count`).
+    QUESTION_NO_TRASH_TITLE = "core.question.no-trash.title";
+    /// Why the Trash cannot take them; argument `detail`.
+    QUESTION_NO_TRASH_MESSAGE = "core.question.no-trash.message";
+    /// The danger of the permanent delete offered instead of the Trash.
+    QUESTION_NO_TRASH_DANGER = "core.question.no-trash.danger";
+    /// The transfer's note on the items already there (plural on `count`).
+    QUESTION_TRANSFER_CONFLICTS = "core.question.transfer.conflicts";
+    /// The transfer's note on the space; arguments `needed` and `free`.
+    QUESTION_TRANSFER_SPACE = "core.question.transfer.space";
+    /// The refused names a transfer question left out; argument `count`.
+    QUESTION_TRANSFER_MORE_REFUSED = "core.question.transfer.more-refused";
 }
 
 /// A text with no arguments under a catalog key; add arguments with `Text::with`.
@@ -285,10 +416,10 @@ fn setting_keys() -> Vec<String> {
     keys
 }
 
-/// Every text key the core and the engine can emit: the catalog's keys and the label and options of every core
-/// setting. English must hold exactly these. A key that is not well formed is skipped here, and a test refuses that.
+/// Every text key the core and the engine can emit: the catalog's keys, the label and options of every core
+/// setting, and the operations' titles and summaries. English must hold exactly these. A key that is not well formed is skipped here, and a test refuses that.
 pub fn core_keys() -> Vec<TextKey> {
-    let keys = FIXED_KEYS.iter().map(|key| key.as_str().to_owned()).chain(setting_keys());
+    let keys = FIXED_KEYS.iter().map(|key| key.as_str().to_owned()).chain(setting_keys()).chain(report_keys());
     keys.collect::<BTreeSet<String>>().into_iter().filter_map(|key| TextKey::new(&key).ok()).collect()
 }
 
@@ -447,7 +578,8 @@ mod tests {
 
         #[test]
         fn no_catalog_or_setting_key_is_malformed_or_repeated() {
-            let all: Vec<String> = FIXED_KEYS.iter().map(|key| key.as_str().to_owned()).chain(setting_keys()).collect();
+            let fixed = FIXED_KEYS.iter().map(|key| key.as_str().to_owned());
+            let all: Vec<String> = fixed.chain(setting_keys()).chain(report_keys()).collect();
             let distinct: BTreeSet<&String> = all.iter().collect();
             assert_eq!(distinct.len(), all.len());
             assert!(all.iter().all(|key| TextKey::new(key).is_ok()));

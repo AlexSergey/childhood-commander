@@ -4,6 +4,7 @@ export type {
   EntryRowProps,
   FrameProps,
   ModuleViewProps,
+  OutcomeProps,
   PanelProps,
   ProgressProps,
   QuestionProps,

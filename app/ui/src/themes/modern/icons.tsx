@@ -4,6 +4,7 @@ import type { EntryKind, ZoneKind } from '../../ipc/bindings.generated';
 
 export type IconName =
   | 'alert'
+  | 'check'
   | 'chevron-down'
   | 'chevron-left'
   | 'close'
@@ -11,6 +12,7 @@ export type IconName =
   | 'folder'
   | 'gear'
   | 'link'
+  | 'minus'
   | 'parent'
   | 'search'
   | 'startup-disk'
@@ -23,6 +25,7 @@ const shapes: Record<IconName, ReactElement> = {
       <circle cx="8" cy="11.25" r="0.5" />
     </>
   ),
+  check: <path d="M3 8.5l3.25 3.25L13 4.75" />,
   'chevron-down': <path d="M4 6l4 4 4-4" />,
   'chevron-left': <path d="M10 3.5l-4.5 4.5 4.5 4.5" />,
   close: <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />,
@@ -35,6 +38,7 @@ const shapes: Record<IconName, ReactElement> = {
     </>
   ),
   link: <path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 013.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 014.5 9l1-1" />,
+  minus: <path d="M3.5 8h9" />,
   parent: <path d="M8 13.25v-9.5M4 7.5l4-4 4 4" />,
   search: (
     <>

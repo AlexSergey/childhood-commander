@@ -286,9 +286,10 @@ mod tests {
 
     mod positive {
         use commander_core::{
-            AnswerKey, BuildMode, CursorMove, FieldAnswer, FieldId, FieldValue, PanelId, QuestionId, Secret,
-            SettingUpdate, SettingValue,
+            AnswerKey, BuildMode, CursorMove, FieldAnswer, FieldValue, PanelId, QuestionId, SettingUpdate, SettingValue,
         };
+        #[cfg(debug_assertions)]
+        use commander_core::{FieldId, Secret};
 
         use super::*;
         use crate::commands::{

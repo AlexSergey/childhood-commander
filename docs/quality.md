@@ -40,13 +40,22 @@ Every crate opts in with `[lints] workspace = true`. What the Rust lints enforce
 - **No `unwrap()` / `expect()` / `panic!` / `todo!` / `unimplemented!` / `dbg!` / `println!` / `eprintln!`** outside
   tests (`clippy.toml` allows them in tests): errors are returned, output goes through `tracing`.
 - **No `unsafe` code**: `unsafe_code = "deny"` in the workspace, and `#![forbid(unsafe_code)]` at the root of every
-  crate, checked by the crate dependency guard. The one planned exception is `commander-macos`, which does not exist
-  yet: it will allow `unsafe` in its `ffi` module only, with one unsafe operation per block and a `// SAFETY:` comment
-  (Clippy's `multiple_unsafe_ops_per_block` and `undocumented_unsafe_blocks`).
+  crate, checked by the crate dependency guard. The one exception is `commander-macos`: its root has
+  `#![deny(unsafe_code)]` and only its private `ffi` module allows `unsafe` (`#[expect(unsafe_code, reason = ...)]`),
+  with one unsafe operation per block and a `// SAFETY:` comment (Clippy's `multiple_unsafe_ops_per_block` and
+  `undocumented_unsafe_blocks`).
 - **`#[allow(...)]` needs a reason**: `#[expect(lint, reason = "...")]`.
-- **Nothing deletes**: `std::fs::remove_file`, `remove_dir` and `remove_dir_all` are disallowed by `clippy.toml`
-  (`disallowed-methods`). The single deletion point of the file operations will be the only exception; until it
-  exists, no code may delete.
+- **Nothing deletes but the single deletion point**: `clippy.toml` (`disallowed-methods`) bans every call that removes,
+  replaces or renames: `std::fs::{remove_file, remove_dir, remove_dir_all, rename, copy}`,
+  `rustix::fs::{unlink, unlinkat, rmdir, rename, renameat, renameat_with}`, their `libc` twins with `renamex_np`,
+  `renameatx_np`, `copyfile` and `fcopyfile`, `tempfile`'s `persist` and `NSFileManager`'s remove, trash, move and
+  replace methods. Only the files of an allowlist silence it, each call with a reasoned `#[expect]`: the single
+  deletion point (`crates/operations/src/deletion.rs`), the system's Trash (`crates/macos/src/trash.rs`), the ACL copy
+  (`crates/macos/src/ffi.rs`), the tests' `FixtureTree::rename`, the store's own data folder
+  (`crates/store/src/settings_file.rs`, `crates/store/src/atomic.rs`) and the home lookup (`app/tauri/src/lib.rs`);
+  `npm run check:crate-deps` enforces the allowlist with each file's count of `#[expect]`s (one per banned call),
+  refuses an inner `#![...]` naming the lint in any file (it would lift the ban for a whole crate) and refuses
+  silencing the lint's groups.
 - **The home folder is looked up once**: `std::env::home_dir` and Tauri's `PathResolver::home_dir` are disallowed by
   `clippy.toml`; the app's setup will carry the one `#[expect]`, and everything else gets its roots injected, so a test
   or a module cannot reach the real home.
@@ -90,7 +99,7 @@ Every crate opts in with `[lints] workspace = true`. What the Rust lints enforce
 | gitleaks               | keys, tokens and passwords in staged changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `npm run check:secrets`    |
 | typos (`_typos.toml`)  | misspellings in code and docs (Rust, TS, Markdown)                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `npm run check:typos`      |
 | staged-files guard     | a file over 1 MiB (the app icon excepted), a database file (`*.db`, `*.sqlite`, `*.sqlite3`), a signing key or certificate (`*.p12`, `*.p8`, `*.cer`, provisioning profiles), an `.env` file other than `.env.example` (`scripts/check-staged.ts`)                                                                                                                                                                                                                                                             | `npm run check:staged`     |
-| crate dependency guard | an edge between workspace crates outside the dependency table (it has the `operations` row: core, macos, and the `sandbox` row: core), a crate missing from it; a crate root without `#![forbid(unsafe_code)]` among its leading attributes (`commander-macos` excepted); and, for the modules, a module depending on another module, on a third-party crate outside its short list or having a build script, a module's source naming `std::process` or `std::env`, and a program started by its bare name (`scripts/check-crate-deps.ts`) | `npm run check:crate-deps` |
+| crate dependency guard | an edge between workspace crates outside the dependency table (the `operations`, `sandbox` and `system` rows: core, macos), a crate missing from it; a crate root without `#![forbid(unsafe_code)]` among its leading attributes (`commander-macos` excepted); and, for the modules, a module depending on another module, on a third-party crate outside its short list or having a build script, a module's source naming `std::process` or `std::env`, and a program started by its bare name; an `#[expect(clippy::disallowed_methods` outside the deletion point's allowlist or past its file's count, an inner `#![...]` naming it, or an `#[allow]` of it or an `allow`/`expect` of `clippy::all`, `clippy::style` or `warnings` anywhere, `cfg_attr` included (`scripts/check-crate-deps.ts`) | `npm run check:crate-deps` |
 | lock check             | a `package-lock.json` package resolved from outside `https://registry.npmjs.org/` or without an integrity, a local package that is not a workspace; a `Cargo.lock` crate from outside crates.io or without a checksum (`scripts/check-locks.ts`)                                                                                                                                                                                                                                                               | `npm run check:locks`      |
 
 The three scripts have their own tests (`scripts/*.test.ts`, `npm run test:scripts`).
@@ -128,7 +137,8 @@ Claude or Anthropic), then commitlint (`.commitlintrc.cjs`) enforces Conventiona
 `.husky/pre-push` runs `npm run pre-push`:
 
 1. `npm run lint` — `cargo fmt --check`, Clippy, `tsc` (root and UI), ESLint
-2. `npm run check:crate-deps` and `npm run check:locks`
+2. `npm run check:crate-deps` (the crate dependencies, `unsafe`, the modules' sources and the deletion point's
+   allowlist) and `npm run check:locks`
 3. `npm run knip` and `cargo machete`
 4. `cargo deny check`
 5. `npm run test:scripts` — the repository scripts' tests

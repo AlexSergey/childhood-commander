@@ -49,16 +49,6 @@ Every place where the code takes a shortcut or makes a non-obvious decision, and
 - **Why:** the scripts run on Node's own TypeScript support with no build; `node --test` needs no dependency.
 - **If cleaned up:** applying the Vitest rules to them reports every `node:test` import and `describe` call.
 
-## No file operations until plan 005
-
-- **What:** the app plugs `NoOperations` behind `GuardedOperations`; every operation is checked by the reach, then
-  answered `Unavailable` (a dry run is answered by the guard itself).
-- **Where:** `app/tauri/src/adapters.rs`, `app/tauri/src/compose.rs`, `crates/operations/src/guarded.rs`.
-- **Why:** `commander-operations` holds the reach, the dry run, the Trash port and `GuardedOperations`, but not yet
-  the executor (copy, move, delete); it comes with the file operations in plan 005.
-- **If cleaned up:** removing the stand-in leaves the engine without an operations port and the app does not build;
-  replacing it earlier needs the single deletion point first.
-
 ## The demo module is linked into release builds
 
 - **What:** the demo module is a dependency of the app in every build, but it is registered in debug builds only

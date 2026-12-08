@@ -2,7 +2,9 @@
 //! played through the engine's commands, the tree and the expectations checked, one report per feature.
 
 use std::collections::BTreeMap;
-use std::fs::{self, Permissions};
+use std::fs::{self, File, Permissions};
+use std::os::fd::AsFd;
+use std::os::macos::fs::MetadataExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -10,14 +12,17 @@ use std::sync::mpsc::Receiver;
 
 use commander_app::{Host, Mode, Paths, compose};
 use commander_core::{
-    ActionId, ActionView, AnswerKey, ByteSize, CommandError, CursorMove, EntryId, EntryKind, EntryView, Event,
-    KeyBinding, ListingState, PanelId, PanelView, QuestionView, Refusal, Timestamp,
+    ActionId, ActionView, AnswerKey, ByteSize, CaseRule, CommandError, CursorMove, DestinationLimits, EntryId,
+    EntryKind, EntryView, Event, KeyBinding, ListingState, OperationKind, OperationOutcome, PanelId, PanelView, Phase,
+    QuestionView, Refusal, Timestamp, VolumeFacts, Volumes,
 };
 use commander_engine::Engine;
+use commander_macos::{is_locked, set_flags};
 use commander_operations::SandboxRoot;
 use commander_sandbox::{Case, CaseFile, CaseKind, Expected, Side, Step, generate};
 use commander_store::DataFolder;
-use commander_testing::{FakeClock, FixtureTree, Node, TreeSnapshot};
+use commander_system::LocalVolumes;
+use commander_testing::{FakeClock, FakeVolumes, FixtureTree, Node, TreeSnapshot};
 use serde::Serialize;
 
 use crate::answer::{answer_words, key, masked, secrets, typed};
@@ -27,6 +32,9 @@ use crate::support::{GUARD, settle};
 
 /// The sandbox's "now", the generator's and the clock's.
 pub(crate) const NOW: u64 = 1_700_000_000;
+
+/// What stands for the sandbox's own path in the JSON: a destination field holds an absolute path.
+const SANDBOX_PATH: &str = "/sandbox";
 
 /// The mode a folder of the case file is given back before the temporary folder is removed.
 const RESTORED_MODE: u32 = 0o700;
@@ -41,7 +49,7 @@ pub(crate) fn root_reads_a_locked_folder() -> bool {
     let tree = FixtureTree::build(&[Node::Folder("locked")]).expect("a fixture tree");
     let locked = tree.root().join("locked");
     fs::set_permissions(&locked, Permissions::from_mode(0o000)).expect("the folder's mode");
-    let _restore = Restore(vec![locked.clone()]);
+    let _restore = Restore { locked: Vec::new(), folders: vec![locked.clone()] };
     fs::read_dir(&locked).is_ok()
 }
 
@@ -51,29 +59,73 @@ pub(crate) struct FeatureRun {
     pub(crate) answers: String,
 }
 
-/// The JSON of a feature: `fixtures/sandboxes/golden/<feature>.json`.
+/// The JSON of a feature: `fixtures/sandboxes/golden/<feature>.json`. What every case answered alike is written once:
+/// the actions, the keymap and each folder whose rows every case listed the same (`home`, as the generator lays out
+/// the whole case file for each case).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct UiCases {
     feature: String,
     now: u64,
+    actions: Vec<ActionView>,
+    keymap: Vec<KeyBinding>,
+    folders: BTreeMap<String, Vec<UiEntry>>,
     cases: Vec<UiCase>,
 }
 
-/// What the core answered to one case.
+impl UiCases {
+    /// The cases of `feature`, what they share lifted out of them; `Err` when two cases were shown other actions or
+    /// another keymap.
+    fn of(feature: &str, mut cases: Vec<UiCase>) -> Result<UiCases, String> {
+        let (actions, keymap) =
+            cases.first().map(|case| (case.actions.clone(), case.keymap.clone())).unwrap_or_default();
+        if cases.iter().any(|case| case.actions != actions || case.keymap != keymap) {
+            return Err(format!("{feature}: the cases were shown other actions or another keymap"));
+        }
+        let shared: Vec<String> = cases
+            .first()
+            .map(|first| {
+                first
+                    .folders
+                    .iter()
+                    .filter(|(folder, rows)| cases.iter().all(|case| case.folders.get(*folder) == Some(*rows)))
+                    .map(|(folder, _)| folder.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut folders = BTreeMap::new();
+        for case in &mut cases {
+            for folder in &shared {
+                if let Some(rows) = case.folders.remove(folder) {
+                    folders.insert(folder.clone(), rows);
+                }
+            }
+        }
+        Ok(UiCases { feature: feature.to_owned(), now: NOW, actions, keymap, folders, cases })
+    }
+}
+
+/// What the core answered to one case; its actions and keymap are written once for the feature.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct UiCase {
     name: String,
     kind: CaseKind,
+    #[serde(skip)]
     actions: Vec<ActionView>,
+    #[serde(skip)]
     keymap: Vec<KeyBinding>,
     folders: BTreeMap<String, Vec<UiEntry>>,
     steps: Vec<UiStep>,
+    /// The case's sandbox, written `SANDBOX_PATH` in the JSON.
+    #[serde(skip)]
+    sandbox: String,
 }
 
-/// A row as the core lists it, without its id (listing-scoped) and its selection.
-#[derive(Serialize)]
+/// A row as the core lists it, without its id (listing-scoped) and its selection; a date later than the sandbox's
+/// "now", which only an operation writes (by the machine's clock), is written as `NOW`, so the JSON does not depend
+/// on when the test ran.
+#[derive(PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct UiEntry {
     name: String,
@@ -90,14 +142,15 @@ impl From<&EntryView> for UiEntry {
             name: entry.name.clone(),
             kind: entry.kind,
             size: entry.size,
-            modified: entry.modified,
+            modified: entry.modified.map(|at| if at.secs() > NOW { Timestamp::from_secs(NOW) } else { at }),
             hidden: entry.hidden,
             extension: entry.extension.clone(),
         }
     }
 }
 
-/// A step, the folder its panel showed after it, the events it brought but `panel-changed`, and its refusal.
+/// A step, the folder its panel showed after it, the events it brought but `panel-changed`, its refusal, and the rows
+/// of each panel the operation it ended listed again.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct UiStep {
@@ -106,6 +159,16 @@ struct UiStep {
     folder: String,
     events: Vec<Event>,
     refusal: Option<Refusal>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    listed: BTreeMap<PanelId, UiListing>,
+}
+
+/// A panel listed again after an operation: its folder, by its segments joined with `/`, and its rows.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UiListing {
+    folder: String,
+    rows: Vec<UiEntry>,
 }
 
 /// Every case of `feature`, negatives first as the file has them: the report and the answers, or why a case failed.
@@ -121,8 +184,9 @@ pub(crate) fn run_feature(feature: &str) -> Result<FeatureRun, String> {
         lines.extend(case_lines);
         cases.push(ui_case);
     }
-    let ui = UiCases { feature: feature.to_owned(), now: NOW, cases };
-    let answers = serde_json::to_string_pretty(&ui).map_err(|error| format!("{feature}: {error}"))? + "\n";
+    let ui = UiCases::of(feature, cases)?;
+    let pretty = serde_json::to_string_pretty(&ui).map_err(|error| format!("{feature}: {error}"))? + "\n";
+    let answers = ui.cases.iter().fold(pretty, |json, case| json.replace(&case.sandbox, SANDBOX_PATH));
     Ok(FeatureRun { report: lines.join("\n") + "\n", answers })
 }
 
@@ -147,6 +211,21 @@ pub(crate) fn check_expected(root: &Path, expected: &Expected) -> Result<String,
         (format!("{shown} link {target}"), holds)
     } else if expected.absent == Some(true) {
         (format!("{shown} absent"), metadata.is_none())
+    } else if let Some(mode) = expected.mode {
+        let report = format!("{shown} mode {mode:#o}");
+        return match metadata.as_ref().map(|meta| meta.permissions().mode() & 0o777) {
+            Some(found) if found == mode => Ok(report),
+            Some(found) => Err(format!("expected {report}, found mode {found:#o}")),
+            None => Err(format!("expected {report}, found nothing")),
+        };
+    } else if let Some(locked) = expected.locked {
+        let word = |locked: bool| if locked { "locked" } else { "unlocked" };
+        let report = format!("{shown} {}", word(locked));
+        return match metadata.as_ref().map(|meta| is_locked(meta.st_flags())) {
+            Some(found) if found == locked => Ok(report),
+            Some(found) => Err(format!("expected {report}, found {}", word(found))),
+            None => Err(format!("expected {report}, found nothing")),
+        };
     } else {
         return Err(format!("{shown}: the expectation says nothing"));
     };
@@ -189,16 +268,64 @@ fn kind_word(kind: CaseKind) -> &'static str {
     }
 }
 
-/// Gives each folder the mode `RESTORED_MODE` back when dropped (a mode change, never a removal), so the temporary
-/// folder can always be removed.
-struct Restore(Vec<PathBuf>);
+/// When dropped, clears the locked flag of each locked file, then gives each folder the mode `RESTORED_MODE` back (a
+/// flag and a mode change, never a removal), so the temporary folder can always be removed.
+struct Restore {
+    locked: Vec<PathBuf>,
+    folders: Vec<PathBuf>,
+}
+
+impl Restore {
+    /// Every file the case file locks and every folder it gives a mode, in the sandbox `folder`.
+    fn of(case_file: &CaseFile, folder: &Path) -> Restore {
+        let cases = || case_file.cases.iter();
+        Restore {
+            locked: cases()
+                .flat_map(|case| &case.files)
+                .filter(|file| file.locked == Some(true))
+                .map(|file| folder.join(&file.path))
+                .collect(),
+            folders: cases()
+                .flat_map(|case| &case.dirs)
+                .filter(|dir| dir.mode.is_some())
+                .map(|dir| folder.join(&dir.path))
+                .collect(),
+        }
+    }
+}
 
 impl Drop for Restore {
     fn drop(&mut self) {
-        for folder in &self.0 {
+        for path in &self.locked {
+            if let Ok(file) = File::open(path) {
+                let _ = set_flags(file.as_fd(), 0);
+            }
+        }
+        for folder in &self.folders {
             let _ = fs::set_permissions(folder, Permissions::from_mode(RESTORED_MODE));
         }
     }
+}
+
+/// The volumes of a case: `LocalVolumes`, or a `FakeVolumes` answering, for every path under the sandbox, the
+/// sandbox's own `LocalVolumes` facts with the case's `VolumeSpec` laid over them (`limits` rebuilt with
+/// `DestinationLimits::of(file_system, name_max, case_sensitive, file_size_bits)`).
+pub(crate) fn volumes_of(case: &Case, sandbox: &Path) -> Result<Arc<dyn Volumes>, String> {
+    let Some(spec) = &case.volume else { return Ok(Arc::new(LocalVolumes)) };
+    let own = LocalVolumes.facts(sandbox).map_err(|error| error.to_string())?;
+    let file_system = spec.file_system.clone().unwrap_or_else(|| own.file_system.clone());
+    let name_max = spec.name_max.unwrap_or(own.limits.name_max);
+    let case_sensitive = spec.case_sensitive.unwrap_or(own.limits.case == CaseRule::Sensitive);
+    // A limit of `2^bits - 1` bytes; none is 64 bits.
+    let size_bits = spec.file_size_bits.or_else(|| own.limits.max_file_size.map(|max| 64 - max.get().leading_zeros()));
+    let facts = VolumeFacts {
+        limits: DestinationLimits::of(&file_system, Some(name_max), Some(case_sensitive), size_bits),
+        file_system,
+        read_only: spec.read_only.unwrap_or(own.read_only),
+        trash: spec.trash.unwrap_or(own.trash),
+        ..own
+    };
+    Ok(Arc::new(FakeVolumes::new().with(sandbox, facts)))
 }
 
 /// One case in a fresh temporary folder: its lines after the case's own and what the core answered, or why it failed.
@@ -206,15 +333,7 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
     let tree = FixtureTree::build(&[Node::Folder("sandbox"), Node::File("outside/canary.txt", 6)])
         .map_err(|error| error.to_string())?;
     let folder = tree.root().join("sandbox");
-    let _restore = Restore(
-        case_file
-            .cases
-            .iter()
-            .flat_map(|case| &case.dirs)
-            .filter(|dir| dir.mode.is_some())
-            .map(|dir| folder.join(&dir.path))
-            .collect(),
-    );
+    let _restore = Restore::of(case_file, &folder);
     generate(case_file, &folder, Timestamp::from_secs(NOW)).map_err(|error| error.to_string())?;
 
     let root = SandboxRoot::open(&folder).map_err(|error| error.to_string())?;
@@ -226,7 +345,11 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
         volumes: no_volumes.clone(),
         startup_root: sandbox.clone(),
     };
-    let host = Host { probe: Arc::new(Probe::new(no_volumes)), clock: Arc::new(FakeClock::at(NOW)) };
+    let host = Host {
+        probe: Arc::new(Probe::new(no_volumes)),
+        clock: Arc::new(FakeClock::at(NOW)),
+        volumes: volumes_of(case, &sandbox)?,
+    };
     let composition = compose(paths, host, Mode::Sandbox { root }).map_err(|error| error.to_string())?;
     let engine = &composition.engine;
     let events = engine.subscribe();
@@ -240,6 +363,11 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
         folders: BTreeMap::new(),
         step_events: Vec::new(),
         refusal: None,
+        listed: BTreeMap::new(),
+        acting: None,
+        running: None,
+        ended: None,
+        acted: false,
     };
     remember(&mut player.names, &snapshot.left);
     remember(&mut player.names, &snapshot.right);
@@ -258,13 +386,17 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
         player.lines.push(format!("  step {number} {}", step_words(step, question.as_ref())));
         player.step_events.clear();
         player.refusal = None;
+        player.listed.clear();
         player.play(step, question.as_ref()).map_err(|failure| format!("step {number}: {failure}"))?;
         kept_secret.extend(secrets(step, question.as_ref()));
         let folder = player.folder(player.panel_for(step_side(step))?)?.join("/");
         let (events, refusal) = (std::mem::take(&mut player.step_events), player.refusal.take());
-        ui_steps.push(UiStep { step: masked(step, question.as_ref()), folder, events, refusal });
+        let listed = std::mem::take(&mut player.listed);
+        ui_steps.push(UiStep { step: masked(step, question.as_ref()), folder, events, refusal, listed });
     }
-    let serialized = serde_json::to_string(&ui_steps).map_err(|error| error.to_string())?;
+    let serialized = serde_json::to_string(&ui_steps)
+        .map_err(|error| error.to_string())?
+        .replace(&*sandbox.to_string_lossy(), SANDBOX_PATH);
     if [tree.root(), sandbox.as_path()].iter().any(|path| serialized.contains(&*path.to_string_lossy())) {
         return Err("a golden would hold a path of this machine".to_owned());
     }
@@ -279,6 +411,7 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
         keymap: snapshot.keymap,
         folders: std::mem::take(&mut player.folders),
         steps: ui_steps,
+        sandbox: sandbox.to_string_lossy().into_owned(),
     };
 
     let mut lines = player.lines;
@@ -348,6 +481,9 @@ enum End {
     Answered { cancel: bool },
     /// The panel's own `active-panel-changed`.
     Activated { panel: PanelId },
+    /// An operation's end: its `operation-finished`, then a `Ready` `panel-changed` of each panel whose folder the
+    /// operation touched (read from the snapshot taken when the operation started), when it changed anything.
+    Operation,
 }
 
 impl End {
@@ -379,6 +515,7 @@ impl End {
             End::Activated { panel } => {
                 matches!(event, Event::ActivePanelChanged { panel: activated } if activated == panel)
             }
+            End::Operation => matches!(event, Event::OperationFinished { .. }),
         }
     }
 }
@@ -396,6 +533,17 @@ struct Player<'a> {
     step_events: Vec<Event>,
     /// The refusal of the step's last refused command.
     refusal: Option<Refusal>,
+    /// Each panel the operation the step ended listed again.
+    listed: BTreeMap<PanelId, UiListing>,
+    /// The panel of the last `run` step.
+    acting: Option<PanelId>,
+    /// The panels the running operation touches, from its `operation-started` on.
+    running: Option<Vec<PanelId>>,
+    /// The panels the operation that just finished touched, until they are listed again; none when it changed nothing
+    /// (refused, or cancelled before it acted), as the engine lists nothing again then.
+    ended: Option<Vec<PanelId>>,
+    /// The running operation told its acting phase.
+    acted: bool,
 }
 
 impl Player<'_> {
@@ -436,6 +584,7 @@ impl Player<'_> {
             }
             Step::Run { panel, action } => {
                 let id = ActionId::parse(action).map_err(|error| format!("`{action}` is not an action: {error}"))?;
+                self.acting = Some(panel_of(*panel));
                 let result = self.engine.run_action(&id, panel_of(*panel));
                 self.finish(result, &End::ActionDone)
             }
@@ -444,7 +593,12 @@ impl Player<'_> {
                 let answer = key(answer)?;
                 let values = typed(values, question)?;
                 let result = self.engine.answer_question(question.id, answer, *for_all, values);
-                self.finish(result, &End::Answered { cancel: answer == AnswerKey::Cancel })
+                // A Cancel on an operation's question ends the operation too.
+                let end = match &self.running {
+                    Some(_) if answer == AnswerKey::Cancel => End::Operation,
+                    _ => End::Answered { cancel: answer == AnswerKey::Cancel },
+                };
+                self.finish(result, &end)
             }
         }
     }
@@ -505,10 +659,58 @@ impl Player<'_> {
                 self.lines.push(format!("    {}", refusal_line(&refusal, self.root)));
                 self.refusal = Some(refusal);
             }
-            Ok(()) if !matches!(end, End::Nothing) => while !end.reached(&self.record()?) {},
+            Ok(()) if !matches!(end, End::Nothing) => {
+                while !end.reached(&self.record()?) {}
+                // A step whose operation ended waits for its panels to be listed again.
+                if let Some(panels) = self.ended.take() {
+                    self.listed_again(panels)?;
+                }
+            }
             Ok(()) => {}
         }
         self.barrier()
+    }
+
+    /// Receives events until a `Ready` `panel-changed` of each of `panels` came, keeping its rows; they are written
+    /// the left panel's first, since the two listings race.
+    fn listed_again(&mut self, mut panels: Vec<PanelId>) -> Result<(), String> {
+        let mut received = Vec::new();
+        while !panels.is_empty() {
+            let event = self.events.recv_timeout(GUARD).map_err(|_| "the panels were not listed within the guard")?;
+            if let Event::PanelChanged { panel, view } = &event
+                && view.listing == ListingState::Ready
+                && panels.contains(panel)
+            {
+                panels.retain(|waiting| waiting != panel);
+                let rows = view.rows.entries.iter().map(UiEntry::from).collect();
+                self.listed.insert(*panel, UiListing { folder: view.folder.segments.join("/"), rows });
+            }
+            received.push(event);
+        }
+        received.sort_by_key(|event| match event {
+            Event::PanelChanged { panel: PanelId::Right, .. } => 1,
+            _ => 0,
+        });
+        for event in &received {
+            self.write(event);
+        }
+        Ok(())
+    }
+
+    /// The panels showing a folder an operation of `kind`, started by the last `run` step, touches: both for a copy
+    /// or a move into the other panel's folder; else the acting panel and the other one when it shows the same
+    /// folder. Both when unsure.
+    fn touched_panels(&self, kind: OperationKind) -> Vec<PanelId> {
+        let both = vec![PanelId::Left, PanelId::Right];
+        let (Some(acting), Ok(snapshot)) = (self.acting, self.engine.snapshot()) else { return both };
+        if matches!(kind, OperationKind::Copy | OperationKind::Move) {
+            return both;
+        }
+        let folder = |panel: PanelId| match panel {
+            PanelId::Left => &snapshot.left.folder,
+            PanelId::Right => &snapshot.right.folder,
+        };
+        both.into_iter().filter(|panel| *panel == acting || folder(*panel) == folder(acting)).collect()
     }
 
     /// Activates the active panel again and records every event up to that `active-panel-changed`, not recorded.
@@ -532,6 +734,22 @@ impl Player<'_> {
     }
 
     fn write(&mut self, event: &Event) {
+        match event {
+            Event::OperationStarted { kind, .. } => {
+                self.running = Some(self.touched_panels(*kind));
+                self.acted = false;
+            }
+            Event::OperationProgress { progress, .. } if progress.phase == Phase::Acting => self.acted = true,
+            Event::OperationFinished { outcome, .. } => {
+                let unchanged = match outcome {
+                    OperationOutcome::Refused { .. } => true,
+                    OperationOutcome::Cancelled { .. } => !self.acted,
+                    OperationOutcome::Done { .. } | OperationOutcome::Failed { .. } => false,
+                };
+                self.ended = self.running.take().filter(|_| !unchanged);
+            }
+            _ => {}
+        }
         if let Event::PanelChanged { view, .. } = event {
             remember(&mut self.names, view);
             self.keep_folder(view);

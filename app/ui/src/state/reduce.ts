@@ -84,9 +84,23 @@ export const reduce = (state: CoreState, action: Action): CoreState => {
     case 'open-failed':
       return { ...state, notice: action.reason };
     case 'operation-finished':
-      return { ...state, lastOutcome: action.outcome, operation: null };
+      // A refused request has no start: the running operation, if any, is another one and stays.
+      return {
+        ...state,
+        lastOutcome: { id: action.operation, outcome: action.outcome, summary: action.summary },
+        operation: state.operation?.id === action.operation ? null : state.operation,
+      };
     case 'operation-progress':
-      return { ...state, operation: { id: action.operation, progress: action.progress } };
+      // A progress with no start of its id is ignored: a UI that connects mid-run takes the operation from the snapshot.
+      return state.operation?.id === action.operation
+        ? { ...state, operation: { ...state.operation, progress: action.progress } }
+        : state;
+    case 'operation-started':
+      return {
+        ...state,
+        lastOutcome: null,
+        operation: { id: action.operation, kind: action.kind, progress: null, title: action.title },
+      };
     case 'panel-changed':
       return withSnapshot(state, (snapshot) => ({ ...snapshot, [action.panel]: action.view }));
     case 'question-asked':
@@ -98,7 +112,12 @@ export const reduce = (state: CoreState, action: Action): CoreState => {
     case 'settings-loaded':
       return { ...state, settings: action.settings };
     case 'snapshot-loaded':
-      return { ...state, question: action.snapshot.question, snapshot: action.snapshot };
+      return {
+        ...state,
+        operation: action.snapshot.operation,
+        question: action.snapshot.question,
+        snapshot: action.snapshot,
+      };
     case 'theme-changed':
       return withSnapshot(state, (snapshot) => ({ ...snapshot, theme: action.theme }));
     case 'view-closed':

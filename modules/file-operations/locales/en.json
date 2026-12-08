@@ -1,0 +1,18 @@
+{
+  "file-operations.action.copy.name": "Copy",
+  "file-operations.action.copy.description": "Copy the selection, or the item under the cursor, to the other panel's folder.",
+  "file-operations.action.copy-as.name": "Copy as",
+  "file-operations.action.copy-as.description": "Copy the item under the cursor in its own folder under a new name.",
+  "file-operations.action.move.name": "Move",
+  "file-operations.action.move.description": "Move the selection, or the item under the cursor, to the other panel's folder.",
+  "file-operations.action.rename.name": "Rename",
+  "file-operations.action.rename.description": "Give the item under the cursor a new name in its own folder.",
+  "file-operations.action.make-folder.name": "New folder",
+  "file-operations.action.make-folder.description": "Create a new folder in this panel's folder.",
+  "file-operations.action.make-file.name": "New file",
+  "file-operations.action.make-file.description": "Create a new empty file in this panel's folder.",
+  "file-operations.action.trash.name": "Move to Trash",
+  "file-operations.action.trash.description": "Move the selection, or the item under the cursor, to the Trash.",
+  "file-operations.action.delete.name": "Delete permanently",
+  "file-operations.action.delete.description": "Delete the selection, or the item under the cursor, for good; this cannot be undone."
+}

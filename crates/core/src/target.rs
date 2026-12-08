@@ -28,6 +28,8 @@ pub struct Target {
     pub panel: PanelId,
     /// The folder the panel shows.
     pub folder: Location,
+    /// The other panel's folder: where a copy or a move is proposed to go.
+    pub other_folder: Location,
     /// The entry under the cursor, if any.
     pub cursor: Option<EntryRef>,
     /// The selected entries.
@@ -65,7 +67,7 @@ mod tests {
     }
 
     fn target(cursor: Option<EntryRef>, selected: Vec<EntryRef>) -> Target {
-        Target { panel: PanelId::Left, folder: location(), cursor, selected }
+        Target { panel: PanelId::Left, folder: location(), other_folder: location(), cursor, selected }
     }
 
     mod negative {

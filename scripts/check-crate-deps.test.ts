@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 import {
   bareProgramsOf,
   findBareProgramViolations,
+  findDeletionPointViolations,
   findModuleViolations,
   findUnsafeViolations,
   findViolations,
@@ -191,8 +192,8 @@ describe('findViolations', () => {
       assert.deepEqual(check(crate('commander-operations', [normal('commander-core'), normal('commander-macos')])), []);
     });
 
-    it('allows the sandbox crate on the core', () => {
-      assert.deepEqual(check(crate('commander-sandbox', [normal('commander-core')])), []);
+    it('allows the sandbox crate on the core and macos', () => {
+      assert.deepEqual(check(crate('commander-sandbox', [normal('commander-core'), normal('commander-macos')])), []);
     });
 
     it('allows commander-testing as a dev-dependency anywhere', () => {
@@ -511,6 +512,142 @@ describe('findBareProgramViolations', () => {
       const text = '#[cfg(test)]\nmod tests { fn t() { let s = format!("{x}"); } }\nfn a() { Command::new("ls"); }';
 
       assert.deepEqual(bareProgramsOf(text), ['ls']);
+    });
+  });
+});
+
+describe('findDeletionPointViolations', () => {
+  const silencing = (path: string): Violation => ({
+    crate: 'workspace',
+    reason: `${path} silences clippy::disallowed_methods: only the single deletion point may (docs/restrictions/deletion-safety.md)`,
+  });
+
+  describe('negative cases', () => {
+    it('fails on an expect of disallowed_methods outside the deletion point', () => {
+      const text = 'fn a() {\n    #[expect(clippy::disallowed_methods, reason = "x")]\n    fs::rename(a, b);\n}\n';
+
+      assert.deepEqual(findDeletionPointViolations([{ path: 'crates/engine/src/panels.rs', text }]), [
+        silencing('crates/engine/src/panels.rs'),
+      ]);
+    });
+
+    it('fails on an allow of disallowed_methods even in an allowlisted file', () => {
+      const files: SourceFile[] = [
+        { path: 'crates/operations/src/deletion.rs', text: '#[allow(clippy::disallowed_methods)]\nfn a() {}\n' },
+        { path: 'crates/engine/src/lib.rs', text: '#![allow(dead_code, clippy::disallowed_methods)]\n' },
+      ];
+
+      assert.deepEqual(findDeletionPointViolations(files), [
+        silencing('crates/operations/src/deletion.rs'),
+        silencing('crates/engine/src/lib.rs'),
+      ]);
+    });
+    it('fails on an allow or expect of the lint inside cfg_attr, even in an allowlisted file', () => {
+      const files: SourceFile[] = [
+        {
+          path: 'crates/engine/src/a.rs',
+          text: '#[cfg_attr(not(test), allow(clippy::disallowed_methods))]\nfn a() {}\n',
+        },
+        {
+          path: 'crates/engine/src/b.rs',
+          text: '#[cfg_attr(test, expect(clippy::disallowed_methods, reason = "x"))]\nfn b() {}\n',
+        },
+        { path: 'crates/operations/src/deletion.rs', text: '#[cfg_attr(test, allow(clippy::disallowed_methods))]\n' },
+      ];
+
+      assert.deepEqual(
+        findDeletionPointViolations(files),
+        files.map((file) => silencing(file.path)),
+      );
+    });
+
+    it('fails on the groups that hold the lint, even in an allowlisted file', () => {
+      const files: SourceFile[] = [
+        { path: 'crates/engine/src/a.rs', text: '#[allow(clippy::style)]\nfn a() {}\n' },
+        { path: 'crates/engine/src/b.rs', text: '#![allow(clippy::all)]\n' },
+        { path: 'crates/engine/src/c.rs', text: '#[allow(warnings)]\nfn c() {}\n' },
+        { path: 'crates/operations/src/deletion.rs', text: '#[expect(clippy::all, reason = "x")]\nfn d() {}\n' },
+        { path: 'crates/store/src/settings_file.rs', text: '#[cfg_attr(test, expect(clippy::style))]\nfn e() {}\n' },
+      ];
+
+      assert.deepEqual(
+        findDeletionPointViolations(files),
+        files.map((file) => silencing(file.path)),
+      );
+    });
+
+    it('fails on an inner attribute that silences the lint for a whole crate, even in an allowlisted file', () => {
+      const files: SourceFile[] = [
+        { path: 'app/tauri/src/lib.rs', text: '#![expect(clippy::disallowed_methods, reason = "x")]\nfn a() {}\n' },
+        { path: 'crates/operations/src/deletion.rs', text: '#![cfg_attr(test, expect(clippy::disallowed_methods))]\n' },
+        { path: 'crates/store/src/atomic.rs', text: '#![expect(clippy::all, reason = "x")]\n' },
+        { path: 'crates/macos/src/ffi.rs', text: '#![allow(warnings)]\n' },
+      ];
+
+      assert.deepEqual(
+        findDeletionPointViolations(files),
+        files.map((file) => silencing(file.path)),
+      );
+    });
+
+    it('fails on more expects of the lint than an allowlisted file holds', () => {
+      const one = '#[expect(clippy::disallowed_methods, reason = "x")]\nlet r = f();\n';
+      const files: SourceFile[] = [
+        { path: 'crates/store/src/settings_file.rs', text: one.repeat(2) },
+        { path: 'crates/operations/src/deletion.rs', text: one.repeat(5) },
+      ];
+
+      assert.deepEqual(
+        findDeletionPointViolations(files),
+        files.map((file) => silencing(file.path)),
+      );
+    });
+
+    it('fails on the lint named after a reason that holds a bracket', () => {
+      const text = '#[expect(dead_code, reason = "a ] b", clippy::disallowed_methods)]\nfn a() {}\n';
+
+      assert.deepEqual(findDeletionPointViolations([{ path: 'crates/engine/src/a.rs', text }]), [
+        silencing('crates/engine/src/a.rs'),
+      ]);
+    });
+  });
+
+  describe('positive cases', () => {
+    it('passes the allowlisted files', () => {
+      const text = '#[expect(clippy::disallowed_methods, reason = "the single deletion point")]\nlet r = f();\n';
+      const files = [
+        'crates/operations/src/deletion.rs',
+        'crates/macos/src/trash.rs',
+        'crates/testing/src/fixture_tree.rs',
+        'crates/store/src/settings_file.rs',
+        'app/tauri/src/lib.rs',
+      ].map((path) => ({ path, text }));
+
+      assert.deepEqual(findDeletionPointViolations(files), []);
+    });
+
+    it('passes the deletion point with its four expects', () => {
+      const text = '#[expect(clippy::disallowed_methods, reason = "the single deletion point")]\nlet r = f();\n'.repeat(
+        4,
+      );
+
+      assert.deepEqual(findDeletionPointViolations([{ path: 'crates/operations/src/deletion.rs', text }]), []);
+    });
+
+    it('ignores a string and a char that look like the lint', () => {
+      const text =
+        'const A: &str = "#[allow(clippy::all)]";\nconst Q: char = \'"\';\n' +
+        'const B: &str = "https://x"; #[expect(dead_code, reason = "x")]\nfn a() {}\n';
+
+      assert.deepEqual(findDeletionPointViolations([{ path: 'crates/engine/src/panels.rs', text }]), []);
+    });
+
+    it('ignores a comment that names the lint', () => {
+      const text =
+        '// #[expect(clippy::disallowed_methods, reason = "x")]\n/* #[allow(clippy::disallowed_methods)] */\n' +
+        '/// Never `#[expect(clippy::disallowed_methods)]` here.\nfn a() {}\n';
+
+      assert.deepEqual(findDeletionPointViolations([{ path: 'crates/engine/src/panels.rs', text }]), []);
     });
   });
 });
