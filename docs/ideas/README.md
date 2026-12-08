@@ -45,7 +45,7 @@ One file per idea, `<topic>.md`:
 | [iPhones as folders](./iphones.md) | 2026-12-07 | user | an iPhone's files as a place of the panels, by plan 023's seam |
 | [Android phones over Wi-Fi, and their whole file system](./android-over-wifi-and-adb.md) | 2026-12-07 | user | a phone over Wi-Fi as a connection; the developer bridge over USB |
 | [A folder tree beside the list](./folder-tree-pane.md) | 2026-12-07 | user | a tree pane following the panel, folders read as expanded |
-| [More archive formats](./more-archive-formats.md) | 2026-12-07 | user | BZ2, XZ, ZSTD, disk images, CAB beyond plan 016's set |
+| [More archive formats](./more-archive-formats.md) | 2026-12-07 | user | BZ2, XZ, ZSTD, CAB beyond plan 016's set |
 | [Several terminal sessions, scrollback in the viewer](./terminal-sessions-in-tabs.md) | 2026-12-07 | user | terminal tabs under the panels; the output read in the viewer |
 | [Diagrams and formulas in Markdown](./markdown-diagrams-and-math.md) | 2026-12-07 | user | diagram blocks drawn and formulas typeset, offline |
 | [A notification when a long operation ends](./operation-notifications.md) | 2026-12-07 | user | a macOS notification when a background operation ends or waits |

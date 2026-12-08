@@ -3,7 +3,8 @@
 **Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** operations, core, engine, system,
 modules, testing, sandbox, app, ui, docs
 
-**Updated:** 2026-12-07 — additions from the feature catalogue; what plan 006 hands this plan.
+**Updated:** 2026-12-07 — additions from the feature catalogue; what plan 006 hands this plan. 2026-12-08 — a volume
+without a Trash, names and sizes a destination refuses.
 
 ## Intent
 
@@ -36,6 +37,15 @@ Added on 2026-12-07 from the feature catalogue:
    dropped.
 9. **Verify the copy after writing**: an option of the copy and move dialog, off by default, that compares the hash
    of each written file with its source's.
+
+Added on 2026-12-08 (the user, asking whether copying to an NTFS drive with a third-party driver works):
+
+10. **A volume without a Trash**: when the Trash cannot take an item (a volume of another file system, a network
+    share, a drive macOS gives no Trash), the item is never deleted for good on its own; the user is offered the
+    permanent delete as a separate, explicit choice, with its own confirmation naming the items.
+11. **What a destination refuses is found in the plan**: a name its file system cannot hold (`:`, `?` and the like on
+    NTFS or FAT), two names that differ only in case on a case-insensitive destination, a file over FAT32's 4 GB;
+    each is listed per item before anything is written, never found halfway through the copy.
 
 ## Non-goals
 
@@ -98,6 +108,21 @@ Added on 2026-12-07 from the feature catalogue:
   disk, not memory. A mismatch leaves the temporary file removed, the real name untouched and the item failed in the
   report. Without the option, a copy is checked by its size and the metadata read back; a move across volumes deletes
   its source only after that check (and the hash, when asked).
+
+### The additions of 2026-12-08
+
+- **Any mounted volume is a folder tree**: the operations use only the system's file calls, so a volume served by a
+  third-party file system driver (NTFS with write support, exFAT, FAT) is copied to and from like any other; `clonefile`
+  is tried only within APFS, `copyfile` serves the rest. A volume macOS mounts read only is refused in the plan step.
+- **No Trash**: the Trash port answers `TrashUnavailable` (the system's own refusal, kept in the report) instead of
+  failing the item; the delete stops before that item and asks plan 006's `delete_question` again with the permanent
+  delete as its only destructive answer and the items named; Cancel leaves them in place. Nothing falls back to a
+  permanent delete by itself.
+- **The destination's limits** come from the volume (`pathconf`'s name length and case sensitivity, the file system's
+  name from `statfs`), read once in the plan step through `commander-system`; the core checks each target name and
+  size against them (`DestinationLimits`, no IO) and the plan lists `Refused { item, reason }` per item: an invalid
+  character, a name too long, a case clash, a file too large. The user sees them in the confirmation and the report;
+  the rest of the operation proceeds only after that confirmation.
 
 ### Safety, checked by tests
 
@@ -166,6 +191,12 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
    time.
 10. **Symbolic links and aliases are created by plan 018**; this plan only copies, moves and deletes them as
     themselves.
+
+The user's answers of 2026-12-08:
+
+11. **A failed move to the Trash never becomes a permanent delete on its own**: the permanent delete is offered as a
+    separate choice with its own confirmation.
+12. **A destination's file system limits are checked in the plan**, per item, before anything is written.
 
 ## Agent's calls (to check)
 

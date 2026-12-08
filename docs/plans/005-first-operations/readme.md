@@ -5,7 +5,7 @@ modules, testing, sandbox, app, ui, docs
 
 **Updated:** 2026-12-07 — additions from the feature catalogue; plan 006 hands this plan the question port, the
 question builders, the run policies and the name checks ([`00-design.md`](./00-design.md), "What plan 006 hands this
-plan").
+plan"). 2026-12-08 — a volume without a Trash, names and sizes a destination refuses.
 
 ## Goal
 
@@ -25,6 +25,8 @@ Written after the design is approved.
 - A copy by mask copies only the matching files and creates no empty folder.
 - A copy keeps dates, permissions, extended attributes and Finder tags; what a destination cannot keep is reported.
 - With verify on, a written file whose hash differs is failed and never takes the real name.
+- A delete the Trash cannot take deletes nothing until the user chooses the permanent delete and confirms it.
+- A name, a case clash or a size the destination refuses is listed in the plan before anything is written.
 - `npm run pre-push` passes; the docs describe what was built.
 
 ## Conclusions

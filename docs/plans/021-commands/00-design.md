@@ -127,6 +127,8 @@ It takes up two ideas:
 - **Finder's services** for the items: a Services submenu through `commander-macos`'s `ffi` (the window's view offers
   the items' file URLs to the services system), plus Open with…, Quick Look and Share of plan 019 and Tags of plan 018
   when they are built.
+- On a zone tab the menu offers Eject, Unmount and, for a partition not mounted, Mount (plan
+  [022](../022-connections/00-design.md)).
 - The right-click moves the cursor to the row first and never changes the selection, so the menu acts on what is
   shown.
 

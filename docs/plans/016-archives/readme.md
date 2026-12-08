@@ -8,7 +8,7 @@ system, macos, modules, app, ui, testing, sandbox, e2e, docs
 An archive opens as a folder: its entries are listed, viewed, copied out, searched, and later written to. Compress,
 extract (some entries or all, one archive or many), test, add to an existing archive, delete inside it and copy
 between archives, with a level, volumes and a password. ZIP, TAR, GZ/TGZ and 7Z are read and written; RAR is read
-only, when a reader under an allowed licence passes our tests. The design: [`00-design.md`](./00-design.md).
+only, when a reader under an allowed licence passes our tests; disk images (ISO, DMG) open like an archive, read only. The design: [`00-design.md`](./00-design.md).
 
 ## Plans
 
@@ -19,6 +19,7 @@ only, when a reader under an allowed licence passes our tests. The design: [`00-
 4. **Writing inside**: copy in, add to an existing archive, delete inside, copy between archives, move in and out.
 5. **Passwords and volumes**: AES in ZIP and 7Z, the question for a password, volumes written and read.
 6. **RAR, read only**: a reader under an allowed licence checked against our fixtures, or RAR stays out.
+7. **Disk images**: ISO, DMG and the other images macOS attaches, entered like an archive, read only.
 
 ## Acceptance
 

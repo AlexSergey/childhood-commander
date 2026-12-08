@@ -19,7 +19,9 @@ kept in plain text (the user, 2026-12-04).
 
 1. **Volumes as first-class zones**: the label, the kind (external, removable — a USB drive, a memory card —, network,
    disk image), read only when macOS mounts it so (a drive formatted for another system), the space macOS calls
-   available, refreshed while a copy runs; eject from the zone's tab, saying what blocks it.
+   available, refreshed while a copy runs; eject from the zone's tab and from its right-click menu, saying what
+   blocks it; a partition of a connected disk that is not mounted is shown and mounted on request (the user,
+   2026-12-08).
 2. **Servers as zones**: FTP and FTPS first, then SFTP; SMB shares and WebDAV through macOS's own mount. A connection is
    set up once (kind, host, port, user name, the folder to open, its options), kept in a list of saved connections, and
    becomes a zone while it is connected.
@@ -57,9 +59,14 @@ kept in plain text (the user, 2026-12-04).
   is read on a worker with a time limit (2 s); a volume that does not answer keeps its last space. This closes the known
   issue [a slow volume delays listings](../../known-issues/engine-zones-list-delays-listings.md), which network mounts
   make real.
-- **Eject** (`eject_zone { zone }`, ⌘E, a button on the tab): refused while an operation uses the zone (its text names
+- **Eject** (`eject_zone { zone }`, ⌘E, a button on the tab, the zone tab's right-click menu of plan
+  [021](../021-commands/00-design.md)): refused while an operation uses the zone (its text names
   it); otherwise DiskArbitration unmounts then ejects, and a dissent (a file open by another app) is shown in the
   system's words. Eject is not destructive and asks nothing; the panels on the zone move home as today.
+- **Unmount and mount** (the user, 2026-12-08): the zone tab's right-click menu also offers Unmount (the volume
+  unmounted, the disk left attached, so its other partitions stay) and, for a partition DiskArbitration lists as not
+  mounted, Mount; such a partition is shown greyed in the zones until it is mounted. Both go through DiskArbitration,
+  refused while an operation uses the volume, and ask nothing.
 
 ### Secrets (`commander-core`, `commander-system`)
 
@@ -179,3 +186,5 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 5. Test servers on loopback count as no network for the testing rules: nothing leaves the Mac.
 6. Eject asks nothing; ⌘E as in Finder.
 7. The space during an operation is read at most once a second; the slow-volume limit is 2 s.
+8. Unmount and Mount sit beside Eject in the zone tab's right-click menu; an unmounted partition is shown greyed, not
+   hidden.
