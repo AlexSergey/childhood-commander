@@ -136,7 +136,7 @@ impl Engine {
         let (key, root) = (disk.key.clone(), disk.root.clone());
         let home = Location { zone: startup, path: config.home.clone() };
         let panels = Panels::new(Panel::loading(home.clone(), root.clone()), Panel::loading(home.clone(), root));
-        let mut state = State::new(zones, zone_ids, panels, loaded);
+        let mut state = State::new(zones, zone_ids, panels, config.home.clone(), loaded);
         let tokens: BTreeMap<PanelId, CancelToken> = PANELS.map(|panel| (panel, CancelToken::new())).into();
         state.listings.clone_from(&tokens);
 
@@ -213,13 +213,20 @@ impl Engine {
         settings::update(&self.inner, update)
     }
 
-    /// Lists the root of `zone` in `panel`.
+    /// Lists in `panel` a folder of `zone`: the other panel's folder (the one it shows, or the one it is going to)
+    /// when that is in `zone`; otherwise the home folder on the startup disk, and the zone's root on another zone.
     pub fn open_zone(&self, panel: PanelId, zone: ZoneId) -> Result<(), CommandError> {
-        let root = {
+        let location = {
             let state = self.inner.state.lock()?;
-            state.zones.info(zone).ok_or(CommandError::UnknownZone { zone })?.root.clone()
+            let root = state.zones.info(zone).ok_or(CommandError::UnknownZone { zone })?.root.clone();
+            let other = state.panels.get(panel.other()).heading_to();
+            if other.zone == zone {
+                other.clone()
+            } else {
+                state.home().filter(|home| home.zone == zone).unwrap_or(Location { zone, path: root })
+            }
         };
-        start_listing(&self.inner, panel, Location { zone, path: root }, Arrival::Opened)
+        start_listing(&self.inner, panel, location, Arrival::Opened)
     }
 
     /// Lists the folder `entry` of `panel`: `NotAFolder` for a file or a link, `UnknownEntry` for an id it does

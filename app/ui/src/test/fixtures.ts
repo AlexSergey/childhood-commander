@@ -48,7 +48,7 @@ export const FILE_ENTRIES: readonly EntryView[] = [
 
 export const leftPanel: PanelView = {
   cursor: { entry: FOLDER_ENTRY.id, index: 1 },
-  folder: { segments: ['Users', 'me'] },
+  folder: { segments: ['Users', 'me'], start: { kind: 'zone-root' } },
   listing: 'ready',
   rows: { entries: [PARENT_ENTRY, FOLDER_ENTRY, ...FILE_ENTRIES], first: 0 },
   selected: 0,
@@ -62,7 +62,7 @@ export const leftPanel: PanelView = {
 export const rightPanel: PanelView = {
   ...leftPanel,
   cursor: null,
-  folder: { segments: [] },
+  folder: { segments: [], start: { kind: 'zone-root' } },
   rows: { entries: [], first: 0 },
   status: text('core.files.empty'),
   total: 0,

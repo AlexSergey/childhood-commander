@@ -75,7 +75,7 @@ pub use ids::{ActionId, EntryId, IdError, ModuleId, OperationId, PanelId, Questi
 pub use keymap::{KeyBinding, KeyChord, KeyChordError, KeyCommand, Modifier, default_keymap};
 pub use listed::check_listed;
 pub use locale::{Locale, LocaleError, shipped_locales};
-pub use location::{Location, PathView};
+pub use location::{Location, PathStart, PathView};
 pub use module::{
     ActionDescriptor, Applies, DescriptorError, Locales, Module, ModuleContext, ModuleDescriptor, ModuleError,
 };

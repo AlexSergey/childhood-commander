@@ -178,8 +178,7 @@ mod negative {
     #[test]
     fn going_up_at_the_zone_root_sends_nothing() {
         let mut setup = setup();
-        let disk = setup.engine.snapshot().unwrap().zones.into_iter().find(|zone| zone.name == "Disk").unwrap();
-        setup.engine.open_zone(PanelId::Left, disk.id).unwrap();
+        setup.engine.open_ancestor(PanelId::Left, 0).unwrap();
         setup.until_ready(&[]);
 
         assert_eq!(setup.engine.open_parent(PanelId::Left), Ok(()));

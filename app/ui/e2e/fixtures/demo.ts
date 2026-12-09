@@ -13,6 +13,7 @@ import type {
 } from '../../src/ipc/bindings.generated';
 
 import { appInfo, settingsView, ZONE_STARTUP, ZONES } from '../../src/test/fixtures';
+import { pathView } from './browse';
 
 // The demo flow's data: two panels with a folder `photos` under the cursor, and what the demo module and the core say.
 
@@ -59,7 +60,7 @@ const panel = (zone: number, entries: EntryView[], cursor: null | number, segmen
 
   return {
     cursor: cursor === null ? null : { entry: cursor, index: rows.findIndex((row) => row.id === cursor) },
-    folder: { segments },
+    folder: pathView(segments, zone),
     listing: 'ready',
     rows: { entries: rows, first: 0 },
     selected: 0,

@@ -385,7 +385,9 @@ test.describe('positive cases', () => {
     // The row drawn, not the hidden copy the bar measures.
     const path = left(page).getByRole('navigation', { name: 'Path' }).locator('.mk-path:not(.mk-path-copy)');
     await expect(path.getByText('…', { exact: true })).toBeVisible();
-    await expect(path.getByRole('button', { name: 'Macintosh HD' })).toBeVisible();
+    // The path starts at the home folder: the user's name is kept first.
+    await expect(path.getByRole('button', { exact: true, name: 'me' })).toBeVisible();
+    await expect(path.getByRole('button', { name: 'Macintosh HD' })).toHaveCount(0);
     await expect(path.locator('.mk-path-current')).toHaveText(DEEP_SEGMENTS.at(-1) ?? '');
     expect(await path.locator('li').count()).toBeLessThan(DEEP_SEGMENTS.length);
     expect(await path.evaluate((list) => list.scrollWidth <= list.clientWidth)).toBe(true);

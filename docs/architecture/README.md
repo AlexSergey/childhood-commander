@@ -96,7 +96,10 @@ A zone is a place the user's files live in, shown as a tab at the top of each pa
 mounted volumes, later phones and servers. The `Zones` port lists them (`ZoneInfo`), gives the `FolderSource` of each
 and calls a watcher when the list may have changed; the engine numbers them (`ZoneId`, for the session) and sends
 `ZonesChanged` with a `ZoneView` per zone (its kind, its name, its free and total space when it can say). Opening a
-zone is a command (`open_zone { panel, zone }`), never a path from the UI. A zone that disappears moves the panels
+zone is a command (`open_zone { panel, zone }`), never a path from the UI: it opens the other panel's folder when the
+other panel is in that zone (the folder it shows, or the one it is going to while it loads, even a folder that failed:
+then the open fails as any other), also when the clicked panel is already in the zone; otherwise the home folder on
+the startup disk and the root on another zone (the user, 2026-12-09). A zone that disappears moves the panels
 that show it to the startup disk's home, with the core's text saying why. Today `LocalZones`
 (`commander-system`) reports the startup disk and every mounted volume (a folder of `/Volumes` on another device than
 `/Volumes` itself), each with its free and total space read through a `VolumeProbe` (`statfs` in the app); after each
@@ -132,6 +135,14 @@ A folder below its zone's root lists the parent row `..` (`EntryKind::Parent`) f
 builds it, so no source ever returns it. It cannot be selected and is never part of a `Target`, and the status count
 leaves it out. Opening it, `Backspace` or `⌘↑` is `open_parent`, a click on a folder of the path is `open_ancestor`;
 both put the cursor on the folder that was left.
+
+The panel's folder reaches the UI as a `PathView`: its names from the zone's root down (`segments`) and where the path
+bar starts (`start`, a `PathStart`). The engine sets `PathStart::Home { depth }` when the folder is the home folder or
+below it on the startup disk (compared by zone and by path components; `depth` is how many folders the home folder is
+below the root), so the bar starts with the user's name and the folders below it; anywhere else (above home, another
+volume) it is `ZoneRoot` and the bar starts with the zone's name (the user, 2026-12-09). The UI only maps it: each
+crumb opens `open_ancestor` with its depth below the zone's root, so `..` and `open_parent` from home still go up to
+`/Users` and the root.
 
 ### Modules and operations
 

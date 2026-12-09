@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { windowed } from './core-mock';
-import { DOCUMENTS, PARENT, PHOTOS } from './fixtures/browse';
+import { browseSnapshot, DOCUMENTS, documentsView, panelView, PARENT, PHOTOS } from './fixtures/browse';
 import { HUGE } from './fixtures/huge-folder';
 import { hugeFolder, hugeView } from './fixtures/screens';
 import { argsOf, commandNames, openBrowse } from './open-browse';
@@ -59,12 +59,24 @@ test.describe('positive cases', () => {
     expect(await argsOf(page, 'open_entry')).toEqual([{ ...LEFT, entry: PARENT.id }]);
   });
 
-  test('a path segment sends open_ancestor with its depth', async ({ page }) => {
-    await openBrowse(page);
+  test('below home the path starts at the home folder, which sends open_ancestor with its depth', async ({ page }) => {
+    await openBrowse(page, {}, { snapshot: browseSnapshot({ left: documentsView() }) });
+    const left = page.getByRole('region', { name: 'Left panel' });
+    await expect(left.getByRole('button', { name: 'Macintosh HD' })).toHaveCount(0);
+    await expect(left.getByRole('button', { name: 'Users' })).toHaveCount(0);
 
-    await page.getByRole('region', { name: 'Left panel' }).getByRole('button', { name: 'Users' }).click();
+    await left.getByRole('button', { exact: true, name: 'me' }).click();
 
-    expect(await argsOf(page, 'open_ancestor')).toEqual([{ ...LEFT, depth: 1 }]);
+    expect(await argsOf(page, 'open_ancestor')).toEqual([{ ...LEFT, depth: 2 }]);
+  });
+
+  test("above home the path starts at the zone's name, which sends open_ancestor with depth 0", async ({ page }) => {
+    const above = panelView({ cursor: null, entries: [DOCUMENTS], segments: ['Users'] });
+    await openBrowse(page, {}, { snapshot: browseSnapshot({ left: above }) });
+
+    await page.getByRole('region', { name: 'Left panel' }).getByRole('button', { name: 'Macintosh HD' }).click();
+
+    expect(await argsOf(page, 'open_ancestor')).toEqual([{ ...LEFT, depth: 0 }]);
   });
 
   test('a zone tab sends open_zone', async ({ page }) => {

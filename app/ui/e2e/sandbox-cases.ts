@@ -129,6 +129,8 @@ const rowsView = ({ folder, rows }: SandboxListing): PanelView => {
   return panelView({
     cursor: entries.length === 0 ? null : 1,
     entries,
+    // A sandbox's home is `home` below its root, the startup disk's root in a sandbox.
+    home: ['home'],
     parent: false,
     segments: folder === '' ? [] : folder.split('/'),
   });

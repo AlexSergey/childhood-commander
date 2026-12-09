@@ -10,11 +10,11 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 
 use commander_core::{
     CancelToken, Capabilities, CommandError, CursorMove, DEFAULT_THEME, EntryId, EntryKind, Event, FolderSource,
-    LOCALE_SETTING, ListingSink, ListingState, Locale, PanelId, PanelView, SettingUpdate, SettingValue, SourceError,
-    Text, ZoneId, ZoneInfo, ZoneKey, ZoneKind, default_keymap,
+    LOCALE_SETTING, ListingSink, ListingState, Locale, PanelId, PanelView, PathStart, SettingUpdate, SettingValue,
+    SourceError, Text, ZoneId, ZoneInfo, ZoneKey, ZoneKind, default_keymap,
 };
 use commander_engine::{Engine, EngineConfig, EngineError, Registry};
-use commander_testing::{FakeFolderSource, FakeZones, Node};
+use commander_testing::{FakeFolderSource, FakeZones, Gate, Node};
 use helpers::*;
 use support::{GUARD, Setup, assert_no_event_before_the_barrier, engine_denying, engine_on, home, next_event, ports};
 
@@ -141,6 +141,41 @@ mod helpers {
         }
     }
 
+    /// The stick's `DCIM` folder, which `HoldingDcim` holds.
+    pub(crate) const DCIM: &str = "/Volumes/Stick/DCIM";
+
+    /// The stick with the folder `DCIM`, whose listing waits for `gate`; every other listing is answered at once.
+    pub(crate) struct HoldingDcim {
+        pub(crate) inner: FakeFolderSource,
+        pub(crate) gate: Gate,
+    }
+
+    impl HoldingDcim {
+        pub(crate) fn new() -> Self {
+            let nodes = [Node::Folder("DCIM"), Node::File("DCIM/1.jpg", 4), Node::File("photo.jpg", 9)];
+            Self { inner: FakeFolderSource::new(Path::new(STICK), &nodes).unwrap(), gate: Gate::new() }
+        }
+    }
+
+    impl FolderSource for HoldingDcim {
+        fn capabilities(&self) -> Capabilities {
+            self.inner.capabilities()
+        }
+
+        fn list(&self, folder: &Path, cancel: &CancelToken, sink: &mut dyn ListingSink) -> Result<(), SourceError> {
+            if folder == Path::new(DCIM) {
+                self.gate.wait_or_cancel(cancel);
+            }
+            self.inner.list(folder, cancel, sink)
+        }
+    }
+
+    /// Connects the stick read through `source` (any source) and returns its id.
+    pub(crate) fn connect_stick_over(setup: &Setup, source: Arc<dyn FolderSource>) -> ZoneId {
+        setup.zones.add(stick(), source);
+        zones_changed(&setup.events).into_iter().find(|zone| zone.kind == ZoneKind::Volume).unwrap().id
+    }
+
     /// A source whose every listing panics.
     pub(crate) struct Panicking;
 
@@ -170,9 +205,10 @@ mod negative {
     fn open_parent_at_the_root_does_nothing() {
         let setup = engine_on(TREE, Vec::new());
         both_ready(&setup);
-        setup.engine.open_zone(PanelId::Left, setup.engine.snapshot().unwrap().zones[0].id).unwrap();
+        setup.engine.open_ancestor(PanelId::Left, 0).unwrap();
         let root = ready(&setup.events, PanelId::Left);
         assert!(root.folder.segments.is_empty() && !names(&root).contains(&".."));
+        assert_eq!(root.folder.start, PathStart::ZoneRoot);
         assert_eq!(setup.engine.open_parent(PanelId::Left), Ok(()));
         assert_no_event_before_the_barrier(&setup);
     }
@@ -244,6 +280,51 @@ mod negative {
         let setup = engine_on(TREE, Vec::new());
         let unknown = ZoneId::new(999);
         assert_eq!(setup.engine.open_zone(PanelId::Left, unknown), Err(CommandError::UnknownZone { zone: unknown }));
+    }
+
+    #[test]
+    fn the_startup_disk_opens_at_home_when_the_other_panel_is_on_another_zone() {
+        let setup = engine_on(TREE, Vec::new());
+        let (left, _) = both_ready(&setup);
+        setup.engine.open_entry(PanelId::Left, id_of(&left, "docs")).unwrap();
+        ready(&setup.events, PanelId::Left);
+        let stick = connect_stick(&setup, Arc::new(stick_source()));
+        setup.engine.open_zone(PanelId::Right, stick).unwrap();
+        ready(&setup.events, PanelId::Right);
+
+        setup.engine.open_zone(PanelId::Left, left.zone).unwrap();
+        let home = ready(&setup.events, PanelId::Left);
+        assert_eq!((home.zone, home.folder.segments.join("/")), (left.zone, "home".to_owned()));
+        assert_eq!(home.folder.start, PathStart::Home { depth: 1 });
+    }
+
+    #[test]
+    fn a_volume_opens_at_its_root_when_the_other_panel_is_on_another_zone() {
+        let setup = engine_on(TREE, Vec::new());
+        both_ready(&setup);
+        let stick = connect_stick(&setup, Arc::new(stick_source()));
+
+        setup.engine.open_zone(PanelId::Left, stick).unwrap();
+        let root = ready(&setup.events, PanelId::Left);
+        assert_eq!((root.zone, root.folder.segments.len()), (stick, 0));
+        assert_eq!(root.folder.start, PathStart::ZoneRoot);
+        assert_eq!(names(&root), ["photo.jpg"]);
+    }
+
+    #[test]
+    fn the_other_panels_folder_that_cannot_be_listed_keeps_the_panel_and_sends_open_failed() {
+        let setup = engine_denying(TREE, &["home"]);
+        let disk = panel_event(&setup.events, PanelId::Right, |view| view.listing == ListingState::Failed);
+        let stick = connect_stick(&setup, Arc::new(stick_source()));
+        setup.engine.open_zone(PanelId::Left, stick).unwrap();
+        let on_stick =
+            panel_event(&setup.events, PanelId::Left, |view| view.zone == stick && view.listing == ListingState::Ready);
+
+        setup.engine.open_zone(PanelId::Left, disk.zone).unwrap();
+        let failed = next_event(&setup.events, |event| matches!(event, Event::OpenFailed { .. }));
+        let reason = Text::new(SourceError::PermissionDenied.text());
+        assert_eq!(failed, Event::OpenFailed { panel: PanelId::Left, reason });
+        assert_eq!(setup.engine.snapshot().unwrap().left, on_stick);
     }
 
     #[test]
@@ -444,6 +525,55 @@ mod negative {
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn a_zone_tab_opens_the_other_panels_folder_even_in_the_zone_already_shown() {
+        let setup = engine_on(TREE, Vec::new());
+        let (left, right) = both_ready(&setup);
+        setup.engine.open_entry(PanelId::Left, id_of(&left, "docs")).unwrap();
+        let docs = ready(&setup.events, PanelId::Left);
+
+        setup.engine.open_zone(PanelId::Right, right.zone).unwrap();
+        let opened = ready(&setup.events, PanelId::Right);
+        assert_eq!((opened.zone, &opened.folder), (docs.zone, &docs.folder));
+        assert_eq!(names(&opened), ["..", "inner.txt"]);
+    }
+
+    #[test]
+    fn a_zone_tab_opens_the_folder_the_other_panel_is_going_to() {
+        let setup = engine_on(TREE, Vec::new());
+        both_ready(&setup);
+        let source = Arc::new(HoldingDcim::new());
+        let stick = connect_stick_over(&setup, Arc::clone(&source) as Arc<dyn FolderSource>);
+        setup.engine.open_zone(PanelId::Right, stick).unwrap();
+        let root = ready(&setup.events, PanelId::Right);
+        setup.engine.open_entry(PanelId::Right, id_of(&root, "DCIM")).unwrap();
+        panel_event(&setup.events, PanelId::Right, |view| view.listing == ListingState::Loading);
+
+        setup.engine.open_zone(PanelId::Left, stick).unwrap();
+        source.gate.open();
+        let left =
+            panel_event(&setup.events, PanelId::Left, |view| view.zone == stick && view.listing == ListingState::Ready);
+        assert_eq!(left.folder.segments, ["DCIM"]);
+        assert_eq!(left.folder.start, PathStart::ZoneRoot);
+        assert_eq!(names(&left), ["..", "1.jpg"]);
+    }
+
+    #[test]
+    fn the_path_starts_at_home_at_home_and_below_it_and_at_the_root_above_it() {
+        let setup = engine_on(TREE, Vec::new());
+        let (left, _) = both_ready(&setup);
+        assert_eq!(left.folder.segments, ["home"]);
+        assert_eq!(left.folder.start, PathStart::Home { depth: 1 });
+        setup.engine.open_entry(PanelId::Left, id_of(&left, "docs")).unwrap();
+        let docs = ready(&setup.events, PanelId::Left);
+        assert_eq!(docs.folder.segments, ["home", "docs"]);
+        assert_eq!(docs.folder.start, PathStart::Home { depth: 1 });
+
+        setup.engine.open_ancestor(PanelId::Left, 0).unwrap();
+        let root = ready(&setup.events, PanelId::Left);
+        assert_eq!((root.folder.segments.len(), root.folder.start), (0, PathStart::ZoneRoot));
+    }
 
     #[test]
     fn the_old_rows_stay_on_screen_while_loading() {

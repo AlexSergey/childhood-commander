@@ -8,6 +8,7 @@ import type {
   KeyBinding,
   PanelId,
   PanelView,
+  PathView,
   Refusal,
   SettingsView,
   Snapshot,
@@ -57,12 +58,21 @@ export const README = entry(4, 'file', 'README.md', { extension: 'md', modified:
 
 export const HOME = ['Users', 'me'];
 
+/** The path as the core starts it: at the home folder `home` when the folder is it or below it on the startup disk. */
+export const pathView = (segments: readonly string[], zone: number, home: readonly string[] = HOME): PathView => {
+  const inHome = zone === ZONE_STARTUP.id && home.length > 0 && home.every((name, at) => segments[at] === name);
+
+  return { segments: [...segments], start: inHome ? { depth: home.length, kind: 'home' } : { kind: 'zone-root' } };
+};
+
 const summary = (count: number): Text =>
   text('core.panel.summary', { count: { kind: 'count', value: count }, selected: { kind: 'count', value: 0 } });
 
 type PanelOptions = {
   readonly cursor?: null | number;
   readonly entries: readonly EntryView[];
+  /** The home folder's segments below the startup disk's root; `HOME` unless given. */
+  readonly home?: readonly string[];
   readonly listing?: PanelView['listing'];
   /** Whether the parent row is drawn; the core sends none for a failed or a first-loading panel. */
   readonly parent?: boolean;
@@ -75,6 +85,7 @@ type PanelOptions = {
 export const panelView = ({
   cursor = null,
   entries,
+  home = HOME,
   listing = 'ready',
   segments = HOME,
   parent = segments.length > 0,
@@ -85,7 +96,7 @@ export const panelView = ({
 
   return {
     cursor: cursor === null ? null : { entry: cursor, index: rows.findIndex((row) => row.id === cursor) },
-    folder: { segments: [...segments] },
+    folder: pathView(segments, zone, home),
     listing,
     rows: { entries: rows, first: 0 },
     selected: 0,

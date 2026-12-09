@@ -199,7 +199,7 @@ mod tests {
             let view = PanelView {
                 zone: ZoneId::new(1),
                 space: None,
-                folder: PathView { segments: vec!["Users".to_owned()] },
+                folder: PathView { segments: vec!["Users".to_owned()], start: crate::PathStart::ZoneRoot },
                 total: 9,
                 rows: RowWindow {
                     first: 4,

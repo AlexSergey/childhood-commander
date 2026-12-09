@@ -3,7 +3,9 @@
 **Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-07 · **Modules:** core, engine, store, system, app, ui,
 testing, sandbox, docs
 
-**Updated:** 2026-12-08 — favourites as tabs beside the zone tabs, a favourite removed with its folder.
+**Updated:** 2026-12-08 — favourites as tabs beside the zone tabs, a favourite removed with its folder. 2026-12-09 — a
+zone tab opens the other panel's folder or home, and the path bar starts at home: both built on `main` (decisions 11
+and 12).
 
 ## Intent
 
@@ -187,6 +189,17 @@ The user's answers of 2026-12-08:
 10. **A favourite whose folder is gone is removed**, at launch or as soon as the app deletes the folder; one whose
     volume is not mounted stays, greyed; a rename or a move by the app carries the favourite along; a restore from the
     Trash does not bring it back.
+
+The user's answers of 2026-12-09, **built now on `main`**, before this plan; it builds on them:
+
+11. **A zone tab opens the other panel's folder** when the other panel is in that zone (the folder it shows, or the
+    one it is going to), even when the clicked panel is already there; otherwise the home folder for the startup disk
+    and the root for another volume (`Engine::open_zone`). A zone picked in the places list opens the same way; the
+    root of the zone stays its own command (`open_root`, `⌘\`).
+12. **The path bar starts at the home folder** when the panel's folder is the home folder or below it on the startup
+    disk: the user's name first, then the folders below it (`PathView.start`, `PathStart::Home { depth }`, built by
+    the engine). Above home and on another volume it starts with the zone's name. `..`, `open_parent` and
+    `open_ancestor` are unchanged: from home the user still goes up to `/Users` and the root.
 
 ## Agent's calls (to check)
 

@@ -1,6 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import type { PathView } from '../ipc/bindings.generated';
 import type { EntryModel, PanelModel } from './models';
 
 import { calls, mockCore, refuse } from '../ipc/mock';
@@ -187,6 +188,32 @@ describe('usePanel', () => {
           [0, 1, 2].map((depth) => ({ args: { depth, panel: 'left' }, command: 'open_ancestor' })),
         );
       });
+    });
+
+    it('a path from home starts at the home folder and opens each folder at its depth below the zone root', async () => {
+      mockCore({ openAncestor: () => null });
+      const folder: PathView = { segments: ['Users', 'me', 'Documents', 'Work'], start: { depth: 2, kind: 'home' } };
+      const left = { ...leftPanel, folder };
+      const { result } = renderHook(() => usePanel('left'), { wrapper: coreWrapper(storeWith({ ...snapshot, left })) });
+
+      expect(result.current?.path.map((segment) => segment.name)).toEqual(['me', 'Documents', 'Work']);
+      result.current?.path.forEach((segment) => {
+        segment.open();
+      });
+
+      await waitFor(() => {
+        expect(calls()).toEqual(
+          [2, 3, 4].map((depth) => ({ args: { depth, panel: 'left' }, command: 'open_ancestor' })),
+        );
+      });
+    });
+
+    it('the home folder itself is the whole path', () => {
+      const folder: PathView = { segments: ['Users', 'me'], start: { depth: 2, kind: 'home' } };
+      const left = { ...leftPanel, folder };
+      const { result } = renderHook(() => usePanel('left'), { wrapper: coreWrapper(storeWith({ ...snapshot, left })) });
+
+      expect(result.current?.path.map((segment) => segment.name)).toEqual(['me']);
     });
 
     it('openParent sends the command', async () => {

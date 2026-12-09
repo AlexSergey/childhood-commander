@@ -131,13 +131,28 @@ name: string,
 space: Space | null, };
 
 /**
- * A folder as the UI shows it: the names from the zone's root down to it; empty at the root.
+ * Where a folder's path starts: at the home folder when the folder is the home folder or below it on the startup
+ * disk, otherwise at the zone's root.
+ */
+export type PathStart = { "kind": "zone-root" } | { "kind": "home", 
+/**
+ * How many folders the home folder is below the zone's root; at least 1.
+ */
+depth: number, };
+
+/**
+ * A folder as the UI shows it: the names from the zone's root down to it (empty at the root), and where the path
+ * the UI draws starts.
  */
 export type PathView = { 
 /**
  * The folder names from the zone's root down.
  */
-segments: Array<string>, };
+segments: Array<string>, 
+/**
+ * Where the path the UI draws starts.
+ */
+start: PathStart, };
 
 /**
  * What an entry of a folder is.

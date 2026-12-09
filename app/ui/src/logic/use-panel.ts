@@ -1,4 +1,4 @@
-import type { EntryView, PanelId, PanelView, Space } from '../ipc/bindings.generated';
+import type { EntryView, PanelId, PanelView, PathView, Space } from '../ipc/bindings.generated';
 import type { EntryModel, PanelModel, PathSegmentModel } from './models';
 
 import { formatDateTime, formatSize, useI18n } from '../i18n';
@@ -25,6 +25,17 @@ const freeSpaceOf = (space: null | Space, t: ReturnType<typeof useI18n>['t']): n
         free: { kind: 'size', value: space.free },
         total: { kind: 'size', value: space.total },
       });
+
+type Crumb = { readonly depth: number; readonly name: string };
+
+/** The path as the core starts it: the zone's name at depth 0 and every segment, or the home folder and below. */
+const crumbsOf = (folder: PathView, zoneName: string): readonly Crumb[] => {
+  const segments = folder.segments.map((name, index): Crumb => ({ depth: index + 1, name }));
+
+  return folder.start.kind === 'home'
+    ? segments.slice(folder.start.depth - 1)
+    : [{ depth: 0, name: zoneName }, ...segments];
+};
 
 /** One panel as data and callbacks; `null` before the snapshot. */
 export const usePanel = (panel: PanelId): null | PanelModel => {
@@ -62,7 +73,7 @@ export const usePanel = (panel: PanelId): null | PanelModel => {
     openParent: (): void => {
       send(() => openParent(panel));
     },
-    path: [zoneName, ...view.folder.segments].map((name, depth): PathSegmentModel => ({
+    path: crumbsOf(view.folder, zoneName).map(({ depth, name }): PathSegmentModel => ({
       name,
       open: (): void => {
         send(() => openAncestor(panel, depth));

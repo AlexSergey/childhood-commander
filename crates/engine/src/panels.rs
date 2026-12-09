@@ -6,7 +6,7 @@ use std::path::{Component, Path, PathBuf};
 
 use commander_core::{
     ByteSize, CommandError, CursorAt, CursorMove, Entry, EntryId, EntryKind, EntryRef, EntryView, ListingState,
-    Location, PANEL_LOADING, PANEL_SUMMARY, PANEL_ZONE_GONE, PanelId, PanelView, PathView, RowWindow, Sort,
+    Location, PANEL_LOADING, PANEL_SUMMARY, PANEL_ZONE_GONE, PanelId, PanelView, PathStart, PathView, RowWindow, Sort,
     SourceError, Space, Target, Text, TextArg, ZoneId, core_text, extension_of, sort_for_panel,
 };
 
@@ -20,6 +20,18 @@ fn count(len: usize) -> u64 {
 
 fn row_index(at: usize) -> u32 {
     u32::try_from(at).unwrap_or(u32::MAX)
+}
+
+/// The names of the folders from `root` down to `path`; none when `path` is not below `root`.
+fn names_below<'a>(root: &Path, path: &'a Path) -> Vec<&'a OsStr> {
+    path.strip_prefix(root)
+        .unwrap_or(Path::new(""))
+        .components()
+        .filter_map(|part| match part {
+            Component::Normal(name) => Some(name),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The rows of the listing a panel sends: `first..first + count`.
@@ -313,14 +325,7 @@ impl Panel {
     /// The first `depth` segments of the folder below the zone's root as a location, with the name of the segment
     /// after them (the folder left when going up to it); none when `depth` reaches the folder itself or beyond.
     pub(crate) fn ancestor(&self, depth: u32) -> Option<(Location, OsString)> {
-        let relative = self.location.path.strip_prefix(&self.root).unwrap_or(Path::new(""));
-        let names: Vec<&OsStr> = relative
-            .components()
-            .filter_map(|part| match part {
-                Component::Normal(name) => Some(name),
-                _ => None,
-            })
-            .collect();
+        let names = names_below(&self.root, &self.location.path);
         let depth = usize::try_from(depth).ok()?;
         let left = (*names.get(depth)?).to_os_string();
         let path = names.iter().take(depth).fold(self.root.clone(), |path, name| path.join(name));
@@ -329,7 +334,12 @@ impl Panel {
 
     /// How many folders the panel is below its zone's root.
     pub(crate) fn depth(&self) -> usize {
-        self.path_view().segments.len()
+        names_below(&self.root, &self.location.path).len()
+    }
+
+    /// The folder the panel shows, or the one it is going to while an open waits for its listing.
+    pub(crate) fn heading_to(&self) -> &Location {
+        self.pending.as_ref().map_or(&self.location, |pending| &pending.location)
     }
 
     /// What an action started in this panel acts on.
@@ -343,12 +353,13 @@ impl Panel {
         }
     }
 
-    /// What the UI draws; `space` is the zone's, which the table knows and the panel does not.
-    pub(crate) fn view(&self, space: Option<Space>) -> PanelView {
+    /// What the UI draws; `space` is the zone's and `home` the home folder on the startup disk, which the state knows
+    /// and the panel does not.
+    pub(crate) fn view(&self, space: Option<Space>, home: Option<&Location>) -> PanelView {
         PanelView {
             zone: self.location.zone,
             space,
-            folder: self.path_view(),
+            folder: self.path_view(home),
             total: row_index(self.entries.len()),
             rows: self.rows(),
             cursor: self.cursor.zip(self.cursor_position()).map(|(entry, at)| CursorAt { entry, index: row_index(at) }),
@@ -398,16 +409,20 @@ impl Panel {
         })
     }
 
-    fn path_view(&self) -> PathView {
-        let relative = self.location.path.strip_prefix(&self.root).unwrap_or(Path::new(""));
-        let segments = relative
-            .components()
-            .filter_map(|part| match part {
-                Component::Normal(name) => Some(name.to_string_lossy().into_owned()),
-                _ => None,
-            })
+    /// The folder's names below the zone's root; the path starts at `home` when the folder is in home's zone and is
+    /// home or below it, home being below the zone's root.
+    fn path_view(&self, home: Option<&Location>) -> PathView {
+        let segments = names_below(&self.root, &self.location.path)
+            .iter()
+            .map(|name| name.to_string_lossy().into_owned())
             .collect();
-        PathView { segments }
+        let start = home
+            .filter(|home| home.zone == self.location.zone && self.location.path.starts_with(&home.path))
+            .filter(|home| home.path.starts_with(&self.root))
+            .and_then(|home| u32::try_from(names_below(&self.root, &home.path).len()).ok())
+            .filter(|depth| *depth > 0)
+            .map_or(PathStart::ZoneRoot, |depth| PathStart::Home { depth });
+        PathView { segments, start }
     }
 
     fn parent_rows(&self) -> usize {
@@ -514,19 +529,19 @@ mod tests {
     }
 
     fn cursor_index(panel: &Panel) -> Option<u32> {
-        panel.view(None).cursor.map(|at| at.index)
+        panel.view(None, None).cursor.map(|at| at.index)
     }
 
     fn names(panel: &Panel) -> Vec<String> {
-        panel.view(None).rows.entries.into_iter().map(|entry| entry.name).collect()
+        panel.view(None, None).rows.entries.into_iter().map(|entry| entry.name).collect()
     }
 
     fn id_of(panel: &Panel, name: &str) -> EntryId {
-        panel.view(None).rows.entries.into_iter().find(|entry| entry.name == name).map(|entry| entry.id).unwrap()
+        panel.view(None, None).rows.entries.into_iter().find(|entry| entry.name == name).map(|entry| entry.id).unwrap()
     }
 
     fn cursor_name(panel: &Panel) -> Option<String> {
-        let view = panel.view(None);
+        let view = panel.view(None, None);
         let at = view.cursor?.entry;
         view.rows.entries.into_iter().find(|entry| entry.id == at).map(|entry| entry.name)
     }
@@ -535,8 +550,52 @@ mod tests {
         Pending { location: Location { zone: zone(), path: path.into() }, root: "/root".into(), arrival }
     }
 
+    /// The home folder: two folders below the root of the panels' zone.
+    fn home() -> Location {
+        Location { zone: zone(), path: "/root/Users/me".into() }
+    }
+
+    fn home_start() -> PathStart {
+        PathStart::Home { depth: 2 }
+    }
+
+    fn start_at(panel: &Panel, home: &Location) -> PathStart {
+        panel.view(None, Some(home)).folder.start
+    }
+
     mod negative {
         use super::*;
+
+        #[test]
+        fn a_path_above_home_starts_at_the_zone_root() {
+            assert_eq!(start_at(&panel_at("/root/Users"), &home()), PathStart::ZoneRoot);
+            assert_eq!(start_at(&panel_at("/root"), &home()), PathStart::ZoneRoot);
+        }
+
+        #[test]
+        fn a_path_beside_home_starts_at_the_zone_root() {
+            assert_eq!(start_at(&panel_at("/root/Users/me2"), &home()), PathStart::ZoneRoot);
+            assert_eq!(start_at(&panel_at("/root/Users/other/me"), &home()), PathStart::ZoneRoot);
+        }
+
+        #[test]
+        fn a_path_on_another_zone_starts_at_its_root_even_below_the_home_path() {
+            let elsewhere = Location { zone: ZoneId::new(2), path: "/root/Users/me".into() };
+            assert_eq!(start_at(&panel_at("/root/Users/me/docs"), &elsewhere), PathStart::ZoneRoot);
+        }
+
+        #[test]
+        fn a_home_at_the_zone_root_or_outside_it_starts_the_path_at_the_root() {
+            let at_root = Location { zone: zone(), path: "/root".into() };
+            assert_eq!(start_at(&panel_at("/root/docs"), &at_root), PathStart::ZoneRoot);
+            let outside = Location { zone: zone(), path: "/".into() };
+            assert_eq!(start_at(&panel_at("/root/docs"), &outside), PathStart::ZoneRoot);
+        }
+
+        #[test]
+        fn without_a_home_the_path_starts_at_the_zone_root() {
+            assert_eq!(panel_at("/root/Users/me").view(None, None).folder.start, PathStart::ZoneRoot);
+        }
 
         fn lossy_pair() -> Panel {
             listed(vec![
@@ -565,18 +624,18 @@ mod tests {
         #[test]
         fn abandoning_without_a_pending_open_changes_nothing() {
             let mut panel = sample();
-            let before = panel.view(None);
+            let before = panel.view(None, None);
             assert!(!panel.abandon());
-            assert_eq!(panel.view(None), before);
+            assert_eq!(panel.view(None, None), before);
         }
 
         #[test]
         fn an_abandoned_open_leaves_the_panel_as_it_was() {
             let mut panel = sample();
-            let before = panel.view(None);
+            let before = panel.view(None, None);
             panel.begin(pending_at("/root/docs", Arrival::Opened));
             assert!(panel.abandon());
-            assert_eq!(panel.view(None), before);
+            assert_eq!(panel.view(None, None), before);
         }
 
         #[test]
@@ -585,14 +644,14 @@ mod tests {
             panel.begin(pending_at("/root/docs", Arrival::Opened));
             panel.failed(SourceError::Gone);
             assert!(!panel.abandon());
-            assert_eq!(panel.view(None).listing, ListingState::Failed);
+            assert_eq!(panel.view(None, None).listing, ListingState::Failed);
         }
 
         #[test]
         fn the_root_lists_no_parent_row() {
             let panel = sample();
             assert!(names(&panel).iter().all(|name| name != ".."));
-            assert_eq!(panel.view(None).total, 3);
+            assert_eq!(panel.view(None, None).total, 3);
         }
 
         #[test]
@@ -600,7 +659,7 @@ mod tests {
             let mut panel = below_the_root();
             let parent = id_of(&panel, "..");
             panel.toggle_select(parent).unwrap();
-            let view = panel.view(None);
+            let view = panel.view(None, None);
             assert_eq!(view.selected, 0);
             assert!(view.rows.entries.iter().all(|row| !row.selected));
         }
@@ -617,9 +676,9 @@ mod tests {
         #[test]
         fn the_status_count_leaves_the_parent_row_out() {
             let panel = below_the_root();
-            assert_eq!(panel.view(None).total, 3);
+            assert_eq!(panel.view(None, None).total, 3);
             assert_eq!(
-                panel.view(None).status,
+                panel.view(None, None).status,
                 core_text(PANEL_SUMMARY).with("count", TextArg::Count(2)).with("selected", TextArg::Count(0))
             );
         }
@@ -665,14 +724,14 @@ mod tests {
             let mut panel = numbered(100);
             panel.move_cursor(&CursorMove::PageUp).unwrap();
             assert_eq!(cursor_index(&panel), Some(0));
-            assert_eq!(panel.view(None).rows.first, 0);
+            assert_eq!(panel.view(None, None).rows.first, 0);
         }
 
         #[test]
         fn show_rows_beyond_the_total_clamps_to_the_last_row() {
             let mut panel = numbered(10);
             panel.show_rows(500, 4);
-            let view = panel.view(None);
+            let view = panel.view(None, None);
             assert_eq!((view.rows.first, view.rows.entries.len()), (9, 1));
         }
 
@@ -681,14 +740,14 @@ mod tests {
             let mut panel = numbered(1_000);
             panel.show_rows(0, 10_000);
             assert_eq!(panel.window().count, MAX_WINDOW);
-            assert_eq!(panel.view(None).rows.entries.len(), 256);
+            assert_eq!(panel.view(None, None).rows.entries.len(), 256);
         }
 
         #[test]
         fn show_rows_with_count_zero_shows_one_row() {
             let mut panel = numbered(10);
             panel.show_rows(3, 0);
-            let view = panel.view(None);
+            let view = panel.view(None, None);
             assert_eq!((view.rows.first, view.rows.entries.len()), (3, 1));
         }
 
@@ -696,11 +755,11 @@ mod tests {
         fn an_empty_panel_has_no_cursor_and_no_rows() {
             let mut panel = listed(vec![]);
             panel.show_rows(5, 10);
-            let view = panel.view(None);
+            let view = panel.view(None, None);
             assert_eq!((view.total, view.rows.first, view.cursor), (0, 0, None));
             assert_eq!(view.rows.entries, []);
             panel.move_cursor(&CursorMove::PageDown).unwrap();
-            assert_eq!(panel.view(None).cursor, None);
+            assert_eq!(panel.view(None, None).cursor, None);
         }
 
         #[test]
@@ -729,22 +788,22 @@ mod tests {
         fn next_on_the_last_entry_stays() {
             let mut panel = sample();
             panel.move_cursor(&CursorMove::Last).unwrap();
-            let last = panel.view(None).cursor;
+            let last = panel.view(None, None).cursor;
             panel.move_cursor(&CursorMove::Next).unwrap();
-            assert_eq!(panel.view(None).cursor, last);
+            assert_eq!(panel.view(None, None).cursor, last);
             panel.move_cursor(&CursorMove::First).unwrap();
-            let first = panel.view(None).cursor;
+            let first = panel.view(None, None).cursor;
             panel.move_cursor(&CursorMove::Previous).unwrap();
-            assert_eq!(panel.view(None).cursor, first);
+            assert_eq!(panel.view(None, None).cursor, first);
         }
 
         #[test]
         fn an_empty_listing_has_no_cursor() {
             let mut panel = listed(vec![]);
-            assert_eq!(panel.view(None).cursor, None);
+            assert_eq!(panel.view(None, None).cursor, None);
             for go in [CursorMove::Next, CursorMove::Previous, CursorMove::First, CursorMove::Last] {
                 panel.move_cursor(&go).unwrap();
-                assert_eq!(panel.view(None).cursor, None);
+                assert_eq!(panel.view(None, None).cursor, None);
             }
             assert_eq!(panel.target(PanelId::Left, &panel.location().clone()).cursor, None);
         }
@@ -754,7 +813,7 @@ mod tests {
             let mut panel = sample();
             panel.toggle_select(id_of(&panel, "docs")).unwrap();
             panel.failed(SourceError::PermissionDenied);
-            let view = panel.view(None);
+            let view = panel.view(None, None);
             assert_eq!(view.listing, ListingState::Failed);
             assert!(view.rows.entries.is_empty() && view.selected == 0 && view.cursor.is_none());
             assert_eq!(view.status, Text::new(SourceError::PermissionDenied.text()));
@@ -765,7 +824,7 @@ mod tests {
             let mut panel = panel_at("/root");
             panel.failed(SourceError::NotFound);
             panel.move_cursor(&CursorMove::First).unwrap();
-            assert_eq!(panel.view(None).status, Text::new(SourceError::NotFound.text()));
+            assert_eq!(panel.view(None, None).status, Text::new(SourceError::NotFound.text()));
         }
 
         #[test]
@@ -773,7 +832,7 @@ mod tests {
             let mut panel = Panel::moved_home(Location { zone: zone(), path: "/root".into() }, "/root".into());
             panel.failed(SourceError::NotFound);
             panel.move_cursor(&CursorMove::First).unwrap();
-            let view = panel.view(None);
+            let view = panel.view(None, None);
             assert_eq!((view.listing, view.status), (ListingState::Failed, core_text(PANEL_ZONE_GONE)));
         }
 
@@ -800,7 +859,7 @@ mod tests {
                 Entry::new(".env", EntryKind::File, 1),
                 Entry::new("docs.d", EntryKind::Folder, 0),
             ]);
-            let rows = panel.view(None).rows.entries;
+            let rows = panel.view(None, None).rows.entries;
             let row = |name: &str| rows.iter().find(|row| row.name == name).unwrap();
             assert_eq!(row("a.tar.gz").extension.as_deref(), Some("gz"));
             assert_eq!(row("a.tar.gz").modified, Some(Timestamp::from_secs(9)));
@@ -815,7 +874,7 @@ mod tests {
             let file = id_of(&panel, "b.txt");
             panel.toggle_select(file).unwrap();
             let selected: Vec<(String, bool)> =
-                panel.view(None).rows.entries.into_iter().map(|row| (row.name, row.selected)).collect();
+                panel.view(None, None).rows.entries.into_iter().map(|row| (row.name, row.selected)).collect();
             assert_eq!(
                 selected,
                 [("docs".to_owned(), false), ("a.link".to_owned(), false), ("b.txt".to_owned(), true)]
@@ -827,7 +886,7 @@ mod tests {
         #[test]
         fn a_folder_below_the_root_lists_the_parent_row_first() {
             let panel = below_the_root();
-            let rows = panel.view(None).rows.entries;
+            let rows = panel.view(None, None).rows.entries;
             let parent = &rows[0];
             assert_eq!((parent.name.as_str(), parent.kind), ("..", EntryKind::Parent));
             assert_eq!((parent.size, parent.extension.clone(), parent.modified), (None, None, None));
@@ -847,7 +906,7 @@ mod tests {
             let mut panel = panel_at("/root/a");
             let entries = (0..200).map(|at| Entry::new(format!("d{at:03}"), EntryKind::Folder, 0)).collect();
             panel.listed(entries, &mut IdCounter::new(), Some(OsStr::new("d150"))).unwrap();
-            let view = panel.view(None);
+            let view = panel.view(None, None);
             let at = view.cursor.unwrap();
             assert_eq!(at.index, 151);
             assert!(
@@ -873,7 +932,7 @@ mod tests {
             let entries =
                 vec![Entry::from_os(OsStr::new("b"), EntryKind::File, 1), Entry::from_os(exact, EntryKind::File, 1)];
             panel.listed(entries, &mut IdCounter::new(), Some(exact)).unwrap();
-            let view = panel.view(None);
+            let view = panel.view(None, None);
             let cursor = view.cursor.unwrap();
             assert_eq!(view.rows.entries[cursor.index as usize].name, "a\u{FFFD}");
         }
@@ -894,7 +953,7 @@ mod tests {
                 Entry::from_os(&exact, EntryKind::Folder, 0),
             ];
             above.listed(entries, &mut IdCounter::new(), Some(&left)).unwrap();
-            let view = above.view(None);
+            let view = above.view(None, None);
             assert_eq!(view.rows.entries[view.cursor.unwrap().index as usize].name, "a\u{FFFD}");
         }
 
@@ -912,7 +971,7 @@ mod tests {
             for _ in 0..64 {
                 panel.move_cursor(&CursorMove::Next).unwrap();
             }
-            let view = panel.view(None);
+            let view = panel.view(None, None);
             assert_eq!((view.rows.first, view.rows.entries.len()), (1, 64));
             assert_eq!(view.cursor.map(|at| at.index), Some(64));
             assert!(view.rows.entries.iter().any(|row| Some(row.id) == view.cursor.map(|at| at.entry)));
@@ -925,10 +984,10 @@ mod tests {
             assert_eq!(cursor_index(&panel), Some(63));
             panel.move_cursor(&CursorMove::PageDown).unwrap();
             assert_eq!(cursor_index(&panel), Some(126));
-            assert_eq!(panel.view(None).rows.first, 63);
+            assert_eq!(panel.view(None, None).rows.first, 63);
             panel.move_cursor(&CursorMove::PageUp).unwrap();
             assert_eq!(cursor_index(&panel), Some(63));
-            assert_eq!(panel.view(None).rows.first, 63);
+            assert_eq!(panel.view(None, None).rows.first, 63);
         }
 
         #[test]
@@ -943,7 +1002,7 @@ mod tests {
         fn show_rows_sets_the_window_and_leaves_the_cursor() {
             let mut panel = numbered(100);
             panel.show_rows(50, 10);
-            let view = panel.view(None);
+            let view = panel.view(None, None);
             assert_eq!((view.rows.first, view.rows.entries.len(), view.total), (50, 10, 100));
             assert_eq!(view.rows.entries[0].name, "f00050");
             assert_eq!(view.cursor.map(|at| at.index), Some(0));
@@ -953,7 +1012,7 @@ mod tests {
         fn the_cursor_index_matches_its_row() {
             let mut panel = sample();
             panel.move_cursor(&CursorMove::Last).unwrap();
-            let view = panel.view(None);
+            let view = panel.view(None, None);
             let at = view.cursor.unwrap();
             assert_eq!(at.index, 2);
             assert_eq!(view.rows.entries[2].id, at.entry);
@@ -966,7 +1025,7 @@ mod tests {
             let (far, near) = (id_of_at(&panel, 0), id_of_at(&panel, 91));
             panel.toggle_select(far).unwrap();
             panel.toggle_select(near).unwrap();
-            let view = panel.view(None);
+            let view = panel.view(None, None);
             assert_eq!(view.selected, 2);
             assert_eq!(view.rows.entries.iter().filter(|row| row.selected).count(), 1);
         }
@@ -981,7 +1040,7 @@ mod tests {
 
         #[test]
         fn a_new_panel_is_loading() {
-            let view = panel_at("/root").view(None);
+            let view = panel_at("/root").view(None, None);
             assert_eq!(view.listing, ListingState::Loading);
             assert_eq!(view.status, core_text(PANEL_LOADING));
         }
@@ -997,14 +1056,14 @@ mod tests {
                     None,
                 )
                 .unwrap();
-            let view = panel.view(None);
+            let view = panel.view(None, None);
             assert_eq!(view.listing, ListingState::Ready);
             let found: Vec<_> = view.rows.entries.iter().map(|e| (e.name.as_str(), e.size)).collect();
             assert_eq!(found, [("a", None), ("b", Some(ByteSize::new(7)))]);
             assert_eq!(view.cursor, Some(CursorAt { entry: view.rows.entries[0].id, index: 0 }));
 
             panel.listed(vec![Entry::new("c", EntryKind::File, 1)], &mut ids, None).unwrap();
-            let again = panel.view(None);
+            let again = panel.view(None, None);
             assert!(again.rows.entries[0].id > view.rows.entries[1].id);
             assert_eq!(again.selected, 0);
             assert_eq!(
@@ -1036,13 +1095,13 @@ mod tests {
             let (docs, file) = (id_of(&panel, "docs"), id_of(&panel, "b.txt"));
             panel.toggle_select(file).unwrap();
             panel.toggle_select(docs).unwrap();
-            assert_eq!(panel.view(None).selected, 2);
+            assert_eq!(panel.view(None, None).selected, 2);
             assert_eq!(
-                panel.view(None).status,
+                panel.view(None, None).status,
                 core_text(PANEL_SUMMARY).with("count", TextArg::Count(3)).with("selected", TextArg::Count(2))
             );
             panel.toggle_select(docs).unwrap();
-            assert_eq!(panel.view(None).selected, 1);
+            assert_eq!(panel.view(None, None).selected, 1);
         }
 
         #[test]
@@ -1070,26 +1129,50 @@ mod tests {
 
         #[test]
         fn path_view_names_the_folders_from_the_root() {
-            assert_eq!(panel_at("/root").view(None).folder.segments, Vec::<String>::new());
-            assert_eq!(panel_at("/root/a/b").view(None).folder.segments, ["a", "b"]);
+            assert_eq!(panel_at("/root").view(None, None).folder.segments, Vec::<String>::new());
+            assert_eq!(panel_at("/root/a/b").view(None, None).folder.segments, ["a", "b"]);
+        }
+
+        #[test]
+        fn the_path_of_the_home_folder_starts_at_home() {
+            let folder = panel_at("/root/Users/me").view(None, Some(&home())).folder;
+            assert_eq!(folder, PathView { segments: vec!["Users".into(), "me".into()], start: home_start() });
+        }
+
+        #[test]
+        fn the_path_below_home_starts_at_home_and_keeps_its_depth_from_the_root() {
+            let panel = panel_at("/root/Users/me/docs/old");
+            let folder = panel.view(None, Some(&home())).folder;
+            assert_eq!(folder.segments, ["Users", "me", "docs", "old"]);
+            assert_eq!(folder.start, home_start());
+            assert_eq!(panel.depth(), 4);
+            assert_eq!(panel.ancestor(1).unwrap().0.path, PathBuf::from("/root/Users"));
+        }
+
+        #[test]
+        fn a_panel_heads_to_its_pending_folder_else_to_its_own() {
+            let mut panel = listed(vec![Entry::new("docs", EntryKind::Folder, 0)]);
+            assert_eq!(panel.heading_to().path, PathBuf::from("/root"));
+            panel.begin(pending_at("/root/docs", Arrival::Opened));
+            assert_eq!(panel.heading_to().path, PathBuf::from("/root/docs"));
         }
 
         #[test]
         fn the_view_carries_the_zone_and_its_space() {
             let space = Space { free: ByteSize::new(1), total: ByteSize::new(2) };
-            let view = panel_at("/root").view(Some(space));
+            let view = panel_at("/root").view(Some(space), None);
             assert_eq!((view.zone, view.space), (zone(), Some(space)));
         }
 
         #[test]
         fn a_panel_moved_home_says_why_until_the_next_command() {
             let mut panel = Panel::moved_home(Location { zone: zone(), path: "/root".into() }, "/root".into());
-            assert_eq!(panel.view(None).status, core_text(PANEL_LOADING));
+            assert_eq!(panel.view(None, None).status, core_text(PANEL_LOADING));
             panel.listed(vec![Entry::new("a", EntryKind::File, 1)], &mut IdCounter::new(), None).unwrap();
-            assert_eq!(panel.view(None).status, core_text(PANEL_ZONE_GONE));
+            assert_eq!(panel.view(None, None).status, core_text(PANEL_ZONE_GONE));
             panel.move_cursor(&CursorMove::First).unwrap();
             assert_eq!(
-                panel.view(None).status,
+                panel.view(None, None).status,
                 core_text(PANEL_SUMMARY).with("count", TextArg::Count(1)).with("selected", TextArg::Count(0))
             );
         }
@@ -1100,10 +1183,10 @@ mod tests {
             assert_eq!(panels.active(), PanelId::Left);
             panels.set_active(PanelId::Right);
             assert_eq!(panels.active(), PanelId::Right);
-            assert_eq!(panels.get(PanelId::Left).view(None).folder.segments, ["l"]);
+            assert_eq!(panels.get(PanelId::Left).view(None, None).folder.segments, ["l"]);
             panels.get_mut(PanelId::Right).failed(SourceError::Gone);
-            assert_eq!(panels.get(PanelId::Right).view(None).listing, ListingState::Failed);
-            assert_eq!(panels.get(PanelId::Left).view(None).listing, ListingState::Loading);
+            assert_eq!(panels.get(PanelId::Right).view(None, None).listing, ListingState::Failed);
+            assert_eq!(panels.get(PanelId::Left).view(None, None).listing, ListingState::Loading);
         }
     }
 }

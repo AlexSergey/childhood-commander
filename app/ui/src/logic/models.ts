@@ -150,7 +150,7 @@ export type PanelModel = {
   readonly moveCursorTo: (entry: number) => void;
   readonly open: (entry: number) => void;
   readonly openParent: () => void;
-  /** The zone's name, then each folder below its root; each opens that folder. */
+  /** The zone's name and each folder below its root, or the home folder and each folder below it; each opens it. */
   readonly path: readonly PathSegmentModel[];
   /** The row at `index` of the listing; `null` outside the window the core sent. */
   readonly rowAt: (index: number) => EntryModel | null;

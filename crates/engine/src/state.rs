@@ -1,9 +1,10 @@
 //! Everything a command reads or changes, behind one lock.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use commander_core::{CancelToken, CommandError, Event, PanelId, PanelView, Space, ViewId};
+use commander_core::{CancelToken, CommandError, Event, Location, PanelId, PanelView, Space, ViewId};
 
 use crate::ids::IdCounter;
 use crate::operations::RunningOperation;
@@ -12,14 +13,16 @@ use crate::questions::QuestionQueue;
 use crate::settings::SettingsState;
 use crate::zones::ZoneTable;
 
-/// The zones, the panels, the settings, the session ids, the running listings, action and operation, the open views, the
-/// questions and the events not yet sent.
+/// The zones, the panels, the home folder, the settings, the session ids, the running listings, action and operation,
+/// the open views, the questions and the events not yet sent.
 #[derive(Debug)]
 pub(crate) struct State {
     pub(crate) zones: ZoneTable,
     pub(crate) zone_ids: IdCounter,
     pub(crate) entry_ids: IdCounter,
     pub(crate) panels: Panels,
+    /// The user's home folder, on the startup disk.
+    home: PathBuf,
     pub(crate) settings: SettingsState,
     /// The cancel token of each panel's running listing.
     pub(crate) listings: BTreeMap<PanelId, CancelToken>,
@@ -42,13 +45,20 @@ pub(crate) struct State {
 }
 
 impl State {
-    /// A state with the given zones, panels and settings, nothing running.
-    pub(crate) fn new(zones: ZoneTable, zone_ids: IdCounter, panels: Panels, settings: SettingsState) -> Self {
+    /// A state with the given zones, panels, home folder and settings, nothing running.
+    pub(crate) fn new(
+        zones: ZoneTable,
+        zone_ids: IdCounter,
+        panels: Panels,
+        home: PathBuf,
+        settings: SettingsState,
+    ) -> Self {
         Self {
             zones,
             zone_ids,
             entry_ids: IdCounter::new(),
             panels,
+            home,
             settings,
             listings: BTreeMap::new(),
             action: None,
@@ -64,9 +74,14 @@ impl State {
         }
     }
 
-    /// What the panel shows now, with its zone's space.
+    /// What the panel shows now, with its zone's space and its path from home when it is in the home folder.
     pub(crate) fn panel_view(&self, panel: PanelId) -> PanelView {
-        self.panels.get(panel).view(self.panel_space(panel))
+        self.panels.get(panel).view(self.panel_space(panel), self.home().as_ref())
+    }
+
+    /// The home folder on the startup disk; none while no startup disk is listed.
+    pub(crate) fn home(&self) -> Option<Location> {
+        self.zones.startup_disk().map(|zone| Location { zone, path: self.home.clone() })
     }
 
     /// The space of the zone the panel shows, as the table knows it.
@@ -136,6 +151,7 @@ mod tests {
             ZoneTable::default(),
             IdCounter::new(),
             Panels::new(loading(), loading()),
+            "/Users/me".into(),
             settings,
         ))
     }
