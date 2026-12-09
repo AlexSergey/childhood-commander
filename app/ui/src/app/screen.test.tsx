@@ -317,9 +317,10 @@ describe('Screen', () => {
 
       fireEvent.click(gear);
 
-      expect(screen.getByRole('searchbox', { name: 'Search settings' })).toHaveFocus();
+      const current = screen.getByRole('button', { current: 'page' });
+      expect(current).toHaveFocus();
 
-      fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search settings' }), { key: 'Escape' });
+      fireEvent.keyDown(current, { key: 'Escape' });
 
       expect(screen.queryByRole('region', { name: 'Settings' })).not.toBeInTheDocument();
       expect(gear).toHaveFocus();
