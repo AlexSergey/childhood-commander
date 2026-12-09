@@ -111,7 +111,7 @@ Built on 2026-12-06 in 20 steps (30 commits, with the review fixes and this reco
 `feat/008-depth-and-settings`. The last step ran without the user: on 2026-12-06 they asked for the plan to be run
 to its end autonomously with subagents, with the recommended decisions taken, the screenshots put into
 `docs/mockups` and the branch merged into `main` as before. Their look at the app, the checkpoint of step
-[06/03](./06-end-to-end-mockups-and-docs/03-mockups-docs-and-conclusions.md), is still pending (below).
+[06/03](./06-end-to-end-mockups-and-docs/03-mockups-docs-and-conclusions.md), was done on 2026-12-09 (below).
 
 ### Built
 
@@ -135,7 +135,10 @@ to its end autonomously with subagents, with the recommended decisions taken, th
 - **At the end**: 625 Rust tests, line coverage 96.9 %; 494 UI unit tests, 99.4 % lines, 95.1 % branches; 75 tests of
   the scripts. `npm run pre-push` and `npm run test:e2e` pass.
 
-### The user's look, still pending
+### The user's look
+
+Done on 2026-12-09: the user glanced over the points below and accepted them, the ones carried from plan 003 included
+(the user, 2026-12-09). What was to be judged, as written before:
 
 The user should run the app (`npm run dev`) on real folders, open the settings by the gear and by `⌘,`, search,
 close them by Back and by `Escape`, look at every mockup of [`../../mockups/README.md`](../../mockups/README.md),

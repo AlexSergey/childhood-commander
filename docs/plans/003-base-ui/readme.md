@@ -92,7 +92,7 @@ The cases no step's own feature asks for and a person meets first. Each has its 
 Built on 2026-12-04 to 2026-12-06 in 21 steps (34 commits, with the split into steps, the pre-flight rulings and the review fixes) on
 `feat/003-base-ui`. The last step ran without the user: on 2026-12-06 they asked for the plan to be run to its end
 autonomously, with the recommended decisions taken, and merged into `main` when done. Their look at the app, the
-checkpoint of step [05/03](./05-end-to-end-and-docs/03-measures-docs-and-conclusions.md), is still pending (below).
+checkpoint of step [05/03](./05-end-to-end-and-docs/03-measures-docs-and-conclusions.md), was done on 2026-12-09 (below).
 
 ### Built
 
@@ -130,7 +130,11 @@ the mock's window (the screenshot `huge-folder-middle.png`); the engine's tests 
 keeps the window under 256 rows and stops at the ends without an error (review focus 3); the event's size above does
 not depend on the folder's size.
 
-### The user's look, still pending
+### The user's look
+
+Done on 2026-12-09: the user checked the window's chrome by hand (dragging, the traffic lights, the zoom on a
+double-click, the minimum size) and found it right; the page size of `PageDown` looks adequate and may be tuned later;
+the other points below were glanced over and accepted (the user, 2026-12-09). What was to be judged, as written before:
 
 The user should run the app (`npm run dev`) on real folders and look at every mockup of
 [`../../mockups/README.md`](../../mockups/README.md), 0.1.0, and judge in particular:
