@@ -23,6 +23,7 @@ import {
   outcomeDone,
   outcomeDryRun,
   outcomeFailed,
+  outcomeRefused,
   outcomeWarning,
   selection,
 } from './fixtures/screens';
@@ -306,6 +307,15 @@ test.describe('positive cases', () => {
       outcome.getByText('“holiday.mov” was copied without its Finder tags and its access rules.'),
     ).toBeVisible();
     await expect(page).toHaveScreenshot(['modern', 'outcome-warning.png']);
+  });
+
+  test('outcome-refused-dialog looks the same', async ({ page }) => {
+    await openBrowse(page);
+    await pushEach(page, outcomeRefused);
+    const dialog = page.getByRole('alertdialog', { name: 'Nothing was copied.' });
+
+    await expect(dialog.getByRole('button', { name: 'OK' })).toBeFocused();
+    await expect(page).toHaveScreenshot(['modern', 'outcome-refused-dialog.png']);
   });
 
   test('the main window looks the same', async ({ page }) => {

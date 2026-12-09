@@ -306,6 +306,7 @@ export const events = {
   moduleShows: { content: moduleView, module: 'demo', type: 'module-shows', view: 7 },
   openFailed: { panel: 'left', reason: text('core.source.permission-denied'), type: 'open-failed' },
   operationFinished: {
+    display: 'strip',
     operation: 3,
     outcome: { kind: 'done', report: { bytesDone: 100, dryRun: false, itemsDone: 4, lines: [] } },
     summary: {
@@ -315,6 +316,13 @@ export const events = {
     type: 'operation-finished',
   },
   operationProgress: { operation: 3, progress, type: 'operation-progress' },
+  operationRefused: {
+    display: 'dialog',
+    operation: 3,
+    outcome: { kind: 'refused', reason: text('core.operation.refused.same-folder') },
+    summary: text('core.outcome.copy.refused'),
+    type: 'operation-finished',
+  },
   operationStarted: { kind: 'copy', operation: 3, title: operationTitle, type: 'operation-started' },
   panelChanged: {
     panel: 'left',

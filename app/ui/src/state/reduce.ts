@@ -87,7 +87,12 @@ export const reduce = (state: CoreState, action: Action): CoreState => {
       // A refused request has no start: the running operation, if any, is another one and stays.
       return {
         ...state,
-        lastOutcome: { id: action.operation, outcome: action.outcome, summary: action.summary },
+        lastOutcome: {
+          display: action.display,
+          id: action.operation,
+          outcome: action.outcome,
+          summary: action.summary,
+        },
         operation: state.operation?.id === action.operation ? null : state.operation,
       };
     case 'operation-progress':

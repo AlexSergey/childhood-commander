@@ -2,15 +2,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import type {
-  Event,
-  FieldView,
-  ModuleView,
-  OperationOutcome,
-  PanelId,
-  QuestionView,
-  Text,
-} from '../src/ipc/bindings.generated';
+import type { Event, FieldView, ModuleView, PanelId, QuestionView, Text } from '../src/ipc/bindings.generated';
 
 import { formatDateTime, formatSize } from '../src/i18n/format';
 import { translateText } from '../src/i18n/translate';
@@ -141,8 +133,29 @@ const expectNotice = async (page: Page, failure: null | Text): Promise<void> => 
 
 const wordsOf = (text: Text): string => translateText(words, 'en', text);
 
-// The outcome of the operation a step ended: its summary in the frame's status, its reason, its lines behind Details.
-const expectOutcome = async (page: Page, summary: Text, outcome: OperationOutcome): Promise<void> => {
+// The outcome of the operation a step ended: in the frame's status, its summary, its reason and its lines behind
+// Details; or, when the core says so, in a dialog titled by the summary with its lines, closed by Enter as a person
+// would, so the next step finds the keys.
+const expectOutcome = async (page: Page, finished: Extract<Event, { type: 'operation-finished' }>): Promise<void> => {
+  const { display, outcome, summary } = finished;
+  const lines = [
+    ...(outcome.kind === 'failed' || outcome.kind === 'refused' ? [outcome.reason] : []),
+    ...(outcome.kind === 'refused' ? [] : outcome.report.lines.map((line) => line.text)),
+  ];
+
+  if (display === 'dialog') {
+    const dialog = page.getByRole('alertdialog', { name: wordsOf(summary) });
+
+    await expect(dialog).toBeVisible();
+    for (const line of lines) {
+      await expect(dialog.getByText(wordsOf(line), { exact: true })).toBeVisible();
+    }
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+
+    return;
+  }
+
   const shown = page.getByRole('status').filter({ hasText: wordsOf(summary) });
 
   await expect(shown).toBeVisible();
@@ -170,7 +183,7 @@ const expectEnded = async (page: Page, step: SandboxStep): Promise<void> => {
   );
 
   if (finished !== undefined) {
-    await expectOutcome(page, finished.summary, finished.outcome);
+    await expectOutcome(page, finished);
   }
   for (const [panel, listing] of listedAgain(step)) {
     await expectShown(page, panel, listing.rows);

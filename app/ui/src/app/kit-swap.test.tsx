@@ -313,6 +313,7 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
       await show(kit);
 
       pushEvents(events.operationStarted, events.operationProgress, {
+        display: 'strip',
         operation: 3,
         outcome: {
           kind: 'done',
@@ -344,6 +345,27 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
       await waitFor(() => {
         expect(screen.queryByRole('status')).not.toBeInTheDocument();
       });
+    });
+
+    it('a refusal is told in a dialog with its reason, and OK closes it with no key sent', async () => {
+      await show(kit);
+
+      pushEvents(events.operationRefused);
+
+      const dialog = await screen.findByRole('alertdialog', { name: 'Nothing was copied.' });
+      expect(within(dialog).getByText('Refused')).toBeInTheDocument();
+      expect(
+        within(dialog).getByText('The items are already in that folder; use Copy as to copy under a new name.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+      fireEvent.keyDown(within(dialog).getByRole('button', { name: 'OK' }), { key: 'ArrowDown' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }));
+
+      await waitFor(() => {
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      });
+      expect(sent()).toEqual([]);
     });
 
     it('draws a list and a progress body of a module view', async () => {

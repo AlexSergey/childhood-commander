@@ -7,7 +7,7 @@ use std::sync::Arc;
 use commander_core::{
     ActionId, ByteSize, CancelToken, CommandError, Destination, Event, Location, OPERATION_ZONE_GONE, Operation,
     OperationError, OperationId, OperationKind, OperationOutcome, OperationProgress, OperationReport, OperationView,
-    PanelId, Phase, ProgressSink, Text, Timestamp, ZoneId, check_listed, core_text, operation_title, summary,
+    PanelId, Phase, ProgressSink, Text, Timestamp, ZoneId, check_listed, core_text, operation_title,
 };
 
 use crate::engine::Inner;
@@ -63,8 +63,7 @@ pub(crate) fn request(state: &mut State, action: &ActionId, panel: PanelId, oper
     };
     if let Some(error) = refusal {
         let outcome = OperationOutcome::Refused { reason: error.text() };
-        let summary = summary(operation.kind(), &outcome);
-        state.queue(Event::OperationFinished { operation: id, outcome, summary });
+        state.queue(Event::operation_finished(id, operation.kind(), outcome));
         return None;
     }
     let cancel = CancelToken::new();
@@ -203,8 +202,7 @@ fn end(
         OperationOutcome::Done { .. } | OperationOutcome::Failed { .. } => false,
     };
     let arrival = Arrival::Refreshed { keep_selection: !matches!(outcome, OperationOutcome::Done { .. }) };
-    let summary = summary(operation.kind(), &outcome);
-    state.queue(Event::OperationFinished { operation: id, outcome, summary });
+    state.queue(Event::operation_finished(id, operation.kind(), outcome));
     if unchanged {
         drop(guard);
         inner.send_events();
@@ -323,8 +321,9 @@ mod tests {
 
     use commander_core::{
         AnswerKey, ByteSize, Clock, CopyOptions, CursorMove, DeleteMode, Destination, ERROR_INTERNAL, ListingState,
-        Module, NamePattern, OperationKind, OperationView, Operations, Phase, Question, QuestionId, QuestionView,
-        Questions, Target, Text, TextKey, ZoneInfo, ZoneKey, ZoneKind, delete_question, form_question, operation_title,
+        Module, NamePattern, OperationKind, OperationView, Operations, OutcomeDisplay, Phase, Question, QuestionId,
+        QuestionView, Questions, Target, Text, TextKey, ZoneInfo, ZoneKey, ZoneKind, delete_question, form_question,
+        operation_title,
     };
     use commander_testing::{FakeClock, FakeFolderSource, Gate, Node, RecordingOperations};
 
@@ -731,10 +730,11 @@ mod tests {
 
             let seen = events_until_finished(&setup.events);
             assert!(!seen.iter().any(|event| matches!(event, Event::OperationStarted { .. })));
-            let Some(Event::OperationFinished { outcome, summary, .. }) = seen.last() else {
+            let Some(Event::OperationFinished { outcome, summary, display, .. }) = seen.last() else {
                 unreachable!("the events end with the finish")
             };
             assert_eq!(summary, &commander_core::summary(OperationKind::Trash, outcome));
+            assert_eq!(*display, OutcomeDisplay::Dialog);
         }
 
         #[test]
@@ -960,11 +960,12 @@ mod tests {
             setup.engine.run_action(&go(), PanelId::Left).unwrap();
 
             let finished = next_event(&setup.events, |event| matches!(event, Event::OperationFinished { .. }));
-            let Event::OperationFinished { outcome, summary, .. } = finished else {
+            let Event::OperationFinished { outcome, summary, display, .. } = finished else {
                 unreachable!("only a finish is awaited")
             };
             assert_eq!(outcome, OperationOutcome::Done { report: report(2) });
             assert_eq!(summary, commander_core::summary(OperationKind::Trash, &outcome));
+            assert_eq!(display, OutcomeDisplay::Strip);
         }
 
         #[test]

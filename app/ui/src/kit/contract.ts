@@ -53,7 +53,7 @@ export type FrameProps = {
   readonly notice: null | string;
   /** The progress while an operation runs, else the last outcome, else null. */
   readonly operation: ReactNode;
-  /** The shown question, drawn over everything; `null` when none. */
+  /** The shown question or an outcome's dialog, drawn over everything; `null` when none. */
   readonly question: ReactNode;
   readonly right: ReactNode;
   /** The settings screen while it is open, drawn in place of the panels and the action bar; `null` while closed. */
@@ -68,7 +68,10 @@ export type FrameProps = {
 /** A module view draws its own dialog: the screen mounts `ModuleView` alone, never inside `Dialog`. */
 export type ModuleViewProps = { readonly view: ModuleViewModel };
 
-/** How the last operation ended, drawn in the frame's operation slot until it is closed or the next one starts. */
+/**
+ * How the last operation ended, until it is closed or the next one starts: `Outcome` draws it in the frame's operation
+ * slot, `OutcomeDialog` in a modal dialog with one OK button (Enter and Escape close it) when the core says so.
+ */
 export type OutcomeProps = { readonly outcome: OutcomeModel };
 
 export type PanelProps = { readonly panel: PanelModel; readonly zoneTabs: ReactNode };
@@ -102,6 +105,7 @@ export type ThemeKit = {
   readonly ModuleView: ComponentType<ModuleViewProps>;
   readonly name: ThemeName;
   readonly Outcome: ComponentType<OutcomeProps>;
+  readonly OutcomeDialog: ComponentType<OutcomeProps>;
   readonly Panel: ComponentType<PanelProps>;
   readonly Progress: ComponentType<ProgressProps>;
   readonly Question: ComponentType<QuestionProps>;

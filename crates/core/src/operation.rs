@@ -313,6 +313,35 @@ impl From<Result<OperationReport, OperationError>> for OperationOutcome {
     }
 }
 
+/// Where the UI shows how an operation ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum OutcomeDisplay {
+    /// The status strip at the bottom of the window.
+    Strip,
+    /// A modal dialog with the reason and one OK button: nothing was done and there is a reason.
+    Dialog,
+}
+
+impl OperationOutcome {
+    /// A dialog when nothing was done and there is a reason: a refusal, a failure with no item done, or a run done
+    /// with no item done and a refused or failed line. Anything else (a success, a partial success, a cancel, only
+    /// skipped lines, a dry run's report) goes to the strip.
+    pub fn display(&self) -> OutcomeDisplay {
+        let nothing_done = |report: &OperationReport| !report.dry_run && report.items_done == 0;
+        let dialog = match self {
+            Self::Refused { .. } => true,
+            Self::Failed { report, .. } => nothing_done(report),
+            Self::Done { report } => {
+                nothing_done(report)
+                    && report.lines.iter().any(|line| matches!(line.kind, LineKind::Refused | LineKind::Failed))
+            }
+            Self::Cancelled { .. } => false,
+        };
+        if dialog { OutcomeDisplay::Dialog } else { OutcomeDisplay::Strip }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -331,6 +360,10 @@ mod tests {
 
     fn reason() -> Text {
         Text::new(TextKey::new("core.operation.disk-full").unwrap())
+    }
+
+    fn with_line(kind: LineKind, items_done: u64) -> OperationReport {
+        OperationReport { lines: vec![ReportLine { kind, text: reason() }], ..report(items_done) }
     }
 
     /// A questions port that is never answered.
@@ -419,6 +452,40 @@ mod tests {
         fn a_cancelled_run_keeps_its_report() {
             let outcome = OperationOutcome::from(Err(OperationError::Cancelled { report: report(3) }));
             assert_eq!(outcome, OperationOutcome::Cancelled { report: report(3) });
+        }
+
+        #[test]
+        fn a_partial_success_goes_to_the_strip() {
+            let done = OperationOutcome::Done { report: with_line(LineKind::Failed, 2) };
+            assert_eq!(done.display(), OutcomeDisplay::Strip);
+            let failed = OperationOutcome::Failed { reason: reason(), report: report(1) };
+            assert_eq!(failed.display(), OutcomeDisplay::Strip);
+        }
+
+        #[test]
+        fn a_cancelled_run_goes_to_the_strip_even_with_nothing_done() {
+            let cancelled = OperationOutcome::Cancelled { report: with_line(LineKind::Refused, 0) };
+            assert_eq!(cancelled.display(), OutcomeDisplay::Strip);
+        }
+
+        #[test]
+        fn a_run_with_only_skipped_lines_goes_to_the_strip() {
+            let done = OperationOutcome::Done { report: with_line(LineKind::Skipped, 0) };
+            assert_eq!(done.display(), OutcomeDisplay::Strip);
+        }
+
+        #[test]
+        fn a_success_goes_to_the_strip() {
+            assert_eq!(OperationOutcome::Done { report: report(3) }.display(), OutcomeDisplay::Strip);
+            let partly = OperationOutcome::Done { report: with_line(LineKind::KeptPartly, 1) };
+            assert_eq!(partly.display(), OutcomeDisplay::Strip);
+        }
+
+        #[test]
+        fn a_dry_run_goes_to_the_strip() {
+            let dry = OperationReport { dry_run: true, ..with_line(LineKind::Refused, 0) };
+            assert_eq!(OperationOutcome::Done { report: dry.clone() }.display(), OutcomeDisplay::Strip);
+            assert_eq!(OperationOutcome::Failed { reason: reason(), report: dry }.display(), OutcomeDisplay::Strip);
         }
 
         #[test]
@@ -516,6 +583,31 @@ mod tests {
         #[test]
         fn a_finished_run_is_done() {
             assert_eq!(OperationOutcome::from(Ok(report(4))), OperationOutcome::Done { report: report(4) });
+        }
+
+        #[test]
+        fn a_refusal_is_a_dialog() {
+            assert_eq!(OperationOutcome::Refused { reason: reason() }.display(), OutcomeDisplay::Dialog);
+        }
+
+        #[test]
+        fn a_failure_with_nothing_done_is_a_dialog() {
+            let failed = OperationOutcome::Failed { reason: reason(), report: report(0) };
+            assert_eq!(failed.display(), OutcomeDisplay::Dialog);
+        }
+
+        #[test]
+        fn a_run_done_with_nothing_done_and_a_refused_or_failed_line_is_a_dialog() {
+            let refused = OperationOutcome::Done { report: with_line(LineKind::Refused, 0) };
+            assert_eq!(refused.display(), OutcomeDisplay::Dialog);
+            let failed = OperationOutcome::Done { report: with_line(LineKind::Failed, 0) };
+            assert_eq!(failed.display(), OutcomeDisplay::Dialog);
+        }
+
+        #[test]
+        fn an_outcome_display_serializes_kebab_case() {
+            assert_eq!(serde_json::to_string(&OutcomeDisplay::Strip).unwrap(), "\"strip\"");
+            assert_eq!(serde_json::to_string(&OutcomeDisplay::Dialog).unwrap(), "\"dialog\"");
         }
 
         #[test]

@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use commander_core::{
-    AnswerKey, EntryId, EntryView, Event, FieldViewKind, ModuleView, OperationOutcome, OperationProgress, PanelView,
-    QuestionBody, QuestionView, Text, TextArg, ViewBody,
+    AnswerKey, EntryId, EntryView, Event, FieldViewKind, ModuleView, OperationOutcome, OperationProgress,
+    OutcomeDisplay, PanelView, QuestionBody, QuestionView, Text, TextArg, ViewBody,
 };
 use serde::Serialize;
 
@@ -64,8 +64,8 @@ pub(crate) fn event_line(event: &Event, names: &Names, root: &Path) -> String {
             format!("operation-started id={} kind={} title={}", operation.get(), kebab(kind), text_line(title, root))
         }
         Event::OperationProgress { operation, progress } => progress_line(operation.get(), progress),
-        Event::OperationFinished { operation, outcome, summary } => {
-            finished_line(operation.get(), outcome, summary, root)
+        Event::OperationFinished { operation, outcome, summary, display } => {
+            finished_line(operation.get(), outcome, summary, *display, root)
         }
         other => format!("{other:?}"),
     }
@@ -128,8 +128,8 @@ fn progress_line(id: u32, progress: &OperationProgress) -> String {
     format!("operation-progress id={id} phase={} items={}/{total}", kebab(&progress.phase), progress.items_done)
 }
 
-/// `operation-finished id outcome summary lines=[<kind>:<text> ..]`, then ` reason=<text>` for a failed or refused one.
-fn finished_line(id: u32, outcome: &OperationOutcome, summary: &Text, root: &Path) -> String {
+/// `operation-finished id outcome display summary lines=[<kind>:<text> ..]`, then ` reason=<text>` for a failed or refused one.
+fn finished_line(id: u32, outcome: &OperationOutcome, summary: &Text, display: OutcomeDisplay, root: &Path) -> String {
     let (word, report, reason) = match outcome {
         OperationOutcome::Done { report } => ("done", Some(report), None),
         OperationOutcome::Cancelled { report } => ("cancelled", Some(report), None),
@@ -143,7 +143,8 @@ fn finished_line(id: u32, outcome: &OperationOutcome, summary: &Text, root: &Pat
         .collect();
     let reason = reason.map_or(String::new(), |reason| format!(" reason={}", text_line(reason, root)));
     format!(
-        "operation-finished id={id} outcome={word} summary={} lines=[{}]{reason}",
+        "operation-finished id={id} outcome={word} display={} summary={} lines=[{}]{reason}",
+        kebab(&display),
         text_line(summary, root),
         lines.join(" ")
     )

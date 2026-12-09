@@ -33,6 +33,7 @@
   "ui.outcome.kind.refused": "Refused",
   "ui.outcome.kind.skipped": "Skipped",
   "ui.outcome.lines": "Details",
+  "ui.outcome.ok": "OK",
   "ui.panel.free-space": "{free} free of {total}",
   "ui.question.date-unknown": "Date unknown",
   "ui.question.existing": "Existing",

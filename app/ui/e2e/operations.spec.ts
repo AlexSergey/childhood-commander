@@ -12,7 +12,7 @@ import {
   outcomeDone,
   outcomeRefused,
 } from './fixtures/screens';
-import { argsOf, openBrowse } from './open-browse';
+import { argsOf, openBrowse, settled } from './open-browse';
 
 // The operations on the mocked core: the module's keys come from the snapshot's keymap, the core answers with the
 // events it would send.
@@ -57,6 +57,10 @@ const pushEach = async (page: Page, events: readonly Event[]): Promise<void> => 
   }
 };
 
+// The refused copy as operation `id`: a closed outcome stays closed, so each refusal is another operation.
+const refusedAs = (id: number): readonly Event[] =>
+  outcomeRefused.map((event) => ('operation' in event ? { ...event, operation: id } : event));
+
 type Sent = { readonly answer: string; readonly values: readonly unknown[] };
 
 const answersSent = async (page: Page): Promise<readonly Sent[]> => (await argsOf(page, 'answer_question')) as Sent[];
@@ -84,17 +88,28 @@ test.describe('negative cases', () => {
     expect(await answersSent(page)).toMatchObject([{ answer: 'cancel', values: [] }]);
   });
 
-  test('a refused outcome shows its reason', async ({ page }) => {
+  test('a refused outcome is told in a dialog, not the strip, and no key reaches the core while it is open', async ({
+    page,
+  }) => {
     await openBrowse(page);
     await pushEach(page, outcomeRefused);
-    const outcome = page.getByRole('status');
+    const dialog = page.getByRole('alertdialog', { name: 'Nothing was copied.' });
 
-    await expect(outcome).toContainText('Nothing was copied.');
-
-    await expect(outcome.getByText('Refused')).toBeVisible();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('Refused')).toBeVisible();
     await expect(
-      outcome.getByText('The items are already in that folder; use Copy as to copy under a new name.'),
+      dialog.getByText('The items are already in that folder; use Copy as to copy under a new name.'),
     ).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Nothing was copied.' })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'OK' })).toBeFocused();
+
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Tab');
+    await settled(page);
+
+    await expect(dialog).toBeVisible();
+    expect(await argsOf(page, 'move_cursor')).toEqual([]);
+    expect(await argsOf(page, 'activate_panel')).toEqual([]);
   });
 });
 
@@ -158,6 +173,29 @@ test.describe('positive cases', () => {
     expect(await answersSent(page)).toMatchObject([
       { answer: 'confirm', values: [{ field: 'name', value: { kind: 'text', value: 'new' } }] },
     ]);
+  });
+
+  test("the refusal's dialog closes by OK, Enter or Escape, and the keys come back", async ({ page }) => {
+    await openBrowse(page, { moveCursor: null });
+    const dialog = page.getByRole('alertdialog', { name: 'Nothing was copied.' });
+
+    await pushEach(page, refusedAs(11));
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+
+    for (const [id, key] of [
+      [12, 'Enter'],
+      [13, 'Escape'],
+    ] as const) {
+      await pushEach(page, refusedAs(id));
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press(key);
+      await expect(dialog).toBeHidden();
+    }
+
+    await page.keyboard.press('ArrowDown');
+
+    await expect.poll(async () => (await argsOf(page, 'move_cursor')).length).toBe(1);
   });
 
   test('the outcome closes', async ({ page }) => {

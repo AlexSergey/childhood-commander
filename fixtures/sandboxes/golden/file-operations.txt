@@ -15,7 +15,7 @@ case 1 negative: a delete cancelled changes nothing
     question-asked id=1 kind=delete title=core.question.trash.title(count=1) fields=[] answers=[confirm* cancel]
   step 5 answer cancel
     question-closed id=1
-    operation-finished id=1 outcome=cancelled summary=core.outcome.trash.cancelled(count=0, failed=0) lines=[]
+    operation-finished id=1 outcome=cancelled display=strip summary=core.outcome.trash.cancelled(count=0, failed=0) lines=[]
   tree unchanged
   after home/n1/a.txt text "a": ok
 case 2 negative: a permanent delete answered with its default changes nothing
@@ -34,7 +34,7 @@ case 2 negative: a permanent delete answered with its default changes nothing
     question-asked id=1 kind=delete title=core.question.delete.title(count=1) fields=[] answers=[confirm cancel*]
   step 5 answer cancel
     question-closed id=1
-    operation-finished id=1 outcome=cancelled summary=core.outcome.delete-permanently.cancelled(count=0, failed=0) lines=[]
+    operation-finished id=1 outcome=cancelled display=strip summary=core.outcome.delete-permanently.cancelled(count=0, failed=0) lines=[]
   tree unchanged
   after home/n2/a.txt text "a": ok
 case 3 negative: a Trash that cannot take the item deletes nothing on Cancel
@@ -58,7 +58,7 @@ case 3 negative: a Trash that cannot take the item deletes nothing on Cancel
     question-asked id=2 kind=delete title=core.question.no-trash.title(count=1) fields=[] answers=[confirm cancel*]
   step 6 answer cancel
     question-closed id=2
-    operation-finished id=1 outcome=cancelled summary=core.outcome.trash.cancelled(count=0, failed=1) lines=[failed:core.report.trash-unavailable(detail=the sandbox's volume has no Trash, name=a.txt)]
+    operation-finished id=1 outcome=cancelled display=strip summary=core.outcome.trash.cancelled(count=0, failed=1) lines=[failed:core.report.trash-unavailable(detail=the sandbox's volume has no Trash, name=a.txt)]
     panel-changed panel=Left folder=/home/n3 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n3 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/n3 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -92,7 +92,7 @@ case 4 negative: a copy onto an existing file answered Skip keeps it
   step 8 answer skip
     question-closed id=2
     operation-progress id=1 phase=acting items=0/1
-    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.answered(name=a.txt)]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.answered(name=a.txt)]
     panel-changed panel=Left folder=/home/n4/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n4/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/n4/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -127,7 +127,7 @@ case 5 negative: "replace if older" for all skips a newer item
   step 8 answer replace-if-older for-all
     question-closed id=2
     operation-progress id=1 phase=acting items=0/2
-    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.not-older(name=a.txt) skipped:core.report.skipped.not-older(name=b.txt)]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.not-older(name=a.txt) skipped:core.report.skipped.not-older(name=b.txt)]
     panel-changed panel=Left folder=/home/n5/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=2 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n5/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
     panel-changed panel=Right folder=/home/n5/dst total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -164,7 +164,7 @@ case 6 negative: Resume is refused on a file that is not a prefix
   step 9 answer skip
     question-closed id=2
     operation-progress id=1 phase=acting items=0/1
-    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.answered(name=a.txt)]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.answered(name=a.txt)]
     panel-changed panel=Left folder=/home/n6/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n6/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/n6/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -198,7 +198,7 @@ case 7 negative: a locked item is never replaced without its own answer
   step 8 answer skip
     question-closed id=2
     operation-progress id=1 phase=acting items=0/1
-    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.answered(name=a.txt)]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.answered(name=a.txt)]
     panel-changed panel=Left folder=/home/n7/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n7/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/n7/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -224,7 +224,7 @@ case 8 negative: a copy into its own child is refused
   step 6 run left file-operations.copy
     operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
     operation-progress id=1 phase=planning items=0/?
-    operation-finished id=1 outcome=refused summary=core.outcome.copy.refused() lines=[] reason=core.operation.refused.into-itself(name=tree)
+    operation-finished id=1 outcome=refused display=dialog summary=core.outcome.copy.refused() lines=[] reason=core.operation.refused.into-itself(name=tree)
   tree unchanged
   after home/n8/tree/sub/tree absent: ok
 case 9 negative: a read-only volume is refused
@@ -245,7 +245,7 @@ case 9 negative: a read-only volume is refused
   step 6 run left file-operations.copy
     operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
     operation-progress id=1 phase=planning items=0/?
-    operation-finished id=1 outcome=refused summary=core.outcome.copy.refused() lines=[] reason=core.operation.refused.read-only()
+    operation-finished id=1 outcome=refused display=dialog summary=core.outcome.copy.refused() lines=[] reason=core.operation.refused.read-only()
   tree unchanged
   after home/n9/dst/a.txt absent: ok
 case 10 negative: Cancel on a conflict question leaves no half file
@@ -274,7 +274,7 @@ case 10 negative: Cancel on a conflict question leaves no half file
     question-asked id=2 kind=conflict title=core.question.conflict.title(name=a.txt) fields=[] answers=[replace keep-both rename-existing replace-if-older replace-if-size-differs skip* cancel]
   step 8 answer cancel
     question-closed id=2
-    operation-finished id=1 outcome=cancelled summary=core.outcome.copy.cancelled(count=0, failed=0) lines=[]
+    operation-finished id=1 outcome=cancelled display=strip summary=core.outcome.copy.cancelled(count=0, failed=0) lines=[]
     panel-changed panel=Left folder=/home/n10/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n10/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/n10/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -300,7 +300,7 @@ case 11 negative: a name the destination refuses is listed and not written
     operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=planning items=0/?
-    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=0, failed=0) lines=[refused:core.report.refused.invalid-character(character=:, name=a:b.txt)]
+    operation-finished id=1 outcome=done display=dialog summary=core.outcome.copy.done(count=0, failed=0) lines=[refused:core.report.refused.invalid-character(character=:, name=a:b.txt)]
     panel-changed panel=Left folder=/home/n11/src total=2 rows=0..2 [.. .. a:b.txt] cursor=a:b.txt@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n11/src total=2 rows=0..2 [.. .. a:b.txt] cursor=a:b.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/n11/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -334,7 +334,7 @@ case 12 negative: a name that differs only in case from an existing one is a con
   step 8 answer skip
     question-closed id=2
     operation-progress id=1 phase=acting items=0/1
-    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.answered(name=photo)]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.answered(name=photo)]
     panel-changed panel=Left folder=/home/n12/src total=2 rows=0..2 [.. .. photo] cursor=photo@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n12/src total=2 rows=0..2 [.. .. photo] cursor=photo@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/n12/dst total=2 rows=0..2 [.. .. PHOTO] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -360,7 +360,7 @@ case 13 negative: a 5 GB file is refused by a volume of 32-bit file sizes
     operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=planning items=0/?
-    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=0, failed=0) lines=[refused:core.report.refused.too-large(max=4294967295B, name=big.bin)]
+    operation-finished id=1 outcome=done display=dialog summary=core.outcome.copy.done(count=0, failed=0) lines=[refused:core.report.refused.too-large(max=4294967295B, name=big.bin)]
     panel-changed panel=Left folder=/home/n13/src total=2 rows=0..2 [.. .. big.bin] cursor=big.bin@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n13/src total=2 rows=0..2 [.. .. big.bin] cursor=big.bin@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/n13/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -386,7 +386,7 @@ case 14 negative: a FIFO is refused
     operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=planning items=0/?
-    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=0, failed=0) lines=[refused:core.report.failed.special(name=pipe)]
+    operation-finished id=1 outcome=done display=dialog summary=core.outcome.copy.done(count=0, failed=0) lines=[refused:core.report.failed.special(name=pipe)]
     panel-changed panel=Left folder=/home/n14/src total=2 rows=0..2 [.. .. pipe] cursor=pipe@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n14/src total=2 rows=0..2 [.. .. pipe] cursor=pipe@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/n14/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -409,7 +409,7 @@ case 15 negative: a new folder with a taken name is asked again
     refused invalid-fields name=core.field.problem.taken(name=taken)
   step 5 answer cancel
     question-closed id=1
-    operation-finished id=1 outcome=cancelled summary=core.outcome.make-folder.cancelled(count=0, failed=0) lines=[]
+    operation-finished id=1 outcome=cancelled display=strip summary=core.outcome.make-folder.cancelled(count=0, failed=0) lines=[]
   tree unchanged
   after home/n15/taken folder: ok
 case 16 negative: a new file never replaces
@@ -428,7 +428,7 @@ case 16 negative: a new file never replaces
     refused invalid-fields name=core.field.problem.taken(name=a.txt)
   step 5 answer cancel
     question-closed id=1
-    operation-finished id=1 outcome=cancelled summary=core.outcome.make-file.cancelled(count=0, failed=0) lines=[]
+    operation-finished id=1 outcome=cancelled display=strip summary=core.outcome.make-file.cancelled(count=0, failed=0) lines=[]
   tree unchanged
   after home/n16/a.txt text "a": ok
 case 17 positive: a new folder is made and the cursor lands on it
@@ -446,7 +446,7 @@ case 17 positive: a new folder is made and the cursor lands on it
   step 4 answer confirm name=albums
     question-closed id=1
     operation-progress id=1 phase=acting items=0/?
-    operation-finished id=1 outcome=done summary=core.outcome.make-folder.done(count=1, failed=0) lines=[]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.make-folder.done(count=1, failed=0) lines=[]
     panel-changed panel=Left folder=/home/p1 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p1 total=2 rows=0..2 [.. .. albums] cursor=albums@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/p1 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -470,7 +470,7 @@ case 18 positive: a new file is made empty and the cursor lands on it
   step 4 answer confirm name=notes.txt
     question-closed id=1
     operation-progress id=1 phase=acting items=0/?
-    operation-finished id=1 outcome=done summary=core.outcome.make-file.done(count=1, failed=0) lines=[]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.make-file.done(count=1, failed=0) lines=[]
     panel-changed panel=Left folder=/home/p2 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p2 total=2 rows=0..2 [.. .. notes.txt] cursor=notes.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/p2 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -503,7 +503,7 @@ case 19 positive: a tree is copied
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
     operation-progress id=1 phase=acting items=1/1
-    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
     panel-changed panel=Left folder=/home/p3/src total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p3/src total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/p3/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -541,7 +541,7 @@ case 20 positive: a tree is moved
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
     operation-progress id=1 phase=acting items=1/1
-    operation-finished id=1 outcome=done summary=core.outcome.move.done(count=1, failed=0) lines=[]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.move.done(count=1, failed=0) lines=[]
     panel-changed panel=Left folder=/home/p4/src total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p4/src total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
     panel-changed panel=Right folder=/home/p4/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -589,7 +589,7 @@ case 21 positive: a copy by mask *.txt creates no empty folder
     question-closed id=2
     operation-progress id=1 phase=acting items=0/1
     operation-progress id=1 phase=acting items=1/1
-    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
     panel-changed panel=Left folder=/home/p5/src total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p5/src total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/p5/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -620,7 +620,7 @@ case 22 positive: a copy under a new name stays in its folder
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=acting items=0/1
     operation-progress id=1 phase=acting items=1/1
-    operation-finished id=1 outcome=done summary=core.outcome.copy-as.done(count=1, failed=0) lines=[]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy-as.done(count=1, failed=0) lines=[]
     panel-changed panel=Left folder=/home/p6 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p6 total=3 rows=0..3 [.. .. b.txt] cursor=b.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
     panel-changed panel=Right folder=/home/p6 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -647,7 +647,7 @@ case 23 positive: a file is renamed
   step 5 answer confirm name=b.txt
     question-closed id=1
     operation-progress id=1 phase=acting items=0/?
-    operation-finished id=1 outcome=done summary=core.outcome.rename.done(count=1, failed=0) lines=[]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.rename.done(count=1, failed=0) lines=[]
     panel-changed panel=Left folder=/home/p7 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p7 total=2 rows=0..2 [.. .. b.txt] cursor=b.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/p7 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -685,7 +685,7 @@ case 24 positive: Replace writes the new file
   step 8 answer replace
     question-closed id=2
     operation-progress id=1 phase=acting items=1/1
-    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
     panel-changed panel=Left folder=/home/p8/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p8/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/p8/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -721,7 +721,7 @@ case 25 positive: Keep both numbers the new file
   step 8 answer keep-both
     question-closed id=2
     operation-progress id=1 phase=acting items=1/1
-    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
     panel-changed panel=Left folder=/home/p9/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p9/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/p9/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -758,7 +758,7 @@ case 26 positive: Rename the existing keeps both
   step 8 answer rename-existing
     question-closed id=2
     operation-progress id=1 phase=acting items=1/1
-    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
     panel-changed panel=Left folder=/home/p10/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p10/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/p10/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -796,7 +796,7 @@ case 27 positive: Resume completes a checked prefix
   step 8 answer resume
     question-closed id=2
     operation-progress id=1 phase=acting items=1/1
-    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
     panel-changed panel=Left folder=/home/p11/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p11/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/p11/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -828,7 +828,7 @@ case 28 positive: a move within the volume moves the file
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
     operation-progress id=1 phase=acting items=1/1
-    operation-finished id=1 outcome=done summary=core.outcome.move.done(count=1, failed=0) lines=[]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.move.done(count=1, failed=0) lines=[]
     panel-changed panel=Left folder=/home/p12/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p12/src total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
     panel-changed panel=Right folder=/home/p12/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -857,7 +857,7 @@ case 29 positive: a delete goes to the sandbox's Trash
   step 5 answer confirm
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
-    operation-finished id=1 outcome=done summary=core.outcome.trash.done(count=1, failed=0) lines=[]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.trash.done(count=1, failed=0) lines=[]
     panel-changed panel=Left folder=/home/p13 total=2 rows=0..2 [.. .. trashed.txt] cursor=trashed.txt@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p13 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
     panel-changed panel=Right folder=/home/p13 total=2 rows=0..2 [.. .. trashed.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -891,7 +891,7 @@ case 30 positive: the permanent delete after the no-Trash question removes exact
   step 6 answer confirm
     question-closed id=2
     operation-progress id=1 phase=acting items=0/1
-    operation-finished id=1 outcome=done summary=core.outcome.trash.deleted-permanently(count=1, failed=0) lines=[deleted-permanently:core.report.deleted-permanently(name=a.txt)]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.trash.deleted-permanently(count=1, failed=0) lines=[deleted-permanently:core.report.deleted-permanently(name=a.txt)]
     panel-changed panel=Left folder=/home/p14 total=3 rows=0..3 [.. .. b.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p14 total=2 rows=0..2 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/p14 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -925,7 +925,7 @@ case 31 positive: a copy of a link copies the link, never its target
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
     operation-progress id=1 phase=acting items=1/1
-    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
     panel-changed panel=Left folder=/home/p15/src total=3 rows=0..3 [.. .. link] cursor=link@2 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p15/src total=3 rows=0..3 [.. .. link] cursor=link@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
     panel-changed panel=Right folder=/home/p15/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -960,7 +960,7 @@ case 32 positive: a copy with verify on writes the file
     operation-progress id=1 phase=acting items=0/1
     operation-progress id=1 phase=verifying items=0/1
     operation-progress id=1 phase=acting items=1/1
-    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
     panel-changed panel=Left folder=/home/p16/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p16/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/p16/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -999,7 +999,7 @@ case 33 positive: a locked item is replaced after its own answer
   step 9 answer replace
     question-closed id=3
     operation-progress id=1 phase=acting items=1/1
-    operation-finished id=1 outcome=done summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
     panel-changed panel=Left folder=/home/p17/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p17/src total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
     panel-changed panel=Right folder=/home/p17/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -1026,7 +1026,7 @@ case 34 positive: a permanent delete removes a tree
   step 5 answer confirm
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
-    operation-finished id=1 outcome=done summary=core.outcome.delete-permanently.done(count=1, failed=0) lines=[]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.delete-permanently.done(count=1, failed=0) lines=[]
     panel-changed panel=Left folder=/home/p18 total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p18 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
     panel-changed panel=Right folder=/home/p18 total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -1057,7 +1057,7 @@ case 35 positive: a rename takes the cursor's entry while another entry is selec
   step 6 answer confirm name=c.txt
     question-closed id=1
     operation-progress id=1 phase=acting items=0/?
-    operation-finished id=1 outcome=done summary=core.outcome.rename.done(count=1, failed=0) lines=[]
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.rename.done(count=1, failed=0) lines=[]
     panel-changed panel=Left folder=/home/p19 total=3 rows=0..3 [.. .. b.txt] cursor=a.txt@1 selected=1 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p19 total=3 rows=0..3 [.. .. c.txt] cursor=c.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
     panel-changed panel=Right folder=/home/p19 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()

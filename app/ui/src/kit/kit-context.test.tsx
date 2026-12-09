@@ -17,6 +17,7 @@ const kit = {
   ModuleView: nothing,
   name: 'modern',
   Outcome: nothing,
+  OutcomeDialog: nothing,
   Panel: nothing,
   Progress: nothing,
   Question: nothing,

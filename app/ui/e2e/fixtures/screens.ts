@@ -3,6 +3,7 @@ import type {
   OperationOutcome,
   OperationProgress,
   OperationReport,
+  OutcomeDisplay,
   PanelView,
   ReportLine,
   Snapshot,
@@ -163,14 +164,19 @@ const summaryOf = (outcome: OperationOutcome): Text =>
         failed: outcome.report.lines.filter((line) => line.kind === 'failed').length,
       });
 
-const finishedEvent = (outcome: OperationOutcome): Event => ({
+// Where the core shows the end (`OperationOutcome::display`): the strip unless a fixture says otherwise.
+const finishedEvent = (outcome: OperationOutcome, display: OutcomeDisplay = 'strip'): Event => ({
+  display,
   operation: OPERATION,
   outcome,
   summary: summaryOf(outcome),
   type: 'operation-finished',
 });
 
-const finished = (outcome: OperationOutcome): readonly Event[] => [operationStarted, finishedEvent(outcome)];
+const finished = (outcome: OperationOutcome, display: OutcomeDisplay = 'strip'): readonly Event[] => [
+  operationStarted,
+  finishedEvent(outcome, display),
+];
 
 /** The copy done, nothing to report. */
 export const outcomeDone = finished({ kind: 'done', report: report(ITEMS) });
@@ -205,5 +211,8 @@ export const outcomeCancelled = finished({ kind: 'cancelled', report: report(3) 
 /** The copy checked in a development build outside a sandbox: nothing written. */
 export const outcomeDryRun = finished({ kind: 'done', report: report(ITEMS, [], true) });
 
-/** The copy refused before it started: the items are already in that folder. */
-export const outcomeRefused = finished({ kind: 'refused', reason: text('core.operation.refused.same-folder') });
+/** The copy refused before it started: the items are already in that folder; told in a dialog. */
+export const outcomeRefused = finished(
+  { kind: 'refused', reason: text('core.operation.refused.same-folder') },
+  'dialog',
+);

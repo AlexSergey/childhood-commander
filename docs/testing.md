@@ -163,8 +163,9 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   narrowest window; and, by computed styles, nothing glowing under increased contrast with the focus ring still
   visible and nothing moving under reduced motion);
   `operations` (on the mocked core, negative cases first: Escape on the transfer question and Enter on the no-Trash
-  question send Cancel, a refused outcome shows its reason; then F5's question, progress and outcome, F7's name and
-  the outcome's Close);
+  question send Cancel, a refused outcome shows its reason in a dialog, not the strip, with no key reaching the core;
+  then F5's question, progress and outcome, F7's name, the outcome's Close and the dialog closed by OK, Enter and
+  Escape);
   `questions` (the dialog by the keyboard alone, negative cases first: Enter on a permanent delete cancels, a letter in
   a field types, ⌘ with a letter answers nothing, a second Enter sends nothing, Tab stays inside, no panel key reaches
   the core; then Enter, Escape, each letter, "for all" and a refused field); they share `e2e/open-browse.ts`, the
@@ -250,13 +251,14 @@ Development only; the app never depends on it.
   the acting panel and the other one when it shows the same folder), so the re-listing never races the barrier; the two
   listings race each other, so their lines are written the left panel's first. The operation lines are
   `operation-started id kind title`, `operation-progress id phase items=<done>/<total or ?>` and `operation-finished id
-  outcome summary lines=[<kind>:<text> ..]` with ` reason=<text>` for a failed or refused one: the bytes and the time
+  outcome display summary lines=[<kind>:<text> ..]` with ` reason=<text>` for a failed or refused one: the bytes and the time
   left are left out, so a golden does not depend on the disk's speed, and the throttle runs on the runner's `FakeClock`,
   which never moves, so a run's progress lines are its first, each change of phase and its last. In the JSON a step that
   ended an operation holds `listed`: the folder and rows of each panel listed again, which the UI's mocked core sends
   after the step's events; a destination field holds an absolute path, so the sandbox's path is written `/sandbox`; a
   date an operation wrote by the machine's clock (later than the sandbox's "now") is written as that "now".
-  `sandboxes.spec.ts` then checks the outcome's summary in the frame's status, its reason and its lines behind Details,
+  `sandboxes.spec.ts` then checks the outcome's summary in the frame's status, its reason and its lines behind Details
+  (or, for an outcome the core shows in a dialog, the dialog titled by the summary with its lines, closed by Enter),
   each question's dialog with the core's fields, and each re-listed panel's rows; an answer the shown question does not
   offer (Resume on a file that is not a prefix) has no button and is not played, the core's refusal being the golden's.
   The spec's viewport is tall enough for every row of `home`.

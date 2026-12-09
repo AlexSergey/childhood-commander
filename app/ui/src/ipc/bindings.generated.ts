@@ -838,6 +838,11 @@ report: OperationReport, } | { "kind": "refused",
 reason: Text, };
 
 /**
+ * Where the UI shows how an operation ended.
+ */
+export type OutcomeDisplay = "strip" | "dialog";
+
+/**
  * The running operation, as a UI that connects mid-run draws it.
  */
 export type OperationView = { 
@@ -1232,7 +1237,11 @@ outcome: OperationOutcome,
 /**
  * How it ended, in one sentence of the core's.
  */
-summary: Text, } | { "type": "setting-changed", 
+summary: Text, 
+/**
+ * Where the UI shows it: `OperationOutcome::display`.
+ */
+display: OutcomeDisplay, } | { "type": "setting-changed", 
 /**
  * The setting's key.
  */

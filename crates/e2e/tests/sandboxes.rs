@@ -130,7 +130,13 @@ fn named(key: &str, name: &str) -> Text {
 }
 
 fn finished(outcome: OperationOutcome) -> Event {
-    Event::OperationFinished { operation: OperationId::new(3), outcome, summary: text("core.outcome.copy.done") }
+    let display = outcome.display();
+    Event::OperationFinished {
+        operation: OperationId::new(3),
+        outcome,
+        summary: text("core.outcome.copy.done"),
+        display,
+    }
 }
 
 fn line_of(event: &Event, root: &str) -> String {
@@ -393,18 +399,18 @@ mod positive {
         );
         assert_eq!(
             line_of(&finished(OperationOutcome::Done { report }), "/root"),
-            "operation-finished id=3 outcome=done summary=core.outcome.copy.done() \
+            "operation-finished id=3 outcome=done display=strip summary=core.outcome.copy.done() \
              lines=[skipped:core.report.skipped.answered(name=a.txt) kept-partly:core.report.kept-partly(name=b.txt)]"
         );
         assert_eq!(
             line_of(&finished(failed), "/root"),
-            "operation-finished id=3 outcome=failed summary=core.outcome.copy.done() \
+            "operation-finished id=3 outcome=failed display=strip summary=core.outcome.copy.done() \
              lines=[skipped:core.report.skipped.answered(name=a.txt) kept-partly:core.report.kept-partly(name=b.txt)] \
              reason=core.report.failed.failed()"
         );
         assert_eq!(
             line_of(&finished(refused), "/root"),
-            "operation-finished id=3 outcome=refused summary=core.outcome.copy.done() lines=[] \
+            "operation-finished id=3 outcome=refused display=dialog summary=core.outcome.copy.done() lines=[] \
              reason=core.operation.refused.read-only()"
         );
     }

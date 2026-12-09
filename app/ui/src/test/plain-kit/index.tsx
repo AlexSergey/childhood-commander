@@ -158,6 +158,36 @@ export const plainKit = {
       </div>
     );
   },
+  OutcomeDialog: ({ outcome }): ReactElement => {
+    const { t } = useI18n();
+
+    return (
+      <plainKit.Dialog
+        onClose={outcome.close}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            outcome.close();
+          }
+        }}
+        role="alertdialog"
+        title={outcome.summary}
+      >
+        {outcome.dryRun === null ? null : <p>{outcome.dryRun}</p>}
+        <ul>
+          {outcome.lines.map((line, index) => (
+            // eslint-disable-next-line @eslint-react/no-array-index-key -- lines may repeat
+            <li key={`${index}-${line.text}`}>
+              <span>{line.label}</span> <span>{line.text}</span>
+            </li>
+          ))}
+        </ul>
+        <button onClick={outcome.close} type="button">
+          {t('ui.outcome.ok')}
+        </button>
+      </plainKit.Dialog>
+    );
+  },
   Panel: ({ panel, zoneTabs }): ReactElement => {
     const { t } = useI18n();
 

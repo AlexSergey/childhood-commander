@@ -6,6 +6,7 @@ import type {
   OperationKind,
   OperationOutcome,
   OperationProgress,
+  OutcomeDisplay,
   QuestionView,
   Refusal,
   SettingsView,
@@ -50,7 +51,12 @@ export type RunningOperation = {
 };
 
 /** An operation's end, with the core's sentence for it. */
-type OperationEnd = { readonly id: OperationId; readonly outcome: OperationOutcome; readonly summary: Text };
+type OperationEnd = {
+  readonly display: OutcomeDisplay;
+  readonly id: OperationId;
+  readonly outcome: OperationOutcome;
+  readonly summary: Text;
+};
 
 export const initialState: CoreState = {
   appInfo: null,

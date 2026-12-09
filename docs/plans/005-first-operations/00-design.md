@@ -855,6 +855,14 @@ panel's folder, which `Target.other_folder` (new, set by the engine) gives it.
   `dryRun` report adds `core.operation.dry-run`. The kit contract gains `Outcome: ComponentType<OutcomeProps>` drawn in
   `FrameProps.operation` when no operation runs; `ui.outcome.close`, `ui.outcome.lines` ("Details"). Both kits draw
   it; `kit-swap.test.tsx` covers it.
+  - **Changed — the user, 2026-12-09: when nothing was done and there is a reason, a dialog with OK instead of the
+    strip.** The rule is the core's (`OperationOutcome::display`, carried as `display: OutcomeDisplay` on
+    `OperationFinished`): a `Refused` outcome, a `Failed` one with `items_done == 0`, and a `Done` one with
+    `items_done == 0` and at least one refused or failed line (copying a FIFO) are `dialog`; a success, a partial
+    success, a cancel, only skipped lines and a dry run's report stay `strip`. The kit's `OutcomeDialog` draws it in
+    the frame's `question` slot, titled by the summary, its lines the reason first, one OK (`ui.outcome.ok`) with the
+    focus; OK, Enter and Escape close it as Close does, and the keymap is paused while it is open. Screenshot
+    `outcome-refused-dialog`.
 - **Keys**: the core's keymap only; nothing new in the UI.
 - **Screenshots** (modern kit, WebKit and Chromium): `operation-planning`, `operation-copying` (current file, bytes,
   time left), `outcome-done`, `outcome-warning` (skipped and kept-partly lines), `outcome-failed`, `outcome-cancelled`,

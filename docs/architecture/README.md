@@ -255,7 +255,11 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   (planning, confirming, acting, verifying), the item being handled and the seconds left, which the engine computes
   from its clock and the bytes per second since the first acting progress (`None` until a second has passed); a
   change of phase is sent at once, else at most one progress per clock second. `OperationFinished` carries the
-  outcome and its summary (`core.outcome.<kind>.<end>`); the UI draws the title, the progress and the summary with
+  outcome, its summary (`core.outcome.<kind>.<end>`) and where the UI shows it (`display`, an `OutcomeDisplay`):
+  `OperationOutcome::display`, the one rule, gives `dialog` when nothing was done and there is a reason (a `Refused`
+  outcome, a `Failed` one with no item done, a `Done` one with no item done and a refused or failed line) and `strip`
+  for anything else (a success, a partial success, a cancel, only skipped lines, a dry run's report; the user,
+  2026-12-09); every producer builds the event with `Event::operation_finished`, which fills both. The UI draws the title, the progress and the summary with
   the report's lines (see "UI"). The running operation is in the snapshot (`Snapshot.operation`, its last progress
   `null` right after the start), so a UI that connects mid-run draws it.
   After the run the engine lists again the panels showing a touched folder or the folder a typed destination wrote
@@ -427,7 +431,11 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
   key reaches the core. A dialog is never taller than the window: its title, the danger and the answers stay in
   view and the question's content scrolls.
 - **The operation and its outcome**: the frame's slot `FrameProps.operation` holds the kit's `Progress` while an
-  operation runs, else its `Outcome` while the last outcome is shown, else nothing, so the two never show together.
+  operation runs, else its `Outcome` while the last outcome is shown in the strip, else nothing, so the two never
+  show together. An outcome the core marks `display: 'dialog'` is drawn instead by the kit's `OutcomeDialog` in the
+  frame's `question` slot: a modal dialog titled by the summary, its lines (the reason first) and one OK button
+  (`ui.outcome.ok`) with the focus; OK, Enter and Escape close it as the strip's Close does, the keymap is paused
+  while it is open and the focus goes back to what had it.
   `useOperation` (`logic/use-operation.ts`) gives the core's title (`OperationStarted.title`), the item being handled
   and one detail line, all the core's or a `ui.*` text: `ui.operation.planning` while the engine plans, else the bytes
   (`ui.operation.bytes`) when their total is known or the items (`ui.operation.items`), as

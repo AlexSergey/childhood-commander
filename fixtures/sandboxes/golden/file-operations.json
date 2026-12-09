@@ -954,7 +954,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null
@@ -1158,7 +1159,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null
@@ -1481,7 +1483,8 @@
                     "value": 1
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -2022,7 +2025,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -2604,7 +2608,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -3177,7 +3182,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -3662,7 +3668,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -3864,7 +3871,8 @@
               "summary": {
                 "key": "core.outcome.copy.refused",
                 "args": {}
-              }
+              },
+              "display": "dialog"
             }
           ],
           "refusal": null
@@ -4017,7 +4025,8 @@
               "summary": {
                 "key": "core.outcome.copy.refused",
                 "args": {}
-              }
+              },
+              "display": "dialog"
             }
           ],
           "refusal": null
@@ -4488,7 +4497,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -4726,7 +4736,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "dialog"
             }
           ],
           "refusal": null,
@@ -5259,7 +5270,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -5497,7 +5509,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "dialog"
             }
           ],
           "refusal": null,
@@ -5723,7 +5736,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "dialog"
             }
           ],
           "refusal": null,
@@ -5981,7 +5995,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null
@@ -6203,7 +6218,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null
@@ -6401,7 +6417,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -6643,7 +6660,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -7019,7 +7037,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -7387,7 +7406,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -7912,7 +7932,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -8196,7 +8217,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -8470,7 +8492,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -8998,7 +9021,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -9526,7 +9550,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -10062,7 +10087,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -10610,7 +10636,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -10986,7 +11013,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -11236,7 +11264,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -11604,7 +11633,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -11988,7 +12018,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -12387,7 +12418,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -12993,7 +13025,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -13254,7 +13287,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,
@@ -13514,7 +13548,8 @@
                     "value": 0
                   }
                 }
-              }
+              },
+              "display": "strip"
             }
           ],
           "refusal": null,

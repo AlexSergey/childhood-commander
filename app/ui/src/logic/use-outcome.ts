@@ -51,6 +51,7 @@ export const useOutcome = (): null | OutcomeModel => {
     close: (): void => {
       setClosed(last.id);
     },
+    display: last.display,
     dryRun: dryRun ? tText(DRY_RUN) : null,
     lines: lines.map((line) => ({ kind: line.kind, label: t(KIND_LABELS[line.kind]), text: tText(line.text) })),
     linesOpen: tone === 'failed' || tone === 'refused',

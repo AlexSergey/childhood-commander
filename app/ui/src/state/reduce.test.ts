@@ -42,6 +42,7 @@ describe('reduce', () => {
         events.operationFinished,
       );
       const refused = {
+        display: 'dialog',
         operation: 4,
         outcome: { kind: 'refused', reason: text('core.error.busy') },
         summary: text('core.outcome.copy.refused'),
@@ -50,7 +51,12 @@ describe('reduce', () => {
 
       const next = reduce(finished, refused);
 
-      expect(next.lastOutcome).toEqual({ id: 4, outcome: refused.outcome, summary: refused.summary });
+      expect(next.lastOutcome).toEqual({
+        display: 'dialog',
+        id: 4,
+        outcome: refused.outcome,
+        summary: refused.summary,
+      });
       expect(next.operation).toBeNull();
     });
 
@@ -58,6 +64,7 @@ describe('reduce', () => {
       const running = reduce(loaded, events.operationStarted);
 
       const next = reduce(running, {
+        display: 'dialog',
         operation: 4,
         outcome: { kind: 'refused', reason: text('core.error.busy') },
         summary: text('core.outcome.copy.refused'),
@@ -209,6 +216,7 @@ describe('reduce', () => {
 
       expect(finished.operation).toBeNull();
       expect(finished.lastOutcome).toEqual({
+        display: 'strip',
         id: 3,
         outcome: events.operationFinished.outcome,
         summary: events.operationFinished.summary,

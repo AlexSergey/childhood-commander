@@ -38,7 +38,14 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
   // With the settings not loaded the gear opens nothing: no empty screen hides the panels, and the keys stay theirs.
   const settings = useSettingsScreen(loaded);
 
-  useKeymap({ onOpenSettings: settings.show, paused: settings.open || question !== null });
+  // An operation that did nothing, and why, is told in a dialog (the core's choice); anything else in the strip.
+  const outcomeDialog = outcome?.display === 'dialog' ? outcome : null;
+  const outcomeStrip = outcome?.display === 'strip' ? outcome : null;
+
+  useKeymap({
+    onOpenSettings: settings.show,
+    paused: settings.open || question !== null || outcomeDialog !== null,
+  });
 
   return (
     <kit.Frame
@@ -49,8 +56,8 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
       notice={notice}
       operation={
         operation === null ? (
-          outcome === null ? null : (
-            <kit.Outcome outcome={outcome} />
+          outcomeStrip === null ? null : (
+            <kit.Outcome outcome={outcomeStrip} />
           )
         ) : (
           <kit.Progress
@@ -63,7 +70,15 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
           />
         )
       }
-      question={question === null ? null : <kit.Question question={question} />}
+      question={
+        question === null ? (
+          outcomeDialog === null ? null : (
+            <kit.OutcomeDialog outcome={outcomeDialog} />
+          )
+        ) : (
+          <kit.Question question={question} />
+        )
+      }
       right={<PanelSlot id="right" />}
       settings={settings.open ? <SettingsSlot close={settings.close} /> : null}
       settingsButton={{ label: t('ui.kit.settings'), press: settings.toggle, pressed: settings.open }}

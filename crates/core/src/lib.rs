@@ -85,7 +85,7 @@ pub use name_question::{NamePurpose, name_field, name_question, start_name};
 pub use names::{NameProblem, NameSet, check_new_name, free_name};
 pub use operation::{
     CopyOptions, DeleteMode, LineKind, Operation, OperationError, OperationKind, OperationOutcome, OperationProgress,
-    OperationReport, Operations, Phase, ProgressSink, ReportLine,
+    OperationReport, Operations, OutcomeDisplay, Phase, ProgressSink, ReportLine,
 };
 pub use panel::{CursorAt, CursorMove, EntryView, ListingState, PanelView, RowWindow, Sort, SortDirection, SortKey};
 pub use question::{

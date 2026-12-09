@@ -1,4 +1,13 @@
-import type { AnswerKey, DeleteMode, EntryKind, LineKind, PanelId, Tone, ZoneKind } from '../ipc/bindings.generated';
+import type {
+  AnswerKey,
+  DeleteMode,
+  EntryKind,
+  LineKind,
+  OutcomeDisplay,
+  PanelId,
+  Tone,
+  ZoneKind,
+} from '../ipc/bindings.generated';
 
 export type ActionModel = {
   readonly description: string;
@@ -110,6 +119,8 @@ export type OperationModel = {
 
 export type OutcomeModel = {
   readonly close: () => void;
+  /** The core's choice: the strip, or a dialog when nothing was done and there is a reason. */
+  readonly display: OutcomeDisplay;
   /** `core.operation.dry-run`, resolved, for a dry run's report; null otherwise. */
   readonly dryRun: null | string;
   /** The report's lines, resolved, in the core's order; `label` names the line's kind (`ui.outcome.kind.*`). */

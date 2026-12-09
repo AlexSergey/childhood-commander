@@ -14,12 +14,12 @@ mod support {
         CursorAt, CursorMove, DeleteMode, Dictionary, EntryId, EntryKind, EntryView, Event, FieldAnswer, FieldId,
         FieldProblem, FieldValue, FieldView, FieldViewKind, ForAll, ItemFacts, KeyBinding, KeyChord, KeyCommand,
         LineKind, ListItem, ListingState, Locale, Modifier, ModuleId, ModuleView, Newer, OperationId, OperationKind,
-        OperationOutcome, OperationProgress, OperationReport, OperationView, PanelId, PanelView, PathView, Phase,
-        ProgressView, QuestionBody, QuestionId, QuestionView, Refusal, RefusedView, ReportLine, RowWindow, SettingKind,
-        SettingOption, SettingProblem, SettingProblemView, SettingSectionKind, SettingSectionView, SettingUpdate,
-        SettingValue, SettingView, SettingsFile, SettingsNotice, SettingsView, Snapshot, Sort, SortDirection, SortKey,
-        Space, Text, TextArg, TextKey, TextRange, Timestamp, Tone, Transfer, ViewBody, ViewId, Why, ZoneId, ZoneKind,
-        ZoneView,
+        OperationOutcome, OperationProgress, OperationReport, OperationView, OutcomeDisplay, PanelId, PanelView,
+        PathView, Phase, ProgressView, QuestionBody, QuestionId, QuestionView, Refusal, RefusedView, ReportLine,
+        RowWindow, SettingKind, SettingOption, SettingProblem, SettingProblemView, SettingSectionKind,
+        SettingSectionView, SettingUpdate, SettingValue, SettingView, SettingsFile, SettingsNotice, SettingsView,
+        Snapshot, Sort, SortDirection, SortKey, Space, Text, TextArg, TextKey, TextRange, Timestamp, Tone, Transfer,
+        ViewBody, ViewId, Why, ZoneId, ZoneKind, ZoneView,
     };
     use ts_rs::{Config, TS, TypeVisitor};
 
@@ -124,6 +124,7 @@ mod support {
             listed::<ReportLine>(&config),
             listed::<OperationReport>(&config),
             listed::<OperationOutcome>(&config),
+            listed::<OutcomeDisplay>(&config),
             listed::<OperationView>(&config),
             listed::<SettingKind>(&config),
             listed::<SettingValue>(&config),

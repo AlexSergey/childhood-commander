@@ -15,6 +15,7 @@ import './settings-screen.css';
 import './operation.css';
 import { ModuleView } from './module-view';
 import { Outcome } from './outcome';
+import { OutcomeDialog } from './outcome-dialog';
 import { Panel } from './panel';
 import { Progress } from './progress';
 import { Question } from './question';
@@ -31,6 +32,7 @@ export const modernKit = {
   ModuleView,
   name: 'modern',
   Outcome,
+  OutcomeDialog,
   Panel,
   Progress,
   Question,

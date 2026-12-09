@@ -5,7 +5,7 @@ use ts_rs::TS;
 
 use crate::ids::{ActionId, ModuleId, OperationId, PanelId, QuestionId, ViewId};
 use crate::locale::Locale;
-use crate::operation::{OperationKind, OperationOutcome, OperationProgress};
+use crate::operation::{OperationKind, OperationOutcome, OperationProgress, OutcomeDisplay};
 use crate::panel::PanelView;
 use crate::question::QuestionView;
 use crate::settings::SettingValue;
@@ -96,6 +96,8 @@ pub enum Event {
         outcome: OperationOutcome,
         /// How it ended, in one sentence of the core's.
         summary: Text,
+        /// Where the UI shows it: `OperationOutcome::display`.
+        display: OutcomeDisplay,
     },
     /// A setting changed.
     #[serde(rename_all = "camelCase")]
@@ -130,6 +132,15 @@ pub enum Event {
         /// The question.
         question: QuestionId,
     },
+}
+
+impl Event {
+    /// The end of an operation of `kind`, its summary and where it is shown filled from the core's rules.
+    pub fn operation_finished(operation: OperationId, kind: OperationKind, outcome: OperationOutcome) -> Self {
+        let summary = crate::report::summary(kind, &outcome);
+        let display = outcome.display();
+        Self::OperationFinished { operation, outcome, summary, display }
+    }
 }
 
 #[cfg(test)]
@@ -199,15 +210,22 @@ mod tests {
         }
 
         #[test]
-        fn operation_finished_carries_its_summary() {
+        fn operation_finished_carries_its_summary_and_display() {
             let outcome = OperationOutcome::Done { report: crate::OperationReport::default() };
-            let summary = crate::summary(OperationKind::Trash, &outcome);
-            let event = Event::OperationFinished { operation: OperationId::new(2), outcome, summary };
+            let event = Event::operation_finished(OperationId::new(2), OperationKind::Trash, outcome);
             let json = serde_json::to_value(&event).unwrap();
             assert_eq!(json["type"], "operation-finished");
             assert_eq!(json["outcome"]["kind"], "done");
+            assert_eq!(json["display"], "strip");
             assert_eq!(json["summary"]["key"], "core.outcome.trash.done");
             assert_eq!(json["summary"]["args"]["count"], serde_json::json!({ "kind": "count", "value": 0 }));
+
+            let reason = Text::new(crate::text::TextKey::new("core.operation.unavailable").unwrap());
+            let refused = OperationOutcome::Refused { reason };
+            let event = Event::operation_finished(OperationId::new(3), OperationKind::Copy, refused);
+            let json = serde_json::to_value(&event).unwrap();
+            assert_eq!(json["display"], "dialog");
+            assert_eq!(json["summary"]["key"], "core.outcome.copy.refused");
         }
 
         #[test]

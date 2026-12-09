@@ -10,6 +10,7 @@ import { Outcome } from './outcome';
 
 const outcome = (over: Partial<OutcomeModel> = {}): OutcomeModel => ({
   close: () => undefined,
+  display: 'strip',
   dryRun: null,
   lines: [],
   linesOpen: false,

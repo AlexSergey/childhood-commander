@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import type { OperationOutcome, OperationReport, ReportLine } from '../ipc/bindings.generated';
+import type { OperationOutcome, OperationReport, OutcomeDisplay, ReportLine } from '../ipc/bindings.generated';
 
 import { createCoreStore } from '../state/store';
 import { coreWrapper } from '../test/core-wrapper';
@@ -34,9 +34,19 @@ const report = (over: Partial<OperationReport> = {}): OperationReport => ({
   ...over,
 });
 
-// The store after operation `id` ended with `outcome`, its summary the copy's for that end.
-const ended = (outcome: OperationOutcome, id = 3, store = createCoreStore()): ReturnType<typeof createCoreStore> => {
+// The store after operation `id` ended with `outcome`, its summary the copy's for that end, shown where `display` says.
+type Ended = {
+  readonly display?: OutcomeDisplay;
+  readonly id?: number;
+  readonly store?: ReturnType<typeof createCoreStore>;
+};
+
+const ended = (
+  outcome: OperationOutcome,
+  { display = 'strip', id = 3, store = createCoreStore() }: Ended = {},
+): ReturnType<typeof createCoreStore> => {
   store.dispatch({
+    display,
     operation: id,
     outcome,
     summary: {
@@ -92,7 +102,7 @@ describe('useOutcome', () => {
       expect(result.current).toBeNull();
 
       act(() => {
-        ended({ kind: 'done', report: report({ itemsDone: 1 }) }, 4, store);
+        ended({ kind: 'done', report: report({ itemsDone: 1 }) }, { id: 4, store });
       });
 
       expect(result.current?.summary).toBe('Copied 1 item.');
@@ -128,6 +138,16 @@ describe('useOutcome', () => {
   });
 
   describe('positive cases', () => {
+    it("carries the core's display: a refusal in a dialog, a success in the strip", () => {
+      const refused = ended(
+        { kind: 'refused', reason: { args: {}, key: 'core.operation.refused.same-folder' } },
+        { display: 'dialog' },
+      );
+
+      expect(render(refused).result.current?.display).toBe('dialog');
+      expect(render(ended({ kind: 'done', report: report() })).result.current?.display).toBe('strip');
+    });
+
     it('a done report without lines is done', () => {
       expect(render(ended({ kind: 'done', report: report() })).result.current).toMatchObject({
         dryRun: null,

@@ -88,6 +88,32 @@ describe('Screen', () => {
       expect(screen.queryByText('Copied 4 items.')).not.toBeInTheDocument();
     });
 
+    it('a refusal shows no strip, and no key reaches the core while its dialog is open', () => {
+      mockCore({});
+      const store = started();
+      show(store, null, modernKit);
+      act(() => {
+        store.dispatch(events.operationRefused);
+      });
+
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+      fireEvent.keyDown(document.body, { key: ',', metaKey: true });
+
+      expect(calls()).toEqual([]);
+    });
+
+    it('a success opens no dialog', () => {
+      const store = started();
+      show(store, null, modernKit);
+      act(() => {
+        store.dispatch(events.operationFinished);
+      });
+
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('Copied 4 items.');
+    });
+
     it('keys do not reach the core while the settings are open', () => {
       mockCore({});
       show(started(), null, modernKit);
@@ -215,6 +241,28 @@ describe('Screen', () => {
 
       expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
       expect(screen.getByRole('status')).toHaveTextContent('Copied 4 items.');
+    });
+
+    it('a refusal is told in a dialog with its reason; OK closes it and gives the keys back', () => {
+      mockCore({ moveCursor: () => undefined });
+      const store = started();
+      show(store, null, modernKit);
+      act(() => {
+        store.dispatch(events.operationRefused);
+      });
+      const dialog = screen.getByRole('alertdialog', { name: 'Nothing was copied.' });
+
+      expect(dialog).toHaveTextContent(
+        'RefusedThe items are already in that folder; use Copy as to copy under a new name.',
+      );
+      expect(within(dialog).getByRole('button', { name: 'OK' })).toHaveFocus();
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }));
+      fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      expect(calls().map((call) => call.command)).toEqual(['move_cursor']);
     });
 
     it('the question slot draws the shown question', () => {
