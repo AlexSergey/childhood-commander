@@ -3,6 +3,8 @@
 **Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-07 · **Modules:** core, modules, operations, macos,
 engine, store, app, ui, testing, sandbox, e2e, docs
 
+**Updated:** 2026-12-09 — rename in place by a slow double-click.
+
 ## Intent
 
 The user's task (translated): "Look at the catalogue of the classic two-panel file manager's features: update the
@@ -31,13 +33,17 @@ menus).
    progress, cancel, a report, and a record of every rename for the journal of plan
    [020](../020-background-operations/readme.md).
 7. **Presets**: rules saved under a name; the last rule remembered.
+8. **Rename in place** (the user, 2026-12-09): a slow double-click on an entry's name — a second click after a pause,
+   unlike the quick double-click that opens it — turns the name into a field in the row, the name selected up to its
+   extension for a file and whole for a folder; Enter renames through plan 005's single rename (the same checks, never
+   replacing), Escape leaves it as it was. A click that starts a drag or lands on another row is not a rename.
 
 ## Non-goals
 
 - Undo itself: plan [020](../020-background-operations/readme.md)'s journal and the idea
   [undo](../../ideas/undo.md) use this plan's records; this plan adds no undo command of its own.
 - Names from a file's metadata (photo date taken, audio tags): the idea [metadata columns](../../ideas/metadata-columns.md).
-- The single rename (Shift+F6): plan 005.
+- The single rename's dialog (Shift+F6): plan 005; this plan adds only its in-place form (goal 8).
 
 ## Design
 
@@ -137,6 +143,7 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
    entries of a whole tree to rename.
 4. **No undo command in this plan**: the records feed plan 020's journal, so there is one undo, not two.
 5. **Our own mask syntax** in braces, with the pieces above.
+6. **Rename in place by a slow double-click** belongs here (the user, 2026-12-09), goal 8; a quick double-click opens.
 
 ## Agent's calls (to check)
 
