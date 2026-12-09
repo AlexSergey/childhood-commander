@@ -241,10 +241,10 @@ mod tests {
         #[test]
         fn a_new_folder_proposes_a_free_start_name() {
             let module = module();
-            let listing = [Node::Folder("New folder"), Node::Folder("new folder 2")];
+            let listing = [Node::Folder("New folder"), Node::Folder("new folder (2)")];
             let harness = ModuleHarness::new(&module, source(&listing), &root());
             let operation = requested(&harness, "make-folder");
-            assert_eq!(operation, Operation::MakeFolder { parent: at(""), name: "New folder 3".to_owned() });
+            assert_eq!(operation, Operation::MakeFolder { parent: at(""), name: "New folder (3)".to_owned() });
         }
 
         #[test]

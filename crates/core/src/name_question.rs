@@ -105,7 +105,7 @@ mod tests {
         #[test]
         fn a_taken_start_name_is_numbered() {
             let started = start_name(EntryKind::Folder, &Locale::english(), &taken(&["New folder"]));
-            assert_eq!(started, Ok("New folder 2".to_owned()));
+            assert_eq!(started, Ok("New folder (2)".to_owned()));
         }
 
         #[test]

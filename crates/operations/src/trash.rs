@@ -287,7 +287,7 @@ mod tests {
 
             let moved = trash_item(&sandbox, "home/a.txt").unwrap();
 
-            assert_eq!(moved, sandbox.path("home/.Trash/a 2.txt"));
+            assert_eq!(moved, sandbox.path("home/.Trash/a (2).txt"));
             assert_eq!(fs::read_to_string(sandbox.path("home/.Trash/a.txt")).unwrap(), "older");
         }
 
@@ -295,13 +295,13 @@ mod tests {
         fn a_name_taken_meanwhile_takes_the_next_free_name() {
             let sandbox = test_sandbox();
             fs::write(sandbox.path("home/.Trash/a.txt"), "1").unwrap();
-            fs::write(sandbox.path("home/.Trash/a 2.txt"), "2").unwrap();
+            fs::write(sandbox.path("home/.Trash/a (2).txt"), "2").unwrap();
 
             let moved = trash_item(&sandbox, "home/a.txt").unwrap();
 
-            assert_eq!(moved, sandbox.path("home/.Trash/a 3.txt"));
+            assert_eq!(moved, sandbox.path("home/.Trash/a (3).txt"));
             assert_eq!(fs::read_to_string(sandbox.path("home/.Trash/a.txt")).unwrap(), "1");
-            assert_eq!(fs::read_to_string(sandbox.path("home/.Trash/a 2.txt")).unwrap(), "2");
+            assert_eq!(fs::read_to_string(sandbox.path("home/.Trash/a (2).txt")).unwrap(), "2");
         }
 
         #[test]
@@ -368,10 +368,10 @@ mod tests {
             }
             fs::create_dir(sandbox.path("home/.Trash/docs")).unwrap();
 
-            assert_eq!(trash_item(&sandbox, "home/a.tar.gz").unwrap(), sandbox.path("home/.Trash/a.tar 2.gz"));
-            assert_eq!(trash_item(&sandbox, "home/.zshrc").unwrap(), sandbox.path("home/.Trash/.zshrc 2"));
-            assert_eq!(trash_item(&sandbox, "home/docs").unwrap(), sandbox.path("home/.Trash/docs 2"));
-            assert!(sandbox.path("home/.Trash/docs 2/b.txt").exists());
+            assert_eq!(trash_item(&sandbox, "home/a.tar.gz").unwrap(), sandbox.path("home/.Trash/a.tar (2).gz"));
+            assert_eq!(trash_item(&sandbox, "home/.zshrc").unwrap(), sandbox.path("home/.Trash/.zshrc (2)"));
+            assert_eq!(trash_item(&sandbox, "home/docs").unwrap(), sandbox.path("home/.Trash/docs (2)"));
+            assert!(sandbox.path("home/.Trash/docs (2)/b.txt").exists());
         }
 
         #[test]

@@ -272,14 +272,14 @@ mod negative {
     #[test]
     fn keep_both_past_9999_fails_the_item() {
         // `free_name` goes on from the name's own number: past 9999 there is none.
-        let sandbox = with_files(&[("a 9999.txt", "new", "old")]);
+        let sandbox = with_files(&[("a (9999).txt", "new", "old")]);
         let (ports, _) = ports(&sandbox, "dst", disk(), false);
         let questions = ScriptedQuestions::new(vec![confirm(&[]), key(AnswerKey::KeepBoth)]);
 
-        let ran = run(&sandbox.executor(ports), &copy(&sandbox, &["a 9999.txt"], "dst"), &questions);
+        let ran = run(&sandbox.executor(ports), &copy(&sandbox, &["a (9999).txt"], "dst"), &questions);
 
         let report = ran.result.unwrap();
-        assert_eq!(report.lines, [line(LineKind::Failed, REPORT_FAILED_NO_FREE_NAME, "a 9999.txt")]);
+        assert_eq!(report.lines, [line(LineKind::Failed, REPORT_FAILED_NO_FREE_NAME, "a (9999).txt")]);
         assert_eq!(fs::read_dir(sandbox.home("dst")).unwrap().count(), 1);
         assert_eq!(temporary_names(&sandbox), none());
     }
@@ -334,7 +334,7 @@ mod positive {
 
         assert_eq!(ran.result.unwrap().lines, []);
         assert_eq!(read(&sandbox.home("dst/a.txt")), "old");
-        assert_eq!(read(&sandbox.home("dst/a 2.txt")), "new");
+        assert_eq!(read(&sandbox.home("dst/a (2).txt")), "new");
         assert_eq!(temporary_names(&sandbox), none());
     }
 
@@ -347,7 +347,7 @@ mod positive {
         let ran = run(&sandbox.executor(ports), &copy(&sandbox, &["a.txt"], "dst"), &questions);
 
         assert_eq!(ran.result.unwrap().lines, []);
-        assert_eq!(read(&sandbox.home("dst/a 2.txt")), "old");
+        assert_eq!(read(&sandbox.home("dst/a (2).txt")), "old");
         assert_eq!(read(&sandbox.home("dst/a.txt")), "new");
         assert_eq!(temporary_names(&sandbox), none());
     }
@@ -398,7 +398,7 @@ mod positive {
         assert_eq!(asked.len(), 2);
         assert!(is_conflict(&asked[1]));
         assert_eq!(read(&sandbox.home("dst/a.txt")), "other");
-        assert_eq!(read(&sandbox.home("dst/a 2.txt")), "new");
+        assert_eq!(read(&sandbox.home("dst/a (2).txt")), "new");
         assert_eq!(temporary_names(&sandbox), none());
     }
 }

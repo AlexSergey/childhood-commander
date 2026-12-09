@@ -519,7 +519,7 @@ mod tests {
                 run.report.lines.clone()
             });
 
-            let visible = sandbox.path("home/dst/a 2.txt");
+            let visible = sandbox.path("home/dst/a (2).txt");
             assert_eq!(lines, [kept(&target, &visible)]);
             assert_eq!(fs::read_to_string(visible.join("inside")).unwrap(), "old");
             assert!(fs::symlink_metadata(&hidden).is_err());
@@ -549,7 +549,7 @@ mod tests {
 
         #[test]
         fn an_old_item_without_a_free_name_is_reported_where_it_hides() {
-            let (sandbox, target, hidden) = swapped("a 9999.txt");
+            let (sandbox, target, hidden) = swapped("a (9999).txt");
 
             let lines = with_run(&sandbox, Vec::new(), |run| {
                 put_away_old(run, &hidden, &target, Removal::File).unwrap();

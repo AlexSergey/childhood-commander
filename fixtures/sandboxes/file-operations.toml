@@ -919,7 +919,7 @@ answer = "confirm"
 do = "answer"
 answer = "keep-both"
 [case.expect]
-after = [{ path = "home/p9/dst/a.txt", text = "old" }, { path = "home/p9/dst/a 2.txt", text = "new" }]
+after = [{ path = "home/p9/dst/a.txt", text = "old" }, { path = "home/p9/dst/a (2).txt", text = "new" }]
 
 [[case]]
 name = "Rename the existing keeps both"
@@ -961,7 +961,7 @@ answer = "confirm"
 do = "answer"
 answer = "rename-existing"
 [case.expect]
-after = [{ path = "home/p10/dst/a.txt", text = "new" }, { path = "home/p10/dst/a 2.txt", text = "old" }]
+after = [{ path = "home/p10/dst/a.txt", text = "new" }, { path = "home/p10/dst/a (2).txt", text = "old" }]
 
 [[case]]
 name = "Resume completes a checked prefix"

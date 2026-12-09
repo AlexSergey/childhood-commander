@@ -728,9 +728,9 @@ case 25 positive: Keep both numbers the new file
     panel-changed panel=Right folder=/home/p9/dst total=3 rows=0..3 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   tree changed
     ~ home/p9/dst
-    + home/p9/dst/a 2.txt
+    + home/p9/dst/a (2).txt
   after home/p9/dst/a.txt text "old": ok
-  after home/p9/dst/a 2.txt text "new": ok
+  after home/p9/dst/a (2).txt text "new": ok
 case 26 positive: Rename the existing keeps both
   step 1 open left p10
     panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -765,10 +765,10 @@ case 26 positive: Rename the existing keeps both
     panel-changed panel=Right folder=/home/p10/dst total=3 rows=0..3 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   tree changed
     ~ home/p10/dst
-    + home/p10/dst/a 2.txt
+    + home/p10/dst/a (2).txt
     ~ home/p10/dst/a.txt
   after home/p10/dst/a.txt text "new": ok
-  after home/p10/dst/a 2.txt text "old": ok
+  after home/p10/dst/a (2).txt text "old": ok
 case 27 positive: Resume completes a checked prefix
   step 1 open left p11
     panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()

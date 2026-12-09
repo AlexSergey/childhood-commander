@@ -156,8 +156,8 @@ use and does not redefine:
   more items remain (the "for all" box) and the port; `ConflictPair`, `ItemFacts`, `Prefix`, `ConflictDecision`,
   `SkipReason::text` for the report; `is_prefix_of` (`commander-operations`) for Resume.
 - **The names**: `check_new_name` and `NameSet` (a text field's `TextRule::NewName { taken }`) for a new folder, a new
-  file and a rename; `free_name(name, kind, taken)` for "keep both" and "rename the existing" (`None` past
-  `name 9999` or past the longest name); `Question::with_problems` to ask again when a create finds the name taken.
+  file and a rename; `free_name(name, kind, taken)` for "keep both" and "rename the existing" (`name (2).ext`, the
+  user, 2026-12-09, was `name 2.ext`; `None` past `name (9999)` or past the longest name); `Question::with_problems` to ask again when a create finds the name taken.
 - **What stays this plan's**: reading flags and permissions in the plan step, applying Replace, Keep both, Rename the
   existing and Resume (the prefix checked again right before the append), clearing the locked flag only on the item
   answered and only after the answer, listing every skip in the report, and the sandbox cases on real files that
@@ -581,7 +581,7 @@ with the rename (03/06).
   `allow(clippy::disallowed_methods` fails everywhere; its tests feed it a stray `#[expect]` (negative first).
 - **`SandboxTrash`** moves into `deletion.rs`' world: it implements the core's `Trash`, takes the kind from
   `symlink_metadata` (a FIFO, socket or device is refused `Failed { kind: "special" }`, never counted as a folder),
-  numbers with the core's `free_name` (one rule for "name 2.ext", `split_extension` underneath), renames with
+  numbers with the core's `free_name` (one rule for "name (2).ext", `split_extension` underneath), renames with
   `RENAME_EXCL` and takes the next free name on `Exists` (atomic), and answers `Unavailable` when
   `Volumes::facts(item's folder).trash` is false, so the sandbox can stand in for a volume without a Trash. Its
   exclusive rename is a private function of `trash.rs` until the ban lands (step 02/02); then it admits the item

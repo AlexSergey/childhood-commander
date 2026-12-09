@@ -76,25 +76,26 @@ pub fn check_new_name(name: &str, taken: &NameSet) -> Result<(), NameProblem> {
     }
 }
 
-/// `photo.jpg` → `photo 2.jpg`, `photo 2.jpg` → `photo 3.jpg`, `docs` (a folder) → `docs 2`, `.profile` →
-/// `.profile 2`; the extension by `extension_of(name, kind)`; the first number from 2 (or the name's own + 1) whose
+/// `photo.jpg` → `photo (2).jpg`, `photo (2).jpg` → `photo (3).jpg`, `docs` (a folder) → `docs (2)`, `.profile` →
+/// `.profile (2)`; the extension by `extension_of(name, kind)`; the first number from 2 (or the name's own + 1) whose
 /// name is not taken; `None` past 9999 or when the name would be over 255 bytes.
 pub fn free_name(name: &str, kind: EntryKind, taken: &NameSet) -> Option<String> {
     let (stem, extension) = split_extension(name, kind);
     let (base, first) = numbered(stem);
     let candidate = (first..=LAST_NUMBER)
         .map(|number| match extension {
-            Some(extension) => format!("{base} {number}.{extension}"),
-            None => format!("{base} {number}"),
+            Some(extension) => format!("{base} ({number}).{extension}"),
+            None => format!("{base} ({number})"),
         })
         .find(|candidate| !taken.contains(candidate))?;
     (candidate.len() <= NAME_LIMIT).then_some(candidate)
 }
 
-/// A stem's base and the first number to try: after its own trailing number, or 2.
+/// A stem's base and the first number to try: after its own trailing ` (N)`, or 2.
 fn numbered(stem: &str) -> (&str, u32) {
-    if let Some((base, digits)) = stem.rsplit_once(' ')
+    if let Some((base, digits)) = stem.strip_suffix(')').and_then(|rest| rest.rsplit_once(" ("))
         && !base.is_empty()
+        && !digits.is_empty()
         && digits.bytes().all(|byte| byte.is_ascii_digit())
         && let Ok(own) = digits.parse::<u32>()
     {
@@ -156,8 +157,8 @@ mod tests {
 
         #[test]
         fn free_name_gives_up_past_9999() {
-            assert_eq!(free_name("photo 9999.jpg", EntryKind::File, &NameSet::default()), None);
-            let all: Vec<String> = (2..=9999).map(|number| format!("photo {number}.jpg")).collect();
+            assert_eq!(free_name("photo (9999).jpg", EntryKind::File, &NameSet::default()), None);
+            let all: Vec<String> = (2..=9999).map(|number| format!("photo ({number}).jpg")).collect();
             assert_eq!(free_name("photo.jpg", EntryKind::File, &NameSet::new(all)), None);
         }
 
@@ -185,23 +186,31 @@ mod tests {
         #[test]
         fn free_name_numbers_a_file_before_its_extension() {
             let name = free_name("photo.jpg", EntryKind::File, &taken(&["photo.jpg"]));
-            assert_eq!(name.as_deref(), Some("photo 2.jpg"));
+            assert_eq!(name.as_deref(), Some("photo (2).jpg"));
+        }
+
+        #[test]
+        fn free_name_keeps_a_plain_trailing_number_as_part_of_the_name() {
+            let none = NameSet::default();
+            assert_eq!(free_name("photo 2.jpg", EntryKind::File, &none).as_deref(), Some("photo 2 (2).jpg"));
+            assert_eq!(free_name("photo ().jpg", EntryKind::File, &none).as_deref(), Some("photo () (2).jpg"));
+            assert_eq!(free_name("(3)", EntryKind::Folder, &none).as_deref(), Some("(3) (2)"));
         }
 
         #[test]
         fn free_name_continues_a_number() {
             let none = NameSet::default();
-            assert_eq!(free_name("photo 2.jpg", EntryKind::File, &none).as_deref(), Some("photo 3.jpg"));
-            let some = taken(&["photo 3.jpg"]);
-            assert_eq!(free_name("photo 2.jpg", EntryKind::File, &some).as_deref(), Some("photo 4.jpg"));
+            assert_eq!(free_name("photo (2).jpg", EntryKind::File, &none).as_deref(), Some("photo (3).jpg"));
+            let some = taken(&["photo (3).jpg"]);
+            assert_eq!(free_name("photo (2).jpg", EntryKind::File, &some).as_deref(), Some("photo (4).jpg"));
         }
 
         #[test]
         fn free_name_numbers_a_folder_and_a_dot_file() {
             let none = NameSet::default();
-            assert_eq!(free_name("docs", EntryKind::Folder, &none).as_deref(), Some("docs 2"));
-            assert_eq!(free_name("my.photos", EntryKind::Folder, &none).as_deref(), Some("my.photos 2"));
-            assert_eq!(free_name(".profile", EntryKind::File, &none).as_deref(), Some(".profile 2"));
+            assert_eq!(free_name("docs", EntryKind::Folder, &none).as_deref(), Some("docs (2)"));
+            assert_eq!(free_name("my.photos", EntryKind::Folder, &none).as_deref(), Some("my.photos (2)"));
+            assert_eq!(free_name(".profile", EntryKind::File, &none).as_deref(), Some(".profile (2)"));
         }
     }
 }

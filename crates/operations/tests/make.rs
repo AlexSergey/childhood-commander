@@ -115,11 +115,12 @@ mod negative {
     fn make_folder_asks_again_on_a_taken_name() {
         let sandbox = sandbox(&[]);
         let meanwhile = sandbox.home("new");
-        let questions = Meanwhile::new(vec![name("new"), name("new 2")], 0, move || fs::create_dir(meanwhile).unwrap());
+        let questions =
+            Meanwhile::new(vec![name("new"), name("new (2)")], 0, move || fs::create_dir(meanwhile).unwrap());
 
         let ran = run(&sandbox.executor(fakes(&sandbox).0), &make_folder(&sandbox, "", "New folder"), &questions);
 
-        assert_eq!(ran.result.unwrap().land_on, Some("new 2".into()));
+        assert_eq!(ran.result.unwrap().land_on, Some("new (2)".into()));
         let asked = questions.questions();
         assert_eq!(asked.len(), 2);
         let problem = under_name(NameProblem::Taken.text("new"));
@@ -128,7 +129,7 @@ mod negative {
             asked[1],
             asked_again(NamePurpose::NewFolder, "new", EntryKind::Folder, names(&[".Trash", "new"]), problem)
         );
-        assert!(sandbox.home("new 2").is_dir());
+        assert!(sandbox.home("new (2)").is_dir());
     }
 
     #[test]

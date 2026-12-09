@@ -286,9 +286,9 @@ mod tests {
         #[test]
         fn no_number_left_fails() {
             let resolution =
-                renaming(OsStr::new("a 9999.txt"), FoundKind::File, &taken(&[]), Path::new("/d/a 9999.txt"));
+                renaming(OsStr::new("a (9999).txt"), FoundKind::File, &taken(&[]), Path::new("/d/a (9999).txt"));
 
-            assert_eq!(resolution, Resolution::Fail(said(REPORT_FAILED_NO_FREE_NAME, Path::new("/d/a 9999.txt"))));
+            assert_eq!(resolution, Resolution::Fail(said(REPORT_FAILED_NO_FREE_NAME, Path::new("/d/a (9999).txt"))));
         }
     }
 
@@ -303,9 +303,9 @@ mod tests {
         #[test]
         fn the_exact_name_is_numbered() {
             let resolution =
-                renaming(OsStr::new("a.txt"), FoundKind::File, &taken(&["a.txt", "a 2.txt"]), Path::new("/d/a.txt"));
+                renaming(OsStr::new("a.txt"), FoundKind::File, &taken(&["a.txt", "a (2).txt"]), Path::new("/d/a.txt"));
 
-            assert_eq!(resolution, Resolution::RenameExisting(OsString::from("a 3.txt")));
+            assert_eq!(resolution, Resolution::RenameExisting(OsString::from("a (3).txt")));
         }
     }
 }

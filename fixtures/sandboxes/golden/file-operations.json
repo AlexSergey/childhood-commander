@@ -9564,7 +9564,7 @@
                   "extension": null
                 },
                 {
-                  "name": "a 2.txt",
+                  "name": "a (2).txt",
                   "kind": "file",
                   "size": 3,
                   "modified": 1700000000,
@@ -10100,7 +10100,7 @@
                   "extension": null
                 },
                 {
-                  "name": "a 2.txt",
+                  "name": "a (2).txt",
                   "kind": "file",
                   "size": 3,
                   "modified": 1700000000,
