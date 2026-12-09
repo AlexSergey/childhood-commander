@@ -271,7 +271,8 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   command. One command never reaches the core: `OpenSettings` (`⌘,`) opens the settings screen, which is the UI's own
   state.
 - Every command is listed in `app/tauri/build.rs` (`COMMANDS`) and granted in `app/tauri/capabilities/default.json`;
-  the one other permission is Tauri's own `core:window:allow-start-dragging`, for the window's drag region; nothing
+  the two other permissions are Tauri's own `core:window:allow-start-dragging` and
+  `core:window:allow-internal-toggle-maximize`, for the window's drag region (a drag; a double-click zooms); nothing
   else is granted: no network, no shell, no file system. `app/tauri/tests/config.rs` fails when the handler,
   the manifest, the capability and the UI's `COMMANDS` differ, and when a command's parameters (in camelCase) and
   the arguments the UI's `ipc/index.ts` sends differ.
@@ -394,7 +395,8 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
   and compares the commands they send.
 - **The window** is one 1200 × 760 window, at least 900 × 600, with an overlay title bar (`titleBarStyle: Overlay`,
   the title hidden, the traffic lights at 16, 18): the kit draws a 40 px title strip marked `data-tauri-drag-region`,
-  which drags the window, with the app's name in the middle and the settings button at the right.
+  which drags the window and zooms it on a double-click (to the screen's visible area, never full screen), with the
+  app's name in the middle and the settings button at the right.
 - **The kit contract** (`kit/contract.ts`) holds, besides the panels and the module views, the `Frame`'s `settings` slot
   and `settingsButton` (the gear, a toggle shown pressed while the settings are open) and the `SettingsScreen`. The
   screen is a full-window section opened by the gear or `⌘,` (both do nothing while the settings are not loaded): the

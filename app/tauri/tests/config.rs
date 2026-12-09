@@ -231,12 +231,12 @@ mod negative {
     }
 
     #[test]
-    fn the_capability_grants_only_the_drag_permission() {
+    fn the_capability_grants_only_the_drag_permissions() {
         let permissions = permissions();
 
         let foreign: Vec<_> = permissions.iter().filter(|id| !id.starts_with("allow-") || id.contains(':')).collect();
 
-        assert_eq!(foreign, ["core:window:allow-start-dragging"]);
+        assert_eq!(foreign, ["core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]);
     }
 
     #[test]
