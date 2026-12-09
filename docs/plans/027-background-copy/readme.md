@@ -7,7 +7,8 @@ sandbox, e2e, app, ui, docs
 
 A copy or a move can run in the background, started so from its confirmation — which now lists what will be copied,
 its size and the free space — or sent there from its progress; the background operations show in a strip at the
-bottom of the window, expandable and stoppable, three running at once and up to ten in all. The design: [`00-design.md`](./00-design.md).
+bottom of the window, expandable and stoppable, three running at once and up to ten in all. The design:
+[`00-design.md`](./00-design.md).
 
 ## Plans
 
