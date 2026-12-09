@@ -72,7 +72,7 @@ const search = (page: Page): Locator => page.getByRole('searchbox', { name: 'Sea
 const openSettings = async (page: Page): Promise<void> => {
   await gear(page).click();
   await expect(settings(page)).toBeVisible();
-  await expect(search(page)).toBeFocused();
+  await expect(page.locator('.mk-settings-nav [aria-current="page"]')).toBeFocused();
 };
 
 const openDemoSection = async (page: Page): Promise<void> => {
@@ -197,6 +197,7 @@ test.describe('positive cases', () => {
     await openBrowse(page);
 
     await openSettings(page);
+    await search(page).focus();
 
     const ring = await shadowsOf(search(page), '');
     expect(ring.some((shadow) => shadow.spread === 4)).toBe(true);
@@ -353,6 +354,10 @@ test.describe('positive cases', () => {
     await openBrowse(page, {}, { snapshot: longNames() });
     const rows = left(page).getByRole('option');
     await expect(rows).toHaveCount(LONG_NAMES.length + 1);
+    // The Extension column shows the extension: the name leaves it out until that column gives way.
+    await expect(rows.locator('.mk-entry-tail').first()).toBeHidden();
+    await page.setViewportSize({ height: 760, width: 900 });
+    await expect(left(page).locator('.mk-columns .mk-cell-ext')).toBeHidden();
 
     for (const row of await rows.filter({ has: page.locator('.mk-entry-tail') }).all()) {
       const name = await row.locator('.mk-entry-name').boundingBox();

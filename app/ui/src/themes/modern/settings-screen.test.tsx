@@ -148,6 +148,7 @@ describe('SettingsScreen', () => {
   describe('negative cases', () => {
     it('Enter with no match changes nothing', () => {
       const spies = show({ page: null, query: 'xyz', sections: [] });
+      searchbox().focus();
       fireEvent.keyDown(searchbox(), { key: 'Enter' });
 
       expect(searchbox()).toHaveFocus();
@@ -245,10 +246,11 @@ describe('SettingsScreen', () => {
   });
 
   describe('positive cases', () => {
-    it('the search field has the focus on open', () => {
+    it('the current section has the focus on open, not the search field', () => {
       show();
 
-      expect(searchbox()).toHaveFocus();
+      expect(sectionButton('General')).toHaveFocus();
+      expect(searchbox()).not.toHaveFocus();
     });
 
     it('the current section is marked aria-current and no other', () => {
@@ -383,7 +385,7 @@ describe('SettingsScreen', () => {
       before.focus();
       const { unmount } = show();
 
-      expect(searchbox()).toHaveFocus();
+      expect(sectionButton('General')).toHaveFocus();
 
       unmount();
 

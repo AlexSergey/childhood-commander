@@ -22,13 +22,19 @@ const region = (page: Page): Locator => page.getByRole('region', { name: 'Settin
 const search = (page: Page): Locator => page.getByRole('searchbox', { name: 'Search settings' });
 const sections = (page: Page): Locator =>
   page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button');
+const currentSection = (page: Page): Locator => sections(page).and(page.locator('[aria-current="page"]'));
 const rows = (page: Page): Locator => region(page).locator('[data-setting]');
 const panel = (page: Page, name: 'Left panel' | 'Right panel'): Locator => page.getByRole('region', { name });
 
 const openSettings = async (page: Page): Promise<void> => {
   await gear(page).click();
   await expect(region(page)).toBeVisible();
-  await expect(search(page)).toBeFocused();
+  await expect(currentSection(page)).toBeFocused();
+};
+
+const typeInSearch = async (page: Page, text: string): Promise<void> => {
+  await search(page).focus();
+  await page.keyboard.type(text);
 };
 
 const openDemoSection = async (page: Page): Promise<void> => {
@@ -60,7 +66,7 @@ test.describe('negative cases', () => {
     await openBrowse(page, ANSWERS);
     await openSettings(page);
 
-    await page.keyboard.type('xyz');
+    await typeInSearch(page, 'xyz');
 
     await expect(sections(page)).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Nothing matches “xyz”' })).toBeVisible();
@@ -77,7 +83,7 @@ test.describe('negative cases', () => {
   test('Escape in a non-empty search clears it and the settings stay open', async ({ page }) => {
     await openBrowse(page, ANSWERS);
     await openSettings(page);
-    await page.keyboard.type('lang');
+    await typeInSearch(page, 'lang');
     await expect(sections(page)).toHaveCount(1);
 
     await page.keyboard.press('Escape');
@@ -137,7 +143,7 @@ test.describe('negative cases', () => {
     const before = await commandNames(page);
 
     await openSettings(page);
-    await page.keyboard.type('lang');
+    await typeInSearch(page, 'lang');
     await settled(page);
 
     expect(await commandNames(page)).toEqual(before);
@@ -145,7 +151,7 @@ test.describe('negative cases', () => {
 });
 
 test.describe('positive cases', () => {
-  test('the gear opens the settings with the search focused', async ({ page }) => {
+  test('the gear opens the settings with the current section focused', async ({ page }) => {
     await openBrowse(page, ANSWERS);
 
     await openSettings(page);
@@ -160,7 +166,7 @@ test.describe('positive cases', () => {
     await page.keyboard.press('Meta+Comma');
 
     await expect(region(page)).toBeVisible();
-    await expect(search(page)).toBeFocused();
+    await expect(currentSection(page)).toBeFocused();
   });
 
   test('opened by ⌘,, Escape with an empty search closes them and the panels have the keys again', async ({ page }) => {
@@ -313,7 +319,7 @@ test.describe('positive cases', () => {
     await openBrowse(page, ANSWERS);
     await openSettings(page);
 
-    await page.keyboard.type('LANG');
+    await typeInSearch(page, 'LANG');
 
     await expect(sections(page)).toHaveCount(1);
     await expect(sections(page)).toContainText('General');
@@ -351,7 +357,7 @@ test.describe('positive cases', () => {
   test('clearing the search brings every section back', async ({ page }) => {
     await openBrowse(page, ANSWERS);
     await openSettings(page);
-    await page.keyboard.type('lang');
+    await typeInSearch(page, 'lang');
     await expect(sections(page)).toHaveCount(1);
 
     await page.getByRole('button', { name: 'Clear the search' }).click();
@@ -431,7 +437,7 @@ test.describe('positive cases', () => {
     await openBrowse(page, ANSWERS);
     await openSettings(page);
 
-    await page.keyboard.type('lang');
+    await typeInSearch(page, 'lang');
     await expect(region(page).locator('mark').first()).toBeVisible();
 
     await expect(page).toHaveScreenshot(['modern', 'settings-search.png']);

@@ -292,11 +292,14 @@
   }
 }
 
+/* A double-click opens an entry: it never selects the name's text, which would read as an edit. */
 [data-theme='modern'] .mk-list {
   position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 /* The rows' table lines and every other row's stripe: drawn on the sizer, so they scroll with the rows and keep their
@@ -375,7 +378,9 @@
   text-overflow: ellipsis;
 }
 
+/* The extension has its own column: the name shows it only when that column gives way. */
 [data-theme='modern'] .mk-entry-tail {
+  display: none;
   flex: none;
   white-space: pre;
 
@@ -444,6 +449,10 @@
 
   [data-theme='modern'] .mk-cell-ext {
     display: none;
+  }
+
+  [data-theme='modern'] .mk-entry-tail {
+    display: inline;
   }
 }
 

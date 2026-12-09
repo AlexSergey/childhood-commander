@@ -223,7 +223,9 @@ impl Zones for LocalZones { .. }
   `show_rows(panel, first, count)`. Every parameter is one word, so the deferred
   argument-name test is still not due.
 - The capability grants one permission of Tauri's own besides the commands: `core:window:allow-start-dragging` (the
-  drag region). `tests/config.rs` allows exactly that one.
+  drag region). `tests/config.rs` allows exactly that one. Since 2026-12-09 also
+  `core:window:allow-internal-toggle-maximize`: a double-click on the title strip zooms the window to the screen's
+  visible area, never full screen (the user, 2026-12-09).
 - `tauri.conf.json` and `tauri.dev.conf.json`: `"titleBarStyle": "Overlay"`, `"hiddenTitle": true`,
   `"trafficLightPosition": { "x": 16, "y": 18 }`; the size stays 1200 × 760, minimum 900 × 600. No transparency,
   no private API.
@@ -354,5 +356,7 @@ The user's answers of 2026-12-04 (the recommended ones, and one addition on plan
 13. A selected entry is marked by a 2 px amber bar at the row's start and amber text, apart from the cursor's tint
     and edge.
 14. The columns hide by the panel's width: Extension under 520 px, Date under 360 px, Size under 240 px; Name always.
+    While the Extension column shows, the name leaves its extension out; it shows it again when that column gives
+    way. A double-click opens an entry and never selects the name's text (the user, 2026-12-09).
 15. The settings sheet does not show the settings file's state (broken, newer version, unreadable) in this plan; a
     refused update says why through the notice.

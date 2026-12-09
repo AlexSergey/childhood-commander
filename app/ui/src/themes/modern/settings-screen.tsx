@@ -27,7 +27,8 @@ export function SettingsScreen({ model }: SettingsScreenProps): ReactElement {
 
   useEffect(() => {
     const before = document.activeElement;
-    focusSearch(rootRef.current);
+    // The current section takes the focus, not the search: an open screen shows no cursor in an empty field.
+    rootRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
 
     return (): void => {
       if (before instanceof HTMLElement) {

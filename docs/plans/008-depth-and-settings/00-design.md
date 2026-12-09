@@ -116,7 +116,8 @@ takes the panels' grid area; the action bar keeps its row, `inert` and hidden, s
 while the settings are open (the pre-flight of the plan).
 
 **Opening and closing.** The gear and `⌘,` open it (the keymap is paused while it is open, as today); each opening
-starts on the first section with an empty search, and the focus goes to the search field. It closes by its Back
+starts on the first section with an empty search, and the focus goes to the current section's button, not the search
+field (the user, 2026-12-09: an open screen shows no cursor in an empty field). It closes by its Back
 button ("Back to the panels", at the top of its sidebar), by the gear pressed again, and by `Escape` when the search
 is empty; the focus then goes back to what had it before the screen opened: the panel's list when it was opened by
 `⌘,`, the gear when it was opened by a click on the gear (agent's call 23).
