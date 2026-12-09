@@ -200,7 +200,7 @@ core text yet, so plan 005 adds its key to `crates/core/locales/en.json` and rep
 ### Left for later
 
 - The `question-*` screenshots are offered to the user as the next mockups; `docs/mockups/0.2.0/confirm*.png` stay
-  until the user approves.
+  until the user approves; on 2026-12-09 the user looked at the mockups and kept them as they are for now.
 - Open items: the agent's calls of the design and the plans wait for the user's confirm; the review minors parked in
   each plan's conclusions, none a breach. No hack, known issue or deferred item was added; the next due deferred rows
   are plan 005's (exact names for non-UTF-8 entries, the operation's outcome in the UI).
