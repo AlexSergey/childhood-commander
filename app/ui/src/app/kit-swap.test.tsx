@@ -646,7 +646,7 @@ describe('the kits together', () => {
           protectedQuestion('read-only'),
           'dialog',
           (dialog): void => {
-            fireEvent.click(within(dialog).getByRole('button', { name: /^Skip/u }));
+            fireEvent.click(within(dialog).getByRole('button', { name: /^No/u }));
           },
           { answer: 'skip', forAll: false, id: 1, values: [] },
         ],

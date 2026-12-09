@@ -19,6 +19,7 @@ const names: readonly IconName[] = [
   'folder',
   'gear',
   'link',
+  'lock',
   'minus',
   'parent',
   'search',

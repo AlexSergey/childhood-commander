@@ -910,6 +910,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [],
@@ -1115,6 +1116,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "cancel",
                 "forAll": null,
                 "fields": [],
@@ -1317,6 +1319,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [],
@@ -1422,6 +1425,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "cancel",
                 "forAll": null,
                 "fields": [],
@@ -1758,6 +1762,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -1955,6 +1960,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "skip",
                 "forAll": null,
                 "fields": [],
@@ -2320,6 +2326,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -2517,6 +2524,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "skip",
                 "forAll": {
                   "label": {
@@ -2899,6 +2907,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -3096,6 +3105,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "skip",
                 "forAll": null,
                 "fields": [],
@@ -3457,6 +3467,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -3550,7 +3561,7 @@
                   "why": "locked"
                 },
                 "title": {
-                  "key": "core.question.protected.title",
+                  "key": "core.question.protected.locked.title",
                   "args": {
                     "name": {
                       "kind": "text",
@@ -3559,7 +3570,7 @@
                   }
                 },
                 "message": {
-                  "key": "core.question.protected.why.locked",
+                  "key": "core.question.protected.locked.message",
                   "args": {}
                 },
                 "danger": null,
@@ -3567,11 +3578,11 @@
                   {
                     "key": "replace",
                     "label": {
-                      "key": "core.answer.replace.label",
+                      "key": "core.question.protected.yes.label",
                       "args": {}
                     },
                     "letter": {
-                      "key": "core.answer.replace.key",
+                      "key": "core.question.protected.yes.key",
                       "args": {}
                     },
                     "tone": "danger"
@@ -3579,11 +3590,11 @@
                   {
                     "key": "skip",
                     "label": {
-                      "key": "core.answer.skip.label",
+                      "key": "core.question.protected.no.label",
                       "args": {}
                     },
                     "letter": {
-                      "key": "core.answer.skip.key",
+                      "key": "core.question.protected.no.key",
                       "args": {}
                     },
                     "tone": "normal"
@@ -3598,6 +3609,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "close-only",
                 "default": "skip",
                 "forAll": null,
                 "fields": [],
@@ -4256,6 +4268,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -4453,6 +4466,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "skip",
                 "forAll": null,
                 "fields": [],
@@ -5003,6 +5017,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -5200,6 +5215,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "skip",
                 "forAll": null,
                 "fields": [],
@@ -5902,6 +5918,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -6125,6 +6142,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -6340,6 +6358,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -6583,6 +6602,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -6917,6 +6937,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -7286,6 +7307,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -7655,6 +7677,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -7812,6 +7835,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -8114,6 +8138,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -8415,6 +8440,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -8767,6 +8793,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -8964,6 +8991,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "skip",
                 "forAll": null,
                 "fields": [],
@@ -9296,6 +9324,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -9493,6 +9522,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "skip",
                 "forAll": null,
                 "fields": [],
@@ -9833,6 +9863,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -10030,6 +10061,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "skip",
                 "forAll": null,
                 "fields": [],
@@ -10370,6 +10402,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -10579,6 +10612,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "skip",
                 "forAll": null,
                 "fields": [],
@@ -10893,6 +10927,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -11207,6 +11242,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [],
@@ -11458,6 +11494,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [],
@@ -11563,6 +11600,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "cancel",
                 "forAll": null,
                 "fields": [],
@@ -11898,6 +11936,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -12283,6 +12322,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -12693,6 +12733,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -12786,7 +12827,7 @@
                   "why": "locked"
                 },
                 "title": {
-                  "key": "core.question.protected.title",
+                  "key": "core.question.protected.locked.title",
                   "args": {
                     "name": {
                       "kind": "text",
@@ -12795,7 +12836,7 @@
                   }
                 },
                 "message": {
-                  "key": "core.question.protected.why.locked",
+                  "key": "core.question.protected.locked.message",
                   "args": {}
                 },
                 "danger": null,
@@ -12803,11 +12844,11 @@
                   {
                     "key": "replace",
                     "label": {
-                      "key": "core.answer.replace.label",
+                      "key": "core.question.protected.yes.label",
                       "args": {}
                     },
                     "letter": {
-                      "key": "core.answer.replace.key",
+                      "key": "core.question.protected.yes.key",
                       "args": {}
                     },
                     "tone": "danger"
@@ -12815,11 +12856,11 @@
                   {
                     "key": "skip",
                     "label": {
-                      "key": "core.answer.skip.label",
+                      "key": "core.question.protected.no.label",
                       "args": {}
                     },
                     "letter": {
-                      "key": "core.answer.skip.key",
+                      "key": "core.question.protected.no.key",
                       "args": {}
                     },
                     "tone": "normal"
@@ -12834,6 +12875,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "close-only",
                 "default": "skip",
                 "forAll": null,
                 "fields": [],
@@ -12968,6 +13010,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "skip",
                 "forAll": null,
                 "fields": [],
@@ -13230,6 +13273,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "cancel",
                 "forAll": null,
                 "fields": [],
@@ -13471,6 +13515,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [

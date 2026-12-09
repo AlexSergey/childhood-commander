@@ -89,7 +89,8 @@ export const titles = {
   nameNewFolder: 'New folder',
   nameRename: 'Rename',
   noTrash: 'The Trash cannot take 2 items',
-  protected: '“notes.txt” is protected',
+  protectedLocked: '“notes.txt” is locked. Replace it anyway?',
+  protectedReadOnly: '“notes.txt” is read-only. Replace it anyway?',
   trash: 'Move 2 items to the Trash?',
   trashMany: 'Move 42 items to the Trash?',
 } as const;

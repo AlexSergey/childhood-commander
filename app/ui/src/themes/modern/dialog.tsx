@@ -3,13 +3,23 @@ import { type ReactElement, useEffect, useId, useRef } from 'react';
 import type { DialogProps } from '../../kit';
 
 import { useI18n } from '../../i18n';
-import { Icon } from './icons';
+import { Icon, type IconName } from './icons';
 
 /**
  * A modal `<dialog>` labelled by its title; `Escape` closes it unless `onKeyDown` handled it. With a `role`, a
- * description and `busy` it draws a question; without them it is the plain dialog of a module view.
+ * description and `busy` it draws a question; without them it is the plain dialog of a module view. An `icon` is
+ * drawn at the start of the title.
  */
-export function Dialog({ busy, children, describedBy, onClose, onKeyDown, role, title }: DialogProps): ReactElement {
+export function Dialog({
+  busy,
+  children,
+  describedBy,
+  icon,
+  onClose,
+  onKeyDown,
+  role,
+  title,
+}: DialogProps & { readonly icon?: IconName }): ReactElement {
   const { t } = useI18n();
   const titleId = useId();
   const ref = useRef<HTMLDialogElement>(null);
@@ -60,7 +70,8 @@ export function Dialog({ busy, children, describedBy, onClose, onKeyDown, role, 
       >
         <Icon name="close" />
       </button>
-      <h2 className="mk-dialog-title" id={titleId}>
+      <h2 className="mk-dialog-title" data-icon={icon === undefined ? undefined : ''} id={titleId}>
+        {icon === undefined ? null : <Icon name={icon} />}
         {title}
       </h2>
       {children}

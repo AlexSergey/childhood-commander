@@ -7,6 +7,10 @@ modules, testing, sandbox, e2e, app, ui, docs
 steps found, as ruled (the size line and "and N more" from the core, the stem's range sent by the core, `ForAll`,
 plan 02 cut so its queue is never dead code); the contracts the build changed, as its reviews ruled (04/03).
 
+**Updated:** 2026-12-09 — the protected question's new form (the user, 2026-12-09): "Replace it anyway?" with
+"Yes, replace" and "No", its Cancel offered but drawn as no button (`CancelShown`), a lock before a locked item's
+title; see "Decisions", 9.
+
 ## Intent
 
 The user's task (translated): "Draft plan 006: pop-ups, for example when a file already exists, or when we ask on
@@ -235,7 +239,11 @@ pub struct QuestionParts {
     pub body: QuestionBody, pub title: Text, pub message: Option<Text>,
     /// The danger said in words (a permanent delete: "This cannot be undone."); `None` for no danger.
     pub danger: Option<Text>,
-    pub answers: Vec<Answer>, pub default: AnswerKey,
+    pub answers: Vec<Answer>,
+    /// How Cancel, always among the answers, is shown: `Button`, or `CloseOnly` (no button; Escape and the dialog's
+    /// close button answer it). Added on 2026-12-09.
+    pub cancel: CancelShown,
+    pub default: AnswerKey,
     /// The "for all" check box with its letter, when offered.
     pub for_all: Option<ForAll>,
     pub fields: Vec<Field>,
@@ -258,17 +266,21 @@ pub enum QuestionError {
 #[serde(rename_all = "camelCase")]
 pub struct QuestionView {
     pub id: QuestionId, pub body: QuestionBody, pub title: Text, pub message: Option<Text>, pub danger: Option<Text>,
-    pub answers: Vec<Answer>, pub default: AnswerKey, pub for_all: Option<ForAll>, pub fields: Vec<FieldView>,
-    pub problems: Vec<FieldProblem>,
+    pub answers: Vec<Answer>, pub cancel: CancelShown, pub default: AnswerKey, pub for_all: Option<ForAll>,
+    pub fields: Vec<FieldView>, pub problems: Vec<FieldProblem>,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)] #[serde(rename_all = "kebab-case")]
+pub enum CancelShown { Button, CloseOnly }
 ```
 
 `ItemFacts`, `Newer` and `Why` are in `conflict.rs` and `run_policies.rs` (below). The core's builders make every
 question the operations ask, so their wording lives in one place, each tested for its invariants. A builder makes
 its parts and calls `Question::built`, so it never fails and never unwraps; `every_builder_makes_a_valid_question`
 runs `new`'s checks on every builder. The delete's and the transfer's `message` is `core.question.size` (argument
-`size`) when the size is known, their `more` the names left out; the protected question's `message` is
-`core.question.protected.why.<why>`, so the UI shows texts and never maps a fact to a key:
+`size`) when the size is known, their `more` the names left out; the protected question's title and `message` are
+`core.question.protected.<why>.title|message` (until 2026-12-09 one title and `core.question.protected.why.<why>`),
+so the UI shows texts and never maps a fact to a key:
 
 ```rust
 pub fn delete_question(mode: DeleteMode, count: u64, size: Option<ByteSize>, names: Vec<String>) -> Question;
@@ -289,10 +301,11 @@ pub fn form_question(title: Text, message: Option<Text>, fields: Vec<Field>, con
 | Copy / Move / Drop     | Copy (C) or Move (M), Cancel                                                                     | Confirm   | normal                                    |
 | Conflict               | the offered of Replace (R), Keep both (K), Rename the existing (E), Replace if older (O), Replace if the size differs (Z), Resume (U), Skip (S); Cancel | Skip | Replace and its kin danger |
 | Error                  | Retry (R), Skip (S), Skip all (A) when `for_all`, Cancel                                          | Retry     | normal                                    |
-| Protected              | Replace (R) unless `NotOwner`, Skip (S), Cancel                                                   | Skip      | Replace danger                            |
+| Protected              | locked or read-only: Yes, replace (Y), No (N), Cancel close-only; `NotOwner`: Skip (S), Cancel     | Skip      | Yes, replace danger                       |
 | Form                   | the module's confirm (Enter), Cancel                                                             | Confirm   | normal                                    |
 
-Escape is always Cancel. "For all" is a check box under the answers, its letter `A` (`core.question.for-all.key`,
+Escape is always Cancel, and so is the dialog's close button; a question whose `cancel` is `CloseOnly` (the locked or
+read-only item, since 2026-12-09) draws no Cancel button, every other one does. "For all" is a check box under the answers, its letter `A` (`core.question.for-all.key`,
 sent as `ForAll.letter`);
 on an error the same reach is the answer Skip all. A test checks, for every builder and every shipped locale, that
 the letters of one question differ and that each is one character.
@@ -647,7 +660,8 @@ export type QuestionBodyModel =   // the size is in the question's `message`; `m
   | { readonly kind: 'transfer'; readonly names: readonly string[]; readonly more: null | string }
   | { readonly kind: 'conflict'; readonly existing: ItemModel; readonly incoming: ItemModel }
   | { readonly kind: 'error'; readonly item: string; readonly reason: string }
-  | { readonly kind: 'protected'; readonly item: string }          // why: the question's `message`
+  | { readonly kind: 'protected'; readonly item: string; readonly why: Why }  // the reason: the question's `message`;
+                                                                  // `why` picks a locked item's lock (2026-12-09)
   | { readonly kind: 'form' };
 export type ItemModel = { readonly kind: EntryKind; readonly name: string; readonly size: string;
                           readonly modified: string; readonly newer: boolean };
@@ -736,7 +750,8 @@ export function nextFocus(count: number, current: number, back: boolean): number
   `core.question.drop-copy.title`, `core.question.drop-move.title` (each with `count`), `core.question.size` ("{size} in
   all"), `core.question.more-names` ("and {count} more"); `core.question.conflict.title` ("“{name}” already exists"),
   `core.question.error.title` ("“{name}” could not be done"), `core.question.protected.title`, and
-  `core.question.protected.why.locked|read-only|not-owner`; `core.field.problem.empty|slash|dot-name|too-long|taken`;
+  `core.question.protected.why.locked|read-only|not-owner` (since 2026-12-09
+  `core.question.protected.locked|read-only|not-owner.title|message` and `core.question.protected.yes|no.label|key`); `core.field.problem.empty|slash|dot-name|too-long|taken`;
   `core.report.skipped.not-older|date-unknown|same-size|size-unknown|not-resumable|kind-differs`;
   `core.error.unknown-question`, `core.error.bad-answer`, `core.error.invalid-fields`;
   `core.setting.section.confirmations.title|description`;
@@ -985,6 +1000,28 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
    are always asked and cannot be turned off.
 8. **A `Form` view with typed fields** (text, choice, secret, check box), validated by the core and answered as data,
    for every later dialog that asks for values.
+
+The user, 2026-12-09, while checking sandbox case 33 (the question "“notes.txt” is protected / It is locked." with
+Replace, Skip and Cancel was unclear):
+
+9. **The protected question asks "Replace it anyway?"** in this form:
+
+   ```
+   🔒 “notes.txt” is locked. Replace it anyway?
+
+   The item is locked against changes. Replacing it removes the old item with its lock.
+   /Users/me/notes.txt
+
+               [ Yes, replace ]  [ No ]
+   ☐ Do the same for the remaining items
+   ```
+
+   A read-only item: "“{name}” is read-only. Replace it anyway?", "The item is read-only. Replacing it removes the old
+   read-only item." "Yes, replace" is Replace (a danger, letter Y), "No" is Skip (the default, letter N: only this
+   item, the run goes on); their texts are the question's own (`core.question.protected.yes|no.label|key`), so the
+   conflict's Replace and Skip keep their words. Cancel stays offered (`NoCancel` holds) but is drawn as no button
+   (`CancelShown::CloseOnly`): Escape and the dialog's close button stop the whole operation. A locked item's title
+   starts with a lock. Another user's item keeps Skip and a Cancel button, titled "“{name}” belongs to another user".
 
 ## Agent's calls (to check)
 

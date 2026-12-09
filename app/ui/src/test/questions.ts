@@ -65,6 +65,7 @@ export const QUESTION_SIZE = 2_048_000;
 const sizeLine = said('core.question.size', { size: { kind: 'size', value: QUESTION_SIZE } });
 
 const base = {
+  cancel: 'button',
   danger: null,
   fields: [],
   forAll: null,
@@ -268,16 +269,35 @@ export const errorQuestion = (forAll: boolean, id = 1): QuestionView => ({
   title: said('core.question.error.title', { name: { kind: 'text', value: 'notes.txt' } }),
 });
 
-/** A protected item: Replace unless another user's, Skip, Cancel; the default Skip; the reason in the message. */
+// A locked or read-only item's answers: "Yes, replace" (a danger), "No" (Skip), then Cancel, drawn as no button.
+const yesOrNo: Answer[] = [
+  {
+    key: 'replace',
+    label: said('core.question.protected.yes.label'),
+    letter: said('core.question.protected.yes.key'),
+    tone: 'danger',
+  },
+  {
+    key: 'skip',
+    label: said('core.question.protected.no.label'),
+    letter: said('core.question.protected.no.key'),
+    tone: 'normal',
+  },
+  cancel,
+];
+
+/** A protected item: a locked or read-only one "Yes, replace" and "No" with Cancel close-only, another user's Skip and
+ * a Cancel button; the default Skip; the reason in the message. */
 export const protectedQuestion = (why: Why, id = 1): QuestionView => ({
   ...base,
-  answers: runAnswers(why === 'not-owner' ? ['skip'] : ['replace', 'skip']),
+  answers: why === 'not-owner' ? runAnswers(['skip']) : yesOrNo,
   body: { item: '/Users/me/notes.txt', kind: 'protected', why },
+  cancel: why === 'not-owner' ? 'button' : 'close-only',
   default: 'skip',
   forAll: runForAll,
   id,
-  message: said(`core.question.protected.why.${why}`),
-  title: said('core.question.protected.title', { name: { kind: 'text', value: 'notes.txt' } }),
+  message: said(`core.question.protected.${why}.message`),
+  title: said(`core.question.protected.${why}.title`, { name: { kind: 'text', value: 'notes.txt' } }),
 });
 
 /** The Trash cannot take the items: a permanent delete's names, `detail` as the message, the danger said, the default
@@ -421,10 +441,17 @@ export const questionDictionary: Dictionary = {
   'core.question.for-all.key': 'A',
   'core.question.for-all.label': 'Do the same for the remaining items',
   'core.question.more-names': 'and {count} more',
-  'core.question.protected.title': '“{name}” is protected',
-  'core.question.protected.why.locked': 'It is locked.',
-  'core.question.protected.why.not-owner': 'It belongs to another user.',
-  'core.question.protected.why.read-only': 'It is read-only.',
+  'core.question.protected.locked.message':
+    'The item is locked against changes. Replacing it removes the old item with its lock.',
+  'core.question.protected.locked.title': '“{name}” is locked. Replace it anyway?',
+  'core.question.protected.no.key': 'N',
+  'core.question.protected.no.label': 'No',
+  'core.question.protected.not-owner.message': "Another user's item is never changed; it can only be skipped.",
+  'core.question.protected.not-owner.title': '“{name}” belongs to another user',
+  'core.question.protected.read-only.message': 'The item is read-only. Replacing it removes the old read-only item.',
+  'core.question.protected.read-only.title': '“{name}” is read-only. Replace it anyway?',
+  'core.question.protected.yes.key': 'Y',
+  'core.question.protected.yes.label': 'Yes, replace',
   'core.question.size': '{size} in all',
   'core.question.transfer.conflicts.one': '{count} item already exists there; you will be asked about it',
   'core.question.transfer.conflicts.other': '{count} items already exist there; you will be asked about each',

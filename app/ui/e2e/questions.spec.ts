@@ -71,6 +71,26 @@ test.describe('negative cases', () => {
     }
   });
 
+  test('a locked item draws no Cancel button, and Escape still sends Cancel', async ({ page }) => {
+    const dialog = await openAsking(page, questions.protectedLocked, titles.protectedLocked, closing);
+
+    await expect(dialog.getByRole('button', { name: /^No/u })).toBeFocused();
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    await expect.poll(() => answersSent(page)).toHaveLength(1);
+    expect(await answersSent(page)).toMatchObject([{ answer: 'cancel', values: [] }]);
+  });
+
+  test("a locked item's close button sends Cancel", async ({ page }) => {
+    const dialog = await openAsking(page, questions.protectedLocked, titles.protectedLocked, closing);
+
+    await dialog.getByRole('button', { name: 'Close' }).click();
+
+    await expect.poll(() => answersSent(page)).toHaveLength(1);
+    expect(await answersSent(page)).toMatchObject([{ answer: 'cancel', values: [] }]);
+  });
+
   test('no panel key reaches the core while a question is shown', async ({ page }) => {
     await openAsking(page, questions.trash, titles.trash, closing);
     const before = await commandNames(page);
@@ -123,6 +143,29 @@ test.describe('positive cases', () => {
       expect(await answersSent(page)).toMatchObject([{ answer, forAll: false }]);
     });
   }
+
+  for (const [letter, answer] of [
+    ['Y', 'replace'],
+    ['N', 'skip'],
+  ] as const) {
+    test(`on a locked item the letter ${letter} sends ${answer}`, async ({ page }) => {
+      await openAsking(page, questions.protectedLocked, titles.protectedLocked, closing);
+
+      await page.keyboard.press(letter);
+
+      await expect.poll(() => answersSent(page)).toHaveLength(1);
+      expect(await answersSent(page)).toMatchObject([{ answer, forAll: false }]);
+    });
+  }
+
+  test('Enter on a locked item sends No', async ({ page }) => {
+    await openAsking(page, questions.protectedLocked, titles.protectedLocked, closing);
+
+    await page.keyboard.press('Enter');
+
+    await expect.poll(() => answersSent(page)).toHaveLength(1);
+    expect(await answersSent(page)).toMatchObject([{ answer: 'skip' }]);
+  });
 
   test('A toggles "for all" and the answer carries it', async ({ page }) => {
     const dialog = await openAsking(page, questions.conflict, titles.conflict, closing);

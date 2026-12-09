@@ -83,6 +83,23 @@ describe('Question (modern)', () => {
       expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
 
+    it('a locked or read-only item draws no Cancel button', () => {
+      for (const why of ['locked', 'read-only'] as const) {
+        const { unmount } = show(protectedQuestion(why));
+
+        expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+        expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['', 'Yes, replaceY', 'NoN']);
+        unmount();
+      }
+    });
+
+    it("another user's item keeps its Cancel button", () => {
+      show(protectedQuestion('not-owner'));
+
+      expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Yes, replace/u })).toBeNull();
+    });
+
     it('the buttons are disabled while pending', () => {
       show(trashQuestion(['a']), { pending: true });
 
@@ -220,6 +237,24 @@ describe('Question (modern)', () => {
       expect(name).toHaveAccessibleDescription('Skip');
     });
 
+    it('a read-only item has no lock before its title', () => {
+      show(protectedQuestion('read-only'));
+      const title = screen.getByRole('heading', { name: '“notes.txt” is read-only. Replace it anyway?' });
+
+      // eslint-disable-next-line testing-library/no-node-access -- an icon is a hidden svg with no role
+      expect(title.querySelector('svg')).toBeNull();
+    });
+
+    it('Escape and the close button cancel a question whose Cancel is close-only', () => {
+      const { actions } = show(protectedQuestion('locked'));
+
+      fireEvent.keyDown(screen.getByRole('button', { name: /^No/u }), { key: 'Escape' });
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+      expect(actions.answer).toHaveBeenNthCalledWith(1, 'cancel');
+      expect(actions.answer).toHaveBeenNthCalledWith(2, 'cancel');
+    });
+
     it('Escape calls cancel', () => {
       const { actions } = show(trashQuestion(['a']));
 
@@ -349,7 +384,22 @@ describe('Question (modern)', () => {
       show(protectedQuestion('read-only'));
 
       expect(screen.getByText('/Users/me/notes.txt')).toBeInTheDocument();
-      expect(screen.getByRole('dialog')).toHaveAccessibleDescription('It is read-only.');
+      expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+        'The item is read-only. Replacing it removes the old read-only item.',
+      );
+    });
+
+    it('a locked item asks with Yes and No, No the default, and a lock before its title', () => {
+      show(protectedQuestion('locked'));
+      const title = screen.getByRole('heading', { name: '“notes.txt” is locked. Replace it anyway?' });
+      const yes = screen.getByRole('button', { name: /^Yes, replace/u });
+      const no = screen.getByRole('button', { name: /^No/u });
+
+      // eslint-disable-next-line testing-library/no-node-access -- an icon is a hidden svg with no role
+      expect(title.querySelector('svg')).not.toBeNull();
+      expect(yes).toHaveAttribute('data-variant', 'danger');
+      expect(no).toHaveAttribute('data-default');
+      expect(no).toHaveFocus();
     });
   });
 });

@@ -89,8 +89,9 @@ pub use operation::{
 };
 pub use panel::{CursorAt, CursorMove, EntryView, ListingState, PanelView, RowWindow, Sort, SortDirection, SortKey};
 pub use question::{
-    FIRST_NAMES, Question, QuestionBody, QuestionError, QuestionParts, QuestionView, RefusedView, Transfer,
-    TransferFacts, conflicts_note, delete_question, no_trash_question, space_note, transfer_fields, transfer_question,
+    CancelShown, FIRST_NAMES, Question, QuestionBody, QuestionError, QuestionParts, QuestionView, RefusedView,
+    Transfer, TransferFacts, conflicts_note, delete_question, no_trash_question, space_note, transfer_fields,
+    transfer_question,
 };
 pub use questions::{Questions, Unanswered};
 pub use report::{operation_title, summary};

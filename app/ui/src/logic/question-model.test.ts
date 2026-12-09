@@ -95,15 +95,36 @@ describe('questionModel', () => {
 
     it("a protected item's reason is its message", () => {
       for (const [why, words] of [
-        ['locked', 'It is locked.'],
-        ['not-owner', 'It belongs to another user.'],
-        ['read-only', 'It is read-only.'],
+        ['locked', 'The item is locked against changes. Replacing it removes the old item with its lock.'],
+        ['not-owner', "Another user's item is never changed; it can only be skipped."],
+        ['read-only', 'The item is read-only. Replacing it removes the old read-only item.'],
       ] as const) {
         const model = modelOf(protectedQuestion(why));
 
         expect(model.message).toBe(words);
-        expect(model.body).toEqual({ item: '/Users/me/notes.txt', kind: 'protected' });
+        expect(model.body).toEqual({ item: '/Users/me/notes.txt', kind: 'protected', why });
       }
+    });
+
+    it('a Cancel shown close-only is no answer button', () => {
+      for (const why of ['locked', 'read-only'] as const) {
+        expect(modelOf(protectedQuestion(why)).answers.map((answer) => answer.key)).toEqual(['replace', 'skip']);
+      }
+    });
+
+    it("another user's item keeps its Cancel button and offers no Replace", () => {
+      expect(modelOf(protectedQuestion('not-owner')).answers.map((answer) => answer.key)).toEqual(['skip', 'cancel']);
+    });
+
+    it('Escape still cancels when Cancel is close-only', () => {
+      const actions = actionsOf();
+      const model = modelOf(protectedQuestion('locked'), {}, actions);
+
+      model.onKeyDown(new KeyboardEvent('keydown', { key: 'Escape' }));
+      model.cancel();
+
+      expect(actions.answer).toHaveBeenNthCalledWith(1, 'cancel');
+      expect(actions.answer).toHaveBeenNthCalledWith(2, 'cancel');
     });
 
     it('texts and letters are resolved', () => {
@@ -167,7 +188,9 @@ describe('questionModel', () => {
 
     it('the size line is the message', () => {
       expect(modelOf(trashQuestion(['a'])).message).toBe('2.05 MB in all');
-      expect(modelOf(protectedQuestion('locked')).message).toBe('It is locked.');
+      expect(modelOf(protectedQuestion('locked')).message).toBe(
+        'The item is locked against changes. Replacing it removes the old item with its lock.',
+      );
       expect(modelOf(conflictQuestion()).message).toBeNull();
     });
 
@@ -231,7 +254,11 @@ describe('questionModel', () => {
         kind: 'error',
         reason: 'You may not open that folder.',
       });
-      expect(modelOf(protectedQuestion('read-only')).body).toEqual({ item: '/Users/me/notes.txt', kind: 'protected' });
+      expect(modelOf(protectedQuestion('read-only')).body).toEqual({
+        item: '/Users/me/notes.txt',
+        kind: 'protected',
+        why: 'read-only',
+      });
     });
 
     it('an answer and cancel go through the actions', () => {

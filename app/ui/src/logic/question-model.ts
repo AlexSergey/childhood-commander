@@ -87,7 +87,7 @@ const bodyOf = (body: QuestionBody, i18n: Resolve): QuestionBodyModel => {
       return { kind: 'form' };
     }
     case 'protected': {
-      return { item: body.item, kind: 'protected' };
+      return { item: body.item, kind: 'protected', why: body.why };
     }
     case 'transfer': {
       return {
@@ -187,7 +187,8 @@ export const questionModel = (
   actions: QuestionActions,
   i18n: Resolve,
 ): QuestionModel => {
-  const answers = view.answers.map((answer): AnswerModel => ({
+  const drawn = view.answers.filter((answer) => answer.key !== 'cancel' || view.cancel === 'button');
+  const answers = drawn.map((answer): AnswerModel => ({
     choose: (): void => {
       actions.answer(answer.key);
     },

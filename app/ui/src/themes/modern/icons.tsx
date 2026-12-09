@@ -12,6 +12,7 @@ export type IconName =
   | 'folder'
   | 'gear'
   | 'link'
+  | 'lock'
   | 'minus'
   | 'parent'
   | 'search'
@@ -38,6 +39,13 @@ const shapes: Record<IconName, ReactElement> = {
     </>
   ),
   link: <path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 013.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 014.5 9l1-1" />,
+  lock: (
+    <>
+      <rect height="7" rx="1.5" width="10" x="3" y="7" />
+      <path d="M5.25 7V5a2.75 2.75 0 015.5 0v2" />
+      <circle cx="8" cy="10.5" r="0.5" />
+    </>
+  ),
   minus: <path d="M3.5 8h9" />,
   parent: <path d="M8 13.25v-9.5M4 7.5l4-4 4 4" />,
   search: (

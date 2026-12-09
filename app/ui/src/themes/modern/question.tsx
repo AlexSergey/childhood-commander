@@ -1,12 +1,12 @@
 import { type ReactElement, type RefObject, useEffect, useId, useRef } from 'react';
 
 import type { QuestionProps } from '../../kit';
-import type { AnswerModel } from '../../logic/models';
+import type { AnswerModel, QuestionBodyModel } from '../../logic/models';
 
 import { useI18n } from '../../i18n';
 import { nextFocus } from '../../kit';
 import { Dialog } from './dialog';
-import { Icon } from './icons';
+import { Icon, type IconName } from './icons';
 import { QuestionBody } from './question-body';
 import { QuestionFields } from './question-fields';
 
@@ -19,6 +19,10 @@ const variantOf = (answer: AnswerModel): 'danger' | 'primary' | 'secondary' => {
 
   return answer.default ? 'primary' : 'secondary';
 };
+
+// A locked item's question starts with a lock.
+const iconOf = (body: QuestionBodyModel): IconName | null =>
+  body.kind === 'protected' && body.why === 'locked' ? 'lock' : null;
 
 // Tab and Shift+Tab cycle through the dialog's enabled controls, its close button included.
 const trapTab = (event: KeyboardEvent, within: Element | null): void => {
@@ -45,6 +49,7 @@ export function Question({ question }: QuestionProps): ReactElement {
 
   useFocusAfterWait(question.pending, ref, lastFocusRef);
   const { danger, forAll, message, pending } = question;
+  const icon = iconOf(question.body);
   const described = [message === null ? null : messageId, danger === null ? null : dangerId].filter(
     (id) => id !== null,
   );
@@ -54,6 +59,7 @@ export function Question({ question }: QuestionProps): ReactElement {
       busy={pending}
       key={question.id}
       {...(described.length === 0 ? {} : { describedBy: described.join(' ') })}
+      {...(icon === null ? {} : { icon })}
       onClose={question.cancel}
       onKeyDown={(event) => {
         if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {

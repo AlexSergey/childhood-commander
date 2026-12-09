@@ -109,6 +109,16 @@ pub enum QuestionBody {
     Form,
 }
 
+/// How a question shows Cancel, which every question offers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum CancelShown {
+    /// A button among the answers; Escape and the dialog's close button answer it too.
+    Button,
+    /// No button: only Escape and the dialog's close button answer it.
+    CloseOnly,
+}
+
 /// An item the destination cannot take, with the reason naming it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -141,6 +151,8 @@ pub struct QuestionParts {
     pub danger: Option<Text>,
     /// The offered answers, in order.
     pub answers: Vec<Answer>,
+    /// How Cancel, always among the answers, is shown.
+    pub cancel: CancelShown,
     /// The answer Enter chooses.
     pub default: AnswerKey,
     /// The "for all" check box, when offered.
@@ -300,6 +312,7 @@ impl Question {
             message: parts.message,
             danger: parts.danger,
             answers: parts.answers,
+            cancel: parts.cancel,
             default: parts.default,
             for_all: parts.for_all,
             fields: parts.fields.iter().map(Field::view).collect(),
@@ -352,8 +365,10 @@ pub struct QuestionView {
     pub message: Option<Text>,
     /// The danger said in words.
     pub danger: Option<Text>,
-    /// The offered answers, in order.
+    /// The offered answers, in order; Cancel among them even when it is not drawn as a button.
     pub answers: Vec<Answer>,
+    /// How Cancel is shown: a button, or only Escape and the dialog's close button.
+    pub cancel: CancelShown,
     /// The answer Enter chooses.
     pub default: AnswerKey,
     /// The "for all" check box, when offered.
@@ -407,6 +422,7 @@ pub fn delete_question(mode: DeleteMode, count: u64, size: Option<ByteSize>, nam
         message: size.map(|size| core_text(QUESTION_SIZE).with("size", TextArg::Size(size))),
         danger,
         answers: vec![confirm, cancel_answer()],
+        cancel: CancelShown::Button,
         default,
         for_all: None,
         fields: Vec::new(),
@@ -458,6 +474,7 @@ pub fn transfer_question(
         message: size.map(|size| core_text(QUESTION_SIZE).with("size", TextArg::Size(size))),
         danger: None,
         answers: vec![confirm, cancel_answer()],
+        cancel: CancelShown::Button,
         default: AnswerKey::Confirm,
         for_all: None,
         fields,
@@ -516,6 +533,7 @@ pub fn no_trash_question(count: u64, size: Option<ByteSize>, names: Vec<String>,
         message: Some(core_text(QUESTION_NO_TRASH_MESSAGE).with("detail", TextArg::Text(detail.to_owned()))),
         danger: Some(core_text(QUESTION_NO_TRASH_DANGER)),
         answers: vec![confirm, cancel_answer()],
+        cancel: CancelShown::Button,
         default: AnswerKey::Cancel,
         for_all: None,
         fields: Vec::new(),

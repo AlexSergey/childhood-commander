@@ -229,14 +229,26 @@ catalog! {
     QUESTION_CONFLICT_TITLE = "core.question.conflict.title";
     /// The title of an error question; argument `name`.
     QUESTION_ERROR_TITLE = "core.question.error.title";
-    /// The title of a protected-item question; argument `name`.
-    QUESTION_PROTECTED_TITLE = "core.question.protected.title";
-    /// Why a protected item is protected: locked.
-    QUESTION_PROTECTED_WHY_LOCKED = "core.question.protected.why.locked";
-    /// Why a protected item is protected: read-only.
-    QUESTION_PROTECTED_WHY_READ_ONLY = "core.question.protected.why.read-only";
-    /// Why a protected item is protected: another user's.
-    QUESTION_PROTECTED_WHY_NOT_OWNER = "core.question.protected.why.not-owner";
+    /// The title of the question for a locked item; argument `name`.
+    QUESTION_PROTECTED_LOCKED_TITLE = "core.question.protected.locked.title";
+    /// What replacing a locked item does.
+    QUESTION_PROTECTED_LOCKED_MESSAGE = "core.question.protected.locked.message";
+    /// The title of the question for a read-only item; argument `name`.
+    QUESTION_PROTECTED_READ_ONLY_TITLE = "core.question.protected.read-only.title";
+    /// What replacing a read-only item does.
+    QUESTION_PROTECTED_READ_ONLY_MESSAGE = "core.question.protected.read-only.message";
+    /// The title of the question for another user's item; argument `name`.
+    QUESTION_PROTECTED_NOT_OWNER_TITLE = "core.question.protected.not-owner.title";
+    /// Why another user's item can only be skipped.
+    QUESTION_PROTECTED_NOT_OWNER_MESSAGE = "core.question.protected.not-owner.message";
+    /// The label of Replace in the question for a locked or read-only item.
+    QUESTION_PROTECTED_YES_LABEL = "core.question.protected.yes.label";
+    /// The letter of Replace in the question for a locked or read-only item.
+    QUESTION_PROTECTED_YES_KEY = "core.question.protected.yes.key";
+    /// The label of Skip in the question for a locked or read-only item.
+    QUESTION_PROTECTED_NO_LABEL = "core.question.protected.no.label";
+    /// The letter of Skip in the question for a locked or read-only item.
+    QUESTION_PROTECTED_NO_KEY = "core.question.protected.no.key";
     /// A skip because the existing item is not older; argument `name`.
     REPORT_SKIPPED_NOT_OLDER = "core.report.skipped.not-older";
     /// A skip because a date is unknown; argument `name`.

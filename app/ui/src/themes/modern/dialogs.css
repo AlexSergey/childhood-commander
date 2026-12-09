@@ -34,6 +34,17 @@
   letter-spacing: var(--type-title-3-tracking);
 }
 
+[data-theme='modern'] .mk-dialog-title[data-icon] {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+/* As tall as the title's first line, so the icon sits centred on it however the title wraps. */
+[data-theme='modern'] .mk-dialog-title > .mk-icon {
+  height: var(--type-title-3-line);
+}
+
 [data-theme='modern'] .mk-dialog-close {
   position: absolute;
   inset-block-start: var(--space-5);

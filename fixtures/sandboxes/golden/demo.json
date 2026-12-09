@@ -587,6 +587,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -737,6 +738,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -892,6 +894,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -1042,6 +1045,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [
@@ -1180,6 +1184,7 @@
                     "tone": "normal"
                   }
                 ],
+                "cancel": "button",
                 "default": "confirm",
                 "forAll": null,
                 "fields": [

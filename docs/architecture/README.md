@@ -227,7 +227,9 @@ An operation or a module asks the user through the port `Questions` (`crates/cor
 `Reply` or an `Unanswered`. Every question is built by the core (`delete_question`, `transfer_question` with
 `transfer_fields` and the `TransferFacts` it found, `no_trash_question`, `name_question`, `conflict_question`,
 `error_question`, `protected_question`, `form_question`), checked by `Question::new`, and its answer checked by
-`Question::check`; the answers given "for all" in a run live in `RunPolicies`, a protected item's per `Why`. The
+`Question::check`; every question offers Cancel, and its `cancel` (`CancelShown`) says whether the UI draws it as a
+button or leaves it to Escape and the dialog's close button (a locked or read-only item's "Replace it anyway?", answered
+"Yes, replace" or "No"); the answers given "for all" in a run live in `RunPolicies`, a protected item's per `Why`. The
 executor asks every question of an operation, the name of a new folder, a new file, a rename and a copy under a new
 name included (`name_question`, never skipped by a setting): the module only proposes the start name and the
 destination. The answered destination is parsed without IO by `destination_answer`; whether it is a folder and is there

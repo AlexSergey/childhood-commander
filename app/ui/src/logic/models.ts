@@ -6,6 +6,7 @@ import type {
   OutcomeDisplay,
   PanelId,
   Tone,
+  Why,
   ZoneKind,
 } from '../ipc/bindings.generated';
 
@@ -172,7 +173,7 @@ export type PathSegmentModel = {
 export type QuestionBodyModel =
   | { readonly existing: ItemModel; readonly incoming: ItemModel; readonly kind: 'conflict' }
   | { readonly item: string; readonly kind: 'error'; readonly reason: string }
-  | { readonly item: string; readonly kind: 'protected' }
+  | { readonly item: string; readonly kind: 'protected'; readonly why: Why }
   | {
       readonly kind: 'delete';
       readonly mode: DeleteMode;
@@ -193,6 +194,7 @@ export type QuestionBodyModel =
 
 /** The question the core shows, its texts resolved and its answers bound. */
 export type QuestionModel = {
+  /** The answers drawn as buttons: Cancel is left out when the core shows it as no button (`close-only`). */
   readonly answers: readonly AnswerModel[];
   readonly body: QuestionBodyModel;
   /** Escape and the dialog's own cancel: the Cancel answer. */

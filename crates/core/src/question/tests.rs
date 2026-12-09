@@ -44,6 +44,7 @@ fn parts() -> QuestionParts {
             },
             cancel_answer(),
         ],
+        cancel: CancelShown::Button,
         default: AnswerKey::Confirm,
         for_all: None,
         fields: Vec::new(),

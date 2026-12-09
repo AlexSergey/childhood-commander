@@ -6,7 +6,7 @@ use crate::entry::EntryKind;
 use crate::form::{Field, FieldId, FieldKind, Selection, TextRule};
 use crate::locale::Locale;
 use crate::names::{NameSet, free_name};
-use crate::question::{Question, QuestionBody, QuestionParts};
+use crate::question::{CancelShown, Question, QuestionBody, QuestionParts};
 use crate::texts::{
     ANSWER_COPY_KEY, ANSWER_COPY_LABEL, ANSWER_CREATE_KEY, ANSWER_CREATE_LABEL, ANSWER_RENAME_KEY, ANSWER_RENAME_LABEL,
     CoreKey, FIELD_NAME_LABEL, NAME_NEW_FILE, NAME_NEW_FOLDER, QUESTION_NAME_COPY_AS_TITLE,
@@ -84,6 +84,7 @@ pub fn name_question(purpose: NamePurpose, value: &str, kind: EntryKind, taken: 
         message: None,
         danger: None,
         answers: vec![confirm, cancel_answer()],
+        cancel: CancelShown::Button,
         default: AnswerKey::Confirm,
         for_all: None,
         fields: vec![field],

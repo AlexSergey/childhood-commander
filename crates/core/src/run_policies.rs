@@ -6,15 +6,18 @@ use std::path::Path;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::answer::{AnswerKey, run_answers, run_for_all};
+use crate::answer::{Answer, AnswerKey, cancel_answer, run_answers, run_for_all};
 use crate::conflict::{ConflictAnswer, ConflictDecision, ConflictPair, ConflictPolicy, conflict_question};
-use crate::question::{Question, QuestionBody, QuestionParts};
+use crate::question::{CancelShown, Question, QuestionBody, QuestionParts};
 use crate::questions::{Questions, Unanswered};
 use crate::text::{Text, TextArg};
 use crate::texts::{
-    QUESTION_ERROR_TITLE, QUESTION_PROTECTED_TITLE, QUESTION_PROTECTED_WHY_LOCKED, QUESTION_PROTECTED_WHY_NOT_OWNER,
-    QUESTION_PROTECTED_WHY_READ_ONLY, core_text,
+    QUESTION_ERROR_TITLE, QUESTION_PROTECTED_LOCKED_MESSAGE, QUESTION_PROTECTED_LOCKED_TITLE,
+    QUESTION_PROTECTED_NO_KEY, QUESTION_PROTECTED_NO_LABEL, QUESTION_PROTECTED_NOT_OWNER_MESSAGE,
+    QUESTION_PROTECTED_NOT_OWNER_TITLE, QUESTION_PROTECTED_READ_ONLY_MESSAGE, QUESTION_PROTECTED_READ_ONLY_TITLE,
+    QUESTION_PROTECTED_YES_KEY, QUESTION_PROTECTED_YES_LABEL, core_text,
 };
+use crate::view::Tone;
 
 /// What the user may answer an error with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -177,26 +180,58 @@ pub fn error_question(item: &Path, reason: Text, for_all: bool) -> Question {
         message: None,
         danger: None,
         answers: run_answers(keys),
+        cancel: CancelShown::Button,
         default: AnswerKey::Retry,
         for_all: None,
         fields: Vec::new(),
     })
 }
 
-/// The question for a protected item: Replace (a danger) unless the item is another user's, Skip and Cancel, the
-/// default Skip; the "for all" box when `for_all`.
+/// "Yes, replace" (a danger, Replace), "No" (Skip) and Cancel, shown only as Escape and the dialog's close button.
+fn yes_or_no() -> Vec<Answer> {
+    let yes = Answer {
+        key: AnswerKey::Replace,
+        label: core_text(QUESTION_PROTECTED_YES_LABEL),
+        letter: Some(core_text(QUESTION_PROTECTED_YES_KEY)),
+        tone: Tone::Danger,
+    };
+    let no = Answer {
+        key: AnswerKey::Skip,
+        label: core_text(QUESTION_PROTECTED_NO_LABEL),
+        letter: Some(core_text(QUESTION_PROTECTED_NO_KEY)),
+        tone: Tone::Normal,
+    };
+    vec![yes, no, cancel_answer()]
+}
+
+/// The question for a protected item. A locked or read-only one asks "Replace it anyway?" with "Yes, replace" (a
+/// danger) and "No" (Skip, the default); its Cancel is offered but not drawn as a button (`CancelShown::CloseOnly`).
+/// Another user's item offers Skip, the default, and a Cancel button. The "for all" box when `for_all`.
 pub fn protected_question(item: &Path, why: Why, for_all: bool) -> Question {
-    let (reason, keys) = match why {
-        Why::Locked => (QUESTION_PROTECTED_WHY_LOCKED, vec![AnswerKey::Replace, AnswerKey::Skip]),
-        Why::ReadOnly => (QUESTION_PROTECTED_WHY_READ_ONLY, vec![AnswerKey::Replace, AnswerKey::Skip]),
-        Why::NotOwner => (QUESTION_PROTECTED_WHY_NOT_OWNER, vec![AnswerKey::Skip]),
+    let (title, message, answers, cancel) = match why {
+        Why::Locked => {
+            (QUESTION_PROTECTED_LOCKED_TITLE, QUESTION_PROTECTED_LOCKED_MESSAGE, yes_or_no(), CancelShown::CloseOnly)
+        }
+        Why::ReadOnly => (
+            QUESTION_PROTECTED_READ_ONLY_TITLE,
+            QUESTION_PROTECTED_READ_ONLY_MESSAGE,
+            yes_or_no(),
+            CancelShown::CloseOnly,
+        ),
+        Why::NotOwner => (
+            QUESTION_PROTECTED_NOT_OWNER_TITLE,
+            QUESTION_PROTECTED_NOT_OWNER_MESSAGE,
+            run_answers([AnswerKey::Skip]),
+            CancelShown::Button,
+        ),
     };
     Question::built(QuestionParts {
         body: QuestionBody::Protected { item: item.to_string_lossy().into_owned(), why },
-        title: core_text(QUESTION_PROTECTED_TITLE).with("name", TextArg::Text(name_of(item))),
-        message: Some(core_text(reason)),
+        title: core_text(title).with("name", TextArg::Text(name_of(item))),
+        message: Some(core_text(message)),
         danger: None,
-        answers: run_answers(keys),
+        answers,
+        cancel,
         default: AnswerKey::Skip,
         for_all: for_all.then(run_for_all),
         fields: Vec::new(),

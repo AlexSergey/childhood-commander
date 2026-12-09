@@ -11,7 +11,7 @@ use crate::entry::{EntryKind, split_extension};
 use crate::ids::{IdError, check_kebab};
 use crate::name_pattern::{NamePattern, PatternProblem};
 use crate::names::{NameSet, check_new_name};
-use crate::question::{Question, QuestionBody, QuestionError, QuestionParts};
+use crate::question::{CancelShown, Question, QuestionBody, QuestionError, QuestionParts};
 use crate::secret::Secret;
 use crate::text::Text;
 use crate::texts::{FIELD_PROBLEM_EMPTY, core_text};
@@ -451,6 +451,7 @@ pub fn form_question(
         message,
         danger: None,
         answers: vec![confirm, cancel_answer()],
+        cancel: CancelShown::Button,
         default: AnswerKey::Confirm,
         for_all: None,
         fields,

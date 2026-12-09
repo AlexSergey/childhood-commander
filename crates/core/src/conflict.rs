@@ -5,7 +5,7 @@ use ts_rs::TS;
 
 use crate::answer::{AnswerKey, run_answers, run_for_all};
 use crate::entry::EntryKind;
-use crate::question::{Question, QuestionBody, QuestionParts};
+use crate::question::{CancelShown, Question, QuestionBody, QuestionParts};
 use crate::size::{ByteSize, Timestamp};
 use crate::text::{Text, TextArg};
 use crate::texts::{
@@ -268,6 +268,7 @@ pub fn conflict_question(pair: &ConflictPair, for_all: bool) -> Question {
         message: None,
         danger: None,
         answers: run_answers(keys),
+        cancel: CancelShown::Button,
         default: AnswerKey::Skip,
         for_all: for_all.then(run_for_all),
         fields: Vec::new(),

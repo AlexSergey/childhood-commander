@@ -398,6 +398,11 @@ label: Text,
 letter: Text, };
 
 /**
+ * How a question shows Cancel, which every question offers.
+ */
+export type CancelShown = "button" | "close-only";
+
+/**
  * What a copy or a move is: a drop is one of them.
  */
 export type Transfer = "copy" | "move" | "drop-copy" | "drop-move";
@@ -673,9 +678,13 @@ message: Text | null,
  */
 danger: Text | null, 
 /**
- * The offered answers, in order.
+ * The offered answers, in order; Cancel among them even when it is not drawn as a button.
  */
 answers: Array<Answer>, 
+/**
+ * How Cancel is shown: a button, or only Escape and the dialog's close button.
+ */
+cancel: CancelShown, 
 /**
  * The answer Enter chooses.
  */

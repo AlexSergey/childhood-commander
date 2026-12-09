@@ -194,7 +194,7 @@ case 7 negative: a locked item is never replaced without its own answer
   step 7 answer confirm
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
-    question-asked id=2 kind=protected title=core.question.protected.title(name=a.txt) fields=[] answers=[replace skip* cancel]
+    question-asked id=2 kind=protected title=core.question.protected.locked.title(name=a.txt) fields=[] answers=[replace skip* cancel(close-only)]
   step 8 answer skip
     question-closed id=2
     operation-progress id=1 phase=acting items=0/1
@@ -992,7 +992,7 @@ case 33 positive: a locked item is replaced after its own answer
   step 7 answer confirm
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
-    question-asked id=2 kind=protected title=core.question.protected.title(name=a.txt) fields=[] answers=[replace skip* cancel]
+    question-asked id=2 kind=protected title=core.question.protected.locked.title(name=a.txt) fields=[] answers=[replace skip* cancel(close-only)]
   step 8 answer replace
     question-closed id=2
     question-asked id=3 kind=conflict title=core.question.conflict.title(name=a.txt) fields=[] answers=[replace keep-both rename-existing replace-if-older replace-if-size-differs skip* cancel]

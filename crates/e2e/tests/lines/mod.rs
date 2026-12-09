@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use commander_core::{
-    AnswerKey, EntryId, EntryView, Event, FieldViewKind, ModuleView, OperationOutcome, OperationProgress,
+    AnswerKey, CancelShown, EntryId, EntryView, Event, FieldViewKind, ModuleView, OperationOutcome, OperationProgress,
     OutcomeDisplay, PanelView, QuestionBody, QuestionView, Text, TextArg, ViewBody,
 };
 use serde::Serialize;
@@ -71,7 +71,8 @@ pub(crate) fn event_line(event: &Event, names: &Names, root: &Path) -> String {
     }
 }
 
-/// A shown question: `question-asked id kind title fields=[<id>:<kind> ..] answers=[<key>[*] ..]`, the default marked.
+/// A shown question: `question-asked id kind title fields=[<id>:<kind> ..] answers=[<key>[*] ..]`, the default marked;
+/// a Cancel drawn as no button is `cancel(close-only)`.
 fn question_line(question: &QuestionView, root: &Path) -> String {
     let kind = match question.body {
         QuestionBody::Delete { .. } => "delete",
@@ -99,7 +100,9 @@ fn question_line(question: &QuestionView, root: &Path) -> String {
         .iter()
         .map(|answer| {
             let mark = if answer.key == question.default { "*" } else { "" };
-            format!("{}{mark}", answer_word(answer.key))
+            let close_only = answer.key == AnswerKey::Cancel && question.cancel == CancelShown::CloseOnly;
+            let shown = if close_only { "(close-only)" } else { "" };
+            format!("{}{mark}{shown}", answer_word(answer.key))
         })
         .collect();
     format!(

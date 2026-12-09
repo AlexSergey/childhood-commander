@@ -78,6 +78,10 @@ fn keys(question: &Question) -> Vec<AnswerKey> {
     question.answers().iter().map(|answer| answer.key).collect()
 }
 
+fn cancel_of(question: &Question) -> CancelShown {
+    question.view(QuestionId::new(1)).cancel
+}
+
 fn offers_for_all(question: &Question) -> bool {
     question.view(QuestionId::new(1)).for_all.is_some()
 }
@@ -197,6 +201,38 @@ mod negative {
     }
 
     #[test]
+    fn the_protected_question_still_offers_cancel() {
+        for why in [Why::Locked, Why::ReadOnly, Why::NotOwner] {
+            for more in [true, false] {
+                assert!(keys(&protected_question(item(), why, more)).contains(&AnswerKey::Cancel));
+            }
+        }
+    }
+
+    #[test]
+    fn a_locked_or_read_only_item_draws_no_cancel_button() {
+        for why in [Why::Locked, Why::ReadOnly] {
+            assert_eq!(cancel_of(&protected_question(item(), why, true)), CancelShown::CloseOnly);
+        }
+    }
+
+    #[test]
+    fn another_users_item_can_only_be_skipped() {
+        let question = protected_question(item(), Why::NotOwner, true);
+        assert_eq!(keys(&question), [AnswerKey::Skip, AnswerKey::Cancel]);
+        assert_eq!(cancel_of(&question), CancelShown::Button);
+        let view = question.view(QuestionId::new(1));
+        assert_eq!(view.title.key().as_str(), "core.question.protected.not-owner.title");
+        assert_eq!(view.answers[0].label.key().as_str(), "core.answer.skip.label");
+    }
+
+    #[test]
+    fn the_other_run_questions_draw_a_cancel_button() {
+        assert_eq!(cancel_of(&conflict_question(&pair(1, 2), true)), CancelShown::Button);
+        assert_eq!(cancel_of(&error_question(item(), reason(), true)), CancelShown::Button);
+    }
+
+    #[test]
     fn an_error_answer_key_is_refused_for_the_keys_that_are_not_one() {
         for key in [AnswerKey::Confirm, AnswerKey::Replace, AnswerKey::KeepBoth, AnswerKey::Compare] {
             assert_eq!(ErrorAnswer::try_from(key), Err(key));
@@ -272,9 +308,24 @@ mod positive {
         let question = protected_question(item(), Why::ReadOnly, true);
         assert!(matches!(question.body(), QuestionBody::Protected { why: Why::ReadOnly, .. }));
         let view = question.view(QuestionId::new(1));
-        assert_eq!(view.message.unwrap().key().as_str(), "core.question.protected.why.read-only");
-        assert_eq!(view.title.key().as_str(), "core.question.protected.title");
+        assert_eq!(view.message.unwrap().key().as_str(), "core.question.protected.read-only.message");
+        assert_eq!(view.title.key().as_str(), "core.question.protected.read-only.title");
         assert!(offers_for_all(&question));
         assert_eq!(keys(&question), [AnswerKey::Replace, AnswerKey::Skip, AnswerKey::Cancel]);
+    }
+
+    #[test]
+    fn a_locked_item_asks_replace_it_anyway_with_yes_and_no() {
+        let view = protected_question(item(), Why::Locked, false).view(QuestionId::new(1));
+        assert_eq!(view.title.key().as_str(), "core.question.protected.locked.title");
+        assert_eq!(view.message.unwrap().key().as_str(), "core.question.protected.locked.message");
+        let [yes, no, _] = &view.answers[..] else { unreachable!("{:?}", view.answers) };
+        assert_eq!((yes.key, yes.tone), (AnswerKey::Replace, Tone::Danger));
+        assert_eq!(yes.label.key().as_str(), "core.question.protected.yes.label");
+        assert_eq!(yes.letter.as_ref().unwrap().key().as_str(), "core.question.protected.yes.key");
+        assert_eq!((no.key, no.tone), (AnswerKey::Skip, Tone::Normal));
+        assert_eq!(no.label.key().as_str(), "core.question.protected.no.label");
+        assert_eq!(no.letter.as_ref().unwrap().key().as_str(), "core.question.protected.no.key");
+        assert_eq!(view.default, AnswerKey::Skip);
     }
 }

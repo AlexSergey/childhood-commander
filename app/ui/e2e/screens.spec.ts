@@ -448,8 +448,8 @@ test.describe('questions', () => {
     ['question-conflict-kind-differs', 'conflictKindDiffers', titles.conflict],
     ['question-error', 'error', titles.error],
     ['question-error-skip-all', 'errorSkipAll', titles.error],
-    ['question-protected-locked', 'protectedLocked', titles.protected],
-    ['question-protected-read-only', 'protectedReadOnly', titles.protected],
+    ['question-protected-locked', 'protectedLocked', titles.protectedLocked],
+    ['question-protected-read-only', 'protectedReadOnly', titles.protectedReadOnly],
     ['question-form', 'form', titles.form],
   ];
 
