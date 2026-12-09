@@ -3,6 +3,9 @@
 **Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-07 · **Modules:** core, engine, operations, store,
 macos, testing, sandbox, e2e, app, ui, docs
 
+**Updated:** 2026-12-09 — the background itself (copy and move, the strip, three at once) moves to plan
+[027](../027-background-copy/00-design.md); this plan keeps the queue, pause, speed, the journal and resume.
+
 ## Intent
 
 The user's task (translated): "Look at the catalogue of the classic two-panel file manager's features: update the
@@ -12,8 +15,8 @@ secondary things go to the ideas." (the user, 2026-12-07). Then: "take the recom
 
 ## Goals
 
-1. **Operations in the background**: a copy, a move or a delete runs while the user keeps browsing; its progress
-   shrinks from the dialog to a strip under the panels and opens again on a click or a key.
+1. **Operations in the background**: built for copy and move by plan
+   [027](../027-background-copy/00-design.md) (the user, 2026-12-09); this plan adds delete and builds on its runner.
 2. **A queue**: the confirmation of plan 005 offers "Queue" beside "Start"; queued operations run one after another,
    in an order the user may change; a queued item can be removed before it starts.
 3. **Progress that says enough**: items and bytes done of the total, the current file, the speed and the time left;
@@ -45,8 +48,8 @@ secondary things go to the ideas." (the user, 2026-12-07). Then: "take the recom
 
 Plan 002 runs "one operation at a time". This plan replaces that with `Runner` (`crates/engine/src/runner.rs`): each
 started operation gets an `OperationId` and a `RunState = Planning | Waiting(QuestionId) | Running | Paused | Queued
-| Done | Cancelled | Failed`. A started operation runs at once on its own worker, up to four at a time (more wait as
-if queued); queued ones run one after another in the queue's order. The executor of plan 005 is unchanged: it
+| Done | Cancelled | Failed`. A started operation runs at once on its own worker, up to three at a time (plan 027's
+runner; more wait as if queued); queued ones run one after another in the queue's order. The executor of plan 005 is unchanged: it
 already stops between items and inside a big file at the next block; pause is the same check holding instead of
 stopping.
 
@@ -118,7 +121,7 @@ None left.
 The user's answers of 2026-12-07 (the recommended ones, on the user's instruction "take the recommended decisions"):
 
 1. **An operation runs at once in the background; "Queue" puts it after the others**, one queue for the app.
-2. **At most four operations at once**; more wait their turn.
+2. **At most three operations at once** (plan 027, the user, 2026-12-09; was four); more wait their turn.
 3. **A waiting question never interrupts**: it is shown when the user opens its operation or when no dialog is open.
 4. **The conflict and error policies can be set in the confirmation** for the whole run.
 5. **Resume is offered at launch, never automatic**, and re-plans against the disk as it is now.

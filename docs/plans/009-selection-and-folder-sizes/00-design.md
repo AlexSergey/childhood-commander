@@ -3,6 +3,8 @@
 **Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-07 · **Modules:** core, engine, store, operations,
 system, testing, sandbox, e2e, app, ui, docs
 
+**Updated:** 2026-12-09 — select by mask starts in plan 026; the copy loses its mask there.
+
 ## Intent
 
 The user's task (translated): "Look at the catalogue of the classic two-panel file manager's features: update the
@@ -22,7 +24,9 @@ keeping a selection in a file (the user, 2026-12-06).
 2. **The usual set**: select all, unselect all, invert, select every entry with the extension of the one under the
    cursor, restore the selection the last operation cleared, and Shift with the arrows selecting as the cursor moves.
 3. **By pattern**: select, or unselect, the entries matching a mask (`*.txt`, `*test.*`, several patterns, patterns
-   that exclude), files only or folders too; the last masks are remembered.
+   that exclude), files only or folders too; the last masks are remembered. The `+` / `-` dialog and its command come
+   first, with plan [026](../026-select-by-mask/00-design.md) (the user, 2026-12-09); this plan folds that command into
+   `select` and adds the remembered masks.
 4. **Compare the panels**: select in each panel the entries the other one lacks (by name and extension); options:
    also those that differ (by size, by date, only the newer one), files only or folders too, case ignored or not.
    Of ten common files and an eleventh only in the right panel, the eleventh is the one selected.
@@ -139,7 +143,8 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 1. **Space toggles, moves on and sizes a folder**, both behaviours settings, on by default.
 2. **Selection commands are core commands**, not a module's actions; the menu of plan 021 reaches them as keymap
    commands.
-3. **One mask language** for the copy by mask (plan 005), the selection and the search (plan 012).
+3. **One mask language** for the selection, the search (plan 012) and the compare; the copy's own mask goes with plan
+   026 (the user, 2026-12-09).
 4. **The last ten masks are remembered**, in the app's data folder only.
 5. **Compare the panels** selects what the other lacks, with the options to add what differs by size, date or only
    the newer one; folders by name only.
