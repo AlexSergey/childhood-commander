@@ -1,6 +1,6 @@
 # 006 — Dialogs: confirmations and conflicts
 
-**Status:** 🔨 in progress · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** core, engine, operations,
+**Status:** ✔️ done · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** core, engine, operations,
 modules, testing, sandbox, e2e, app, ui, docs
 
 **Updated:** 2026-12-07 — additions from the feature catalogue; the plans, built, and their conclusions.
@@ -17,7 +17,7 @@ an existing item at the destination, a new folder's name, an error. The design: 
 | 01  | [The questions in the core](./01-questions-in-core/readme.md)             | ✔️ done        | 4     | —          | the question, the form and the secret, the policies, the resume check    |
 | 02  | [The engine asks](./02-engine-questions/readme.md)                        | ✔️ done        | 4     | 01         | the queue, the port wired, the confirmations, `answer_question`          |
 | 03  | [The dialogs in the UI](./03-dialogs-in-ui/readme.md)                     | ✔️ done        | 4     | 01, 02     | the model and the keys, every kit's dialog, the old confirm removed      |
-| 04  | [The demo's form, the answered cases and the docs](./04-cases-and-docs/readme.md) | 🔨 in progress | 3     | 01–03      | `demo.ask`, the `answer` step and its goldens, the docs, the user's look |
+| 04  | [The demo's form, the answered cases and the docs](./04-cases-and-docs/readme.md) | ✔️ done        | 3     | 01–03      | `demo.ask`, the `answer` step and its goldens, the docs, the user's look |
 
 15 steps, one commit each (with the review fixes, 22 commits and this record), in the order of the table; each step
 names what it consumes. Every doc is written by the step whose change makes it true; 04/03 checks and completes.
@@ -92,8 +92,7 @@ The cases no step's own feature asks for and a person meets first. Each gets its
 ## Conclusions
 
 Built on 2026-12-07 in 15 steps (22 commits, with the review fixes, and this record) on `feat/006-dialogs`, each step
-implemented and reviewed by subagents. The plan stays 🔨 in progress: the user's look at the dialogs in a sandbox is
-pending (below), and the plan is ✔️ done after it.
+implemented and reviewed by subagents. Done on 2026-12-09, after the user's look (below).
 
 ### Built
 
@@ -161,11 +160,11 @@ pending (below), and the plan is ✔️ done after it.
 
 ### The user's look
 
-Pending: the user decided to check the result on 2026-12-08. No step ran the app's window. The check:
-`npm run dev:sandbox -- demo`, `demo.ask` from the action bar, `sandbox/demo/EXPECTED.md` followed negatives first (an
-empty name, `Photos`, `a/b`, Cancel, then a valid form), every answer by the keyboard alone, the result never showing
-the password. A change the user asks for is made in the plan and step it belongs to; then this plan, plan 04 and step
-04/03 become ✔️ done.
+Done on 2026-12-09: the user ran `npm run dev:sandbox -- demo`, `demo.ask` from the action bar and
+`sandbox/demo/EXPECTED.md`, and Settings → Confirmations: "works perfectly" (the user, 2026-12-09). While checking
+plan 005's cases the user asked two changes to these dialogs, made on `main`: an operation that did nothing and has
+a reason ends in a dialog with OK instead of the strip; a locked or read-only item asks "Replace it anyway?" with
+"Yes, replace" and "No" (docs/plans/005-first-operations, docs/plans/006-dialogs/00-design.md).
 
 ### Decided
 

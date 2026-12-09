@@ -1,6 +1,6 @@
 # 006/04 — The demo's form, the answered cases and the docs
 
-**Status:** 🔨 in progress · **Version:** 0.1.0 · **Date:** 2026-12-07 · **Modules:** modules, sandbox, e2e, ui, docs
+**Status:** ✔️ done · **Version:** 0.1.0 · **Date:** 2026-12-07 · **Modules:** modules, sandbox, e2e, ui, docs
 
 The question is proven end to end on real files: the demo module gains `demo.ask`, a form of four fields (a new
 name checked against the listed folder, a choice, a secret, a check box) that shows what was answered but never the
@@ -23,7 +23,7 @@ dialog in both kits, `useQuestion`, the keys).
 | --- | ------------------------------------------------------------- | ----------- | -------------------- |
 | 01  | [The demo's form](./01-the-demo-form.md)                      | ✔️ done     | plans 01, 02         |
 | 02  | [The `answer` step, its lines and its goldens](./02-the-answer-step.md) | ✔️ done     | 04/01, plans 02, 03  |
-| 03  | [Docs and conclusions](./03-docs-and-conclusions.md)           | 🔨 in progress | 04/01–04/02, plans 01–03 |
+| 03  | [Docs and conclusions](./03-docs-and-conclusions.md)           | ✔️ done        | 04/01–04/02, plans 01–03 |
 
 The steps run in order: 02 plays 01's form; 03 is the checkpoint and comes last.
 
@@ -76,6 +76,4 @@ Built in 3 steps, 4 commits with this record (step 01 with its review's fix), on
   `answer.rs` and an answer name parsed in two places; no test refusing a misspelled key inside an `answer` step; the
   UI spec does not check the dialog closed when an answer brings a module's view; the e2e side of 04/02 had no
   separate red run.
-- **The user's look**: pending. The user runs `npm run dev:sandbox -- demo`, runs `demo.ask` from the action bar and
-  follows `sandbox/demo/EXPECTED.md`, negatives first, by the keyboard alone; until then this plan and step 03 stay
-  🔨 in progress.
+- **The user's look**: done on 2026-12-09 — the demo's form and the confirmations work as the user expected.

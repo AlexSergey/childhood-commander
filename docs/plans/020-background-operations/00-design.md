@@ -121,7 +121,7 @@ None left.
 The user's answers of 2026-12-07 (the recommended ones, on the user's instruction "take the recommended decisions"):
 
 1. **An operation runs at once in the background; "Queue" puts it after the others**, one queue for the app.
-2. **At most three operations at once** (plan 027, the user, 2026-12-09; was four); more wait their turn.
+2. **At most three operations at once, ten in all** (plan 027, the user, 2026-12-09; was four); more wait their turn.
 3. **A waiting question never interrupts**: it is shown when the user opens its operation or when no dialog is open.
 4. **The conflict and error policies can be set in the confirmation** for the whole run.
 5. **Resume is offered at launch, never automatic**, and re-plans against the disk as it is now.

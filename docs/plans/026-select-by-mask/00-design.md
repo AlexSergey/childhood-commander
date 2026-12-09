@@ -75,9 +75,7 @@ golden, e2e: `+`, Enter, the selection and the status line; `-`.
 
 ## Open questions
 
-1. **Losing "copy only `*.txt` from inside a whole tree"**: today the copy's mask filters inside the folders it copies.
-   With the mask gone, that needs search (plan 012) first. Fine to lose it until then, or keep the copy's mask as an
-   advanced option?
+None left.
 
 ## Decisions
 
@@ -86,7 +84,9 @@ The user's answers of 2026-12-09:
 1. **`+` opens a mask dialog that selects**; the mask proposed is `*.<ext>` of the file under the cursor, else
    `*.txt`.
 2. **The copy loses its mask**; it copies the selection.
-3. **A small plan of its own**, before plan 009's other selection commands.
+3. **A small plan of its own**, before plan 009's other selection commands: 005 → 026 → 009.
+4. **Copying only the matching files from inside a whole tree is given up** until search (plan 012) brings it back
+   through its results panel.
 
 ## Agent's calls (to check)
 

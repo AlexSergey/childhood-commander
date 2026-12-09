@@ -39,7 +39,8 @@ measured, decided, learned) and the user has looked at its result.
 Rows are in priority order: the order they are implemented in. The 📝 drafts below them are listed by number; their
 order is set when they are approved.
 
-**The agreed order next** (the user, 2026-12-07): 006 → 005 → 009 → 007 → 023. Plan 006 also does the deferred
+**The agreed order next** (the user, 2026-12-07): 006 → 005 → 009 → 007 → 023; on 2026-12-09 the user put
+026 before 009 and 027 after it: 005 → 026 → 009 → 027 → 007 → 023. Plan 006 also does the deferred
 test of the command arguments (its `answer_question` takes `for_all`);
 plan 005 does the exact names (its step 01/02) and the deferred
 operation outcome (done by 005/04/02). The other drafts are ordered when 023 is reached.
@@ -51,7 +52,7 @@ operation outcome (done by 005/04/02). The other drafts are ordered when 023 is 
 | 003 | [The modern theme and the two-panel window](./003-base-ui/readme.md)                     | ✔️ done        | 0.1.0   | ui, app, core, engine, system, docs                                        |
 | 008 | [The reference look and the settings screen](./008-depth-and-settings/readme.md)         | ✔️ done        | 0.2.0   | ui, core, engine, app, docs                                                |
 | 004 | [Sandbox mode](./004-sandbox/readme.md)                                                  | ✔️ done        | 0.1.0   | testing, sandbox, operations, core, app, ui, scripts, e2e, docs            |
-| 006 | [Dialogs: confirmations and conflicts](./006-dialogs/readme.md) | 🔨 in progress | 0.1.0 | core, engine, operations, modules, testing, sandbox, e2e, app, ui, docs |
+| 006 | [Dialogs: confirmations and conflicts](./006-dialogs/readme.md) | ✔️ done | 0.1.0 | core, engine, operations, modules, testing, sandbox, e2e, app, ui, docs |
 | 005 | [The first operations: new folder, copy, move, delete](./005-first-operations/readme.md) | 🔨 in progress | 0.1.0   | operations, core, engine, system, modules, testing, sandbox, app, ui, docs |
 | 007 | [Sorting by the column tabs](./007-sorting-tabs/readme.md)                               | ✅ approved    | 0.1.0   | core, engine, ui, store, docs                                              |
 | 009 | [Selection and folder sizes](./009-selection-and-folder-sizes/readme.md) | 📝 draft | 0.1.0 | core, engine, store, operations, system, testing, sandbox, e2e, app, ui, docs |

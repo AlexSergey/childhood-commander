@@ -7,7 +7,7 @@ sandbox, e2e, app, ui, docs
 
 A copy or a move can run in the background, started so from its confirmation — which now lists what will be copied,
 its size and the free space — or sent there from its progress; the background operations show in a strip at the
-bottom of the window, expandable and stoppable, at most three at once. The design: [`00-design.md`](./00-design.md).
+bottom of the window, expandable and stoppable, three running at once and up to ten in all. The design: [`00-design.md`](./00-design.md).
 
 ## Plans
 
@@ -20,7 +20,8 @@ Written after the design is approved.
 - A copy in the background leaves the panels free; its line in the strip expands to the full progress and Stop
   cancels it, leaving no half file.
 - A copy in front can be moved to the background and brought back.
-- A fourth operation is refused with the core's text; nothing of it is planned or written.
+- A fourth to a tenth operation waits and starts by itself when one ends; an eleventh is refused with the core's
+  text, nothing of it planned or written.
 - A question of a background operation never covers another dialog; two operations never act on the same items.
 - Every case passes in the sandbox, negatives first.
 - `npm run pre-push` passes; the docs describe what was built.

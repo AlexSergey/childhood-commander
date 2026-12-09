@@ -24,8 +24,8 @@ background, and when the user tries a fourth, we tell them to wait. Make it a dr
 4. **The background strip**: at the bottom of the window, in the status zone, one line per background operation —
    its name, a bar, its percent; a click expands it to the full progress (current file, items and bytes done of the
    total), with Stop. Back in front, it is the usual progress again.
-5. **At most three operations at once**; a fourth is not started: the user is told that three are running and to wait
-   until one finishes.
+5. **At most three operations at once, ten in all**: a fourth to a tenth waits in line and starts by itself when one
+   ends; an eleventh is not started — the user is told that too many operations are waiting and to try later.
 6. **Safe in the background**: a question (a conflict, an error) waits in its line, marked, and is shown when the user
    opens it or when no dialog is open; two operations never act on the same items; quitting with operations running
    asks first.
@@ -51,13 +51,17 @@ progress is a modal strip in the frame's operation slot, with Cancel; questions 
 
 ### The runner
 
-- The runner holds up to **three** operations, each on its own worker, each with its `OperationId` and a place:
-  `Front | Background`. `start` refuses a fourth with the core's text ("Three operations are running. Wait until one
-  of them finishes."), before anything is planned; the same text disables the background button of a confirmation
-  while three run.
-- **Why three**: copies onto the same disk share its bandwidth — past two or three at once the disk does not get
-  faster, each copy only gets slower, and on a spinning disk the seeks make the sum slower still. Three lets a long
-  copy, a second one and a quick small one run together; more is a queue's job (plan 020).
+- The runner holds up to **three** running operations, each on its own worker, each with its `OperationId` and a
+  place: `Front | Background`. A fourth to a tenth is confirmed as usual, then **waits** (`Waiting`, its line in the
+  strip says so, Stop removes it) and starts by itself, in the order they came, when a running one ends. An eleventh
+  is refused with the core's text ("Ten operations are already running or waiting. Try again when some of them have
+  finished."), before anything is planned; the same text disables the background button while ten are held.
+- A waiting operation re-plans when it starts (plan 005's plan step against the disk as it is then), so it never acts
+  on what it saw when it was confirmed.
+- **Why three running**: copies onto the same disk share its bandwidth — past two or three at once the disk does not
+  get faster, each copy only gets slower, and on a spinning disk the seeks make the sum slower still. Three lets a
+  long copy, a second one and a quick small one run together; the rest wait their turn. **Why ten in all**: a line of
+  more than ten is no longer something the user follows in a strip; plan 020's queue window takes over from there.
 - **Overlap**: an operation whose sources or destination contain, or lie inside, a running one's is refused with the
   core's text (moving a folder that is still being copied).
 - **Front and background**: `to_background { id }` and `to_front { id }`; at most one operation is in front (the modal
@@ -84,18 +88,17 @@ warning when the total does not fit). Answers: Copy (primary), Copy in the backg
 
 ### Testing
 
-Negatives first: a fourth operation refused and nothing planned; an overlapping operation refused; a background
+Negatives first: an eleventh operation refused and nothing planned; a fourth waits and writes nothing until a slot
+frees; a stopped waiting one never starts; an overlapping operation refused; a background
 question never shown over an open dialog; Stop leaves no half file; quitting with one running asks. Then: two copies
 at once to two folders; front to background and back; a background question answered; the confirmation's list, count,
 size and free space (a fake volume of known free space), the warning when it does not fit. The engine's tests on the
 fake clock and fake operations; the sandbox case file `fixtures/sandboxes/background-copy.toml` (a big file copied in
-the background while another is copied in front); e2e: the strip, expand, Stop, the fourth refused.
+the background while another is copied in front); e2e: the strip, expand, Stop, the fourth waiting then running, the eleventh refused.
 
 ## Open questions
 
-1. **The limit**: three operations at once, the fourth told to wait — or the fourth waits by itself and starts when
-   one ends (a small queue now, before plan 020)?
-2. **Does the operation in front count** towards the three? (The agent's call below says yes.)
+None left.
 
 ## Decisions
 
@@ -104,12 +107,15 @@ The user's answers of 2026-12-09:
 1. **Copy and move can run in the background**: a button in the confirmation and in the progress.
 2. **The confirmation lists what is copied** and its data.
 3. **The background operations show at the bottom**, in the status zone, expandable and stoppable.
-4. **The number at once is limited**; a fourth is told to wait.
-5. **A draft plan of its own**, taken out of plan 020, which keeps the queue, the journal and resume.
+4. **Three run at once; up to ten in all, the rest waiting and starting by themselves**; an eleventh is refused with a
+   "too many in the background" text.
+5. **A draft plan of its own**, taken out of plan 020, which keeps the queue window, the journal and resume; built
+   after plan 009: 005 → 026 → 009 → 027 → 007 → 023.
 
 ## Agent's calls (to check)
 
-1. Three at once, counting the one in front.
+1. Three running at once, counting the one in front; waiting ones start in the order they came.
+6. A waiting operation plans again when it starts.
 2. The first five names in the confirmation, then "and N more".
 3. Stop cancels without a question, like Cancel today.
 4. A waiting question opens by itself only when no dialog is open.
