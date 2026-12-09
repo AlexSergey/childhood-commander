@@ -1,6 +1,6 @@
 # 005/04/05 — Docs and conclusions
 
-**Status:** 🔨 in progress · **Version:** 0.1.0 · **Date:** 2026-12-08 · **Modules:** docs
+**Status:** ✔️ done · **Version:** 0.1.0 · **Date:** 2026-12-08 · **Modules:** docs
 
 The checkpoint of the global plan. Every doc the design lists is read against what was built and completed where a
 step left it short; the plans' and the global plan's conclusions are written; the full checks run; and the user looks

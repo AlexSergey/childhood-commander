@@ -1,6 +1,6 @@
 # 005 — The first operations: new folder, copy, move, delete
 
-**Status:** 🔨 in progress · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** operations, core, engine, system,
+**Status:** ✔️ done · **Version:** 0.1.0 · **Date:** 2026-12-04 · **Modules:** operations, core, engine, system,
 macos, modules, testing, sandbox, e2e, app, ui, docs
 
 **Updated:** 2026-12-07 — additions from the feature catalogue; plan 006 hands this plan the question port, the
@@ -25,7 +25,7 @@ its readme and one file per step.
 | 01  | [`01-contracts`](./01-contracts/readme.md)             | ✔️ done     | 4     | —          | the operation grown, the exact names, the progress and the report, the questions added |
 | 02  | [`02-macos-and-ports`](./02-macos-and-ports/readme.md) | ✔️ done     | 4     | 01         | `commander-macos`; the Trash, the volumes and the copier with real and fake adapters   |
 | 03  | [`03-executor`](./03-executor/readme.md)               | ✔️ done     | 7     | 01, 02     | the deletion point, make, delete, the copy's plan and acts, move and rename, composed  |
-| 04  | [`04-module-ui-cases`](./04-module-ui-cases/readme.md) | 🔨 in progress | 5     | 03         | the module and its keys, progress and outcome in every kit, the cases, e2e, the docs   |
+| 04  | [`04-module-ui-cases`](./04-module-ui-cases/readme.md) | ✔️ done        | 5     | 03         | the module and its keys, progress and outcome in every kit, the cases, e2e, the docs   |
 
 20 steps, one commit each, in the order of the table; each step names what it consumes. Every doc is written by the
 step whose change makes it true; 04/05 checks and completes.
@@ -116,8 +116,7 @@ The cases no step's own feature asks for and a person meets first. Each gets its
 
 Built on 2026-12-08 in 20 steps (29 commits, with the review fixes and this record) on `feat/005-first-operations`,
 each step implemented and reviewed by subagents; then the whole branch was reviewed twice and fixed in 3 more commits
-("The final review", below). The plan stays 🔨 in progress: the user's look at the operations in a
-sandbox is pending (below), and the plan is ✔️ done after it.
+("The final review", below). Done on 2026-12-09, after the user's look (below).
 
 ### Built
 
@@ -193,7 +192,19 @@ sandbox is pending (below), and the plan is ✔️ done after it.
 
 ### The user's look
 
-Pending: the user checks the result later. No step ran the app's window. The check: `npm run dev:sandbox --
+Done on 2026-12-09: the user followed all 35 cases of `sandbox/file-operations/EXPECTED.md`, negatives first, and
+every case behaved as expected (the hand checks on a disk without a Trash stay parked). The changes the user asked
+for during the look were made on `main` the same day:
+
+- an operation that did nothing and has a reason (a copy into itself, a FIFO, a read-only volume) ends in a dialog
+  with OK instead of the strip; the rule is the core's (`OperationOutcome::display`);
+- "Keep both", "Rename the existing", the sandbox's Trash and a new folder's proposed name number as `a (2).txt`;
+- a locked or read-only item asks "“a.txt” is locked. Replace it anyway?" with "Yes, replace" and "No", Escape and
+  the × stopping the run (plan [006](../006-dialogs/readme.md), decision 9);
+- the copy's own mask goes with plan [026](../026-select-by-mask/readme.md), and copy and move in the background
+  come with plan [027](../027-background-copy/readme.md).
+
+The check as it was written: `npm run dev:sandbox --
 file-operations`, `sandbox/file-operations/EXPECTED.md` followed negatives first: F7 makes a folder and the cursor
 lands on it; F5 copies with its question, progress and outcome; Shift+F6 renames; F8 moves to the sandbox's Trash;
 Shift+F8 asks with Cancel as the default; a conflict offers its answers; a case marked as proved by the runner only is

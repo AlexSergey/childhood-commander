@@ -1,6 +1,6 @@
 # 005/04 — The module, the UI and the cases
 
-**Status:** 🔨 in progress · **Version:** 0.1.0 · **Date:** 2026-12-08 · **Modules:** modules, core, engine, testing,
+**Status:** ✔️ done · **Version:** 0.1.0 · **Date:** 2026-12-08 · **Modules:** modules, core, engine, testing,
 sandbox, macos, e2e, app, ui, docs
 
 What makes the executor reachable, visible and proved. The module `file-operations` turns the target into one of
@@ -30,7 +30,7 @@ plan"); decisions 1, 4 and 5; agent's calls 1, 2, 18, 19 and 21 of the design; r
 | 02  | [Progress and outcome in every kit](./02-progress-and-outcome.md)      | ✔️ done     | 01/03, 01/04             |
 | 03  | [The case file grows](./03-the-case-file-grows.md)                     | ✔️ done     | 02/01, 02/03             |
 | 04  | [The cases run](./04-the-cases-run.md)                                 | ✔️ done     | 04/01–04/03, plan 03     |
-| 05  | [Docs and conclusions](./05-docs-and-conclusions.md)                   | 🔨 in progress | 04/01–04/04, plans 01–03 |
+| 05  | [Docs and conclusions](./05-docs-and-conclusions.md)                   | ✔️ done        | 04/01–04/04, plans 01–03 |
 
 01, 02 and 03 touch no file in common (Rust module and core's `Target`; the UI; the sandbox crate) and may run in
 any order after plan 03; 04 needs all three; 05 is the checkpoint and comes last.
@@ -90,8 +90,8 @@ any order after plan 03; 04 needs all three; 05 is the checkpoint and comes last
 ## Conclusions
 
 Steps 01–04 built in 6 commits (steps 02 and 04 with their review's fixes), on `feat/005-first-operations`
-(`87d6dc5`, `f9557d3`, `eb63893`, `8e43052`, `857490d`, `f892da2`); step 05 is this record. The plan stays 🔨 in
-progress until the user has looked at the operations ([the global plan](../readme.md), "The user's look").
+(`87d6dc5`, `f9557d3`, `eb63893`, `8e43052`, `857490d`, `f892da2`); step 05 is this record. Done on 2026-12-09, after the user's look at the
+operations ([the global plan](../readme.md), "The user's look").
 
 - **Built**: `commander-module-file-operations` with its eight actions on their default keys, data only, the start
   name proposed by `start_name` and `Target.other_folder` (01); the progress and the outcome in every kit
