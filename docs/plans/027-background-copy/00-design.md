@@ -110,7 +110,7 @@ The user's answers of 2026-12-09:
 4. **Three run at once; up to ten in all, the rest waiting and starting by themselves**; an eleventh is refused with a
    "too many in the background" text.
 5. **A draft plan of its own**, taken out of plan 020, which keeps the queue window, the journal and resume; built
-   after plan 009: 005 → 026 → 009 → 027 → 007 → 023.
+   after plan 009: 005 → 026 → 021 → 009 → 027 → 007 → 023 (021 put before 009 on 2026-12-10).
 
 ## Agent's calls (to check)
 

@@ -40,7 +40,9 @@ Rows are in priority order: the order they are implemented in. The 📝 drafts b
 order is set when they are approved.
 
 **The agreed order next** (the user, 2026-12-07): 006 → 005 → 009 → 007 → 023; on 2026-12-09 the user put
-026 before 009 and 027 after it: 005 → 026 → 009 → 027 → 007 → 023. Plan 006 also does the deferred
+026 before 009 and 027 after it: 005 → 026 → 009 → 027 → 007 → 023; on 2026-12-10, plan 026 done, the user put
+plan 021 (commands and the menu) before 009, as its decision 6 of 2026-12-06 asks: 026 → 021 → 009 → 027 → 007 →
+023. Plan 006 also does the deferred
 test of the command arguments (its `answer_question` takes `for_all`);
 plan 005 does the exact names (its step 01/02) and the deferred
 operation outcome (done by 005/04/02). The other drafts are ordered when 023 is reached.
