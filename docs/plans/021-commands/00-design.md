@@ -1,6 +1,6 @@
 # 021 — Commands: hotkeys, menu bar, button bar, user commands: design
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-07 · **Modules:** core, engine, macos, system, store,
+**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-10 · **Modules:** core, engine, macos, system, store,
 modules, testing, sandbox, app, ui, docs
 
 ## Intent
@@ -28,6 +28,9 @@ It takes up two ideas:
 4. **A button bar** the user arranges; files dropped on a button run it on them.
 5. **User commands**: an external program with parameters as typed placeholders, a confirmation the first time it
    runs; a user menu of them.
+6. **A command palette**: one key opens a field that finds any action (user commands included) by its name as the
+   user types, shows its key and where it sits in the menu, and runs it as its key would; actions that cannot run
+   now are shown greyed.
 
 ## Non-goals
 
@@ -194,6 +197,11 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
    straight into it.
 7. **User commands run without a shell**, with typed placeholders, and ask the first time and after every change.
 
+The user's choices of 2026-12-10, from a look at the ideas of other file managers:
+
+8. **A command palette**, built like the menus from the modules' actions, so it never lists an action the keymap
+   lacks.
+
 ## Agent's calls (to check)
 
 1. The UI looks keys up in the core's keymap (as today) rather than sending every key press to the core.
@@ -202,3 +210,5 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 4. The selection file of `SelectedListFile` lives in the app's data folder and is removed after the run.
 5. Keymap changes, user commands and buttons are structured setting values in `settings.json`, one bad value falling
    back to its default as every setting does.
+6. The palette opens on ⇧⌘P; its matching (letters in order, words' starts first) is the core's; the actions run
+   last come first, kept in memory only.

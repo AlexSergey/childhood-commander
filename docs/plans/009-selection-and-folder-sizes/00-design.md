@@ -1,6 +1,6 @@
 # 009 — Selection and folder sizes: design
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-07 · **Modules:** core, engine, store, operations,
+**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-10 · **Modules:** core, engine, store, operations,
 system, testing, sandbox, e2e, app, ui, docs
 
 **Updated:** 2026-12-09 — select by mask starts in plan 026; the copy loses its mask there.
@@ -35,6 +35,11 @@ keeping a selection in a file (the user, 2026-12-06).
    folder in the panel; show for the cursor or the selection the count of files and folders and their total size.
 7. **Shown everywhere**: the status line says how many entries are selected and their total size, folders counted
    when their size is known.
+8. **Where the space goes**: for the folder under the cursor, its folders and files listed by size, largest first,
+   each with its share of the whole; Enter on a line goes into that folder and shows its own breakdown.
+9. **Move to a new folder**: one command asks a folder's name, makes the folder in the panel's folder and moves the
+   selection (or the cursor's entry) into it, as one operation confirmed and run by `commander-operations`; the
+   cursor lands on the new folder.
 
 ## Non-goals
 
@@ -152,6 +157,11 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 7. **Folder sizes only on the user's command** (Space, the size commands), never on opening a folder (rules, 8).
 8. **After an operation the done items are unselected, the failed stay selected**, and Restore brings back the rest.
 
+The user's choices of 2026-12-10, from a look at the ideas of other file managers:
+
+9. **Where the space goes** comes with the folder sizes, computed only on the user's command, as decision 7 says.
+10. **Move to a new folder** is a command of this plan, since it acts on the selection.
+
 ## Agent's calls (to check)
 
 1. Hard links are counted each time they are listed: `FolderSource` has no file identity; a local probe may come
@@ -160,3 +170,6 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 3. The default keys above, until plan 021 lets the user change them.
 4. Selecting by mask, files only by default, as the classic layout does.
 5. Sizes stream at most every 100 ms.
+6. The new folder's name proposed: the name of the cursor's entry without its extension when one entry is moved,
+   else "New folder"; a taken name gets the free name of plan 005 (`name (2)`).
+7. The breakdown is a view of its own over the panel, closed by Escape, not a virtual folder.

@@ -1,6 +1,6 @@
 # 022 — Connections: volumes and servers: design
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-07 · **Modules:** core, engine, system, macos, remote,
+**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-10 · **Modules:** core, engine, system, macos, remote,
 store, operations, testing, sandbox, e2e, app, ui, deny, scripts, docs
 
 ## Intent
@@ -30,7 +30,9 @@ kept in plain text (the user, 2026-12-04).
    [005](../005-first-operations/readme.md)'s operations with plan [006](../006-dialogs/readme.md)'s dialogs, with
    progress, resume and plan [020](../020-background-operations/readme.md)'s queue.
 5. **Slow and unreliable places handled**: listings streamed and cancellable, a lost connection ends its operations in
-   a defined state and offers to reconnect, what a server cannot do follows the source's capabilities.
+   a defined state and offers to reconnect, what a server cannot do follows the source's capabilities. A server or a
+   network volume that does not answer is reported within seconds, never freezes the panel or the window, and its
+   last listing is still shown, marked as not current, until it answers again.
 6. **The network only for a connection the user saved and opened**: the bans of `deny.toml` become a guard that allows
    the network crates in one crate.
 
@@ -177,6 +179,10 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 7. **A server has no Trash**: a delete there is the permanent one, chosen and confirmed as such.
 8. **Cloud storage** comes later by the same seam, as an idea of its own.
 
+The user's choices of 2026-12-10, from a look at the ideas of other file managers:
+
+9. **An unreachable place fails fast** and shows its last known listing, marked, rather than waiting on the network.
+
 ## Agent's calls (to check)
 
 1. One new crate `commander-remote` for every protocol, rather than a crate per protocol.
@@ -188,3 +194,5 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 7. The space during an operation is read at most once a second; the slow-volume limit is 2 s.
 8. Unmount and Mount sit beside Eject in the zone tab's right-click menu; an unmounted partition is shown greyed, not
    hidden.
+9. The last listing of an unreachable place is kept in memory for the session only, never written to disk, and is
+   read only while it is marked.

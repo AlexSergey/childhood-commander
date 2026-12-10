@@ -1,6 +1,6 @@
 # 019 — Clipboard and macOS integration: design
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-07 · **Modules:** core, engine, operations, macos,
+**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-10 · **Modules:** core, engine, operations, macos,
 system, modules, testing, sandbox, app, ui, docs
 
 ## Intent
@@ -20,9 +20,11 @@ from Finder (the user, 2026-12-04).
 1. **Copy as text**: the names, the full paths, the paths relative to the panel's folder, the list of files with
    their details (name, size, modified date), of the selection or the cursor's entry.
 2. **Files through the clipboard with Finder, both ways**: ⌘C puts the real files on the pasteboard; ⌘V pastes files
-   copied in Finder or here as a copy, ⌥⌘V as a move, into the active panel's folder.
+   copied in Finder or here as a copy, ⌥⌘V as a move, into the active panel's folder; ⌘V with text or a picture on
+   the pasteboard (and no files) makes a new file of it in that folder, under a name asked for.
 3. **Drag and drop with no limits**: out of the app into any app that takes a drop from Finder; into the app from
-   Finder or any app; between the panels.
+   Finder or any app; between the panels. A folder held under a drag opens after a moment (spring-loaded), in the
+   panel or a zone tab, so a drop can go deep without letting go.
 4. **Open as the Mac does**: the default app (Launch Services), Open with… (the apps that can open it, and any app
    picked), reveal in Finder, Quick Look, the Share menu, run a program or a script from the panel.
 5. **Our own rules for Enter, F3 and F4** per extension (associations), over the default app.
@@ -156,6 +158,11 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 6. **Programs run only through Launch Services** in this plan, after a confirmation each time; starting a process
    with arguments is plan 021's.
 
+The user's choices of 2026-12-10, from a look at the ideas of other file managers:
+
+7. **Text or a picture pasted becomes a new file**; nothing is replaced: a taken name asks as any copy does.
+8. **Spring-loaded folders** while dragging, into the panels and the zone tabs.
+
 ## Agent's calls (to check)
 
 1. Relative paths are relative to the active panel's folder.
@@ -163,3 +170,6 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 3. Quick Look is ⌘Y, since Space selects in the classic layout.
 4. The modules are `clipboard` and `open`.
 5. No command-line tool is installed; folders come through `open -a`, the Dock and the service.
+6. The pasted file's proposed name is `Pasted text.txt` or `Pasted image.png` (a picture is written as PNG).
+7. A spring-loaded folder opens after about a second, a setting; leaving it before then cancels, and the panel goes
+   back to its folder when the drag ends without a drop there.

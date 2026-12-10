@@ -1,6 +1,6 @@
 # 022 — Connections: volumes and servers
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-07 · **Modules:** core, engine, system, macos, remote,
+**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-10 · **Modules:** core, engine, system, macos, remote,
 store, operations, testing, sandbox, e2e, app, ui, deny, scripts, docs
 
 ## Goal
@@ -29,6 +29,8 @@ the user saved and opened. The design: [`00-design.md`](./00-design.md).
   an eject that is blocked says why.
 - A saved FTPS, plain FTP (with its warning) and SFTP connection lists, copies both ways, resumes an interrupted
   transfer and ends a lost connection in a defined state, against the test servers and by hand against a real server.
+- A server or network volume that stops answering is reported within seconds, the window stays responsive and the
+  last listing stays shown, marked as not current.
 - No secret written in a test is found in any file the app wrote, in a log or in an IPC message to the web view.
 - No network crate outside `commander-remote`; the guard fails a build that adds one elsewhere.
 - `npm run pre-push` passes; the docs describe what was built.
