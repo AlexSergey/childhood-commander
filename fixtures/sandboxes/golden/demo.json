@@ -298,6 +298,50 @@
     },
     {
       "chord": {
+        "key": "+",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "add"
+      }
+    },
+    {
+      "chord": {
+        "key": "+",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "add"
+      }
+    },
+    {
+      "chord": {
+        "key": "-",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "remove"
+      }
+    },
+    {
+      "chord": {
+        "key": "-",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "remove"
+      }
+    },
+    {
+      "chord": {
         "key": "Backspace",
         "modifiers": []
       },

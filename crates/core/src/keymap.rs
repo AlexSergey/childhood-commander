@@ -4,6 +4,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::ids::ActionId;
+use crate::mask_question::MaskMode;
 use crate::panel::CursorMove;
 
 /// A modifier key, in the order macOS writes them.
@@ -92,6 +93,11 @@ pub enum KeyCommand {
         /// The action to run.
         action: ActionId,
     },
+    /// Asks for a mask and selects (Add) or unselects (Remove) what it matches in the active panel.
+    SelectByMask {
+        /// Whether the matches are added or taken away.
+        mode: MaskMode,
+    },
 }
 
 /// A key chord and what it does.
@@ -105,7 +111,8 @@ pub struct KeyBinding {
 }
 
 /// The browsing keys: ArrowUp/ArrowDown (previous/next), Home/End (first/last), PageUp/PageDown (a page), Enter (open), Tab (switch panel),
-/// Space (toggle the selection), Backspace and Command+ArrowUp (go up), Command+ArrowDown (open), Command+Comma (the settings screen). The engine adds the modules' declared keys.
+/// Space (toggle the selection), + and Shift+ (select by mask), - and Shift- (unselect by mask), Backspace and Command+ArrowUp (go up),
+/// Command+ArrowDown (open), Command+Comma (the settings screen). The engine adds the modules' declared keys.
 pub fn default_keymap() -> Vec<KeyBinding> {
     // A literal key without whitespace always forms a chord; the length test below would catch a dropped binding.
     let browse =
@@ -124,6 +131,10 @@ pub fn default_keymap() -> Vec<KeyBinding> {
         browse("Enter", KeyCommand::Open),
         browse("Tab", KeyCommand::SwitchPanel),
         browse("Space", KeyCommand::ToggleSelect),
+        browse("+", KeyCommand::SelectByMask { mode: MaskMode::Add }),
+        with_modifiers("+", &[Modifier::Shift], KeyCommand::SelectByMask { mode: MaskMode::Add }),
+        browse("-", KeyCommand::SelectByMask { mode: MaskMode::Remove }),
+        with_modifiers("-", &[Modifier::Shift], KeyCommand::SelectByMask { mode: MaskMode::Remove }),
         browse("Backspace", KeyCommand::OpenParent),
         with_modifiers("ArrowUp", &[Modifier::Command], KeyCommand::OpenParent),
         with_modifiers("ArrowDown", &[Modifier::Command], KeyCommand::Open),
@@ -192,7 +203,27 @@ mod tests {
             assert_eq!(command_of("Enter"), Some(KeyCommand::Open));
             assert_eq!(command_of("Tab"), Some(KeyCommand::SwitchPanel));
             assert_eq!(command_of("Space"), Some(KeyCommand::ToggleSelect));
-            assert_eq!(default_keymap().len(), 13);
+            assert_eq!(default_keymap().len(), 17);
+        }
+
+        #[test]
+        fn plus_and_shift_plus_select_by_mask() {
+            let add = Some(KeyCommand::SelectByMask { mode: MaskMode::Add });
+            assert_eq!(command_of("+"), add);
+            assert_eq!(command_with("+", &[Modifier::Shift]), add);
+        }
+
+        #[test]
+        fn minus_and_shift_minus_unselect_by_mask() {
+            let remove = Some(KeyCommand::SelectByMask { mode: MaskMode::Remove });
+            assert_eq!(command_of("-"), remove);
+            assert_eq!(command_with("-", &[Modifier::Shift]), remove);
+        }
+
+        #[test]
+        fn select_by_mask_is_tagged_on_the_wire() {
+            let add = KeyCommand::SelectByMask { mode: MaskMode::Add };
+            assert_eq!(serde_json::to_string(&add).unwrap(), r#"{"kind":"select-by-mask","mode":"add"}"#);
         }
 
         #[test]

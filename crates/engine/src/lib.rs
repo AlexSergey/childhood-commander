@@ -11,6 +11,7 @@ mod error;
 mod ids;
 mod listing;
 mod locale;
+mod masks;
 mod operations;
 mod panels;
 mod questions;

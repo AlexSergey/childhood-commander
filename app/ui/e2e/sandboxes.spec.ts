@@ -332,6 +332,18 @@ const answer = async (
   await expectEnded(page, step);
 };
 
+// `+` or `-` as a person presses it, then what the core answered: the mask dialog it asked.
+const pressMask = async (page: Page, key: string, before: number, step: SandboxStep): Promise<void> => {
+  await page.keyboard.press(key);
+  await expectSent(page, before, 'select_by_mask');
+  await expectNotice(page, failureOf(step));
+  const asked = askedIn(step);
+
+  if (asked !== null) {
+    await expectQuestion(page, asked);
+  }
+};
+
 const play = async (page: Page, sandboxCase: SandboxCase, step: SandboxStep): Promise<void> => {
   const before = (await commandNames(page)).length;
   const failure = failureOf(step);
@@ -393,6 +405,15 @@ const play = async (page: Page, sandboxCase: SandboxCase, step: SandboxStep): Pr
       await expect(rowsOf(page, step.panel).and(page.locator('[data-selected]'))).toHaveCount(0);
       await expect(regionOf(page, step.panel).getByText(unselected())).toBeVisible();
       await expectRows(page, sandboxCase, step);
+      break;
+    }
+    case 'select-by-mask': {
+      // Playwright reads a bare `+` as its chord separator: `Shift+Equal` is the key `+`.
+      await pressMask(page, 'Shift+Equal', before, step);
+      break;
+    }
+    case 'unselect-by-mask': {
+      await pressMask(page, 'Minus', before, step);
       break;
     }
   }

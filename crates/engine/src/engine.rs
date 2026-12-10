@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use commander_core::{
     ActionId, ActionView, AnswerKey, CancelToken, Clock, CommandError, CursorMove, Dictionary, EntryId, Event,
-    FieldAnswer, KeyBinding, Locale, Location, OperationId, Operations, PanelId, QuestionId, SettingUpdate,
+    FieldAnswer, KeyBinding, Locale, Location, MaskMode, OperationId, Operations, PanelId, QuestionId, SettingUpdate,
     SettingsSchema, SettingsStore, SettingsView, Snapshot, SourceError, ViewId, ZoneId, ZoneKey, Zones,
     core_dictionary, shipped_locales,
 };
@@ -20,6 +20,7 @@ use crate::dictionary::merged;
 use crate::error::EngineError;
 use crate::ids::IdCounter;
 use crate::listing::{Arrival, prepare_listing, spawn_listing, start_listing};
+use crate::masks::{apply_mask, ask_mask};
 use crate::operations;
 use crate::panels::{Panel, Panels};
 use crate::questions::Asker;
@@ -309,6 +310,16 @@ impl Engine {
         Ok(())
     }
 
+    /// Asks for a mask with the proposal of `panel`'s cursor; returns once asked. The answer, through
+    /// `answer_question`, selects or unselects what the mask matches and publishes the panel; Cancel changes nothing.
+    pub fn select_by_mask(&self, panel: PanelId, mode: MaskMode) -> Result<(), CommandError> {
+        let mut state = self.inner.state.lock()?;
+        ask_mask(&mut state, panel, mode)?;
+        drop(state);
+        self.inner.send_events();
+        Ok(())
+    }
+
     /// Cancels the running operation `operation`: `NotRunning` when it is not the one running (or none is). It ends
     /// with `OperationFinished` and what it did so far.
     pub fn cancel_operation(&self, operation: OperationId) -> Result<(), CommandError> {
@@ -317,8 +328,8 @@ impl Engine {
 
     /// Answers the shown question: `UnknownQuestion` unless `id` is the one shown, `BadAnswer` for an answer it does
     /// not offer or values that do not fit its fields, `InvalidFields` with the problem under each refused field (the
-    /// question stays shown). On Cancel the asker's run is cancelled too. Publishes `QuestionClosed` and the next
-    /// `QuestionAsked`.
+    /// question stays shown). On Cancel the asker's run is cancelled too. The mask dialog's answer is applied before
+    /// this returns. Publishes `QuestionClosed` and the next `QuestionAsked`.
     pub fn answer_question(
         &self,
         id: QuestionId,
@@ -332,13 +343,21 @@ impl Engine {
             state.queue(event);
         }
         // The run is cancelled before its asker wakes, so a woken run sees its token cancelled.
-        if answer == AnswerKey::Cancel {
-            match answered.asker() {
-                Asker::Operation(id) => operations::cancel_asker(&state, *id),
-                Asker::Action(_) => {
-                    if let Some(action) = &state.action {
-                        action.cancel();
-                    }
+        let cancelled = answer == AnswerKey::Cancel;
+        match answered.asker() {
+            Asker::Operation(id) => {
+                if cancelled {
+                    operations::cancel_asker(&state, *id);
+                }
+            }
+            Asker::Action(_) => {
+                if cancelled && let Some(action) = &state.action {
+                    action.cancel();
+                }
+            }
+            Asker::Mask(ask) => {
+                if let Some(reply) = answered.reply() {
+                    apply_mask(&mut state, ask, reply);
                 }
             }
         }

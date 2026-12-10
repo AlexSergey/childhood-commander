@@ -15,6 +15,7 @@ const COMMANDS: &[&str] = &[
     "move_cursor",
     "show_rows",
     "toggle_select",
+    "select_by_mask",
     "activate_panel",
     "run_action",
     "close_view",

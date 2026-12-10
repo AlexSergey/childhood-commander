@@ -41,6 +41,8 @@ export type SandboxStep = (
   | (PanelStep & { readonly do: 'open'; readonly name: string })
   | (PanelStep & { readonly do: 'parent' })
   | (PanelStep & { readonly do: 'select'; readonly names: readonly string[] })
+  | (PanelStep & { readonly do: 'select-by-mask' })
+  | (PanelStep & { readonly do: 'unselect-by-mask' })
   | {
       readonly answer: AnswerKey;
       readonly do: 'answer';
@@ -196,6 +198,7 @@ export const questionBefore = (sandboxCase: SandboxCase, step: SandboxStep): Que
  * `refusing(refusal)`, an `open` or `parent` `answering(null, [panel-changed of folderView(step.folder), …events])`,
  * the others `answering(null, events)`, a `run` followed by the `panel-changed` of each panel its operation listed
  * again; `answerQuestion` (`answer`) the same, but for an answer the question does not offer, which no one can give.
+ * `selectByMask` (`select-by-mask` and `unselect-by-mask`, in step order) answers as `run` does: the question it asks.
  * `moveCursor` and `activatePanel` are answered `null` every time: a click on a row also sends both.
  */
 export const caseAnswers = (sandboxCase: SandboxCase): Parameters<typeof mockCore>[1] => {
@@ -205,8 +208,11 @@ export const caseAnswers = (sandboxCase: SandboxCase): Parameters<typeof mockCor
     playable(sandboxCase, step) ? [scripted(step, [...step.events, ...relisted(step)])] : [];
   const selected = (step: SandboxStep): Scripted[] =>
     step.do === 'select' ? step.names.map((_name, index) => scripted(step, index === 0 ? step.events : [])) : [];
-  const turns = (kind: SandboxStep['do'], answer: (step: SandboxStep) => Scripted[]): Sequenced | undefined => {
-    const scripts = sandboxCase.steps.filter((step) => step.do === kind).flatMap(answer);
+  const turns = (
+    kinds: readonly SandboxStep['do'][],
+    answer: (step: SandboxStep) => Scripted[],
+  ): Sequenced | undefined => {
+    const scripts = sandboxCase.steps.filter((step) => kinds.includes(step.do)).flatMap(answer);
 
     return scripts.length === 0 ? undefined : inSequence(...scripts);
   };
@@ -214,11 +220,12 @@ export const caseAnswers = (sandboxCase: SandboxCase): Parameters<typeof mockCor
   const answered: Parameters<typeof mockCore>[1][] = [];
 
   for (const [command, sequenced] of [
-    ['openEntry', turns('open', opened)],
-    ['openParent', turns('parent', opened)],
-    ['runAction', turns('run', ran)],
-    ['answerQuestion', turns('answer', ran)],
-    ['toggleSelect', turns('select', selected)],
+    ['openEntry', turns(['open'], opened)],
+    ['openParent', turns(['parent'], opened)],
+    ['runAction', turns(['run'], ran)],
+    ['answerQuestion', turns(['answer'], ran)],
+    ['toggleSelect', turns(['select'], selected)],
+    ['selectByMask', turns(['select-by-mask', 'unselect-by-mask'], ran)],
   ] as const) {
     if (sequenced !== undefined) {
       answered.push({ [command]: sequenced });

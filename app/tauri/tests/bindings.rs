@@ -13,13 +13,13 @@ mod support {
         ActionId, ActionView, AlwaysAskedView, Answer, AnswerKey, AppInfo, Applies, BuildMode, ByteSize, CancelShown,
         ChoiceOption, CursorAt, CursorMove, DeleteMode, Dictionary, EntryId, EntryKind, EntryView, Event, FieldAnswer,
         FieldId, FieldProblem, FieldValue, FieldView, FieldViewKind, ForAll, ItemFacts, KeyBinding, KeyChord,
-        KeyCommand, LineKind, ListItem, ListingState, Locale, Modifier, ModuleId, ModuleView, Newer, OperationId,
-        OperationKind, OperationOutcome, OperationProgress, OperationReport, OperationView, OutcomeDisplay, PanelId,
-        PanelView, PathStart, PathView, Phase, ProgressView, QuestionBody, QuestionId, QuestionView, Refusal,
-        RefusedView, ReportLine, RowWindow, SettingKind, SettingOption, SettingProblem, SettingProblemView,
-        SettingSectionKind, SettingSectionView, SettingUpdate, SettingValue, SettingView, SettingsFile, SettingsNotice,
-        SettingsView, Snapshot, Sort, SortDirection, SortKey, Space, Text, TextArg, TextKey, TextRange, Timestamp,
-        Tone, Transfer, ViewBody, ViewId, Why, ZoneId, ZoneKind, ZoneView,
+        KeyCommand, LineKind, ListItem, ListingState, Locale, MaskMode, Modifier, ModuleId, ModuleView, Newer,
+        OperationId, OperationKind, OperationOutcome, OperationProgress, OperationReport, OperationView,
+        OutcomeDisplay, PanelId, PanelView, PathStart, PathView, Phase, ProgressView, QuestionBody, QuestionId,
+        QuestionView, Refusal, RefusedView, ReportLine, RowWindow, SettingKind, SettingOption, SettingProblem,
+        SettingProblemView, SettingSectionKind, SettingSectionView, SettingUpdate, SettingValue, SettingView,
+        SettingsFile, SettingsNotice, SettingsView, Snapshot, Sort, SortDirection, SortKey, Space, Text, TextArg,
+        TextKey, TextRange, Timestamp, Tone, Transfer, ViewBody, ViewId, Why, ZoneId, ZoneKind, ZoneView,
     };
     use ts_rs::{Config, TS, TypeVisitor};
 
@@ -90,6 +90,7 @@ mod support {
             listed::<CursorMove>(&config),
             listed::<Modifier>(&config),
             listed::<KeyChord>(&config),
+            listed::<MaskMode>(&config),
             listed::<KeyCommand>(&config),
             listed::<KeyBinding>(&config),
             listed::<Applies>(&config),

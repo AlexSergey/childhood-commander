@@ -617,7 +617,6 @@ describe('the kits together', () => {
             id: 1,
             values: [
               { field: 'destination', value: { kind: 'text', value: '/Users/me/Documents' } },
-              { field: 'only', value: { kind: 'text', value: '*' } },
               { field: 'verify', value: { kind: 'check', value: false } },
             ],
           },

@@ -1,9 +1,7 @@
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
 
-use commander_core::{
-    AnswerKey, CopyOptions, FieldAnswer, FieldId, FieldValue, Location, NamePattern, Transfer, ZoneId,
-};
+use commander_core::{AnswerKey, CopyOptions, FieldAnswer, FieldId, FieldValue, Location, Transfer, ZoneId};
 use commander_testing::ScriptedReply;
 
 use super::{TransferPlan, confirm, plan};
@@ -28,12 +26,9 @@ fn at(sandbox: &TestSandbox, relative: &str) -> Location {
     Location { zone: ZoneId::new(1), path: sandbox.path("home").join(relative) }
 }
 
-fn planned(sandbox: &TestSandbox, item: &str, to: &str, only: &str, transfer: Transfer) -> TransferPlan {
-    let options = CopyOptions { only: Some(NamePattern::parse(only).unwrap()), verify: false };
+fn planned(sandbox: &TestSandbox, item: &str, to: &str, transfer: Transfer) -> TransferPlan {
     let destination = sandbox.path("home").join(to);
-    with_run(sandbox, Vec::new(), |run| {
-        plan(run, &[at(sandbox, item)], &destination, &options, transfer, None).unwrap()
-    })
+    with_run(sandbox, Vec::new(), |run| plan(run, &[at(sandbox, item)], &destination, transfer, None).unwrap())
 }
 
 /// The acts' sources, relative to `home`.
@@ -46,42 +41,14 @@ mod negative {
     use super::*;
 
     #[test]
-    fn a_folder_the_mask_leaves_empty_is_dropped() {
-        let sandbox = sandbox_with(&["t/a.txt", "t/b.jpg", "t/sub/c.txt", "t/other/d.jpg"], &["t/empty", "dst"]);
+    fn a_move_within_a_volume_never_walks_its_top_folder() {
+        let sandbox = sandbox_with(&["t/a.txt", "t/b/c.txt"], &["dst"]);
 
-        let plan = planned(&sandbox, "t", "dst", "*.txt", Transfer::Copy);
+        let plan = planned(&sandbox, "t", "dst", Transfer::Move);
 
-        assert_eq!(acts(&sandbox, &plan), ["t", "t/a.txt", "t/sub", "t/sub/c.txt"]);
-        assert_eq!((plan.items(), plan.bytes()), (1, 2));
-    }
-
-    #[test]
-    fn an_exclusion_reaches_into_folders() {
-        let sandbox = sandbox_with(&["t/a.txt", "t/sub/x.tmp", "t/sub/y.txt"], &["dst"]);
-
-        let plan = planned(&sandbox, "t", "dst", "|*.tmp", Transfer::Copy);
-
-        assert_eq!(acts(&sandbox, &plan), ["t", "t/a.txt", "t/sub", "t/sub/y.txt"]);
-    }
-
-    #[test]
-    fn a_folders_only_exclusion_drops_the_folder_and_its_content() {
-        let sandbox = sandbox_with(&["t/a.txt", "t/tmp/b.txt", "t/tmp/deep/c.txt"], &["dst"]);
-
-        for only in ["|tmp/", "*.txt|tmp/"] {
-            let plan = planned(&sandbox, "t", "dst", only, Transfer::Copy);
-
-            assert_eq!(acts(&sandbox, &plan), ["t", "t/a.txt"], "{only}");
-        }
-    }
-
-    #[test]
-    fn an_exclusion_reaches_into_a_folder_kept_whole() {
-        let sandbox = sandbox_with(&["t/photos/a.jpg", "t/photos/x.tmp", "t/photos/tmp/b.jpg"], &["dst"]);
-
-        let plan = planned(&sandbox, "t", "dst", "photos/|*.tmp;tmp/", Transfer::Copy);
-
-        assert_eq!(acts(&sandbox, &plan), ["t", "t/photos", "t/photos/a.jpg"]);
+        assert_eq!(acts(&sandbox, &plan), ["t"]);
+        assert!(plan.same_volume && plan.unwalked);
+        assert_eq!(plan.needed(Transfer::Move), 0);
     }
 }
 
@@ -89,23 +56,13 @@ mod positive {
     use super::*;
 
     #[test]
-    fn a_folders_only_mask_keeps_the_folder_whole() {
-        let sandbox = sandbox_with(&["t/photos/a.jpg", "t/notes.txt"], &["t/photos/empty", "dst"]);
-
-        let plan = planned(&sandbox, "t", "dst", "photos/", Transfer::Copy);
-
-        assert_eq!(acts(&sandbox, &plan), ["t", "t/photos", "t/photos/a.jpg", "t/photos/empty"]);
-    }
-
-    #[test]
-    fn a_move_within_a_volume_plans_the_top_item_only() {
+    fn a_copy_walks_every_entry_of_a_folder() {
         let sandbox = sandbox_with(&["t/a.txt", "t/b/c.txt"], &["dst"]);
 
-        let plan = planned(&sandbox, "t", "dst", "*", Transfer::Move);
+        let plan = planned(&sandbox, "t", "dst", Transfer::Copy);
 
-        assert_eq!(acts(&sandbox, &plan), ["t"]);
-        assert!(plan.same_volume && plan.unwalked);
-        assert_eq!(plan.needed(Transfer::Move), 0);
+        assert_eq!(acts(&sandbox, &plan), ["t", "t/a.txt", "t/b", "t/b/c.txt"]);
+        assert!(!plan.unwalked);
     }
 
     #[test]

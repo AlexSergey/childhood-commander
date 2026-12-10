@@ -85,7 +85,9 @@ SelectRequest = Toggle { entry, advance: bool } | Range { from, to } | All | Non
   trailing `/` for folders only, a mask without wildcards matching part of a name, case ignored). Without a `/` mask,
   `ByMask` matches files only unless `folders` is on. The mask dialog is a `Form` of plan 006 (a text field, the folders check box) and the last ten masks;
   `commander-store` keeps them in `recent.json` (`{ format, version, lists: { masks: [...] } }`), the place plans 010
-  and 012 add their own lists to. An invalid mask is refused with the core's text.
+  and 012 add their own lists to. An invalid mask is refused with the core's text. The `+`/`-` dialog is the engine's
+  own question since plan 026 (`select_by_mask { panel, mode }` asks, the mask comes back through `answer_question`);
+  this plan's `ByMask` takes over the applying, and the folders check box and the remembered masks join that dialog.
 
 ### Compare the panels
 
@@ -118,9 +120,9 @@ says in each status how many it selected. Folders are compared by name only (the
 
 ### Default keys (the core's keymap)
 
-Space (toggle, advance, size); Shift+↑/↓ (select as the cursor moves); ⌘A (all); ⇧⌘A (none); keypad `+` and ⌘=
-(select by mask); keypad `-` and ⌘- (unselect by mask); keypad `*` and ⌥⌘I (invert); ⌥⌘= (same extension); keypad `/`
-and ⌥⌘R (restore); ⌥⇧Enter (size every folder).
+Space (toggle, advance, size); Shift+↑/↓ (select as the cursor moves); ⌘A (all); ⇧⌘A (none); ⌘= (select by mask);
+⌘- (unselect by mask); keypad `*` and ⌥⌘I (invert); ⌥⌘= (same extension); keypad `/` and ⌥⌘R (restore); ⌥⇧Enter
+(size every folder). `+` and `-`, with and without Shift (the keypad's included), are already bound by plan 026.
 
 ### Settings
 

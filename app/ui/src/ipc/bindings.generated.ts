@@ -316,6 +316,11 @@ export type Modifier = "control" | "option" | "shift" | "command";
 export type KeyChord = { key: string, modifiers: Array<Modifier>, };
 
 /**
+ * What the matches do to the selection.
+ */
+export type MaskMode = "add" | "remove";
+
+/**
  * What a key does. The UI turns it into the matching command on the active panel.
  */
 export type KeyCommand = { "kind": "move-cursor", 
@@ -326,7 +331,11 @@ to: CursorMove, } | { "kind": "toggle-select" } | { "kind": "open" } | { "kind":
 /**
  * The action to run.
  */
-action: ActionId, };
+action: ActionId, } | { "kind": "select-by-mask", 
+/**
+ * Whether the matches are added or taken away.
+ */
+mode: MaskMode, };
 
 /**
  * A key chord and what it does.

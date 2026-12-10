@@ -121,7 +121,7 @@ impl<W: FnMut(&OperationProgress) -> bool> ProgressSink for Cancelling<W> {
     }
 }
 
-/// A Confirm answer with field values (`name`, `destination`, `only`, `verify`).
+/// A Confirm answer with field values (`name`, `destination`, `verify`).
 pub(crate) fn confirm(values: &[(&str, FieldValue)]) -> ScriptedReply {
     let values = values
         .iter()

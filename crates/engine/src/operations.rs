@@ -321,9 +321,8 @@ mod tests {
 
     use commander_core::{
         AnswerKey, ByteSize, Clock, CopyOptions, CursorMove, DeleteMode, Destination, ERROR_INTERNAL, ListingState,
-        Module, NamePattern, OperationKind, OperationView, Operations, OutcomeDisplay, Phase, Question, QuestionId,
-        QuestionView, Questions, Target, Text, TextKey, ZoneInfo, ZoneKey, ZoneKind, delete_question, form_question,
-        operation_title,
+        Module, OperationKind, OperationView, Operations, OutcomeDisplay, Phase, Question, QuestionId, QuestionView,
+        Questions, Target, Text, TextKey, ZoneInfo, ZoneKey, ZoneKind, delete_question, form_question, operation_title,
     };
     use commander_testing::{FakeClock, FakeFolderSource, Gate, Node, RecordingOperations};
 
@@ -905,7 +904,7 @@ mod tests {
             let modules = requesting(|target| Operation::Copy {
                 items: target.cursor.iter().map(|entry| entry.location.clone()).collect(),
                 to: Destination::Into(target.folder.clone()),
-                options: CopyOptions { only: NamePattern::parse("*.txt").ok(), verify: true },
+                options: CopyOptions { verify: true },
             });
             let setup = ready(modules, Arc::clone(&operations));
             setup.engine.run_action(&go(), PanelId::Left).unwrap();
@@ -915,7 +914,7 @@ mod tests {
             let zone = setup.engine.snapshot().unwrap().left.zone;
             let docs = Location { zone, path: crate::testing::home().join("docs") };
             let home = Location { zone, path: crate::testing::home() };
-            let options = CopyOptions { only: NamePattern::parse("*.txt").ok(), verify: true };
+            let options = CopyOptions { verify: true };
             assert_eq!(
                 operations.recorded(),
                 [Operation::Copy { items: vec![docs], to: Destination::Into(home), options }]

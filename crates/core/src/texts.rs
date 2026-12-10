@@ -367,10 +367,6 @@ catalog! {
     FIELD_PROBLEM_DESTINATION_MISSING = "core.field.problem.destination.missing";
     /// The label of the transfer's destination field.
     FIELD_DESTINATION_LABEL = "core.field.destination.label";
-    /// The label of the transfer's "Only files matching" field.
-    FIELD_ONLY_LABEL = "core.field.only.label";
-    /// The hint of the transfer's "Only files matching" field.
-    FIELD_ONLY_HINT = "core.field.only.hint";
     /// The label of the transfer's "Verify" check box.
     FIELD_VERIFY_LABEL = "core.field.verify.label";
     /// The label of the name question's field.
@@ -395,6 +391,22 @@ catalog! {
     ANSWER_RENAME_LABEL = "core.answer.rename.label";
     /// The letter of a rename's confirm.
     ANSWER_RENAME_KEY = "core.answer.rename.key";
+    /// The title of the mask dialog that adds matches to the selection.
+    QUESTION_SELECT_BY_MASK_TITLE = "core.question.select-by-mask.title";
+    /// The title of the mask dialog that removes matches from the selection.
+    QUESTION_UNSELECT_BY_MASK_TITLE = "core.question.unselect-by-mask.title";
+    /// The label of the confirm that adds matches to the selection.
+    ANSWER_SELECT_LABEL = "core.answer.select.label";
+    /// The label of the confirm that removes matches from the selection.
+    ANSWER_UNSELECT_LABEL = "core.answer.unselect.label";
+    /// The label of the mask dialog's field.
+    FIELD_MASK_LABEL = "core.field.mask.label";
+    /// The hint of the mask dialog's field.
+    FIELD_MASK_HINT = "core.field.mask.hint";
+    /// The status line after a mask selection: `{mask}`, `{count}` matches, `{selected}` selected (plural on `count`).
+    PANEL_MASK_MATCHED = "core.panel.mask.matched";
+    /// The status line when a mask matches nothing: `{mask}`, `{selected}` selected.
+    PANEL_MASK_NONE = "core.panel.mask.none";
     /// The title of the question when the Trash cannot take items (plural on `count`).
     QUESTION_NO_TRASH_TITLE = "core.question.no-trash.title";
     /// Why the Trash cannot take them; argument `detail`.

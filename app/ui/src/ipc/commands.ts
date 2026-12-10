@@ -14,6 +14,7 @@ export const COMMANDS = {
   openParent: 'open_parent',
   openZone: 'open_zone',
   runAction: 'run_action',
+  selectByMask: 'select_by_mask',
   showRows: 'show_rows',
   subscribe: 'subscribe',
   toggleSelect: 'toggle_select',

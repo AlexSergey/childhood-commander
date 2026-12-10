@@ -6,8 +6,9 @@ use std::path::{Component, Path, PathBuf};
 
 use commander_core::{
     ByteSize, CommandError, CursorAt, CursorMove, Entry, EntryId, EntryKind, EntryRef, EntryView, ListingState,
-    Location, PANEL_LOADING, PANEL_SUMMARY, PANEL_ZONE_GONE, PanelId, PanelView, PathStart, PathView, RowWindow, Sort,
-    SourceError, Space, Target, Text, TextArg, ZoneId, core_text, extension_of, sort_for_panel,
+    Location, MaskMode, NamePattern, PANEL_LOADING, PANEL_MASK_MATCHED, PANEL_MASK_NONE, PANEL_SUMMARY,
+    PANEL_ZONE_GONE, PanelId, PanelView, PathStart, PathView, RowWindow, Sort, SourceError, Space, Target, Text,
+    TextArg, ZoneId, core_text, extension_of, sort_for_panel,
 };
 
 use crate::engine::MAX_WINDOW;
@@ -308,6 +309,39 @@ impl Panel {
         Ok(())
     }
 
+    /// Selects (`Add`) or unselects (`Remove`) every row `pattern` selects; the status says how many matched `mask`
+    /// and how many are selected now. The cursor and the window do not move.
+    pub(crate) fn select_by_mask(&mut self, pattern: &NamePattern, mode: MaskMode, mask: &str) {
+        let matches: Vec<EntryId> = self
+            .entries
+            .iter()
+            .filter(|(view, _)| pattern.selects(&view.name, view.kind))
+            .map(|(view, _)| view.id)
+            .collect();
+        for id in &matches {
+            match mode {
+                MaskMode::Add => self.selected.insert(*id),
+                MaskMode::Remove => self.selected.remove(id),
+            };
+        }
+        self.zone_gone = false;
+        let mask = TextArg::Text(mask.to_owned());
+        let selected = TextArg::Count(count(self.selected.len()));
+        self.status = if matches.is_empty() {
+            core_text(PANEL_MASK_NONE).with("mask", mask).with("selected", selected)
+        } else {
+            core_text(PANEL_MASK_MATCHED)
+                .with("count", TextArg::Count(count(matches.len())))
+                .with("mask", mask)
+                .with("selected", selected)
+        };
+    }
+
+    /// The row under the cursor, if any.
+    pub(crate) fn cursor_entry(&self) -> Option<&EntryView> {
+        self.cursor.and_then(|id| self.row(id).ok()).map(|(view, _)| view)
+    }
+
     /// The folder to open for `entry`: `NotAFolder` for a file or a link, `UnknownEntry` for a stale id.
     pub(crate) fn folder_of(&self, entry: EntryId) -> Result<Location, CommandError> {
         let (view, path) = self.row(entry)?;
@@ -484,7 +518,7 @@ mod tests {
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
 
     use super::*;
-    use commander_core::ZoneId;
+    use commander_core::{MaskMode, NamePattern, PANEL_MASK_MATCHED, PANEL_MASK_NONE, ZoneId};
 
     fn zone() -> ZoneId {
         ZoneId::new(1)
@@ -518,6 +552,34 @@ mod tests {
             )
             .unwrap();
         panel
+    }
+
+    /// Below the root: `..`, the folder `old.txt`, `a.jpg`, `b.jpg` and `c.txt`.
+    fn pictures() -> Panel {
+        let mut panel = panel_at("/root/a");
+        let entries = vec![
+            Entry::new("a.jpg", EntryKind::File, 1),
+            Entry::new("b.jpg", EntryKind::File, 2),
+            Entry::new("c.txt", EntryKind::File, 3),
+            Entry::new("old.txt", EntryKind::Folder, 0),
+        ];
+        panel.listed(entries, &mut IdCounter::new(), None).unwrap();
+        panel
+    }
+
+    fn by_mask(panel: &mut Panel, mode: MaskMode, mask: &str) {
+        panel.select_by_mask(&NamePattern::parse(mask).unwrap(), mode, mask);
+    }
+
+    fn selected_names(panel: &Panel) -> Vec<String> {
+        panel.view(None, None).rows.entries.into_iter().filter(|entry| entry.selected).map(|entry| entry.name).collect()
+    }
+
+    fn matched(count: u64, mask: &str, selected: u64) -> Text {
+        core_text(PANEL_MASK_MATCHED)
+            .with("count", TextArg::Count(count))
+            .with("mask", TextArg::Text(mask.to_owned()))
+            .with("selected", TextArg::Count(selected))
     }
 
     fn numbered(total: usize) -> Panel {
@@ -565,6 +627,36 @@ mod tests {
 
     mod negative {
         use super::*;
+
+        #[test]
+        fn a_mask_matching_nothing_selects_nothing_and_says_so() {
+            let mut panel = pictures();
+            by_mask(&mut panel, MaskMode::Add, "*.png");
+            let view = panel.view(None, None);
+            assert_eq!(view.selected, 0);
+            assert_eq!(
+                view.status,
+                core_text(PANEL_MASK_NONE)
+                    .with("mask", TextArg::Text("*.png".to_owned()))
+                    .with("selected", TextArg::Count(0))
+            );
+        }
+
+        #[test]
+        fn a_file_mask_selects_neither_the_parent_row_nor_a_folder() {
+            let mut panel = pictures();
+            by_mask(&mut panel, MaskMode::Add, "*.txt");
+            assert_eq!(selected_names(&panel), ["c.txt"]);
+            assert_eq!(panel.view(None, None).status, matched(1, "*.txt", 1));
+        }
+
+        #[test]
+        fn unselecting_from_an_empty_selection_changes_nothing() {
+            let mut panel = pictures();
+            by_mask(&mut panel, MaskMode::Remove, "*.jpg");
+            assert_eq!(panel.view(None, None).selected, 0);
+            assert_eq!(panel.view(None, None).status, matched(2, "*.jpg", 0));
+        }
 
         #[test]
         fn a_path_above_home_starts_at_the_zone_root() {
@@ -851,6 +943,47 @@ mod tests {
 
     mod positive {
         use commander_core::Timestamp;
+
+        #[test]
+        fn a_mask_adds_its_matches_to_the_selection() {
+            let mut panel = pictures();
+            let text = id_of(&panel, "c.txt");
+            panel.toggle_select(text).unwrap();
+            let (cursor, window) = (panel.view(None, None).cursor, panel.window());
+            by_mask(&mut panel, MaskMode::Add, "*.jpg");
+            assert_eq!(selected_names(&panel), ["a.jpg", "b.jpg", "c.txt"]);
+            assert_eq!(panel.view(None, None).status, matched(2, "*.jpg", 3));
+            assert_eq!((panel.view(None, None).cursor, panel.window()), (cursor, window));
+        }
+
+        #[test]
+        fn a_mask_removes_its_matches_from_the_selection() {
+            let mut panel = pictures();
+            by_mask(&mut panel, MaskMode::Add, "*");
+            assert_eq!(selected_names(&panel), ["a.jpg", "b.jpg", "c.txt"]);
+            by_mask(&mut panel, MaskMode::Remove, "*.jpg");
+            assert_eq!(selected_names(&panel), ["c.txt"]);
+            assert_eq!(panel.view(None, None).status, matched(2, "*.jpg", 1));
+        }
+
+        #[test]
+        fn the_next_cursor_move_brings_the_summary_back() {
+            let mut panel = pictures();
+            by_mask(&mut panel, MaskMode::Add, "*.jpg");
+            panel.move_cursor(&CursorMove::Next).unwrap();
+            assert_eq!(
+                panel.view(None, None).status,
+                core_text(PANEL_SUMMARY).with("count", TextArg::Count(4)).with("selected", TextArg::Count(2))
+            );
+        }
+
+        #[test]
+        fn the_cursor_entry_is_the_row_under_the_cursor() {
+            let mut panel = pictures();
+            assert_eq!(panel.cursor_entry().map(|entry| entry.name.as_str()), Some(".."));
+            panel.move_cursor(&CursorMove::Last).unwrap();
+            assert_eq!(panel.cursor_entry().map(|entry| entry.name.as_str()), Some("c.txt"));
+        }
 
         #[test]
         fn a_listed_row_carries_extension_date_and_hidden() {

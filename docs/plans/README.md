@@ -72,5 +72,5 @@ operation outcome (done by 005/04/02). The other drafts are ordered when 023 is 
 | 023 | [Android phones as folders](./023-android-devices/readme.md) | 📝 draft | 0.1.0 | core, engine, mtp, operations, testing, sandbox, e2e, app, ui, deny, scripts, docs |
 | 024 | [The terminal and the command line](./024-terminal/readme.md) | 📝 draft | 0.1.0 | core, engine, system, store, app, ui, testing, e2e, docs |
 | 025 | [Appearance: themes, colour schemes, file colours, view modes](./025-appearance/readme.md) | 📝 draft | 0.1.0 | core, engine, store, macos, system, app, ui, testing, sandbox, docs |
-| 026 | [Select by mask](./026-select-by-mask/readme.md) | 📝 draft | 0.1.0 | core, engine, operations, modules, testing, sandbox, e2e, app, ui, docs |
+| 026 | [Select by mask](./026-select-by-mask/readme.md) | 🔨 in progress | 0.1.0 | core, engine, operations, modules, testing, sandbox, e2e, app, ui, docs |
 | 027 | [Copy and move in the background](./027-background-copy/readme.md) | 📝 draft | 0.1.0 | core, engine, operations, testing, sandbox, e2e, app, ui, docs |

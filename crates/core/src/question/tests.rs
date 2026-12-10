@@ -14,10 +14,9 @@ use crate::run_policies::{Why, error_question, protected_question};
 use crate::size::Timestamp;
 use crate::texts::{
     ANSWER_CANCEL_LABEL, ANSWER_COPY_LABEL, ANSWER_CREATE_LABEL, ANSWER_DELETE_KEY, ANSWER_RENAME_LABEL,
-    ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, FIELD_PROBLEM_DOT_NAME, FIELD_PROBLEM_PATTERN_TWO_BARS, FIELD_PROBLEM_SLASH,
-    FIELD_PROBLEM_TAKEN, QUESTION_DELETE_DANGER, QUESTION_MORE_NAMES, QUESTION_NO_TRASH_MESSAGE, QUESTION_SIZE,
-    QUESTION_TRANSFER_CONFLICTS, QUESTION_TRANSFER_MORE_REFUSED, QUESTION_TRANSFER_SPACE, QUESTION_TRASH_TITLE,
-    core_dictionary, core_text,
+    ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, FIELD_PROBLEM_DOT_NAME, FIELD_PROBLEM_SLASH, FIELD_PROBLEM_TAKEN,
+    QUESTION_DELETE_DANGER, QUESTION_MORE_NAMES, QUESTION_NO_TRASH_MESSAGE, QUESTION_SIZE, QUESTION_TRANSFER_CONFLICTS,
+    QUESTION_TRANSFER_MORE_REFUSED, QUESTION_TRANSFER_SPACE, QUESTION_TRASH_TITLE, core_dictionary, core_text,
 };
 
 const PURPOSES: [NamePurpose; 4] =
@@ -375,16 +374,6 @@ mod negative {
     }
 
     #[test]
-    fn a_bad_pattern_is_refused_under_only() {
-        let question = copy(transfer_fields("/to"), TransferFacts::default());
-        let refused =
-            question.check(AnswerKey::Confirm, false, vec![sent("only", FieldValue::Text("*|a|b".to_owned()))]);
-        let problem =
-            FieldProblem { field: FieldId::new("only").unwrap(), text: core_text(FIELD_PROBLEM_PATTERN_TWO_BARS) };
-        assert_eq!(refused, Err(AnswerError::Fields { problems: vec![problem] }));
-    }
-
-    #[test]
     fn a_new_folder_named_dot_is_refused() {
         let question =
             name_question(NamePurpose::NewFolder, "New folder", EntryKind::Folder, NameSet::new(["Photos".to_owned()]));
@@ -468,20 +457,18 @@ mod positive {
     fn transfer_fields_are_worded_by_the_core() {
         let fields: Vec<FieldView> = transfer_fields("/Users/me/to").iter().map(Field::view).collect();
         let ids: Vec<&str> = fields.iter().map(|field| field.id.as_str()).collect();
-        assert_eq!(ids, ["destination", "only", "verify"]);
+        assert_eq!(ids, ["destination", "verify"]);
         let labels: Vec<&str> = fields.iter().map(|field| field.label.key().as_str()).collect();
-        assert_eq!(labels, ["core.field.destination.label", "core.field.only.label", "core.field.verify.label"]);
-        assert_eq!(fields[1].hint.as_ref().map(|hint| hint.key().as_str()), Some("core.field.only.hint"));
+        assert_eq!(labels, ["core.field.destination.label", "core.field.verify.label"]);
+        assert!(fields.iter().all(|field| field.hint.is_none()));
         let end = TextRange { start: 12, end: 12 };
         assert_eq!(
             fields[0].kind,
             FieldViewKind::Text { value: "/Users/me/to".to_owned(), placeholder: None, selection: end }
         );
-        let all = TextRange { start: 0, end: 1 };
-        assert_eq!(fields[1].kind, FieldViewKind::Text { value: "*".to_owned(), placeholder: None, selection: all });
-        assert_eq!(fields[2].kind, FieldViewKind::Check { on: false });
+        assert_eq!(fields[1].kind, FieldViewKind::Check { on: false });
         let reply = copy(transfer_fields("/to"), TransferFacts::default()).check(AnswerKey::Confirm, false, Vec::new());
-        assert_eq!(reply.map(|reply| reply.values.text("only").map(str::to_owned)), Ok(Some("*".to_owned())));
+        assert_eq!(reply.map(|reply| reply.values.check("verify")), Ok(Some(false)));
     }
 
     #[test]

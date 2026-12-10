@@ -32,10 +32,10 @@ use run::{case_files_folder, check_expected, judge, root_reads_a_locked_folder, 
 use support::assert_golden;
 
 /// The features whose case files this test runs.
-const TESTED: [&str; 3] = ["demo", "file-operations", "panels"];
+const TESTED: [&str; 4] = ["demo", "file-operations", "panels", "select-by-mask"];
 
 /// The core's features with a case file of their own; a later plan adds to it.
-const CORE_FEATURES: &[&str] = &["panels"];
+const CORE_FEATURES: &[&str] = &["panels", "select-by-mask"];
 
 /// The registered modules without a case file, by id, in the modules' order.
 fn missing_case_files(modules: &[ModuleId], features: &[String]) -> Vec<String> {
@@ -441,6 +441,11 @@ mod positive {
             return;
         }
         assert_feature("panels");
+    }
+
+    #[test]
+    fn the_select_by_mask_cases_hold() {
+        assert_feature("select-by-mask");
     }
 
     #[test]

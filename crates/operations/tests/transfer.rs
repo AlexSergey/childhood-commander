@@ -27,7 +27,7 @@ use support::{Meanwhile, Sandbox, confirm, fakes, run, run_cancelling, sandbox};
 mod helpers {
     use super::*;
 
-    /// A move of `items` into `to`, without a mask and without the verify.
+    /// A move of `items` into `to`, without the verify.
     pub(crate) fn moving(sandbox: &Sandbox, items: &[&str], to: &str) -> Operation {
         Operation::Move {
             items: items.iter().map(|item| sandbox.at(item)).collect(),
@@ -42,10 +42,6 @@ mod helpers {
 
     pub(crate) fn verify_on() -> ScriptedReply {
         confirm(&[("verify", FieldValue::Check(true))])
-    }
-
-    pub(crate) fn only(mask: &str) -> ScriptedReply {
-        confirm(&[("only", FieldValue::Text(mask.to_owned()))])
     }
 
     pub(crate) fn refused_key(result: Result<commander_core::OperationReport, OperationError>) -> Option<String> {
@@ -328,57 +324,6 @@ mod positive {
         assert_eq!(inode(&sandbox.home("dst/a.txt")), before);
         assert!(!exists(&sandbox.home("a.txt")));
         assert_eq!(fs::read_dir(sandbox.home("dst")).unwrap().count(), 1);
-    }
-
-    #[test]
-    fn a_masked_move_within_a_volume_moves_the_matching_entries() {
-        let sandbox = sandbox(&[
-            Node::File("t/a.txt", 1),
-            Node::File("t/b.bin", 2),
-            Node::File("t/in/c.txt", 3),
-            Node::Folder("dst"),
-        ]);
-        let before = inode(&sandbox.home("t/a.txt"));
-        let (ports, _, _) = fakes(&sandbox);
-        let questions = ScriptedQuestions::new(vec![only("*.txt"), only("*.txt")]);
-
-        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["t"], "dst"), &questions);
-
-        assert_eq!(ran.result.unwrap().lines, []);
-        assert_eq!(inode(&sandbox.home("dst/t/a.txt")), before);
-        assert_eq!(fs::metadata(sandbox.home("dst/t/in/c.txt")).unwrap().len(), 3);
-        assert!(!exists(&sandbox.home("dst/t/b.bin")));
-        assert!(!exists(&sandbox.home("t/a.txt")) && !exists(&sandbox.home("t/in")));
-        assert_eq!(fs::metadata(sandbox.home("t/b.bin")).unwrap().len(), 2);
-    }
-
-    #[test]
-    fn a_masked_move_within_a_volume_keeps_an_excluded_folder() {
-        let sandbox = sandbox(&[Node::File("t/a.txt", 1), Node::File("t/keep/k.txt", 2), Node::Folder("dst")]);
-        let (ports, _, _) = fakes(&sandbox);
-        let questions = ScriptedQuestions::new(vec![only("|keep/"), only("|keep/")]);
-
-        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["t"], "dst"), &questions);
-
-        assert_eq!(ran.result.unwrap().lines, []);
-        assert_eq!(fs::metadata(sandbox.home("dst/t/a.txt")).unwrap().len(), 1);
-        assert!(!exists(&sandbox.home("dst/t/keep")));
-        assert!(!exists(&sandbox.home("t/a.txt")));
-        assert_eq!(fs::metadata(sandbox.home("t/keep/k.txt")).unwrap().len(), 2);
-    }
-
-    #[test]
-    fn a_masked_move_of_a_folder_alone_moves_it_whole() {
-        let sandbox = sandbox(&[Node::File("t/a.txt", 1), Node::File("t/in/b.txt", 2), Node::Folder("dst")]);
-        let (ports, _, _) = fakes(&sandbox);
-        let questions = ScriptedQuestions::new(vec![only("t/"), only("t/")]);
-
-        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["t"], "dst"), &questions);
-
-        let report = ran.result.unwrap();
-        assert_eq!((report.items_done, report.lines.len()), (1, 0));
-        assert_eq!(fs::metadata(sandbox.home("dst/t/in/b.txt")).unwrap().len(), 2);
-        assert!(!exists(&sandbox.home("t")));
     }
 
     #[test]

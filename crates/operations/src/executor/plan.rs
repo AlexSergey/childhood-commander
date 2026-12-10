@@ -1,7 +1,7 @@
 //! The plan of a copy or a move, and its question. The plan writes nothing: each source is admitted and read with
-//! `symlink_metadata` (a link is an item, never followed), walked where the act will copy, masked, and each target
-//! checked against the destination's limits (`select.rs`); the question says what was found, and an edited destination
-//! or mask is planned again before anything is written (`confirm.rs`).
+//! `symlink_metadata` (a link is an item, never followed), walked where the act will copy, and each target checked
+//! against the destination's limits (`select.rs`); the question says what was found, and an edited destination is
+//! planned again before anything is written (`confirm.rs`).
 
 use std::ffi::OsStr;
 use std::fs;
@@ -9,9 +9,9 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use commander_core::{
-    ByteSize, CopyOptions, DestinationProblem, Location, NamePattern, OPERATION_REFUSED_INTO_ITSELF,
-    OPERATION_REFUSED_READ_ONLY, OPERATION_REFUSED_SAME_FOLDER, OperationError, Phase, REPORT_FAILED_SPECIAL,
-    RefusedView, Text, TextArg, Transfer, VolumeFacts, core_text,
+    ByteSize, DestinationProblem, Location, OPERATION_REFUSED_INTO_ITSELF, OPERATION_REFUSED_READ_ONLY,
+    OPERATION_REFUSED_SAME_FOLDER, OperationError, Phase, REPORT_FAILED_SPECIAL, RefusedView, Text, TextArg, Transfer,
+    VolumeFacts, core_text,
 };
 
 use super::walk::{Found, FoundKind, WalkError, look, walk};
@@ -23,9 +23,7 @@ mod confirm;
 mod select;
 
 pub(crate) use confirm::confirm;
-use select::{
-    Candidate, holding, kept_by_mask, with_existing, within_limits, without_clashes, without_emptied_folders,
-};
+use select::{Candidate, with_existing, within_limits, without_clashes};
 
 /// What a copy or a move will do, found before anything is written.
 pub(crate) struct TransferPlan {
@@ -153,7 +151,6 @@ pub(crate) fn plan(
     run: &mut Run<'_>,
     items: &[Location],
     destination: &Path,
-    options: &CopyOptions,
     transfer: Transfer,
     named: Option<&OsStr>,
 ) -> Result<TransferPlan, PlanRefusal> {
@@ -161,16 +158,14 @@ pub(crate) fn plan(
     let facts = destination_facts(run, items, destination)?;
     let moving = is_move(transfer);
     let sources = judged(run, items, destination, &facts, moving || named.is_some())?;
-    let pattern = mask(options);
     let mut candidates = Vec::new();
     let mut refused = Vec::new();
     let mut order = 0;
     let mut unwalked = false;
     for source in sources.iter().filter(|source| !(moving && source.in_destination)) {
         run.tell(Phase::Planning, source.path.file_name());
-        // A move within one volume renames a top item whole, unwalked; under a mask it is walked like a copy and each
-        // kept entry moved on its own.
-        let found = if moving && source.same_volume && pattern.is_none() {
+        // A move within one volume renames a top item whole, unwalked.
+        let found = if moving && source.same_volume {
             let top =
                 look(&source.path).map_err(|error| PlanRefusal::Missing(io_refusal(source.path.clone(), &error)))?;
             unwalked |= top.kind == FoundKind::Folder;
@@ -178,13 +173,9 @@ pub(crate) fn plan(
         } else {
             walk(&source.path, run.cancel).map_err(walk_refusal)?
         };
-        let kept = pattern.map_or_else(|| vec![true; found.len()], |pattern| kept_by_mask(&found, pattern));
         let Some(base) = source.path.parent() else { continue };
-        for (index, (found, kept)) in found.into_iter().zip(kept).enumerate() {
+        for (index, found) in found.into_iter().enumerate() {
             order += 1;
-            if !kept {
-                continue;
-            }
             if found.kind == FoundKind::Special {
                 refused.push((
                     order,
@@ -200,13 +191,9 @@ pub(crate) fn plan(
             candidates.push(Candidate { found, target, top: index == 0, order, exists: None });
         }
     }
-    let held = holding(&candidates);
     let mut candidates = within_limits(candidates, &facts.limits, &mut refused);
     with_existing(&mut candidates, destination);
-    let mut candidates = without_clashes(candidates, &facts.limits, &mut refused);
-    if pattern.is_some() {
-        candidates = without_emptied_folders(candidates, &held);
-    }
+    let candidates = without_clashes(candidates, &facts.limits, &mut refused);
     refused.sort_by_key(|(order, _)| *order);
     Ok(TransferPlan {
         destination: destination.to_path_buf(),
@@ -281,11 +268,6 @@ fn renamed(destination: &Path, name: &OsStr, top: &Path, path: &Path) -> PathBuf
 /// An incoming folder meeting an existing folder: merged, not a conflict.
 fn merges(source: &Found, there: &Found) -> bool {
     source.kind == FoundKind::Folder && there.kind == FoundKind::Folder
-}
-
-/// The mask that leaves something out; `None` keeps all.
-pub(crate) fn mask(options: &CopyOptions) -> Option<&NamePattern> {
-    options.only.as_ref().filter(|pattern| !pattern.is_everything())
 }
 
 /// A move, by keys or by dropping.

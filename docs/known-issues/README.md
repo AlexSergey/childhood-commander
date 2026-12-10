@@ -41,6 +41,7 @@ moves to the table of fixed issues below. Links to it are updated in the same ch
 | [A walk goes on into a volume mounted inside a folder](./operations-walk-crosses-mount-points.md) | operations | parked | the walk does not compare devices; a delete or a move of the folder reaches the mounted volume's files |
 | [A change of case may replace an item put at the new name in the instant before the rename](./operations-rename-case-race.md) | operations | parked | `rename_case` checks the identity, then `renameat`; needs a case-sensitive volume, a hard link and a race |
 | [On the real disk, paths under `/tmp`, `/var` and `/etc` are refused](./operations-real-disk-refuses-system-links.md) | operations | parked | the reach walks from `/` and those are links into `/private`; safe, release builds only |
+| [A folder emptied by the destination's limits is still made](./operations-nested-entry-refused-leaves-empty-folder.md) | operations | open | a copy whose nested entry the limits refuse (`x:y.txt` to FAT) leaves that entry's folder made and empty |
 
 ## Fixed
 

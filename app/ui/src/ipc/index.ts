@@ -9,6 +9,7 @@ import type {
   Event,
   FieldAnswer,
   Locale,
+  MaskMode,
   OperationId,
   PanelId,
   QuestionId,
@@ -66,6 +67,8 @@ export const showRows = (panel: PanelId, first: number, count: number): Promise<
   call('showRows', { count, first, panel });
 
 export const toggleSelect = (panel: PanelId, entry: EntryId): Promise<void> => call('toggleSelect', { entry, panel });
+
+export const selectByMask = (panel: PanelId, mode: MaskMode): Promise<void> => call('selectByMask', { mode, panel });
 
 export const activatePanel = (panel: PanelId): Promise<void> => call('activatePanel', { panel });
 

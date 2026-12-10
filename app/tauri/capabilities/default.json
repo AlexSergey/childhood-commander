@@ -17,6 +17,7 @@
     "allow-move-cursor",
     "allow-show-rows",
     "allow-toggle-select",
+    "allow-select-by-mask",
     "allow-activate-panel",
     "allow-run-action",
     "allow-close-view",

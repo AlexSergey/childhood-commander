@@ -18,11 +18,11 @@ use crate::size::ByteSize;
 use crate::text::{Text, TextArg};
 use crate::texts::{
     ANSWER_COPY_KEY, ANSWER_COPY_LABEL, ANSWER_DELETE_KEY, ANSWER_DELETE_LABEL, ANSWER_MOVE_KEY, ANSWER_MOVE_LABEL,
-    ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, FIELD_DESTINATION_LABEL, FIELD_ONLY_HINT, FIELD_ONLY_LABEL,
-    FIELD_VERIFY_LABEL, QUESTION_COPY_TITLE, QUESTION_DELETE_DANGER, QUESTION_DELETE_TITLE, QUESTION_DROP_COPY_TITLE,
-    QUESTION_DROP_MOVE_TITLE, QUESTION_MORE_NAMES, QUESTION_MOVE_TITLE, QUESTION_NO_TRASH_DANGER,
-    QUESTION_NO_TRASH_MESSAGE, QUESTION_NO_TRASH_TITLE, QUESTION_SIZE, QUESTION_TRANSFER_CONFLICTS,
-    QUESTION_TRANSFER_MORE_REFUSED, QUESTION_TRANSFER_SPACE, QUESTION_TRASH_TITLE, core_text,
+    ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, FIELD_DESTINATION_LABEL, FIELD_VERIFY_LABEL, QUESTION_COPY_TITLE,
+    QUESTION_DELETE_DANGER, QUESTION_DELETE_TITLE, QUESTION_DROP_COPY_TITLE, QUESTION_DROP_MOVE_TITLE,
+    QUESTION_MORE_NAMES, QUESTION_MOVE_TITLE, QUESTION_NO_TRASH_DANGER, QUESTION_NO_TRASH_MESSAGE,
+    QUESTION_NO_TRASH_TITLE, QUESTION_SIZE, QUESTION_TRANSFER_CONFLICTS, QUESTION_TRANSFER_MORE_REFUSED,
+    QUESTION_TRANSFER_SPACE, QUESTION_TRASH_TITLE, core_text,
 };
 use crate::view::Tone;
 
@@ -481,8 +481,8 @@ pub fn transfer_question(
     })
 }
 
-/// The fields of the transfer dialog, worded by the core: `destination` (text, required, the caret at the end),
-/// `only` (text, a name pattern, `*` selected whole, with its hint) and `verify` (a check box, off).
+/// The fields of the transfer dialog, worded by the core: `destination` (text, required, the caret at the end) and
+/// `verify` (a check box, off).
 pub fn transfer_fields(destination: &str) -> Vec<Field> {
     vec![
         Field {
@@ -494,17 +494,6 @@ pub fn transfer_fields(destination: &str) -> Vec<Field> {
                 placeholder: None,
                 select: Selection::End,
                 rule: TextRule::Required,
-            },
-        },
-        Field {
-            id: FieldId::core("only"),
-            label: core_text(FIELD_ONLY_LABEL),
-            hint: Some(core_text(FIELD_ONLY_HINT)),
-            kind: FieldKind::Text {
-                value: "*".to_owned(),
-                placeholder: None,
-                select: Selection::All,
-                rule: TextRule::Pattern,
             },
         },
         Field {

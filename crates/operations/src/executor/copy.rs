@@ -20,7 +20,7 @@ use rustix::io::Errno;
 
 use super::conflict::{Resolution, decide, decide_moving};
 use super::plan::{self, PlannedAct, TransferPlan};
-use super::transfer::{move_item, remove_moved, remove_moved_folder, stamp};
+use super::transfer::{remove_moved, remove_moved_folder, stamp};
 use super::walk::Found;
 use super::walk::{FoundKind, look, unchanged};
 use super::{Run, name_of, said};
@@ -72,9 +72,6 @@ pub(crate) enum Acts {
     /// A move across volumes: each source removed once its copy is checked; a conflict never offers Resume, so each
     /// copy is written whole and checked.
     Move,
-    /// A move within one volume under a mask: each kept file or link renamed into place (its inode kept), each folder
-    /// made or merged, and a source folder removed once emptied; one still holding what the mask left out stays.
-    MoveWithin,
     /// A copy under a new name: the top item's name was answered in the name question, so a name taken after the plan
     /// is asked there again, never as a conflict.
     CopyAs,
@@ -83,7 +80,7 @@ pub(crate) enum Acts {
 impl Acts {
     /// A move: a conflict never offers Resume, and each source folder is removed once emptied.
     fn moves(self) -> bool {
-        matches!(self, Acts::Move | Acts::MoveWithin)
+        self == Acts::Move
     }
 }
 
@@ -220,11 +217,10 @@ pub(crate) fn act(
 }
 
 /// A file or a link copied; for a move, its source removed once the copy is checked, only if the source is as it was
-/// when its copy began; for a move within one volume, renamed into place.
+/// when its copy began.
 fn copy_moving(run: &mut Run<'_>, acting: &mut Acting<'_>, act: &PlannedAct, more: bool) -> Result<(), ItemFailure> {
     match acting.acts {
         Acts::Copy | Acts::CopyAs => copy_file(run, acting, act, more).map(drop),
-        Acts::MoveWithin => move_item(run, &mut acting.placed, act, more).map(drop),
         Acts::Move => {
             let before = stamp(&act.source.path);
             copy_file(run, acting, act, more)?;

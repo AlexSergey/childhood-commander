@@ -115,6 +115,8 @@ fn step_line(step: &Step) -> String {
         }
         Step::Activate { panel } => format!("Make the {} panel active.", side(*panel)),
         Step::Run { panel, action } => format!("In the {} panel, run `{action}`.", side(*panel)),
+        Step::SelectByMask { panel } => format!("In the {} panel, press `+` (select by mask).", side(*panel)),
+        Step::UnselectByMask { panel } => format!("In the {} panel, press `-` (unselect by mask).", side(*panel)),
         Step::Answer { answer, for_all, values } => answer_line(answer, *for_all, values),
     }
 }
@@ -375,6 +377,19 @@ absent = true
                 "  - `home/d` is a folder.",
                 "  - `home/l` is a link to `t`.",
                 "  - `home/g` is gone.",
+            ] {
+                assert!(text.lines().any(|found| found == line), "{line}\n{text}");
+            }
+        }
+
+        #[test]
+        fn the_mask_steps_say_which_key() {
+            let steps = "[[case.step]]\ndo = \"select-by-mask\"\npanel = \"left\"\n\
+                         [[case.step]]\ndo = \"unselect-by-mask\"\npanel = \"right\"\n";
+            let text = checklist(&one_case("positive", steps));
+            for line in [
+                "  - In the left panel, press `+` (select by mask).",
+                "  - In the right panel, press `-` (unselect by mask).",
             ] {
                 assert!(text.lines().any(|found| found == line), "{line}\n{text}");
             }

@@ -1,4 +1,4 @@
-//! The mask of a copy: names to take, names to leave out. No IO.
+//! Masks of names: which names to take, which to leave out. No IO.
 
 use crate::entry::EntryKind;
 use crate::text::Text;
@@ -59,7 +59,7 @@ fn glob(mask: &[char], name: &[char]) -> bool {
     mask[m..].iter().all(|c| *c == '*')
 }
 
-/// Which names a copy takes: `include` masks (none means everything) and `exclude` masks, written as
+/// Which names a mask takes: `include` masks (none means everything) and `exclude` masks, written as
 /// `*.txt;*.md|*.tmp`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NamePattern {
@@ -91,19 +91,23 @@ impl NamePattern {
             && !self.excluded(&name, kind)
     }
 
-    /// Whether a mask after `|` leaves out a name of this kind, whatever the includes say.
-    pub fn excludes(&self, name: &str, kind: EntryKind) -> bool {
-        self.excluded(&name.to_lowercase().chars().collect::<Vec<char>>(), kind)
+    /// Whether a selection by this pattern takes an entry: a file or a link when `matches` takes its name, a folder
+    /// only when a folders-only mask (`…/`) of the includes matches it and no exclusion does; the parent row never.
+    /// An exclusion alone (`|*.tmp`) takes every file it does not exclude and no folder.
+    pub fn selects(&self, name: &str, kind: EntryKind) -> bool {
+        match kind {
+            EntryKind::Parent => false,
+            EntryKind::Folder => {
+                let name: Vec<char> = name.to_lowercase().chars().collect();
+                self.include.iter().any(|mask| mask.folders_only && mask.matches(&name, kind))
+                    && !self.excluded(&name, kind)
+            }
+            EntryKind::File | EntryKind::Link => self.matches(name, kind),
+        }
     }
 
     fn excluded(&self, name: &[char], kind: EntryKind) -> bool {
         self.exclude.iter().any(|mask| mask.matches(name, kind))
-    }
-
-    /// No exclusion and an include of `*` alone.
-    pub fn is_everything(&self) -> bool {
-        let star = Mask { text: vec!['*'], folders_only: false };
-        self.exclude.is_empty() && self.include == [star]
     }
 }
 
@@ -177,13 +181,6 @@ mod tests {
         }
 
         #[test]
-        fn a_name_no_exclusion_names_is_not_excluded() {
-            assert!(!parse("*.txt").excludes("a.jpg", EntryKind::File));
-            assert!(!parse("|tmp/").excludes("tmp", EntryKind::File));
-            assert!(!parse("*|*.tmp").excludes("a.txt", EntryKind::File));
-        }
-
-        #[test]
         fn a_folder_mask_skips_files() {
             assert!(!parse("build/").matches("build", EntryKind::File));
         }
@@ -192,26 +189,33 @@ mod tests {
         fn a_question_mark_needs_one_character() {
             assert!(!parse("a?").matches("a", EntryKind::File));
         }
+
+        #[test]
+        fn selects_no_folder_without_a_folders_only_mask() {
+            assert!(!parse("*.txt").selects("old.txt", EntryKind::Folder));
+            assert!(!parse("*").selects("docs", EntryKind::Folder));
+        }
+
+        #[test]
+        fn selects_never_the_parent_row() {
+            assert!(!parse("*").selects("..", EntryKind::Parent));
+            assert!(!parse("*/").selects("..", EntryKind::Parent));
+        }
+
+        #[test]
+        fn an_exclusion_wins_over_a_folders_only_mask() {
+            assert!(!parse("*/|tmp/").selects("tmp", EntryKind::Folder));
+        }
     }
 
     mod positive {
         use super::*;
 
         #[test]
-        fn an_exclusion_names_files_and_folders() {
-            assert!(parse("*.txt|tmp/").excludes("TMP", EntryKind::Folder));
-            assert!(parse("photos/|*.tmp").excludes("x.tmp", EntryKind::File));
-            assert!(parse("|*.tmp").excludes("x.tmp", EntryKind::Folder));
-        }
-
-        #[test]
         fn star_matches_everything() {
             let everything = parse("*");
             assert!(everything.matches("", EntryKind::File));
             assert!(everything.matches("any name", EntryKind::Folder));
-            assert!(everything.is_everything());
-            assert!(!parse("*.txt").is_everything());
-            assert!(!parse("*|*.tmp").is_everything());
         }
 
         #[test]
@@ -242,6 +246,30 @@ mod tests {
         #[test]
         fn a_folder_mask_takes_a_folder() {
             assert!(parse("build/").matches("build", EntryKind::Folder));
+        }
+
+        #[test]
+        fn selects_files_and_links_by_their_masks() {
+            let masks = parse("*.txt;*.md");
+            assert!(masks.selects("a.txt", EntryKind::File));
+            assert!(masks.selects("B.MD", EntryKind::File));
+            assert!(masks.selects("l.txt", EntryKind::Link));
+            assert!(!masks.selects("c.jpg", EntryKind::File));
+            assert!(!parse("*|b*").selects("b.txt", EntryKind::File));
+        }
+
+        #[test]
+        fn selects_folders_by_a_trailing_slash() {
+            assert!(parse("*/").selects("docs", EntryKind::Folder));
+            assert!(!parse("*/").selects("docs", EntryKind::File));
+        }
+
+        #[test]
+        fn an_exclusion_alone_selects_every_other_file() {
+            let but = parse("|*.tmp");
+            assert!(but.selects("a.txt", EntryKind::File));
+            assert!(!but.selects("a.tmp", EntryKind::File));
+            assert!(!but.selects("docs", EntryKind::Folder));
         }
 
         #[test]

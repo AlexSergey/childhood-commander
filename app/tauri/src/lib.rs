@@ -89,6 +89,7 @@ pub fn run() -> Result<(), tauri::Error> {
             commands::move_cursor,
             commands::show_rows,
             commands::toggle_select,
+            commands::select_by_mask,
             commands::activate_panel,
             commands::run_action,
             commands::close_view,

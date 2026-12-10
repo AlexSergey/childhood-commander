@@ -728,18 +728,18 @@ after = [
 ]
 
 [[case]]
-name = "a copy by mask *.txt creates no empty folder"
+name = "a selection by mask, then a copy, takes only the selected"
 kind = "positive"
 [[case.dir]]
 path = "home/p5/dst"
 [[case.file]]
-path = "home/p5/src/tree/a.txt"
+path = "home/p5/src/a.txt"
 text = "a"
 [[case.file]]
-path = "home/p5/src/tree/b.jpg"
+path = "home/p5/src/b.jpg"
 text = "b"
 [[case.file]]
-path = "home/p5/src/tree/pics/c.jpg"
+path = "home/p5/src/c.txt"
 text = "c"
 [[case.step]]
 do = "open"
@@ -760,7 +760,13 @@ name = "dst"
 [[case.step]]
 do = "cursor"
 panel = "left"
-name = "tree"
+name = "a.txt"
+[[case.step]]
+do = "select-by-mask"
+panel = "left"
+[[case.step]]
+do = "answer"
+answer = "confirm"
 [[case.step]]
 do = "run"
 panel = "left"
@@ -768,15 +774,12 @@ action = "file-operations.copy"
 [[case.step]]
 do = "answer"
 answer = "confirm"
-values = { only = "*.txt" }
-[[case.step]]
-do = "answer"
-answer = "confirm"
 [case.expect]
 after = [
-  { path = "home/p5/dst/tree/a.txt", text = "a" },
-  { path = "home/p5/dst/tree/b.jpg", absent = true },
-  { path = "home/p5/dst/tree/pics", absent = true },
+  { path = "home/p5/dst/a.txt", text = "a" },
+  { path = "home/p5/dst/c.txt", text = "c" },
+  { path = "home/p5/dst/b.jpg", absent = true },
+  { path = "home/p5/src/b.jpg", text = "b" },
 ]
 
 [[case]]

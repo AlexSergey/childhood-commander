@@ -13,8 +13,8 @@ use std::sync::mpsc::Receiver;
 use commander_app::{Host, Mode, Paths, compose};
 use commander_core::{
     ActionId, ActionView, AnswerKey, ByteSize, CaseRule, CommandError, CursorMove, DestinationLimits, EntryId,
-    EntryKind, EntryView, Event, KeyBinding, ListingState, OperationKind, OperationOutcome, PanelId, PanelView, Phase,
-    QuestionView, Refusal, Timestamp, VolumeFacts, Volumes,
+    EntryKind, EntryView, Event, KeyBinding, ListingState, MaskMode, OperationKind, OperationOutcome, PanelId,
+    PanelView, Phase, QuestionView, Refusal, Timestamp, VolumeFacts, Volumes,
 };
 use commander_engine::Engine;
 use commander_macos::{is_locked, set_flags};
@@ -368,6 +368,7 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
         running: None,
         ended: None,
         acted: false,
+        masking: false,
     };
     remember(&mut player.names, &snapshot.left);
     remember(&mut player.names, &snapshot.right);
@@ -437,6 +438,8 @@ fn step_words(step: &Step, question: Option<&QuestionView>) -> String {
         Step::Select { panel, names } => format!("select {} {}", side_word(*panel), names.join(", ")),
         Step::Activate { panel } => format!("activate {}", side_word(*panel)),
         Step::Run { panel, action } => format!("run {} {action}", side_word(*panel)),
+        Step::SelectByMask { panel } => format!("select-by-mask {}", side_word(*panel)),
+        Step::UnselectByMask { panel } => format!("unselect-by-mask {}", side_word(*panel)),
         Step::Answer { answer, for_all, values } => answer_words(answer, *for_all, values, question),
     }
 }
@@ -449,7 +452,9 @@ fn step_side(step: &Step) -> Option<Side> {
         | Step::Cursor { panel, .. }
         | Step::Select { panel, .. }
         | Step::Activate { panel }
-        | Step::Run { panel, .. } => Some(*panel),
+        | Step::Run { panel, .. }
+        | Step::SelectByMask { panel }
+        | Step::UnselectByMask { panel } => Some(*panel),
         Step::Answer { .. } => None,
     }
 }
@@ -544,6 +549,8 @@ struct Player<'a> {
     ended: Option<Vec<PanelId>>,
     /// The running operation told its acting phase.
     acted: bool,
+    /// The mask dialog is shown: its answer ends when its command returns, and a refused answer keeps the dialog.
+    masking: bool,
 }
 
 impl Player<'_> {
@@ -588,6 +595,8 @@ impl Player<'_> {
                 let result = self.engine.run_action(&id, panel_of(*panel));
                 self.finish(result, &End::ActionDone)
             }
+            Step::SelectByMask { panel } => self.ask_mask(*panel, MaskMode::Add),
+            Step::UnselectByMask { panel } => self.ask_mask(*panel, MaskMode::Remove),
             Step::Answer { answer, for_all, values } => {
                 let question = question.ok_or("no question is shown")?;
                 let answer = key(answer)?;
@@ -595,12 +604,24 @@ impl Player<'_> {
                 let result = self.engine.answer_question(question.id, answer, *for_all, values);
                 // A Cancel on an operation's question ends the operation too.
                 let end = match &self.running {
+                    _ if self.masking => End::Nothing,
                     Some(_) if answer == AnswerKey::Cancel => End::Operation,
                     _ => End::Answered { cancel: answer == AnswerKey::Cancel },
                 };
+                // A refused answer keeps the mask dialog; an accepted one or a Cancel closes it.
+                if result.is_ok() {
+                    self.masking = false;
+                }
                 self.finish(result, &end)
             }
         }
+    }
+
+    /// Asks for a mask; the command returns once the dialog is asked.
+    fn ask_mask(&mut self, panel: Side, mode: MaskMode) -> Result<(), String> {
+        let result = self.engine.select_by_mask(panel_of(panel), mode);
+        self.masking = result.is_ok();
+        self.finish(result, &End::Nothing)
     }
 
     /// Keeps the rows of a `Ready` view of a folder not seen before, the parent row included.

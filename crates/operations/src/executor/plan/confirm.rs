@@ -1,26 +1,23 @@
-//! The transfer question of a plan, asked until the destination stands: an edited destination or mask is planned again
-//! and asked again with the values kept; a refused typed destination is asked again under its field.
+//! The transfer question of a plan, asked until the destination stands: an edited destination is planned again and
+//! asked again with the values kept; a refused typed destination is asked again under its field.
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use commander_core::{
-    ByteSize, CopyOptions, DestinationAnswer, FieldId, FieldKind, FieldProblem, LineKind, Location, NamePattern,
-    OperationError, Phase, Question, QuestionError, Text, Transfer, TransferFacts, conflicts_note, destination_answer,
-    space_note, transfer_fields, transfer_question,
+    ByteSize, CopyOptions, DestinationAnswer, FieldId, FieldKind, FieldProblem, LineKind, Location, OperationError,
+    Phase, Question, QuestionError, Text, Transfer, TransferFacts, conflicts_note, destination_answer, space_note,
+    transfer_fields, transfer_question,
 };
 
 use super::super::Run;
-use super::{PlanRefusal, TransferPlan, mask, plan};
+use super::{PlanRefusal, TransferPlan, plan};
 
 const DESTINATION_FIELD: &str = "destination";
-const ONLY_FIELD: &str = "only";
 const VERIFY_FIELD: &str = "verify";
 
 /// The answers kept when the question is asked again (not the core's `Kept`, which is about metadata).
 pub(crate) struct TransferValues {
-    /// The mask's text.
-    pub only: String,
     /// Read every written file back.
     pub verify: bool,
 }
@@ -29,11 +26,11 @@ pub(crate) struct TransferValues {
 pub(crate) struct Confirmed {
     /// The plan, made against the destination confirmed.
     pub plan: TransferPlan,
-    /// The mask and the verify as confirmed.
+    /// The verify as confirmed.
     pub options: CopyOptions,
 }
 
-/// The question of a plan, `shown` in the destination field and `only` and `verify` as `values` say.
+/// The question of a plan, `shown` in the destination field and `verify` as `values` says.
 fn question(
     plan: &TransferPlan,
     transfer: Transfer,
@@ -54,7 +51,6 @@ fn question(
     let mut fields = transfer_fields(shown);
     for field in &mut fields {
         match &mut field.kind {
-            FieldKind::Text { value, .. } if field.id.as_str() == ONLY_FIELD => values.only.clone_into(value),
             FieldKind::Check { on } if field.id.as_str() == VERIFY_FIELD => *on = values.verify,
             _ => {}
         }
@@ -63,7 +59,7 @@ fn question(
     transfer_question(transfer, plan.items(), plan.size(), plan.names(), fields, facts)
 }
 
-/// Asks until the destination stands: an edited destination or mask is planned again, a refused destination asked
+/// Asks until the destination stands: an edited destination is planned again, a refused destination asked
 /// again under its field. A plan that keeps nothing is not asked. Once confirmed, each refused item is a `Refused` line
 /// and a destination other than the proposed one is the report's `written_to`.
 pub(crate) fn confirm(
@@ -74,13 +70,11 @@ pub(crate) fn confirm(
     transfer: Transfer,
 ) -> Result<Confirmed, OperationError> {
     let source_folder = items.first().and_then(|item| item.path.parent()).unwrap_or(&proposed.path).to_path_buf();
-    let mut planned_with = options.clone();
-    let mut planned =
-        plan(run, items, &proposed.path, &planned_with, transfer, None).map_err(|refusal| refusal.into_error(run))?;
-    let mut values = TransferValues { only: "*".to_owned(), verify: false };
+    let mut planned = plan(run, items, &proposed.path, transfer, None).map_err(|refusal| refusal.into_error(run))?;
+    let mut values = TransferValues { verify: false };
     let mut shown = shown_path(&proposed.path);
     let mut problems = Vec::new();
-    let mut confirmed = planned_with.clone();
+    let mut confirmed = options.clone();
     while !planned.acts.is_empty() {
         run.items_total = Some(planned.items());
         run.bytes_total = planned.size();
@@ -88,19 +82,14 @@ pub(crate) fn confirm(
         // The fields are the core's own, so the question is always well formed.
         let asked = question(&planned, transfer, &shown, &values).map_err(|_| OperationError::Unavailable)?;
         let reply = run.ask(asked.with_problems(std::mem::take(&mut problems)))?;
-        values = TransferValues {
-            only: reply.values.text(ONLY_FIELD).unwrap_or("*").to_owned(),
-            verify: reply.values.check(VERIFY_FIELD).unwrap_or(false),
-        };
-        // The field's `TextRule::Pattern` refused a mask that does not parse.
-        let wanted = CopyOptions { only: NamePattern::parse(&values.only).ok(), verify: values.verify };
+        values = TransferValues { verify: reply.values.check(VERIFY_FIELD).unwrap_or(false) };
+        let wanted = CopyOptions { verify: values.verify };
         let typed = reply.values.text(DESTINATION_FIELD).unwrap_or_default();
         let target = match destination_answer(typed, &shown_path(&planned.destination), &source_folder) {
-            Ok(DestinationAnswer::Proposed) if mask(&wanted) == mask(&planned_with) => {
+            Ok(DestinationAnswer::Proposed) => {
                 confirmed = wanted;
                 break;
             }
-            Ok(DestinationAnswer::Proposed) => planned.destination.clone(),
             Ok(DestinationAnswer::Path(path)) => without_dots(&path),
             Err(problem) => {
                 typed.clone_into(&mut shown);
@@ -108,11 +97,10 @@ pub(crate) fn confirm(
                 continue;
             }
         };
-        match plan(run, items, &target, &wanted, transfer, None) {
+        match plan(run, items, &target, transfer, None) {
             Ok(again) => {
                 shown = shown_path(&again.destination);
                 planned = again;
-                planned_with = wanted;
             }
             Err(PlanRefusal::Cancelled) => return Err(run.cancelled()),
             Err(refusal) => {

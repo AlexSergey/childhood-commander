@@ -169,6 +169,16 @@ pub enum Step {
         /// The action's id, `<module>.<name>`.
         action: String,
     },
+    /// Ask for a mask to select what it matches (the key `+`).
+    SelectByMask {
+        /// The panel.
+        panel: Side,
+    },
+    /// Ask for a mask to unselect what it matches (the key `-`).
+    UnselectByMask {
+        /// The panel.
+        panel: Side,
+    },
     /// Answer the shown question.
     Answer {
         /// An `AnswerKey`'s kebab name: `confirm`, `cancel`, `replace`, ...; checked when the file is read.
@@ -658,6 +668,15 @@ mod tests {
         }
 
         #[test]
+        fn rejects_a_mask_step_without_its_panel() {
+            for kind in ["select-by-mask", "unselect-by-mask"] {
+                let body = format!("[[case.step]]\ndo = \"{kind}\"\n");
+                let error = refused(&one_case(&body));
+                assert!(matches!(&error, CaseFileError::Parse { message, .. } if message.contains("panel")), "{error}");
+            }
+        }
+
+        #[test]
         fn rejects_an_unknown_answer() {
             let body = "[[case.step]]\ndo = \"answer\"\nanswer = \"maybe\"\n";
             assert!(
@@ -693,7 +712,7 @@ mod tests {
         fn every_case_file_of_the_repository_is_valid() {
             let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sandboxes");
             let features = CaseFile::features(&folder).unwrap();
-            assert_eq!(features, ["demo", "file-operations", "panels"]);
+            assert_eq!(features, ["demo", "file-operations", "panels", "select-by-mask"]);
             for feature in &features {
                 CaseFile::read(&folder, feature).unwrap();
             }
@@ -921,6 +940,16 @@ values = { name = "albums", open = true }
                     },
                 ]
             );
+        }
+
+        #[test]
+        fn reads_the_mask_steps() {
+            let body = "[[case.step]]\ndo = \"select-by-mask\"\npanel = \"left\"\n\
+                        [[case.step]]\ndo = \"unselect-by-mask\"\npanel = \"right\"\n";
+            let text =
+                format!("feature = \"demo\"\n[[case]]\nname = \"a\"\nkind = \"positive\"\n{body}[case.expect]\n");
+            let steps = CaseFile::parse("demo", &text).unwrap().cases[0].steps.clone();
+            assert_eq!(steps, [Step::SelectByMask { panel: Side::Left }, Step::UnselectByMask { panel: Side::Right }]);
         }
 
         #[test]

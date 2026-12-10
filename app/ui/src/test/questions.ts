@@ -5,6 +5,7 @@ import type {
   FieldView,
   ForAll,
   ItemFacts,
+  MaskMode,
   Newer,
   QuestionView,
   RefusedView,
@@ -114,8 +115,8 @@ export const permanentQuestion = (id = 1): QuestionView => {
 /** Where the transfer fixtures copy to. */
 const DESTINATION = '/Users/me/Documents';
 
-// The transfer dialog's three fields, as `transfer_fields` words them: the destination (the caret at the end), "Only
-// files matching" (`*` selected whole) and "Verify" (off).
+// The transfer dialog's two fields, as `transfer_fields` words them: the destination (the caret at the end) and
+// "Verify" (off).
 const transferFields: readonly FieldView[] = [
   {
     hint: null,
@@ -128,16 +129,10 @@ const transferFields: readonly FieldView[] = [
     },
     label: said('core.field.destination.label'),
   },
-  {
-    hint: said('core.field.only.hint'),
-    id: 'only',
-    kind: { kind: 'text', placeholder: null, selection: { end: 1, start: 0 }, value: '*' },
-    label: said('core.field.only.label'),
-  },
   { hint: null, id: 'verify', kind: { kind: 'check', on: false }, label: said('core.field.verify.label') },
 ];
 
-/** Copy two items, with the three fields. */
+/** Copy two items, with the two fields. */
 export const copyQuestion = (id = 1): QuestionView => {
   const names = ['notes.txt', 'photo.png'];
 
@@ -398,6 +393,34 @@ export const formQuestion = (id = 1): QuestionView => ({
   title: said('demo.ask.title'),
 });
 
+// Each mode's title and Confirm word, as `mask_question` words them.
+const MASKED: Readonly<Record<MaskMode, { readonly answer: string; readonly title: string }>> = {
+  add: { answer: 'select', title: 'select-by-mask' },
+  remove: { answer: 'unselect', title: 'unselect-by-mask' },
+};
+
+/** The mask dialog: one `mask` field with the proposal selected whole, Confirm by the mode's word (no letter), Cancel. */
+export const maskQuestion = (mode: MaskMode, proposal: string, id = 1): QuestionView => {
+  const { answer, title } = MASKED[mode];
+
+  return {
+    ...base,
+    answers: [{ key: 'confirm', label: said(`core.answer.${answer}.label`), letter: null, tone: 'normal' }, cancel],
+    body: { kind: 'form' },
+    default: 'confirm',
+    fields: [
+      {
+        hint: said('core.field.mask.hint'),
+        id: 'mask',
+        kind: { kind: 'text', placeholder: null, selection: { end: proposal.length, start: 0 }, value: proposal },
+        label: said('core.field.mask.label'),
+      },
+    ],
+    id,
+    title: said(`core.question.${title}.title`),
+  };
+};
+
 /** The words of the questions' texts, as the core's dictionary and the demo's file hold them. */
 export const questionDictionary: Dictionary = {
   ...demoWords,
@@ -420,17 +443,23 @@ export const questionDictionary: Dictionary = {
   'core.answer.resume.label': 'Resume',
   'core.answer.retry.key': 'R',
   'core.answer.retry.label': 'Retry',
+  'core.answer.select.label': 'Select',
   'core.answer.skip-all.key': 'A',
   'core.answer.skip-all.label': 'Skip all',
   'core.answer.skip.key': 'S',
   'core.answer.skip.label': 'Skip',
   'core.answer.trash.key': 'T',
   'core.answer.trash.label': 'Move to the Trash',
+  'core.answer.unselect.label': 'Unselect',
   'core.field.destination.label': 'To',
-  'core.field.only.hint': 'Masks such as *.txt; separate them with “;”, exclude with “|”.',
-  'core.field.only.label': 'Only files matching',
+  'core.field.mask.hint':
+    'Masks such as *.txt; separate them with “;”, exclude with “|”, end one with “/” for folders.',
+  'core.field.mask.label': 'Mask',
   'core.field.problem.too-long': 'The name is too long.',
   'core.field.verify.label': 'Verify each file after copying',
+  'core.panel.mask.matched.one': '“{mask}” matches {count} entry, {selected} selected',
+  'core.panel.mask.matched.other': '“{mask}” matches {count} entries, {selected} selected',
+  'core.panel.mask.none': 'Nothing matches “{mask}”, {selected} selected',
   'core.question.conflict.title': '“{name}” already exists',
   'core.question.copy.title.one': 'Copy {count} item?',
   'core.question.copy.title.other': 'Copy {count} items?',
@@ -452,6 +481,7 @@ export const questionDictionary: Dictionary = {
   'core.question.protected.read-only.title': '“{name}” is read-only. Replace it anyway?',
   'core.question.protected.yes.key': 'Y',
   'core.question.protected.yes.label': 'Yes, replace',
+  'core.question.select-by-mask.title': 'Select by mask',
   'core.question.size': '{size} in all',
   'core.question.transfer.conflicts.one': '{count} item already exists there; you will be asked about it',
   'core.question.transfer.conflicts.other': '{count} items already exist there; you will be asked about each',
@@ -459,6 +489,7 @@ export const questionDictionary: Dictionary = {
   'core.question.transfer.space': '{needed} needed, {free} free',
   'core.question.trash.title.one': 'Move {count} item to the Trash?',
   'core.question.trash.title.other': 'Move {count} items to the Trash?',
+  'core.question.unselect-by-mask.title': 'Unselect by mask',
   'core.source.permission-denied': 'You may not open that folder.',
   'ui.question.date-unknown': 'Date unknown',
   'ui.question.existing': 'Existing',

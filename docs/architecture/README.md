@@ -19,7 +19,7 @@ app/ui (React): ipc → state → logic → kit ← themes/<name>; app/ composes
       │  ▲
       │  └──────── events (one channel, one `Event` union) ─────────┐
       ▼  typed commands (generated types), `Result<_, Refusal>`     │
-app/tauri (commander-app): eighteen one-line commands, the composition root, the event forwarder
+app/tauri (commander-app): nineteen one-line commands, the composition root, the event forwarder
       │
       ▼
 commander-engine: the module registry, the event bus, the zones and the panels' model, settings in memory,
@@ -161,9 +161,10 @@ cursor and selection; its `ModuleContext` carries the user's `locale`.
 - **The operation's shapes** (`crates/core/src/operation.rs`): `MakeFolder` and `MakeFile` (a parent and one plain
   name), `Copy` and `Move` (items, a `Destination` and `CopyOptions`) and `Delete` (items and a mode). A
   `Destination` is `Into` a folder (each item keeps its name) or `As` (one item under a new name, which makes a rename
-  and a copy under a new name). `CopyOptions` holds the mask (`NamePattern`, `crates/core/src/name_pattern.rs`, no IO)
-  and the verify flag. `Operation::kind()` names what it is (`OperationKind`: make-folder, make-file, copy, move,
-  rename, copy-as, trash, delete-permanently), for the dry run's log and the report.
+  and a copy under a new name). `CopyOptions` holds the verify flag only (the mask of names is `NamePattern`,
+  `crates/core/src/name_pattern.rs`, no IO; the selection by mask below uses it). `Operation::kind()` names what it is
+  (`OperationKind`: make-folder, make-file, copy, move, rename, copy-as, trash, delete-permanently), for the dry run's
+  log and the report.
 - **Operations**: one at a time, cancellable, each ending in a defined state (`OperationFinished`). An operation acts
   on the panel's selection when it is not empty, otherwise exactly on the cursor's entry; a rename and a copy under a
   new name (`Destination::As`) act on the cursor's entry whatever is selected; it is checked again against
@@ -181,14 +182,14 @@ cursor and selection; its `ModuleContext` carries the user's `locale`.
 The executor (`crates/operations/src/executor/`) runs an operation in four phases, each told in the progress: plan,
 confirm, act and report. The plan writes nothing. For a copy or a move (`plan.rs`) it admits the destination and every
 source, refuses a read-only volume, a destination inside a source and a copy into its own folder, walks the sources
-without following a link (a move within one volume walks only under a mask), keeps what the mask matches, and checks
-each target against the destination's limits (characters, length, case clashes among the incoming names, file size): an
-item the destination refuses is listed in the question and in the report, never attempted. It also counts the targets
-already there (on a case-insensitive volume a name in another case is the same item: a conflict, or a merge of two
-folders) and compares the space needed with the space free; both are notes in the question, never refusals. A plan that
-keeps nothing asks nothing. A destination or a mask the user edits in the question is planned again against the new
-values and the question asked again with the values kept; a typed destination that is missing or refused by the reach is
-asked again under its field, and one confirmed becomes the report's `written_to`.
+without following a link (a move within one volume does not walk), and checks each target against the destination's
+limits (characters, length, case clashes among the incoming names, file size): an item the destination refuses is listed
+in the question and in the report, never attempted. It also counts the targets already there (on a case-insensitive
+volume a name in another case is the same item: a conflict, or a merge of two folders) and compares the space needed
+with the space free; both are notes in the question, never refusals. A plan that keeps nothing asks nothing. A
+destination the user edits in the question is planned again against the new values and the question asked again with the
+values kept; a typed destination that is missing or refused by the reach is asked again under its field, and one
+confirmed becomes the report's `written_to`.
 
 A copy then acts item by item in the plan's order (`copy.rs`, `copy/file.rs`, `conflict.rs`), each source read again and
 compared with the plan (a change skips it) and each path admitted again right before its act. A file is cloned within
@@ -210,28 +211,26 @@ errors ask the error question. A top item counts as done when all its content wa
 
 A move (`transfer.rs`) is planned and asked as a copy. Within one volume each top item takes its new name by the
 exclusive rename, so it keeps its inode; a taken name is asked as for a copy (Resume is never offered), and two folders
-are merged by moving each item inside the same way, the emptied source folder then removed. Under a mask the folders
-are walked and each kept entry is renamed on its own, folders made as for a copy; a source folder still holding what
-the mask left out stays. Across volumes it is the
+are merged by moving each item inside the same way, the emptied source folder then removed. Across volumes it is the
 copy's acts (Resume never offered, so each copy is written whole), and each file's or link's source is removed through
 the deletion point right after its copy is checked, only if it did not change since its copy began (permanently: the
-item exists at the destination); a folder's source is removed post-order only when everything inside
-was moved, so a skipped, failed or cancelled item keeps its source. A rename and a copy under a new name are `Move` and
-`Copy` with `Destination::As` in the item's own folder: the executor asks `name_question` (never the transfer question)
-with the item's own name left out of the taken names, so a change of case passes; an unchanged name does nothing. A
-rename is the exclusive rename, a change of case on a case-insensitive volume `rename_case` onto the same inode; a copy
-under a new name is planned into its own folder under the new name and acted as a copy. A name taken meanwhile is asked
-again under the field, and the cursor lands on the new name.
+item exists at the destination); a folder's source is removed post-order only when everything inside was moved, so a
+skipped, failed or cancelled item keeps its source. A rename and a copy under a new name are `Move` and `Copy` with
+`Destination::As` in the item's own folder: the executor asks `name_question` (never the transfer question) with the
+item's own name left out of the taken names, so a change of case passes; an unchanged name does nothing. A rename is the
+exclusive rename, a change of case on a case-insensitive volume `rename_case` onto the same inode; a copy under a new
+name is planned into its own folder under the new name and acted as a copy. A name taken meanwhile is asked again under
+the field, and the cursor lands on the new name.
 
 An operation or a module asks the user through the port `Questions` (`crates/core/src/questions.rs`) and waits for a
 `Reply` or an `Unanswered`. Every question is built by the core (`delete_question`, `transfer_question` with
 `transfer_fields` and the `TransferFacts` it found, `no_trash_question`, `name_question`, `conflict_question`,
-`error_question`, `protected_question`, `form_question`), checked by `Question::new`, and its answer checked by
-`Question::check`; every question offers Cancel, and its `cancel` (`CancelShown`) says whether the UI draws it as a
-button or leaves it to Escape and the dialog's close button (a locked or read-only item's "Replace it anyway?", answered
-"Yes, replace" or "No"); the answers given "for all" in a run live in `RunPolicies`, a protected item's per `Why`. The
-executor asks every question of an operation, the name of a new folder, a new file, a rename and a copy under a new
-name included (`name_question`, never skipped by a setting): the module only proposes the start name and the
+`error_question`, `protected_question`, `form_question`, `mask_question`), checked by `Question::new`, and its answer
+checked by `Question::check`; every question offers Cancel, and its `cancel` (`CancelShown`) says whether the UI draws
+it as a button or leaves it to Escape and the dialog's close button (a locked or read-only item's "Replace it anyway?",
+answered "Yes, replace" or "No"); the answers given "for all" in a run live in `RunPolicies`, a protected item's per
+`Why`. The executor asks every question of an operation, the name of a new folder, a new file, a rename and a copy under
+a new name included (`name_question`, never skipped by a setting): the module only proposes the start name and the
 destination. The answered destination is parsed without IO by `destination_answer`; whether it is a folder and is there
 is found on disk by the executor.
 
@@ -249,12 +248,20 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
 
 ## Events and commands
 
-- **Commands**: eighteen, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine:
+- **Commands**: nineteen, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine:
   `app_info`, `subscribe`, `hello`, `get_dictionary`, `get_settings`, `update_setting`, `open_zone`, `open_entry`,
-  `open_parent`, `open_ancestor`, `move_cursor`, `show_rows`, `toggle_select`, `activate_panel`, `run_action`,
-  `close_view`, `cancel_operation`, `answer_question` (`id`, `answer`, `forAll`, `values`). Each returns
+  `open_parent`, `open_ancestor`, `move_cursor`, `show_rows`, `toggle_select`, `select_by_mask` (`panel`, `mode`: it
+  asks for the mask; the mask comes back through `answer_question`), `activate_panel`, `run_action`, `close_view`,
+  `cancel_operation`, `answer_question` (`id`, `answer`, `forAll`, `values`). Each returns
   `Result<_, Refusal>` (`app_info` and `subscribe` cannot be refused). `app_info` answers
   `AppInfo { name, version, build }`, the build being Tauri state the setup manages.
+- **The selection by mask**: the mask dialog (`mask_question`) proposes `*.<ext>` of the file under the cursor, else
+  `*.txt` (`mask_proposal`; an extension holding `*`, `?`, `;`, `|` or surrounding whitespace falls back to `*.txt`).
+  Its answer adds or removes every entry `NamePattern::selects` takes (`NamePattern`,
+  `crates/core/src/name_pattern.rs`, no IO: a file or a link by its name, a folder only by a folders-only mask ending in `/`, the parent row never) and publishes the panel with the
+  status line `core.panel.mask.matched` (how many entries the mask matched and how many are selected now) or
+  `core.panel.mask.none`; the next command that refreshes the status (a cursor move, a toggle, a listing) brings the
+  summary back.
 - **`Refusal { code, text, fields }`**: every `CommandError` becomes one shape at the edge, a kebab-case code for
   tests and logic (`CommandError::CODES`) and the core's text to show; the UI shows the text, never an error's
   message. `fields` holds the problem under each refused field of a question, empty but for `invalid-fields`.
@@ -284,9 +291,13 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   is not shown (one still waiting, one already answered) is refused `unknown-question`, so nothing is done twice.
   Every asker is woken: on its answer, on Cancel (its run cancelled too), on its operation cancelled or its zone gone
   (its questions purged and closed) and on shutdown, which empties the queue and sends no `QuestionClosed`.
+  Besides an operation and an action, the engine asks one question of its own, the mask dialog
+  (`crates/engine/src/masks.rs`): no thread waits on it, `answer_question` applies its answer under the lock before
+  it returns, and it applies only to the folder the panel showed when it was asked.
 - **The keymap** is the core's (`KeyBinding`s in the snapshot); the UI resolves a key to a `KeyCommand` and sends its
   command. One command never reaches the core: `OpenSettings` (`⌘,`) opens the settings screen, which is the UI's own
-  state.
+  state. `+` and `⇧+` select by mask, `-` and `⇧-` unselect (`SelectByMask { mode }`); a key is matched by the
+  character it types, so `⇧=` (key `+` with Shift) and the keypad's `+` (key `+` alone) both select.
 - Every command is listed in `app/tauri/build.rs` (`COMMANDS`) and granted in `app/tauri/capabilities/default.json`;
   the two other permissions are Tauri's own `core:window:allow-start-dragging` and
   `core:window:allow-internal-toggle-maximize`, for the window's drag region (a drag; a double-click zooms); nothing

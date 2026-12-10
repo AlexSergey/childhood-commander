@@ -298,6 +298,50 @@
     },
     {
       "chord": {
+        "key": "+",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "add"
+      }
+    },
+    {
+      "chord": {
+        "key": "+",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "add"
+      }
+    },
+    {
+      "chord": {
+        "key": "-",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "remove"
+      }
+    },
+    {
+      "chord": {
+        "key": "-",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "remove"
+      }
+    },
+    {
+      "chord": {
         "key": "Backspace",
         "modifiers": []
       },
@@ -1784,26 +1828,6 @@
                     }
                   },
                   {
-                    "id": "only",
-                    "label": {
-                      "key": "core.field.only.label",
-                      "args": {}
-                    },
-                    "hint": {
-                      "key": "core.field.only.hint",
-                      "args": {}
-                    },
-                    "kind": {
-                      "kind": "text",
-                      "value": "*",
-                      "placeholder": null,
-                      "selection": {
-                        "start": 0,
-                        "end": 1
-                      }
-                    }
-                  },
-                  {
                     "id": "verify",
                     "label": {
                       "key": "core.field.verify.label",
@@ -2344,26 +2368,6 @@
                       "selection": {
                         "start": 87,
                         "end": 87
-                      }
-                    }
-                  },
-                  {
-                    "id": "only",
-                    "label": {
-                      "key": "core.field.only.label",
-                      "args": {}
-                    },
-                    "hint": {
-                      "key": "core.field.only.hint",
-                      "args": {}
-                    },
-                    "kind": {
-                      "kind": "text",
-                      "value": "*",
-                      "placeholder": null,
-                      "selection": {
-                        "start": 0,
-                        "end": 1
                       }
                     }
                   },
@@ -2929,26 +2933,6 @@
                     }
                   },
                   {
-                    "id": "only",
-                    "label": {
-                      "key": "core.field.only.label",
-                      "args": {}
-                    },
-                    "hint": {
-                      "key": "core.field.only.hint",
-                      "args": {}
-                    },
-                    "kind": {
-                      "kind": "text",
-                      "value": "*",
-                      "placeholder": null,
-                      "selection": {
-                        "start": 0,
-                        "end": 1
-                      }
-                    }
-                  },
-                  {
                     "id": "verify",
                     "label": {
                       "key": "core.field.verify.label",
@@ -3485,26 +3469,6 @@
                       "selection": {
                         "start": 87,
                         "end": 87
-                      }
-                    }
-                  },
-                  {
-                    "id": "only",
-                    "label": {
-                      "key": "core.field.only.label",
-                      "args": {}
-                    },
-                    "hint": {
-                      "key": "core.field.only.hint",
-                      "args": {}
-                    },
-                    "kind": {
-                      "kind": "text",
-                      "value": "*",
-                      "placeholder": null,
-                      "selection": {
-                        "start": 0,
-                        "end": 1
                       }
                     }
                   },
@@ -4290,26 +4254,6 @@
                     }
                   },
                   {
-                    "id": "only",
-                    "label": {
-                      "key": "core.field.only.label",
-                      "args": {}
-                    },
-                    "hint": {
-                      "key": "core.field.only.hint",
-                      "args": {}
-                    },
-                    "kind": {
-                      "kind": "text",
-                      "value": "*",
-                      "placeholder": null,
-                      "selection": {
-                        "start": 0,
-                        "end": 1
-                      }
-                    }
-                  },
-                  {
                     "id": "verify",
                     "label": {
                       "key": "core.field.verify.label",
@@ -5035,26 +4979,6 @@
                       "selection": {
                         "start": 88,
                         "end": 88
-                      }
-                    }
-                  },
-                  {
-                    "id": "only",
-                    "label": {
-                      "key": "core.field.only.label",
-                      "args": {}
-                    },
-                    "hint": {
-                      "key": "core.field.only.hint",
-                      "args": {}
-                    },
-                    "kind": {
-                      "kind": "text",
-                      "value": "*",
-                      "placeholder": null,
-                      "selection": {
-                        "start": 0,
-                        "end": 1
                       }
                     }
                   },
@@ -6959,26 +6883,6 @@
                     }
                   },
                   {
-                    "id": "only",
-                    "label": {
-                      "key": "core.field.only.label",
-                      "args": {}
-                    },
-                    "hint": {
-                      "key": "core.field.only.hint",
-                      "args": {}
-                    },
-                    "kind": {
-                      "kind": "text",
-                      "value": "*",
-                      "placeholder": null,
-                      "selection": {
-                        "start": 0,
-                        "end": 1
-                      }
-                    }
-                  },
-                  {
                     "id": "verify",
                     "label": {
                       "key": "core.field.verify.label",
@@ -7329,26 +7233,6 @@
                     }
                   },
                   {
-                    "id": "only",
-                    "label": {
-                      "key": "core.field.only.label",
-                      "args": {}
-                    },
-                    "hint": {
-                      "key": "core.field.only.hint",
-                      "args": {}
-                    },
-                    "kind": {
-                      "kind": "text",
-                      "value": "*",
-                      "placeholder": null,
-                      "selection": {
-                        "start": 0,
-                        "end": 1
-                      }
-                    }
-                  },
-                  {
                     "id": "verify",
                     "label": {
                       "key": "core.field.verify.label",
@@ -7473,7 +7357,7 @@
       ]
     },
     {
-      "name": "a copy by mask *.txt creates no empty folder",
+      "name": "a selection by mask, then a copy, takes only the selected",
       "kind": "positive",
       "folders": {
         "home/p5": [
@@ -7522,12 +7406,28 @@
             "extension": null
           },
           {
-            "name": "tree",
-            "kind": "folder",
-            "size": null,
+            "name": "a.txt",
+            "kind": "file",
+            "size": 1,
             "modified": 1700000000,
             "hidden": false,
-            "extension": null
+            "extension": "txt"
+          },
+          {
+            "name": "b.jpg",
+            "kind": "file",
+            "size": 1,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "jpg"
+          },
+          {
+            "name": "c.txt",
+            "kind": "file",
+            "size": 1,
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
           }
         ]
       },
@@ -7567,9 +7467,92 @@
         {
           "do": "cursor",
           "panel": "left",
-          "name": "tree",
+          "name": "a.txt",
           "folder": "home/p5/src",
           "events": [],
+          "refusal": null
+        },
+        {
+          "do": "select-by-mask",
+          "panel": "left",
+          "folder": "home/p5/src",
+          "events": [
+            {
+              "type": "question-asked",
+              "question": {
+                "id": 1,
+                "body": {
+                  "kind": "form"
+                },
+                "title": {
+                  "key": "core.question.select-by-mask.title",
+                  "args": {}
+                },
+                "message": null,
+                "danger": null,
+                "answers": [
+                  {
+                    "key": "confirm",
+                    "label": {
+                      "key": "core.answer.select.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  },
+                  {
+                    "key": "cancel",
+                    "label": {
+                      "key": "core.answer.cancel.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  }
+                ],
+                "cancel": "button",
+                "default": "confirm",
+                "forAll": null,
+                "fields": [
+                  {
+                    "id": "mask",
+                    "label": {
+                      "key": "core.field.mask.label",
+                      "args": {}
+                    },
+                    "hint": {
+                      "key": "core.field.mask.hint",
+                      "args": {}
+                    },
+                    "kind": {
+                      "kind": "text",
+                      "value": "*.txt",
+                      "placeholder": null,
+                      "selection": {
+                        "start": 0,
+                        "end": 5
+                      }
+                    }
+                  }
+                ],
+                "problems": []
+              }
+            }
+          ],
+          "refusal": null
+        },
+        {
+          "do": "answer",
+          "answer": "confirm",
+          "for-all": false,
+          "values": {},
+          "folder": "home/p5/src",
+          "events": [
+            {
+              "type": "question-closed",
+              "question": 1
+            }
+          ],
           "refusal": null
         },
         {
@@ -7587,7 +7570,7 @@
                 "args": {
                   "count": {
                     "kind": "count",
-                    "value": 1
+                    "value": 2
                   }
                 }
               }
@@ -7611,167 +7594,9 @@
               "progress": {
                 "phase": "confirming",
                 "itemsDone": 0,
-                "itemsTotal": 1,
+                "itemsTotal": 2,
                 "bytesDone": 0,
-                "bytesTotal": 3,
-                "current": null,
-                "secondsLeft": null
-              }
-            },
-            {
-              "type": "question-asked",
-              "question": {
-                "id": 1,
-                "body": {
-                  "kind": "transfer",
-                  "transfer": "copy",
-                  "count": 1,
-                  "size": 3,
-                  "names": [
-                    "tree"
-                  ],
-                  "more": null,
-                  "refused": [],
-                  "moreRefused": null,
-                  "notes": []
-                },
-                "title": {
-                  "key": "core.question.copy.title",
-                  "args": {
-                    "count": {
-                      "kind": "count",
-                      "value": 1
-                    }
-                  }
-                },
-                "message": {
-                  "key": "core.question.size",
-                  "args": {
-                    "size": {
-                      "kind": "size",
-                      "value": 3
-                    }
-                  }
-                },
-                "danger": null,
-                "answers": [
-                  {
-                    "key": "confirm",
-                    "label": {
-                      "key": "core.answer.copy.label",
-                      "args": {}
-                    },
-                    "letter": {
-                      "key": "core.answer.copy.key",
-                      "args": {}
-                    },
-                    "tone": "normal"
-                  },
-                  {
-                    "key": "cancel",
-                    "label": {
-                      "key": "core.answer.cancel.label",
-                      "args": {}
-                    },
-                    "letter": null,
-                    "tone": "normal"
-                  }
-                ],
-                "cancel": "button",
-                "default": "confirm",
-                "forAll": null,
-                "fields": [
-                  {
-                    "id": "destination",
-                    "label": {
-                      "key": "core.field.destination.label",
-                      "args": {}
-                    },
-                    "hint": null,
-                    "kind": {
-                      "kind": "text",
-                      "value": "/sandbox/home/p5/dst",
-                      "placeholder": null,
-                      "selection": {
-                        "start": 87,
-                        "end": 87
-                      }
-                    }
-                  },
-                  {
-                    "id": "only",
-                    "label": {
-                      "key": "core.field.only.label",
-                      "args": {}
-                    },
-                    "hint": {
-                      "key": "core.field.only.hint",
-                      "args": {}
-                    },
-                    "kind": {
-                      "kind": "text",
-                      "value": "*",
-                      "placeholder": null,
-                      "selection": {
-                        "start": 0,
-                        "end": 1
-                      }
-                    }
-                  },
-                  {
-                    "id": "verify",
-                    "label": {
-                      "key": "core.field.verify.label",
-                      "args": {}
-                    },
-                    "hint": null,
-                    "kind": {
-                      "kind": "check",
-                      "on": false
-                    }
-                  }
-                ],
-                "problems": []
-              }
-            }
-          ],
-          "refusal": null
-        },
-        {
-          "do": "answer",
-          "answer": "confirm",
-          "for-all": false,
-          "values": {
-            "only": "*.txt"
-          },
-          "folder": "home/p5/src",
-          "events": [
-            {
-              "type": "question-closed",
-              "question": 1
-            },
-            {
-              "type": "operation-progress",
-              "operation": 1,
-              "progress": {
-                "phase": "planning",
-                "itemsDone": 0,
-                "itemsTotal": 1,
-                "bytesDone": 0,
-                "bytesTotal": 3,
-                "current": null,
-                "secondsLeft": null
-              }
-            },
-            {
-              "type": "operation-progress",
-              "operation": 1,
-              "progress": {
-                "phase": "confirming",
-                "itemsDone": 0,
-                "itemsTotal": 1,
-                "bytesDone": 0,
-                "bytesTotal": 1,
+                "bytesTotal": 2,
                 "current": null,
                 "secondsLeft": null
               }
@@ -7783,10 +7608,11 @@
                 "body": {
                   "kind": "transfer",
                   "transfer": "copy",
-                  "count": 1,
-                  "size": 1,
+                  "count": 2,
+                  "size": 2,
                   "names": [
-                    "tree"
+                    "a.txt",
+                    "c.txt"
                   ],
                   "more": null,
                   "refused": [],
@@ -7798,7 +7624,7 @@
                   "args": {
                     "count": {
                       "kind": "count",
-                      "value": 1
+                      "value": 2
                     }
                   }
                 },
@@ -7807,7 +7633,7 @@
                   "args": {
                     "size": {
                       "kind": "size",
-                      "value": 1
+                      "value": 2
                     }
                   }
                 },
@@ -7853,26 +7679,6 @@
                       "selection": {
                         "start": 87,
                         "end": 87
-                      }
-                    }
-                  },
-                  {
-                    "id": "only",
-                    "label": {
-                      "key": "core.field.only.label",
-                      "args": {}
-                    },
-                    "hint": {
-                      "key": "core.field.only.hint",
-                      "args": {}
-                    },
-                    "kind": {
-                      "kind": "text",
-                      "value": "*.txt",
-                      "placeholder": null,
-                      "selection": {
-                        "start": 0,
-                        "end": 5
                       }
                     }
                   },
@@ -7912,10 +7718,10 @@
               "progress": {
                 "phase": "acting",
                 "itemsDone": 0,
-                "itemsTotal": 1,
+                "itemsTotal": 2,
                 "bytesDone": 0,
-                "bytesTotal": 1,
-                "current": "tree",
+                "bytesTotal": 2,
+                "current": "a.txt",
                 "secondsLeft": null
               }
             },
@@ -7924,10 +7730,10 @@
               "operation": 1,
               "progress": {
                 "phase": "acting",
-                "itemsDone": 1,
-                "itemsTotal": 1,
-                "bytesDone": 1,
-                "bytesTotal": 1,
+                "itemsDone": 2,
+                "itemsTotal": 2,
+                "bytesDone": 2,
+                "bytesTotal": 2,
                 "current": null,
                 "secondsLeft": null
               }
@@ -7938,8 +7744,8 @@
               "outcome": {
                 "kind": "done",
                 "report": {
-                  "itemsDone": 1,
-                  "bytesDone": 1,
+                  "itemsDone": 2,
+                  "bytesDone": 2,
                   "lines": [],
                   "dryRun": false
                 }
@@ -7949,7 +7755,7 @@
                 "args": {
                   "count": {
                     "kind": "count",
-                    "value": 1
+                    "value": 2
                   },
                   "failed": {
                     "kind": "count",
@@ -7974,12 +7780,28 @@
                   "extension": null
                 },
                 {
-                  "name": "tree",
-                  "kind": "folder",
-                  "size": null,
+                  "name": "a.txt",
+                  "kind": "file",
+                  "size": 1,
                   "modified": 1700000000,
                   "hidden": false,
-                  "extension": null
+                  "extension": "txt"
+                },
+                {
+                  "name": "b.jpg",
+                  "kind": "file",
+                  "size": 1,
+                  "modified": 1700000000,
+                  "hidden": false,
+                  "extension": "jpg"
+                },
+                {
+                  "name": "c.txt",
+                  "kind": "file",
+                  "size": 1,
+                  "modified": 1700000000,
+                  "hidden": false,
+                  "extension": "txt"
                 }
               ]
             },
@@ -7995,12 +7817,20 @@
                   "extension": null
                 },
                 {
-                  "name": "tree",
-                  "kind": "folder",
-                  "size": null,
+                  "name": "a.txt",
+                  "kind": "file",
+                  "size": 1,
                   "modified": 1700000000,
                   "hidden": false,
-                  "extension": null
+                  "extension": "txt"
+                },
+                {
+                  "name": "c.txt",
+                  "kind": "file",
+                  "size": 1,
+                  "modified": 1700000000,
+                  "hidden": false,
+                  "extension": "txt"
                 }
               ]
             }
@@ -8815,26 +8645,6 @@
                     }
                   },
                   {
-                    "id": "only",
-                    "label": {
-                      "key": "core.field.only.label",
-                      "args": {}
-                    },
-                    "hint": {
-                      "key": "core.field.only.hint",
-                      "args": {}
-                    },
-                    "kind": {
-                      "kind": "text",
-                      "value": "*",
-                      "placeholder": null,
-                      "selection": {
-                        "start": 0,
-                        "end": 1
-                      }
-                    }
-                  },
-                  {
                     "id": "verify",
                     "label": {
                       "key": "core.field.verify.label",
@@ -9342,26 +9152,6 @@
                       "selection": {
                         "start": 87,
                         "end": 87
-                      }
-                    }
-                  },
-                  {
-                    "id": "only",
-                    "label": {
-                      "key": "core.field.only.label",
-                      "args": {}
-                    },
-                    "hint": {
-                      "key": "core.field.only.hint",
-                      "args": {}
-                    },
-                    "kind": {
-                      "kind": "text",
-                      "value": "*",
-                      "placeholder": null,
-                      "selection": {
-                        "start": 0,
-                        "end": 1
                       }
                     }
                   },
@@ -9885,26 +9675,6 @@
                     }
                   },
                   {
-                    "id": "only",
-                    "label": {
-                      "key": "core.field.only.label",
-                      "args": {}
-                    },
-                    "hint": {
-                      "key": "core.field.only.hint",
-                      "args": {}
-                    },
-                    "kind": {
-                      "kind": "text",
-                      "value": "*",
-                      "placeholder": null,
-                      "selection": {
-                        "start": 0,
-                        "end": 1
-                      }
-                    }
-                  },
-                  {
                     "id": "verify",
                     "label": {
                       "key": "core.field.verify.label",
@@ -10424,26 +10194,6 @@
                     }
                   },
                   {
-                    "id": "only",
-                    "label": {
-                      "key": "core.field.only.label",
-                      "args": {}
-                    },
-                    "hint": {
-                      "key": "core.field.only.hint",
-                      "args": {}
-                    },
-                    "kind": {
-                      "kind": "text",
-                      "value": "*",
-                      "placeholder": null,
-                      "selection": {
-                        "start": 0,
-                        "end": 1
-                      }
-                    }
-                  },
-                  {
                     "id": "verify",
                     "label": {
                       "key": "core.field.verify.label",
@@ -10945,26 +10695,6 @@
                       "selection": {
                         "start": 88,
                         "end": 88
-                      }
-                    }
-                  },
-                  {
-                    "id": "only",
-                    "label": {
-                      "key": "core.field.only.label",
-                      "args": {}
-                    },
-                    "hint": {
-                      "key": "core.field.only.hint",
-                      "args": {}
-                    },
-                    "kind": {
-                      "kind": "text",
-                      "value": "*",
-                      "placeholder": null,
-                      "selection": {
-                        "start": 0,
-                        "end": 1
                       }
                     }
                   },
@@ -11958,26 +11688,6 @@
                     }
                   },
                   {
-                    "id": "only",
-                    "label": {
-                      "key": "core.field.only.label",
-                      "args": {}
-                    },
-                    "hint": {
-                      "key": "core.field.only.hint",
-                      "args": {}
-                    },
-                    "kind": {
-                      "kind": "text",
-                      "value": "*",
-                      "placeholder": null,
-                      "selection": {
-                        "start": 0,
-                        "end": 1
-                      }
-                    }
-                  },
-                  {
                     "id": "verify",
                     "label": {
                       "key": "core.field.verify.label",
@@ -12340,26 +12050,6 @@
                       "selection": {
                         "start": 88,
                         "end": 88
-                      }
-                    }
-                  },
-                  {
-                    "id": "only",
-                    "label": {
-                      "key": "core.field.only.label",
-                      "args": {}
-                    },
-                    "hint": {
-                      "key": "core.field.only.hint",
-                      "args": {}
-                    },
-                    "kind": {
-                      "kind": "text",
-                      "value": "*",
-                      "placeholder": null,
-                      "selection": {
-                        "start": 0,
-                        "end": 1
                       }
                     }
                   },
@@ -12751,26 +12441,6 @@
                       "selection": {
                         "start": 88,
                         "end": 88
-                      }
-                    }
-                  },
-                  {
-                    "id": "only",
-                    "label": {
-                      "key": "core.field.only.label",
-                      "args": {}
-                    },
-                    "hint": {
-                      "key": "core.field.only.hint",
-                      "args": {}
-                    },
-                    "kind": {
-                      "kind": "text",
-                      "value": "*",
-                      "placeholder": null,
-                      "selection": {
-                        "start": 0,
-                        "end": 1
                       }
                     }
                   },

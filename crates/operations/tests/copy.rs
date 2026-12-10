@@ -33,10 +33,6 @@ mod helpers {
         confirm(&[("verify", FieldValue::Check(true))])
     }
 
-    pub(crate) fn only(mask: &str) -> ScriptedReply {
-        confirm(&[("only", FieldValue::Text(mask.to_owned()))])
-    }
-
     /// Writes `value` as the extended attribute `name` of `path`, with the system's own tool.
     pub(crate) fn xattr_write(name: &str, value: &str, path: &Path) {
         let status = Command::new("/usr/bin/xattr").args(["-w", name, value]).arg(path).status().unwrap();
@@ -282,7 +278,7 @@ mod negative {
     }
 
     #[test]
-    fn a_folder_emptied_by_the_limits_is_not_made() {
+    fn a_nested_entry_the_limits_refuse_leaves_its_folder_made_empty() {
         let sandbox = sandbox(&[Node::File("t/a.txt", 1), Node::File("t/bad/x:y.txt", 1), Node::Folder("fat")]);
         let (ports, _) = ports(&sandbox, "fat", disk(), false);
         let fat = VolumeFacts {
@@ -293,13 +289,17 @@ mod negative {
         };
         let volumes = FakeVolumes::new().with(sandbox.root.path(), apfs_volume(1)).with(&sandbox.home("fat"), fat);
         let ports = DiskPorts { volumes: Arc::new(volumes), ..ports };
-        let questions = ScriptedQuestions::new(vec![only("*.txt"), only("*.txt")]);
+        let questions = ScriptedQuestions::new(vec![confirm(&[])]);
 
         let ran = run(&sandbox.executor(ports), &copy(&sandbox, &["t"], "fat"), &questions);
 
-        assert_eq!(ran.result.unwrap().lines.len(), 1);
+        let lines = ran.result.unwrap().lines;
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].kind, LineKind::Refused);
         assert!(exists(&sandbox.home("fat/t/a.txt")));
-        assert!(!exists(&sandbox.home("fat/t/bad")));
+        assert!(!exists(&sandbox.home("fat/t/bad/x:y.txt")));
+        // Today's behaviour, pinned: the folder whose only entry the limits refuse is still made, empty.
+        assert_eq!(fs::read_dir(sandbox.home("fat/t/bad")).unwrap().count(), 0);
         assert_eq!(temporary_names(&sandbox), none());
     }
 }
@@ -365,27 +365,6 @@ mod positive {
         let data = calls.iter().position(|call| *call == CopierCall::Data(sandbox.home("a.txt"))).unwrap();
         assert!(clone < data);
         assert!(exists(&sandbox.home("dst/a.txt")));
-        assert_eq!(temporary_names(&sandbox), none());
-    }
-
-    #[test]
-    fn copies_by_mask_without_empty_folders() {
-        let sandbox = sandbox(&[
-            Node::File("t/a.txt", 1),
-            Node::File("t/b.md", 1),
-            Node::File("t/sub/c.txt", 1),
-            Node::Folder("t/empty"),
-            Node::Folder("dst"),
-        ]);
-        let (ports, _) = ports(&sandbox, "dst", disk(), false);
-        let questions = ScriptedQuestions::new(vec![only("*.txt"), only("*.txt")]);
-
-        let ran = run(&sandbox.executor(ports), &copy(&sandbox, &["t"], "dst"), &questions);
-
-        assert_eq!(ran.result.unwrap().lines, []);
-        assert!(exists(&sandbox.home("dst/t/a.txt")) && exists(&sandbox.home("dst/t/sub/c.txt")));
-        assert!(!exists(&sandbox.home("dst/t/b.md")));
-        assert!(!exists(&sandbox.home("dst/t/empty")));
         assert_eq!(temporary_names(&sandbox), none());
     }
 

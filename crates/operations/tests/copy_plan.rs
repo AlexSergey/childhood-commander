@@ -119,14 +119,12 @@ mod helpers {
         ScriptedReply::key(AnswerKey::Cancel)
     }
 
-    /// The question's fields as asked: `destination` showing `shown`, `only` and `verify` as given.
-    pub(crate) fn fields(shown: &str, only: &str, verify: bool) -> Vec<Field> {
+    /// The question's fields as asked: `destination` showing `shown`, `verify` as given.
+    pub(crate) fn fields(shown: &str, verify: bool) -> Vec<Field> {
         let mut fields = transfer_fields(shown);
         for field in &mut fields {
-            match &mut field.kind {
-                FieldKind::Text { value, .. } if field.id.as_str() == "only" => only.clone_into(value),
-                FieldKind::Check { on } => *on = verify,
-                _ => {}
+            if let FieldKind::Check { on } = &mut field.kind {
+                *on = verify;
             }
         }
         fields
@@ -367,20 +365,6 @@ mod negative {
         assert_eq!(problems[0].text.key().as_str(), "core.operation.refused.through-link");
         assert_eq!(before.diff(&snapshot(&sandbox)), "");
     }
-
-    #[test]
-    fn a_bad_mask_is_refused_under_only() {
-        let sandbox = sandbox(&[Node::File("a.txt", 1), Node::Folder("dst")]);
-        let before = snapshot(&sandbox);
-        let questions = ScriptedQuestions::new(vec![confirm(&[("only", text("a||b"))]), cancel()]);
-
-        let ran = run(&sandbox.executor(fakes(&sandbox).0), &copy(&sandbox, &["a.txt"], "dst"), &questions);
-
-        assert!(matches!(ran.result, Err(OperationError::Cancelled { .. })));
-        assert_eq!(questions.refused().len(), 1);
-        assert_eq!(questions.questions().len(), 1);
-        assert_eq!(before.diff(&snapshot(&sandbox)), "");
-    }
 }
 
 mod positive {
@@ -434,30 +418,6 @@ mod positive {
         assert_eq!((asked.count, asked.names, asked.refused), (1, vec!["l".to_owned()], Vec::new()));
         // A link carries no data: the plan counts 0 bytes for it, never its target's.
         assert_eq!(asked.size, Some(ByteSize::new(0)));
-        assert_eq!(before.diff(&snapshot(&sandbox)), "");
-    }
-
-    #[test]
-    fn the_mask_keeps_matching_files_and_their_folders() {
-        let sandbox = sandbox(&[
-            Node::File("t/a.txt", 1),
-            Node::File("t/b.jpg", 2),
-            Node::File("t/sub/c.txt", 4),
-            Node::Folder("t/empty"),
-            Node::File("t/other/d.jpg", 8),
-            Node::Folder("dst"),
-        ]);
-        let before = snapshot(&sandbox);
-        let questions = ScriptedQuestions::new(vec![confirm(&[("only", text("*.txt"))]), cancel()]);
-
-        let ran = run(&sandbox.executor(fakes(&sandbox).0), &copy(&sandbox, &["t"], "dst"), &questions);
-
-        assert!(matches!(ran.result, Err(OperationError::Cancelled { .. })));
-        let asked = questions.questions();
-        assert_eq!(asked.len(), 2);
-        assert_eq!(super::asked(&asked[0]).size, Some(ByteSize::new(15)));
-        let masked = super::asked(&asked[1]);
-        assert_eq!((masked.count, masked.size), (1, Some(ByteSize::new(5))));
         assert_eq!(before.diff(&snapshot(&sandbox)), "");
     }
 
@@ -534,8 +494,7 @@ mod positive {
             Node::File("other/b.txt", 1),
         ]);
         let before = snapshot(&sandbox);
-        let first =
-            confirm(&[("destination", text("../other")), ("only", text("*.txt")), ("verify", FieldValue::Check(true))]);
+        let first = confirm(&[("destination", text("../other")), ("verify", FieldValue::Check(true))]);
         let questions = ScriptedQuestions::new(vec![first, cancel()]);
 
         let operation = copy(&sandbox, &["src/a.txt", "src/b.txt"], "dst");
@@ -549,8 +508,7 @@ mod positive {
         let names = vec!["a.txt".to_owned(), "b.txt".to_owned()];
         let facts = TransferFacts { refused: Vec::new(), notes: vec![conflicts_note(2)] };
         let expected =
-            transfer_question(Transfer::Copy, 2, Some(ByteSize::new(2)), names, fields(&shown, "*.txt", true), facts)
-                .unwrap();
+            transfer_question(Transfer::Copy, 2, Some(ByteSize::new(2)), names, fields(&shown, true), facts).unwrap();
         assert_eq!(asked[1], expected);
         assert_eq!(before.diff(&snapshot(&sandbox)), "");
     }
@@ -607,7 +565,7 @@ mod positive {
             1,
             Some(ByteSize::new(3)),
             names,
-            fields(&shown, "*", false),
+            fields(&shown, false),
             TransferFacts::default(),
         )
         .unwrap();

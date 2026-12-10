@@ -19,6 +19,7 @@ import {
   openParent,
   openZone,
   runAction,
+  selectByMask,
   showRows,
   subscribe,
   toggleSelect,
@@ -148,6 +149,14 @@ describe('ipc', () => {
       await showRows(LEFT, 3, 64);
 
       expect(calls()).toEqual([{ args: { count: 64, first: 3, panel: LEFT }, command: COMMANDS.showRows }]);
+    });
+
+    it('sends select_by_mask with the panel and the mode', async () => {
+      mockCore({ selectByMask: () => null });
+
+      await selectByMask(LEFT, 'remove');
+
+      expect(calls()).toEqual([{ args: { mode: 'remove', panel: LEFT }, command: COMMANDS.selectByMask }]);
     });
 
     it('subscribe delivers pushed events in order', async () => {

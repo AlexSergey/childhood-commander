@@ -19,7 +19,7 @@ use crate::support::{Sandbox, fakes};
 /// The part every temporary name holds.
 const TEMPORARY: &str = ".ccpart-";
 
-/// A copy of `items` into `to`, without a mask and without the verify.
+/// A copy of `items` into `to`, without the verify.
 pub(crate) fn copy(sandbox: &Sandbox, items: &[&str], to: &str) -> Operation {
     Operation::Copy {
         items: items.iter().map(|item| sandbox.at(item)).collect(),

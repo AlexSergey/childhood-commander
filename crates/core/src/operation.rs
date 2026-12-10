@@ -9,7 +9,6 @@ use ts_rs::TS;
 use crate::cancel::CancelToken;
 use crate::destination::Destination;
 use crate::location::Location;
-use crate::name_pattern::NamePattern;
 use crate::questions::Questions;
 use crate::size::ByteSize;
 use crate::text::Text;
@@ -89,11 +88,9 @@ impl Operation {
     }
 }
 
-/// The options of a copy or a move across volumes.
+/// The options of a copy or a move.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CopyOptions {
-    /// Only the names this mask takes; none takes all.
-    pub only: Option<NamePattern>,
     /// Read every written file back and compare.
     pub verify: bool,
 }

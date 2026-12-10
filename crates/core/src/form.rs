@@ -165,7 +165,7 @@ pub enum TextRule {
         /// The names already in the folder.
         taken: NameSet,
     },
-    /// A name pattern ("Only files matching"): refused as `NamePattern::parse` refuses it.
+    /// A name pattern (the mask dialog's field): refused as `NamePattern::parse` refuses it.
     Pattern,
 }
 

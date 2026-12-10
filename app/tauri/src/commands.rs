@@ -4,7 +4,7 @@
 
 use commander_core::{
     ActionId, AnswerKey, AppInfo, BuildMode, CommandError, CursorMove, Dictionary, EntryId, Event, FieldAnswer,
-    OperationId, PanelId, QuestionId, Refusal, SettingUpdate, SettingsView, Snapshot, ViewId, ZoneId,
+    MaskMode, OperationId, PanelId, QuestionId, Refusal, SettingUpdate, SettingsView, Snapshot, ViewId, ZoneId,
 };
 use commander_engine::Engine;
 use tauri::State;
@@ -91,6 +91,12 @@ pub(crate) fn show_rows(engine: State<'_, Engine>, panel: PanelId, first: u32, c
 #[tauri::command(async)]
 pub(crate) fn toggle_select(engine: State<'_, Engine>, panel: PanelId, entry: EntryId) -> Result<(), Refusal> {
     engine.toggle_select(panel, entry).map_err(|error| error.refusal())
+}
+
+/// Asks for a mask and selects, or unselects, what it matches in `panel`.
+#[tauri::command(async)]
+pub(crate) fn select_by_mask(engine: State<'_, Engine>, panel: PanelId, mode: MaskMode) -> Result<(), Refusal> {
+    engine.select_by_mask(panel, mode).map_err(|error| error.refusal())
 }
 
 /// Gives the focus to `panel`.
@@ -429,6 +435,23 @@ mod tests {
                 }
             };
             assert_eq!(shown.rows.entries.len(), 1);
+        }
+
+        #[test]
+        fn select_by_mask_asks_the_mask_question() {
+            use commander_core::{FieldId, MASK_FIELD, MaskMode};
+
+            use crate::commands::select_by_mask;
+
+            let setup = setup();
+            ready_snapshot(&setup);
+
+            select_by_mask(setup.app.state::<Engine>(), PanelId::Left, MaskMode::Add).unwrap();
+
+            let snapshot = hello(setup.app.state::<Engine>(), english()).unwrap();
+            let question = snapshot.question.unwrap();
+            let fields: Vec<&FieldId> = question.fields.iter().map(|field| &field.id).collect();
+            assert_eq!(fields, [&FieldId::new(MASK_FIELD).unwrap()]);
         }
 
         #[test]

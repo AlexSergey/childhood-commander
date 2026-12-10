@@ -242,6 +242,13 @@ Development only; the app never depends on it.
   the case. In the UI the answer is played by the keyboard: each field found by its label, a text typed after its text
   was selected, a choice's option and a switch chosen with `Space`, then `Escape` for Cancel or `Enter` on the default
   answer's button; a refusal leaves the dialog with `aria-invalid` and the problem under each refused field.
+- **The mask steps**: `do = "select-by-mask"` and `do = "unselect-by-mask"` (`panel`) ask for a mask. The runner calls
+  `Engine::select_by_mask` (add or remove) and the UI presses `+` or `-`. The dialog's answer is an `answer` step that
+  ends when its command returns (the selection is published before it does), a Cancel too; a refused answer keeps the
+  dialog, so the next `answer` is still the mask dialog's. `select-by-mask.toml`, 5 negative and 5 positive cases,
+  each in its own folder and leaving the tree unchanged, proves the selection by the `panel-changed` after the answer
+  (`selected=<n>`, `core.panel.mask.matched` or `core.panel.mask.none`); `file-operations.toml`'s case p5 selects by
+  mask, then copies: the copy takes only the selected.
 - **The operations**: `file-operations.toml` proves every operation of the module `file-operations` on real files, 16
   negative and 19 positive cases, each in its own folder (`home/n<k>/`, `home/p<k>/`), the right panel being the
   destination. A `run` step whose events bring an `operation-started`, and an `answer` step while an operation runs,
@@ -263,7 +270,7 @@ Development only; the app never depends on it.
   offer (Resume on a file that is not a prefix) has no button and is not played, the core's refusal being the golden's.
   The spec's viewport is tall enough for every row of `home`.
 - **The rule**: every module the app registers (`commander_app::module_ids()`) and every feature of the core with
-  behaviour a person can try (`CORE_FEATURES` in `sandboxes.rs`, now `panels`) has its case file.
+  behaviour a person can try (`CORE_FEATURES` in `sandboxes.rs`, now `panels` and `select-by-mask`) has its case file.
   `missing_case_files` lists the registered modules without one, `unknown_case_files` the case files of a feature that
   is neither a module nor in `CORE_FEATURES`; the test `every_registered_module_has_a_case_file` fails for either.
 

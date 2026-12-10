@@ -1,0 +1,301 @@
+feature = "select-by-mask"
+
+[[case]]
+name = "an invalid mask is refused and selects nothing"
+kind = "negative"
+[[case.file]]
+path = "home/n1/a.txt"
+text = "a.txt"
+[[case.file]]
+path = "home/n1/b.txt"
+text = "b.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n1"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "select-by-mask"
+panel = "left"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { mask = "*|a|b" }
+[[case.step]]
+do = "answer"
+answer = "cancel"
+[case.expect]
+after = [{ path = "home/n1/a.txt", text = "a.txt" }, { path = "home/n1/b.txt", text = "b.txt" }]
+
+[[case]]
+name = "a mask matching nothing selects nothing and says so"
+kind = "negative"
+[[case.file]]
+path = "home/n2/a.txt"
+text = "a.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n2"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "select-by-mask"
+panel = "left"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { mask = "*.png" }
+[case.expect]
+after = [{ path = "home/n2/a.txt", text = "a.txt" }]
+
+[[case]]
+name = "a file mask selects neither the parent row nor a folder"
+kind = "negative"
+[[case.dir]]
+path = "home/n3/old.txt"
+[[case.file]]
+path = "home/n3/b.txt"
+text = "b.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n3"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "b.txt"
+[[case.step]]
+do = "select-by-mask"
+panel = "left"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [{ path = "home/n3/b.txt", text = "b.txt" }, { path = "home/n3/old.txt", folder = true }]
+
+[[case]]
+name = "unselecting from an empty selection changes nothing"
+kind = "negative"
+[[case.file]]
+path = "home/n4/a.txt"
+text = "a.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n4"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "unselect-by-mask"
+panel = "left"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [{ path = "home/n4/a.txt", text = "a.txt" }]
+
+[[case]]
+name = "Cancel on the mask dialog selects nothing"
+kind = "negative"
+[[case.file]]
+path = "home/n5/a.jpg"
+text = "a.jpg"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n5"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.jpg"
+[[case.step]]
+do = "select-by-mask"
+panel = "left"
+[[case.step]]
+do = "answer"
+answer = "cancel"
+[case.expect]
+after = [{ path = "home/n5/a.jpg", text = "a.jpg" }]
+
+[[case]]
+name = "on a.jpg, + then Enter selects every .jpg"
+kind = "positive"
+[[case.file]]
+path = "home/p1/a.jpg"
+text = "a.jpg"
+[[case.file]]
+path = "home/p1/b.jpg"
+text = "b.jpg"
+[[case.file]]
+path = "home/p1/c.txt"
+text = "c.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p1"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.jpg"
+[[case.step]]
+do = "select-by-mask"
+panel = "left"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [
+  { path = "home/p1/a.jpg", text = "a.jpg" },
+  { path = "home/p1/b.jpg", text = "b.jpg" },
+  { path = "home/p1/c.txt", text = "c.txt" },
+]
+
+[[case]]
+name = "not on a file the proposal is *.txt"
+kind = "positive"
+[[case.dir]]
+path = "home/p2/docs"
+[[case.file]]
+path = "home/p2/a.txt"
+text = "a.txt"
+[[case.file]]
+path = "home/p2/b.md"
+text = "b.md"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p2"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "docs"
+[[case.step]]
+do = "select-by-mask"
+panel = "left"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [
+  { path = "home/p2/a.txt", text = "a.txt" },
+  { path = "home/p2/b.md", text = "b.md" },
+  { path = "home/p2/docs", folder = true },
+]
+
+[[case]]
+name = "- unselects what the mask matches"
+kind = "positive"
+[[case.file]]
+path = "home/p3/a.jpg"
+text = "a.jpg"
+[[case.file]]
+path = "home/p3/b.jpg"
+text = "b.jpg"
+[[case.file]]
+path = "home/p3/c.txt"
+text = "c.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p3"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.jpg"
+[[case.step]]
+do = "select-by-mask"
+panel = "left"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { mask = "*" }
+[[case.step]]
+do = "unselect-by-mask"
+panel = "left"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [
+  { path = "home/p3/a.jpg", text = "a.jpg" },
+  { path = "home/p3/b.jpg", text = "b.jpg" },
+  { path = "home/p3/c.txt", text = "c.txt" },
+]
+
+[[case]]
+name = "several masks and an exclusion"
+kind = "positive"
+[[case.file]]
+path = "home/p4/a.txt"
+text = "a.txt"
+[[case.file]]
+path = "home/p4/b.txt"
+text = "b.txt"
+[[case.file]]
+path = "home/p4/c.md"
+text = "c.md"
+[[case.file]]
+path = "home/p4/d.jpg"
+text = "d.jpg"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p4"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "select-by-mask"
+panel = "left"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { mask = "*.txt;*.md|b*" }
+[case.expect]
+after = [
+  { path = "home/p4/a.txt", text = "a.txt" },
+  { path = "home/p4/b.txt", text = "b.txt" },
+  { path = "home/p4/c.md", text = "c.md" },
+  { path = "home/p4/d.jpg", text = "d.jpg" },
+]
+
+[[case]]
+name = "a trailing slash selects folders"
+kind = "positive"
+[[case.dir]]
+path = "home/p5/docs"
+[[case.dir]]
+path = "home/p5/pics"
+[[case.file]]
+path = "home/p5/a.txt"
+text = "a.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p5"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "select-by-mask"
+panel = "left"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { mask = "*/" }
+[case.expect]
+after = [
+  { path = "home/p5/a.txt", text = "a.txt" },
+  { path = "home/p5/docs", folder = true },
+  { path = "home/p5/pics", folder = true },
+]

@@ -10,6 +10,7 @@ use commander_core::{
 };
 
 use crate::engine::Inner;
+use crate::masks::MaskAsk;
 
 /// Who waits on a question.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -18,15 +19,18 @@ pub(crate) enum Asker {
     Operation(OperationId),
     /// A module's running action.
     Action(ActionId),
+    /// The engine itself: the mask dialog, answered under the lock.
+    Mask(MaskAsk),
 }
 
-/// A question asked and not yet ended: the asker's thread waits on the other end of `reply`.
+/// A question asked and not yet ended: the asker's thread waits on the other end of `reply`; none waits on the
+/// engine's own question.
 #[derive(Debug)]
 pub(crate) struct Pending {
     id: QuestionId,
     asker: Asker,
     question: Question,
-    reply: SyncSender<Result<Reply, Unanswered>>,
+    reply: Option<SyncSender<Result<Reply, Unanswered>>>,
 }
 
 impl Pending {
@@ -37,13 +41,20 @@ impl Pending {
         question: Question,
         reply: SyncSender<Result<Reply, Unanswered>>,
     ) -> Pending {
-        Pending { id, asker, question, reply }
+        Pending { id, asker, question, reply: Some(reply) }
     }
 
-    /// Wakes the asker. The channel holds one message and gets at most one, so this never blocks; an asker gone
-    /// (its thread ended) needs no answer.
+    /// A question of the engine's own, answered under the lock: no one to wake.
+    pub(crate) fn own(id: QuestionId, asker: Asker, question: Question) -> Pending {
+        Pending { id, asker, question, reply: None }
+    }
+
+    /// Wakes the asker, if a thread waits. The channel holds one message and gets at most one, so this never blocks;
+    /// an asker gone (its thread ended) needs no answer.
     fn wake(self, answer: Result<Reply, Unanswered>) -> Asker {
-        let _ = self.reply.send(answer);
+        if let Some(reply) = self.reply {
+            let _ = reply.send(answer);
+        }
         self.asker
     }
 
@@ -64,6 +75,11 @@ impl Answered {
     /// Who asked.
     pub(crate) fn asker(&self) -> &Asker {
         &self.pending.asker
+    }
+
+    /// The accepted reply; `None` for Cancel.
+    pub(crate) fn reply(&self) -> Option<&Reply> {
+        self.woken.as_ref().ok()
     }
 
     /// Wakes the asker with the answer; returns who it was.
@@ -182,11 +198,12 @@ impl EngineQuestions {
     }
 
     /// Whether the asker may ask `question`: an operation asks any; an action only a form whose texts are its module's
-    /// own.
+    /// own; the engine never asks through a port.
     fn may_ask(&self, question: &Question) -> bool {
         match &self.asker {
             Asker::Operation(_) => true,
             Asker::Action(action) => module_may_ask(action.module(), question),
+            Asker::Mask(_) => false,
         }
     }
 }
@@ -232,13 +249,15 @@ mod tests {
     use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
     use commander_core::{
-        DeleteMode, Field, FieldId, FieldKind, FieldValue, MODULE_FAILED, ModuleError, OperationId, PanelId, Selection,
-        Text, TextKey, TextRule, core_text, delete_question, form_question,
+        DeleteMode, Field, FieldId, FieldKind, FieldValue, Location, MASK_FIELD, MODULE_FAILED, MaskMode, ModuleError,
+        OperationId, PanelId, Selection, Text, TextKey, TextRule, ZoneId, core_text, delete_question, form_question,
+        mask_question,
     };
     use commander_testing::Node;
 
     use super::*;
     use crate::ids::IdCounter;
+    use crate::masks::MaskAsk;
     use crate::testing::{TestModule, descriptor, engine_on, next_event};
 
     type Answered = Receiver<Result<Reply, Unanswered>>;
@@ -264,6 +283,11 @@ mod tests {
 
     fn asker(name: &str) -> Asker {
         Asker::Action(ActionId::parse(&format!("demo.{name}")).unwrap())
+    }
+
+    fn mask_asker() -> Asker {
+        let folder = Location { zone: ZoneId::new(1), path: "/root".into() };
+        Asker::Mask(MaskAsk { panel: PanelId::Left, mode: MaskMode::Add, folder })
     }
 
     /// Pushes `question` under `id` for `asker`; returns the event and the asker's end of the channel.
@@ -328,6 +352,16 @@ mod tests {
             );
             assert_eq!(answered.try_recv(), Err(TryRecvError::Empty));
             assert!(queue.view().is_some());
+        }
+
+        #[test]
+        fn an_own_question_cancelled_has_no_reply_and_wakes_no_one() {
+            let mut queue = QuestionQueue::default();
+            let _ = queue.push(Pending::own(QuestionId::new(1), mask_asker(), mask_question(MaskMode::Add, "*.jpg")));
+            let (answered, events) = queue.answer(QuestionId::new(1), AnswerKey::Cancel, false, Vec::new()).unwrap();
+            assert_eq!(answered.reply(), None);
+            assert_eq!(answered.wake(), mask_asker());
+            assert_eq!(events, [Event::QuestionClosed { question: QuestionId::new(1) }]);
         }
 
         #[test]
@@ -428,6 +462,19 @@ mod tests {
             let (answered, events) = queue.answer(QuestionId::new(1), AnswerKey::Confirm, false, name("x")).unwrap();
             assert_eq!(answered.wake(), asker("a"));
             assert_eq!(events, [Event::QuestionClosed { question: QuestionId::new(1) }]);
+        }
+
+        #[test]
+        fn an_own_question_answered_gives_its_reply() {
+            let mut queue = QuestionQueue::default();
+            let question = mask_question(MaskMode::Remove, "*.jpg");
+            let _ = queue.push(Pending::own(QuestionId::new(1), mask_asker(), question.clone()));
+            let (answered, _) = queue.answer(QuestionId::new(1), AnswerKey::Confirm, false, Vec::new()).unwrap();
+            let checked = question.check(AnswerKey::Confirm, false, Vec::new()).unwrap();
+            assert_eq!(answered.reply(), Some(&checked));
+            assert_eq!(answered.reply().and_then(|reply| reply.values.text(MASK_FIELD)), Some("*.jpg"));
+            assert_eq!(answered.wake(), mask_asker());
+            assert_eq!(queue.view(), None);
         }
 
         #[test]

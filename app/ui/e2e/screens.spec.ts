@@ -451,6 +451,7 @@ test.describe('questions', () => {
     ['question-protected-locked', 'protectedLocked', titles.protectedLocked],
     ['question-protected-read-only', 'protectedReadOnly', titles.protectedReadOnly],
     ['question-form', 'form', titles.form],
+    ['question-select-by-mask', 'selectByMask', titles.selectByMask],
   ];
 
   for (const [image, key, title] of shown) {

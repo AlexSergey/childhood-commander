@@ -1,11 +1,10 @@
-//! What the plan keeps of the walked entries: the mask, then the destination's limits, what is already there and the
-//! case clashes among the incoming names. Each pass keeps the walk's order; a refused entry is left out with everything
-//! below it.
+//! What the plan keeps of the walked entries: the destination's limits, what is already there and the case clashes
+//! among the incoming names. Each pass keeps the walk's order; a refused entry is left out with everything below it.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use commander_core::{ByteSize, CaseRule, DestinationLimits, EntryKind, LimitProblem, NamePattern, RefusedView};
+use commander_core::{ByteSize, CaseRule, DestinationLimits, LimitProblem, RefusedView};
 
 use super::super::name_of;
 use super::super::walk::{Found, FoundKind, look};
@@ -18,47 +17,6 @@ pub(super) struct Candidate {
     pub(super) top: bool,
     pub(super) order: usize,
     pub(super) exists: Option<Found>,
-}
-
-/// Which walked entries a mask keeps. An entry an exclusion names is left out, a folder with everything below it.
-/// Then: a file (a link or a special too) whose name matches; a folder a folders-only mask matches, with everything
-/// below it the exclusions leave; and a folder holding a kept entry. Empty folders are not kept.
-pub(super) fn kept_by_mask(entries: &[Found], pattern: &NamePattern) -> Vec<bool> {
-    let mut excluded: Vec<&Path> = Vec::new();
-    let mut whole: Vec<&Path> = Vec::new();
-    let mut holding: HashSet<&Path> = HashSet::new();
-    let mut kept = Vec::with_capacity(entries.len());
-    for entry in entries {
-        let name = name_of(&entry.path);
-        let kind = if entry.kind == FoundKind::Folder { EntryKind::Folder } else { EntryKind::File };
-        let keep = if excluded.iter().any(|folder| entry.path.starts_with(folder)) {
-            false
-        } else if pattern.excludes(&name, kind) {
-            if kind == EntryKind::Folder {
-                excluded.push(&entry.path);
-            }
-            false
-        } else if whole.iter().any(|folder| entry.path.starts_with(folder)) {
-            true
-        } else if kind == EntryKind::Folder {
-            let folders_only = pattern.matches(&name, EntryKind::Folder) && !pattern.matches(&name, EntryKind::File);
-            if folders_only {
-                whole.push(&entry.path);
-            }
-            folders_only
-        } else {
-            pattern.matches(&name, EntryKind::File)
-        };
-        if keep {
-            for folder in entry.path.ancestors().skip(1) {
-                if !holding.insert(folder) {
-                    break;
-                }
-            }
-        }
-        kept.push(keep);
-    }
-    entries.iter().zip(kept).map(|(entry, keep)| keep || holding.contains(entry.path.as_path())).collect()
 }
 
 /// The candidates whose name and size the destination takes; a refused one is listed and left out with everything
@@ -150,40 +108,6 @@ pub(super) fn without_clashes(
         }
     }
     candidates.into_iter().zip(keep).filter_map(|(candidate, keep)| keep.then_some(candidate)).collect()
-}
-
-/// The folders holding a candidate, every ancestor of each.
-pub(super) fn holding(candidates: &[Candidate]) -> HashSet<PathBuf> {
-    let mut holding = HashSet::new();
-    for candidate in candidates {
-        hold(&mut holding, &candidate.found.path);
-    }
-    holding
-}
-
-/// Under a mask, the folders the limits or the clashes emptied: a folder that held a kept entry (`held`) and holds none
-/// now is left out, so a folder that would end up empty is not made. Walked backwards: a folder's content comes first.
-pub(super) fn without_emptied_folders(candidates: Vec<Candidate>, held: &HashSet<PathBuf>) -> Vec<Candidate> {
-    let mut holding = HashSet::new();
-    let mut keep = vec![false; candidates.len()];
-    for (index, candidate) in candidates.iter().enumerate().rev() {
-        let path = &candidate.found.path;
-        let kept = candidate.found.kind != FoundKind::Folder || holding.contains(path) || !held.contains(path);
-        if kept {
-            hold(&mut holding, path);
-        }
-        keep[index] = kept;
-    }
-    candidates.into_iter().zip(keep).filter_map(|(candidate, keep)| keep.then_some(candidate)).collect()
-}
-
-/// Every folder above `path` holds something.
-fn hold(holding: &mut HashSet<PathBuf>, path: &Path) {
-    for folder in path.ancestors().skip(1) {
-        if !holding.insert(folder.to_path_buf()) {
-            break;
-        }
-    }
 }
 
 /// `path` is below an entry already left out.

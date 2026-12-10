@@ -18,6 +18,10 @@ const keymap: readonly KeyBinding[] = [
   { chord: { key: 'F2', modifiers: [] }, command: { action: 'demo.peek', kind: 'run-action' } },
   { chord: { key: 'F6', modifiers: ['shift'] }, command: { action: 'demo.move', kind: 'run-action' } },
   { chord: { key: ',', modifiers: ['command'] }, command: { kind: 'open-settings' } },
+  { chord: { key: '+', modifiers: [] }, command: { kind: 'select-by-mask', mode: 'add' } },
+  { chord: { key: '+', modifiers: ['shift'] }, command: { kind: 'select-by-mask', mode: 'add' } },
+  { chord: { key: '-', modifiers: [] }, command: { kind: 'select-by-mask', mode: 'remove' } },
+  { chord: { key: '-', modifiers: ['shift'] }, command: { kind: 'select-by-mask', mode: 'remove' } },
 ];
 
 const onOpenSettings = vi.fn();
@@ -28,6 +32,7 @@ const answers = {
   openEntry: (): null => null,
   openParent: (): null => null,
   runAction: (): null => null,
+  selectByMask: (): null => null,
   toggleSelect: (): null => null,
 };
 
@@ -206,6 +211,21 @@ describe('useKeymap', () => {
       expect(onOpenSettings).not.toHaveBeenCalled();
     });
 
+    it('sends nothing for + while paused (a question is shown)', () => {
+      mockCore(answers);
+      renderHook(
+        () => {
+          useKeymap({ onOpenSettings, paused: true });
+        },
+        { wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [...keymap] })) },
+      );
+
+      const notPrevented = fireEvent.keyDown(window, { key: '+' });
+
+      expect(notPrevented).toBe(true);
+      expect(calls()).toEqual([]);
+    });
+
     it('does nothing before the snapshot', () => {
       mockCore(answers);
       renderHook(
@@ -337,6 +357,32 @@ describe('useKeymap', () => {
 
       await waitFor(() => {
         expect(calls().map((call) => call.command)).toEqual(['move_cursor', 'toggle_select']);
+      });
+    });
+
+    it('sends select_by_mask add for + and Shift and +', async () => {
+      mockCore(answers);
+      setup({ active: 'right' });
+
+      fireEvent.keyDown(window, { key: '+' });
+      fireEvent.keyDown(window, { key: '+', shiftKey: true });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([
+          { args: { mode: 'add', panel: 'right' }, command: 'select_by_mask' },
+          { args: { mode: 'add', panel: 'right' }, command: 'select_by_mask' },
+        ]);
+      });
+    });
+
+    it('sends select_by_mask remove for -', async () => {
+      mockCore(answers);
+      setup();
+
+      fireEvent.keyDown(window, { key: '-' });
+
+      await waitFor(() => {
+        expect(lastCall()).toEqual({ args: { mode: 'remove', panel: 'left' }, command: 'select_by_mask' });
       });
     });
 

@@ -8,6 +8,7 @@ import {
   copyRefusedQuestion,
   errorQuestion,
   formQuestion,
+  maskQuestion,
   nameQuestion,
   noTrashQuestion,
   permanentQuestion,
@@ -65,6 +66,7 @@ export const questions = {
   noTrash: noTrashQuestion(['Photos', 'notes.txt'], 'The disk has no Trash.'),
   protectedLocked: protectedQuestion('locked'),
   protectedReadOnly: protectedQuestion('read-only'),
+  selectByMask: maskQuestion('add', '*.txt'),
   trash: trashQuestion(['Photos', 'notes.txt']),
   trashMany: trashQuestion(names(MANY)),
 } as const satisfies Record<string, QuestionView>;
@@ -91,6 +93,7 @@ export const titles = {
   noTrash: 'The Trash cannot take 2 items',
   protectedLocked: '“notes.txt” is locked. Replace it anyway?',
   protectedReadOnly: '“notes.txt” is read-only. Replace it anyway?',
+  selectByMask: 'Select by mask',
   trash: 'Move 2 items to the Trash?',
   trashMany: 'Move 42 items to the Trash?',
 } as const;

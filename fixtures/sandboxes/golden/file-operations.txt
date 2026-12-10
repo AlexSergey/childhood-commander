@@ -84,7 +84,7 @@ case 4 negative: a copy onto an existing file answered Skip keeps it
     operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=confirming items=0/1
-    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
   step 7 answer confirm
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
@@ -119,7 +119,7 @@ case 5 negative: "replace if older" for all skips a newer item
     operation-started id=1 kind=copy title=core.operation.title.copy(count=2)
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=confirming items=0/2
-    question-asked id=1 kind=transfer title=core.question.copy.title(count=2) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=2) fields=[destination:text verify:check] answers=[confirm* cancel]
   step 7 answer confirm
     question-closed id=1
     operation-progress id=1 phase=acting items=0/2
@@ -154,7 +154,7 @@ case 6 negative: Resume is refused on a file that is not a prefix
     operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=confirming items=0/1
-    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
   step 7 answer confirm
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
@@ -190,7 +190,7 @@ case 7 negative: a locked item is never replaced without its own answer
     operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=confirming items=0/1
-    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
   step 7 answer confirm
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
@@ -267,7 +267,7 @@ case 10 negative: Cancel on a conflict question leaves no half file
     operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=confirming items=0/1
-    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
   step 7 answer confirm
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
@@ -326,7 +326,7 @@ case 12 negative: a name that differs only in case from an existing one is a con
     operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=confirming items=0/1
-    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
   step 7 answer confirm
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
@@ -498,7 +498,7 @@ case 19 positive: a tree is copied
     operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=confirming items=0/1
-    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
   step 7 answer confirm
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
@@ -536,7 +536,7 @@ case 20 positive: a tree is moved
     operation-started id=1 kind=move title=core.operation.title.move(count=1)
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=confirming items=0/1
-    question-asked id=1 kind=transfer title=core.question.move.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+    question-asked id=1 kind=transfer title=core.question.move.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
   step 7 answer confirm
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
@@ -560,47 +560,48 @@ case 20 positive: a tree is moved
   after home/p4/dst/tree/a.txt text "a": ok
   after home/p4/dst/tree/sub/b.txt text "b": ok
   after home/p4/src/tree absent: ok
-case 21 positive: a copy by mask *.txt creates no empty folder
+case 21 positive: a selection by mask, then a copy, takes only the selected
   step 1 open left p5
     panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/p5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
-    panel-changed panel=Left folder=/home/p5/src total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Left folder=/home/p5/src total=4 rows=0..4 [.. .. c.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
   step 3 open right p5
     panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/p5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p5/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
-  step 5 cursor left tree
-    panel-changed panel=Left folder=/home/p5/src total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
-  step 6 run left file-operations.copy
-    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
-    operation-progress id=1 phase=planning items=0/?
-    operation-progress id=1 phase=confirming items=0/1
-    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
-  step 7 answer confirm only=*.txt
+  step 5 cursor left a.txt
+    panel-changed panel=Left folder=/home/p5/src total=4 rows=0..4 [.. .. c.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 6 select-by-mask left
+    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text] answers=[confirm* cancel]
+  step 7 answer confirm
     question-closed id=1
-    operation-progress id=1 phase=planning items=0/1
-    operation-progress id=1 phase=confirming items=0/1
-    question-asked id=2 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
-  step 8 answer confirm
+    panel-changed panel=Left folder=/home/p5/src total=4 rows=0..4 [.. .. c.txt] cursor=a.txt@1 selected=2 listing=Ready status=core.panel.mask.matched(count=2, mask=*.txt, selected=2)
+  step 8 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=2)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/2
+    question-asked id=2 kind=transfer title=core.question.copy.title(count=2) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 9 answer confirm
     question-closed id=2
-    operation-progress id=1 phase=acting items=0/1
-    operation-progress id=1 phase=acting items=1/1
-    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
-    panel-changed panel=Left folder=/home/p5/src total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Loading status=core.panel.loading()
-    panel-changed panel=Left folder=/home/p5/src total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    operation-progress id=1 phase=acting items=0/2
+    operation-progress id=1 phase=acting items=2/2
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=2, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p5/src total=4 rows=0..4 [.. .. c.txt] cursor=a.txt@1 selected=2 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p5/src total=4 rows=0..4 [.. .. c.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
     panel-changed panel=Right folder=/home/p5/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
-    panel-changed panel=Right folder=/home/p5/dst total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/p5/dst total=3 rows=0..3 [.. .. c.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   tree changed
     ~ home/p5/dst
-    + home/p5/dst/tree
-    + home/p5/dst/tree/a.txt
-  after home/p5/dst/tree/a.txt text "a": ok
-  after home/p5/dst/tree/b.jpg absent: ok
-  after home/p5/dst/tree/pics absent: ok
+    + home/p5/dst/a.txt
+    + home/p5/dst/c.txt
+  after home/p5/dst/a.txt text "a": ok
+  after home/p5/dst/c.txt text "c": ok
+  after home/p5/dst/b.jpg absent: ok
+  after home/p5/src/b.jpg text "b": ok
 case 22 positive: a copy under a new name stays in its folder
   step 1 open left p6
     panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -677,7 +678,7 @@ case 24 positive: Replace writes the new file
     operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=confirming items=0/1
-    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
   step 7 answer confirm
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
@@ -713,7 +714,7 @@ case 25 positive: Keep both numbers the new file
     operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=confirming items=0/1
-    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
   step 7 answer confirm
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
@@ -750,7 +751,7 @@ case 26 positive: Rename the existing keeps both
     operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=confirming items=0/1
-    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
   step 7 answer confirm
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
@@ -788,7 +789,7 @@ case 27 positive: Resume completes a checked prefix
     operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=confirming items=0/1
-    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
   step 7 answer confirm
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
@@ -823,7 +824,7 @@ case 28 positive: a move within the volume moves the file
     operation-started id=1 kind=move title=core.operation.title.move(count=1)
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=confirming items=0/1
-    question-asked id=1 kind=transfer title=core.question.move.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+    question-asked id=1 kind=transfer title=core.question.move.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
   step 7 answer confirm
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
@@ -920,7 +921,7 @@ case 31 positive: a copy of a link copies the link, never its target
     operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=confirming items=0/1
-    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
   step 7 answer confirm
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
@@ -954,7 +955,7 @@ case 32 positive: a copy with verify on writes the file
     operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=confirming items=0/1
-    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
   step 7 answer confirm verify=true
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1
@@ -988,7 +989,7 @@ case 33 positive: a locked item is replaced after its own answer
     operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
     operation-progress id=1 phase=planning items=0/?
     operation-progress id=1 phase=confirming items=0/1
-    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text only:text verify:check] answers=[confirm* cancel]
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
   step 7 answer confirm
     question-closed id=1
     operation-progress id=1 phase=acting items=0/1

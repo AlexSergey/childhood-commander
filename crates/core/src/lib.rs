@@ -25,6 +25,7 @@ mod keymap;
 mod listed;
 mod locale;
 mod location;
+mod mask_question;
 mod module;
 mod module_texts;
 mod name_pattern;
@@ -76,6 +77,7 @@ pub use keymap::{KeyBinding, KeyChord, KeyChordError, KeyCommand, Modifier, defa
 pub use listed::check_listed;
 pub use locale::{Locale, LocaleError, shipped_locales};
 pub use location::{Location, PathStart, PathView};
+pub use mask_question::{MASK_FIELD, MaskMode, mask_proposal, mask_question};
 pub use module::{
     ActionDescriptor, Applies, DescriptorError, Locales, Module, ModuleContext, ModuleDescriptor, ModuleError,
 };

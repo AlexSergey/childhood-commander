@@ -1,7 +1,6 @@
 //! The move, the rename and the copy under a new name. A move within one volume renames each top item exclusively (the
-//! inode kept), a conflict asked as for a copy and two folders merged item by item; under a mask each kept entry is
-//! renamed on its own, folders made as for a copy and a source folder removed once emptied. Across volumes it is the
-//! copy's acts, each source removed through the deletion point only after its copy is checked (permanently: the item
+//! inode kept), a conflict asked as for a copy and two folders merged item by item. Across volumes it is the copy's
+//! acts, each source removed through the deletion point only after its copy is checked (permanently: the item
 //! exists at the destination). A rename or a copy under a new name is one item in its own folder, asked by the name
 //! question.
 
@@ -49,12 +48,10 @@ pub(crate) fn run_move(
     if confirmed.plan.acts.is_empty() {
         return Ok(run.report.clone());
     }
-    if !confirmed.plan.same_volume {
-        copy::act(run, &confirmed.plan, &confirmed.options, Acts::Move)?;
-    } else if plan::mask(&confirmed.options).is_some() {
-        copy::act(run, &confirmed.plan, &confirmed.options, Acts::MoveWithin)?;
-    } else {
+    if confirmed.plan.same_volume {
         move_within(run, &confirmed.plan)?;
+    } else {
+        copy::act(run, &confirmed.plan, &confirmed.options, Acts::Move)?;
     }
     Ok(run.report.clone())
 }
@@ -77,12 +74,7 @@ fn move_within(run: &mut Run<'_>, plan: &TransferPlan) -> Result<(), OperationEr
 
 /// One item renamed to its target, a taken name asked about as for a copy (Resume never offered); true when it moved
 /// whole (a merged folder whose every item moved, then removed).
-pub(super) fn move_item(
-    run: &mut Run<'_>,
-    placed: &mut Placed,
-    act: &PlannedAct,
-    more: bool,
-) -> Result<bool, ItemFailure> {
+fn move_item(run: &mut Run<'_>, placed: &mut Placed, act: &PlannedAct, more: bool) -> Result<bool, ItemFailure> {
     run.stop_if_cancelled()?;
     if !unchanged(&act.source) {
         return Err(ItemFailure::Skip(said(REPORT_SKIPPED_CHANGED, &act.source.path)));
@@ -404,7 +396,7 @@ fn copy_as(
     name: &OsStr,
     options: &CopyOptions,
 ) -> Result<Named, OperationError> {
-    let planned = plan::plan(run, std::slice::from_ref(item), &folder.path, options, Transfer::Copy, Some(name))
+    let planned = plan::plan(run, std::slice::from_ref(item), &folder.path, Transfer::Copy, Some(name))
         .map_err(|refusal| refusal.into_error(run))?;
     if planned.acts.iter().any(|act| act.top && act.exists.is_some()) {
         return Ok(Named::Taken);

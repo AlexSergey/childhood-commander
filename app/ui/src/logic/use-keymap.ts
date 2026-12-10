@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 
 import type { KeyBinding, KeyChord, KeyCommand, Modifier, PanelId, Snapshot } from '../ipc/bindings.generated';
 
-import { activatePanel, moveCursor, openEntry, openParent, runAction, toggleSelect } from '../ipc';
+import { activatePanel, moveCursor, openEntry, openParent, runAction, selectByMask, toggleSelect } from '../ipc';
 import { send } from '../state/connect';
 import { useCoreStore } from './use-send';
 
@@ -65,6 +65,9 @@ const commandFor = (
     }
     case 'run-action': {
       return (): Promise<void> => runAction(command.action, active);
+    }
+    case 'select-by-mask': {
+      return (): Promise<void> => selectByMask(active, command.mode);
     }
     case 'switch-panel': {
       return (): Promise<void> => activatePanel(other(active));
