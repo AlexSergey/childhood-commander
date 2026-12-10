@@ -49,3 +49,4 @@ One file per idea, `<topic>.md`:
 | [Several terminal sessions, scrollback in the viewer](./terminal-sessions-in-tabs.md) | 2026-12-07 | user | terminal tabs under the panels; the output read in the viewer |
 | [Diagrams and formulas in Markdown](./markdown-diagrams-and-math.md) | 2026-12-07 | user | diagram blocks drawn and formulas typeset, offline |
 | [A notification when a long operation ends](./operation-notifications.md) | 2026-12-07 | user | a macOS notification when a background operation ends or waits |
+| [Benchmarks and performance budgets](./performance-budgets.md) | 2026-12-10 | user | measured times and memory with budgets; small files copied in parallel; quiet when idle |
