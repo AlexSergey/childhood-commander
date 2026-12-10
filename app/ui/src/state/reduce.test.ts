@@ -16,6 +16,26 @@ describe('reduce', () => {
       expect(reduce(initialState, events.themeChanged)).toBe(initialState);
     });
 
+    it('keymap-changed before the snapshot changes nothing', () => {
+      expect(reduce(initialState, events.keymapChanged)).toBe(initialState);
+    });
+
+    it('menu-changed before the snapshot changes nothing', () => {
+      expect(reduce(initialState, events.menuChanged)).toBe(initialState);
+    });
+
+    it('buttons-changed before the snapshot is ignored', () => {
+      expect(reduce(initialState, events.buttonsChanged)).toBe(initialState);
+    });
+
+    it('menu-activated changes nothing', () => {
+      expect(reduce(loaded, events.menuActivated)).toBe(loaded);
+    });
+
+    it('quit-confirmed changes nothing', () => {
+      expect(reduce(loaded, events.quitConfirmed)).toBe(loaded);
+    });
+
     it('ignores a question event before the snapshot', () => {
       expect(reduce(initialState, events.questionAsked)).toBe(initialState);
       expect(reduce(initialState, events.questionClosed)).toBe(initialState);
@@ -241,6 +261,44 @@ describe('reduce', () => {
       expect(next.operation).toEqual(runningOperation);
     });
 
+    it('keymap-changed replaces the keymap and the actions', () => {
+      const next = reduce(loaded, events.keymapChanged).snapshot;
+
+      expect(next?.keymap).toEqual(events.keymapChanged.keymap);
+      expect(next?.actions).toEqual(events.keymapChanged.actions);
+      expect(next?.left).toBe(snapshot.left);
+    });
+
+    it('keymap-changed replaces the menu too', () => {
+      const next = reduce(loaded, events.keymapChanged).snapshot;
+
+      expect(next?.menu).toEqual(events.keymapChanged.menu);
+      expect(next?.menu).not.toEqual(snapshot.menu);
+    });
+
+    it('buttons-changed replaces the bar', () => {
+      const next = reduce(loaded, events.buttonsChanged).snapshot;
+
+      expect(next?.buttons).toEqual(events.buttonsChanged.buttons);
+      expect(next?.menu).toBe(snapshot.menu);
+      expect(next?.left).toBe(snapshot.left);
+    });
+
+    it('menu-changed replaces the menu', () => {
+      const next = reduce(loaded, events.menuChanged).snapshot;
+
+      expect(next?.menu).toEqual(events.menuChanged.menu);
+      expect(next?.keymap).toBe(snapshot.keymap);
+      expect(next?.left).toBe(snapshot.left);
+    });
+
+    it('function-keys-changed replaces the preference', () => {
+      const next = reduce(loaded, events.functionKeysChanged).snapshot;
+
+      expect(next?.functionKeys).toBe('media');
+      expect(next?.left).toBe(snapshot.left);
+    });
+
     it('updates the theme and the locale', () => {
       expect(reduce(loaded, events.themeChanged).snapshot?.theme).toBe('dark');
       expect(reduce(loaded, events.localeChanged).snapshot?.locale).toBe('ru');
@@ -248,6 +306,10 @@ describe('reduce', () => {
 
     it('action-failed sets the notice to its reason', () => {
       expect(reduce(loaded, events.actionFailed).notice).toBe(events.actionFailed.reason);
+    });
+
+    it('program-failed sets the notice to its reason', () => {
+      expect(reduce(loaded, events.programFailed).notice).toBe(events.programFailed.reason);
     });
 
     it('open-failed sets the notice to its reason', () => {

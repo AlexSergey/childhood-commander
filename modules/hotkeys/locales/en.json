@@ -1,0 +1,13 @@
+{
+  "hotkeys.module.name": "Keys",
+  "hotkeys.module.description": "Which key runs which command, and the key layout.",
+  "hotkeys.preset.label": "Key layout",
+  "hotkeys.preset.description": "The keys you start from; any key can be changed below.",
+  "hotkeys.preset.option.classic": "Classic two-panel",
+  "hotkeys.preset.option.mac": "Mac",
+  "hotkeys.changes.label": "Changed keys",
+  "hotkeys.changes.description": "Your changes to the key layout.",
+  "hotkeys.function-keys-notice.label": "Function keys explained",
+  "hotkeys.function-keys-notice.description": "Whether the note about the function keys was shown.",
+  "hotkeys.module.failed": "The keys module does not run commands."
+}

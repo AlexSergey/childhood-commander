@@ -7,10 +7,12 @@ const SYMBOLS: Readonly<Record<Modifier, string>> = {
   shift: '⇧',
 };
 
+// The order macOS writes the modifiers in.
+const ORDER: readonly Modifier[] = ['control', 'option', 'shift', 'command'];
+
 /** A chord as macOS writes it: modifiers in its order, then the key (`F2`, `⇧F6`). */
 export const keyLabel = (chord: KeyChord): string => {
-  const modifiers = (Object.keys(SYMBOLS) as Modifier[])
-    .filter((modifier) => chord.modifiers.includes(modifier))
+  const modifiers = ORDER.filter((modifier) => chord.modifiers.includes(modifier))
     .map((modifier) => SYMBOLS[modifier])
     .join('');
 

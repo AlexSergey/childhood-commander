@@ -46,6 +46,7 @@ const listing = (total: number, cursorIndex: null | number = null): Partial<Pane
 const panelModel = (over: Partial<PanelModel>): PanelModel => ({
   activate: vi.fn(),
   active: true,
+  contextMenu: vi.fn(),
   cursorIndex: null,
   empty: false,
   failed: false,
@@ -213,6 +214,16 @@ describe('the modern panel', () => {
       ]);
     });
 
+    it('a right-click on a row does not select it or move the cursor by itself', () => {
+      const panel = panelModel(rowsOf([entry({ id: 5 })]));
+      show(panel);
+
+      fireEvent.contextMenu(screen.getByRole('option'));
+
+      expect(panel.toggleSelect).not.toHaveBeenCalled();
+      expect(panel.moveCursorTo).not.toHaveBeenCalled();
+    });
+
     it('a row of an inactive panel carries no active marker', () => {
       show(panelModel({ active: false, ...rowsOf([entry({})]) }));
 
@@ -221,6 +232,32 @@ describe('the modern panel', () => {
   });
 
   describe('positive cases', () => {
+    it('a right-click on a row asks its menu at the pointer', () => {
+      const panel = panelModel(rowsOf([entry({ id: 5 })]));
+      show(panel);
+
+      const notPrevented = fireEvent.contextMenu(screen.getByRole('option'), { clientX: 40, clientY: 120 });
+
+      expect(notPrevented).toBe(false);
+      expect(panel.contextMenu).toHaveBeenCalledExactlyOnceWith(5, { x: 40, y: 120 });
+    });
+
+    it("a right-click on the background asks the background's menu", () => {
+      const panel = panelModel({});
+      show(panel);
+
+      const notPrevented = fireEvent.contextMenu(screen.getByRole('listbox'), { clientX: 7, clientY: 9 });
+
+      expect(notPrevented).toBe(false);
+      expect(panel.contextMenu).toHaveBeenCalledExactlyOnceWith(null, { x: 7, y: 9 });
+    });
+
+    it('the panel carries data-panel', () => {
+      show(panelModel({ id: 'right' }));
+
+      expect(screen.getByRole('region').getAttribute('data-panel')).toBe('right');
+    });
+
     it('draws only the visible range', () => {
       show(panelModel(listing(100_000)));
 

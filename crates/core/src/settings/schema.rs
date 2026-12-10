@@ -25,6 +25,12 @@ pub enum SchemaError {
         /// The key without a section.
         key: String,
     },
+    /// A structured setting that is not hidden.
+    #[error("the structured setting `{key}` must be hidden")]
+    StructuredShown {
+        /// The shown structured setting.
+        key: String,
+    },
 }
 
 /// Every setting the app knows: the core's, then each module's, in declaration order.
@@ -50,6 +56,12 @@ impl SettingsSchema {
         {
             return Err(SchemaError::NoSection { key: descriptor.key().as_str().to_owned() });
         }
+        if let Some(descriptor) = descriptors
+            .iter()
+            .find(|descriptor| matches!(descriptor.kind(), SettingKind::Structured { .. }) && descriptor.shown())
+        {
+            return Err(SchemaError::StructuredShown { key: descriptor.key().as_str().to_owned() });
+        }
         Ok(Self { descriptors })
     }
 
@@ -58,8 +70,8 @@ impl SettingsSchema {
         self.descriptors.iter().find(|descriptor| descriptor.key().as_str() == key)
     }
 
-    /// Every known key gets its stored value when it fits, its default otherwise (with a problem); unknown stored
-    /// keys are kept for the next save.
+    /// Every known key gets its stored value when it fits, its default otherwise (with a problem, and the stored
+    /// value kept for the next save until the key is set); unknown stored keys are kept for the next save.
     pub fn resolve(&self, stored: &StoredSettings) -> ResolvedSettings {
         let mut resolved = ResolvedSettings::default();
         for descriptor in &self.descriptors {
@@ -69,6 +81,7 @@ impl SettingsSchema {
                     Ok(()) => value.clone(),
                     Err(problem) => {
                         resolved.problems.insert(key.to_owned(), problem);
+                        resolved.refused.insert(key.to_owned(), value.clone());
                         descriptor.default().clone()
                     }
                 },
@@ -108,6 +121,7 @@ impl SettingsSchema {
                 },
                 title: Text::new(section.title_key()),
                 description: Text::new(section.description_key()),
+                editor: None,
             })
             .collect()
     }
@@ -121,11 +135,14 @@ impl SettingsSchema {
     }
 }
 
-/// The settings after resolving: a value for every known key, the problems found, the unknown keys kept.
+/// The settings after resolving: a value for every known key, the problems found, the stored values refused and the
+/// unknown keys kept.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ResolvedSettings {
     values: BTreeMap<String, SettingValue>,
     problems: BTreeMap<String, SettingProblem>,
+    /// The stored value of each key that failed its check: written back as it was until the key is set.
+    refused: BTreeMap<String, SettingValue>,
     unknown: BTreeMap<String, SettingValue>,
 }
 
@@ -140,9 +157,10 @@ impl ResolvedSettings {
         self.problems.get(key)
     }
 
-    /// Sets a value the schema has already checked; the key's problem, if any, is cleared.
+    /// Sets a value the schema has already checked; the key's problem and refused stored value, if any, are cleared.
     pub fn set(&mut self, key: &str, value: SettingValue) {
         self.problems.remove(key);
+        self.refused.remove(key);
         self.values.insert(key.to_owned(), value);
     }
 
@@ -158,9 +176,10 @@ impl ResolvedSettings {
         )
     }
 
-    /// What to store: the known and the unknown values.
+    /// What to store: the known values (a refused stored value as it was, not its default) and the unknown values.
     pub fn to_stored(&self) -> StoredSettings {
-        let values = self.values.iter().chain(&self.unknown).map(|(k, v)| (k.clone(), v.clone())).collect();
+        let values =
+            self.values.iter().chain(&self.refused).chain(&self.unknown).map(|(k, v)| (k.clone(), v.clone())).collect();
         StoredSettings { values }
     }
 
@@ -186,7 +205,7 @@ impl ResolvedSettings {
                                 label: Text::new(descriptor.option_key(option)),
                             })
                             .collect(),
-                        SettingKind::Toggle | SettingKind::Number { .. } => Vec::new(),
+                        SettingKind::Toggle | SettingKind::Number { .. } | SettingKind::Structured { .. } => Vec::new(),
                     },
                     problem: self.problems.get(key).map(|problem| SettingProblemView {
                         code: problem.code().to_owned(),
@@ -204,12 +223,23 @@ mod tests {
     use super::*;
     use crate::command::SettingSectionKind;
     use crate::settings::{
-        DEFAULT_THEME, DIVIDER_SETTING, LOCALE_SETTING, SYSTEM_LOCALE, SettingKey, SettingKind, THEME_SETTING,
+        DEFAULT_THEME, DIVIDER_SETTING, LOCALE_SETTING, SYSTEM_LOCALE, SettingKey, SettingKind, Shape, Structured,
+        THEME_SETTING,
     };
 
     fn toggle(key: &str, default: bool) -> SettingDescriptor {
         let key = SettingKey::new(key).unwrap();
         SettingDescriptor::new(key, SettingKind::Toggle, SettingValue::Toggle(default)).unwrap()
+    }
+
+    fn structured(key: &str, shown: bool) -> SettingDescriptor {
+        let descriptor = SettingDescriptor::new(
+            SettingKey::new(key).unwrap(),
+            SettingKind::Structured { shape: Shape::KeyChanges },
+            SettingValue::Structured(Structured::empty()),
+        )
+        .unwrap();
+        if shown { descriptor } else { descriptor.hidden() }
     }
 
     fn stored(entries: &[(&str, SettingValue)]) -> StoredSettings {
@@ -224,10 +254,39 @@ mod tests {
         use super::*;
 
         #[test]
+        fn a_refused_value_is_stored_back_unchanged() {
+            let module = [toggle("demo.flag", true), toggle("demo.other", true)];
+            let schema = SettingsSchema::new(&[&module]).unwrap();
+            let mut resolved = schema.resolve(&stored(&[("demo.flag", text("yes"))]));
+            assert_eq!(resolved.value("demo.flag"), Some(&SettingValue::Toggle(true)));
+            resolved.set("demo.other", SettingValue::Toggle(false));
+            assert_eq!(resolved.to_stored().values.get("demo.flag"), Some(&text("yes")));
+        }
+
+        #[test]
         fn rejects_a_core_setting_without_a_section() {
             let extra = [toggle("core.ui.extra", false)];
             let result = SettingsSchema::new(&[&extra]);
             assert_eq!(result.unwrap_err(), SchemaError::NoSection { key: "core.ui.extra".to_owned() });
+        }
+
+        #[test]
+        fn refuses_a_shown_structured_setting() {
+            let module = [structured("demo.list", true)];
+            assert_eq!(
+                SettingsSchema::new(&[&module]).unwrap_err(),
+                SchemaError::StructuredShown { key: "demo.list".to_owned() }
+            );
+        }
+
+        #[test]
+        fn a_stored_object_for_a_structured_setting_falls_back_to_the_empty_list() {
+            let module = [structured("demo.list", false)];
+            let schema = SettingsSchema::new(&[&module]).unwrap();
+            let object = SettingValue::Structured(Structured::new(serde_json::json!({"a": 1})));
+            let resolved = schema.resolve(&stored(&[("demo.list", object)]));
+            assert_eq!(resolved.value("demo.list"), Some(&SettingValue::Structured(Structured::empty())));
+            assert_eq!(resolved.problem("demo.list"), Some(&SettingProblem::WrongType { key: "demo.list".to_owned() }));
         }
 
         #[test]
@@ -305,17 +364,32 @@ mod tests {
             let ids: Vec<String> = schema.sections().into_iter().map(|section| section.id).collect();
             assert!(!ids.iter().any(|id| id == "panels"));
         }
-
-        #[test]
-        fn a_wrong_value_is_replaced_by_the_default_when_stored_again() {
-            let schema = SettingsSchema::new(&[]).unwrap();
-            let resolved = schema.resolve(&stored(&[(THEME_SETTING, SettingValue::Toggle(true))]));
-            assert_eq!(resolved.to_stored().values.get(THEME_SETTING), Some(&text(DEFAULT_THEME)));
-        }
     }
 
     mod positive {
         use super::*;
+
+        #[test]
+        fn a_stored_list_for_a_structured_setting_is_taken() {
+            let module = [structured("demo.list", false)];
+            let schema = SettingsSchema::new(&[&module]).unwrap();
+            let list = SettingValue::Structured(Structured::new(serde_json::json!([
+                {"context": "panels", "chord": {"key": "F5", "modifiers": []}, "command": null}
+            ])));
+            let resolved = schema.resolve(&stored(&[("demo.list", list.clone())]));
+            assert_eq!(resolved.value("demo.list"), Some(&list));
+            assert_eq!(resolved.problem("demo.list"), None);
+        }
+
+        #[test]
+        fn a_structured_setting_has_no_options_in_its_view() {
+            let module = [structured("demo.list", false)];
+            let schema = SettingsSchema::new(&[&module]).unwrap();
+            let views = schema.resolve(&StoredSettings::default()).views(&schema);
+            let view = views.iter().find(|view| view.key == "demo.list").unwrap();
+            assert_eq!(view.options.len(), 0);
+            assert!(!view.shown);
+        }
 
         #[test]
         fn missing_values_take_their_defaults() {
@@ -373,6 +447,16 @@ mod tests {
             assert_eq!(settings.toggle("demo.flag"), Some(true));
             assert_eq!(settings.toggle("demo-two.flag"), None);
             assert_eq!(settings.text(THEME_SETTING), None);
+        }
+
+        #[test]
+        fn a_refused_value_set_again_stores_the_new_value() {
+            let module = [toggle("demo.flag", true)];
+            let schema = SettingsSchema::new(&[&module]).unwrap();
+            let mut resolved = schema.resolve(&stored(&[("demo.flag", text("yes"))]));
+            resolved.set("demo.flag", SettingValue::Toggle(false));
+            assert_eq!(resolved.to_stored().values.get("demo.flag"), Some(&SettingValue::Toggle(false)));
+            assert_eq!(resolved.problem("demo.flag"), None);
         }
 
         #[test]

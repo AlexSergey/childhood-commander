@@ -1,7 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import type { PathView } from '../ipc/bindings.generated';
+import type { MenuItem, PathView } from '../ipc/bindings.generated';
 import type { EntryModel, PanelModel } from './models';
 
 import { calls, mockCore, refuse } from '../ipc/mock';
@@ -16,30 +16,32 @@ const rows = (model: null | PanelModel): readonly (EntryModel | null | undefined
 const rowNamed = (model: null | PanelModel, name: string): EntryModel | undefined =>
   rows(model).find((row) => row?.name === name) ?? undefined;
 
+const popup = vi.fn();
+
 const sent = (): readonly string[] => calls().map((call) => call.command);
 
 describe('usePanel', () => {
   describe('negative cases', () => {
     it('is null before the snapshot', () => {
-      const { result } = renderHook(() => usePanel('left'), { wrapper: coreWrapper(createCoreStore()) });
+      const { result } = renderHook(() => usePanel('left', popup), { wrapper: coreWrapper(createCoreStore()) });
 
       expect(result.current).toBeNull();
     });
 
     it('an entry without a date shows an empty date', () => {
-      const { result } = renderHook(() => usePanel('left'), { wrapper: coreWrapper(storeWith(snapshot)) });
+      const { result } = renderHook(() => usePanel('left', popup), { wrapper: coreWrapper(storeWith(snapshot)) });
 
       expect(rowNamed(result.current, 'photo.png')?.modified).toBe('');
     });
 
     it('a folder shows no extension', () => {
-      const { result } = renderHook(() => usePanel('left'), { wrapper: coreWrapper(storeWith(snapshot)) });
+      const { result } = renderHook(() => usePanel('left', popup), { wrapper: coreWrapper(storeWith(snapshot)) });
 
       expect(rowNamed(result.current, 'Documents')?.extension).toBe('');
     });
 
     it('shows no free space for a zone that does not know it', () => {
-      const { result } = renderHook(() => usePanel('left'), {
+      const { result } = renderHook(() => usePanel('left', popup), {
         wrapper: coreWrapper(storeWith({ ...snapshot, left: { ...leftPanel, space: null } })),
       });
 
@@ -48,7 +50,7 @@ describe('usePanel', () => {
 
     it('a ready or loading listing is not marked failed', () => {
       const loading = { ...leftPanel, listing: 'loading' } as const;
-      const { result } = renderHook(() => usePanel('left'), {
+      const { result } = renderHook(() => usePanel('left', popup), {
         wrapper: coreWrapper(storeWith({ ...snapshot, left: loading })),
       });
 
@@ -57,21 +59,23 @@ describe('usePanel', () => {
 
     it('rowAt outside the window is null', () => {
       const left = { ...leftPanel, rows: { entries: [...FILE_ENTRIES], first: 5 }, total: 20 };
-      const { result } = renderHook(() => usePanel('left'), { wrapper: coreWrapper(storeWith({ ...snapshot, left })) });
+      const { result } = renderHook(() => usePanel('left', popup), {
+        wrapper: coreWrapper(storeWith({ ...snapshot, left })),
+      });
 
       expect([4, 7, 19, -1].map((index) => result.current?.rowAt(index))).toEqual([null, null, null, null]);
     });
 
     it('a panel without a cursor has a null cursor index', () => {
-      const { result } = renderHook(() => usePanel('right'), { wrapper: coreWrapper(storeWith(snapshot)) });
+      const { result } = renderHook(() => usePanel('right', popup), { wrapper: coreWrapper(storeWith(snapshot)) });
 
       expect(result.current?.cursorIndex).toBeNull();
     });
 
     it('a folder with entries is not empty, nor one with a single entry that is not the parent row', () => {
       const single = { ...leftPanel, rows: { entries: [FOLDER_ENTRY], first: 0 }, total: 1 };
-      const { result: full } = renderHook(() => usePanel('left'), { wrapper: coreWrapper(storeWith(snapshot)) });
-      const { result: one } = renderHook(() => usePanel('left'), {
+      const { result: full } = renderHook(() => usePanel('left', popup), { wrapper: coreWrapper(storeWith(snapshot)) });
+      const { result: one } = renderHook(() => usePanel('left', popup), {
         wrapper: coreWrapper(storeWith({ ...snapshot, left: single })),
       });
 
@@ -79,13 +83,13 @@ describe('usePanel', () => {
     });
 
     it('the parent row has no size, extension or date', () => {
-      const { result } = renderHook(() => usePanel('left'), { wrapper: coreWrapper(storeWith(snapshot)) });
+      const { result } = renderHook(() => usePanel('left', popup), { wrapper: coreWrapper(storeWith(snapshot)) });
 
       expect(rowNamed(result.current, '..')).toMatchObject({ extension: '', kind: 'parent', modified: '', size: '' });
     });
 
     it('a panel whose zone is not listed names its path from an empty zone name', () => {
-      const { result } = renderHook(() => usePanel('left'), {
+      const { result } = renderHook(() => usePanel('left', popup), {
         wrapper: coreWrapper(storeWith({ ...snapshot, zones: [] })),
       });
 
@@ -95,7 +99,7 @@ describe('usePanel', () => {
     it('a refused command shows in the state, not as an exception', async () => {
       mockCore({ openEntry: () => refuse('not-openable') });
       const store = storeWith(snapshot);
-      const { result } = renderHook(() => usePanel('left'), { wrapper: coreWrapper(store) });
+      const { result } = renderHook(() => usePanel('left', popup), { wrapper: coreWrapper(store) });
 
       result.current?.open(FOLDER_ENTRY.id);
 
@@ -104,11 +108,25 @@ describe('usePanel', () => {
       });
     });
 
+    it('a refused context menu pops nothing up', async () => {
+      mockCore({ contextMenu: () => refuse('unknown-entry', { args: {}, key: 'core.error.unknown-entry' }) });
+      popup.mockClear();
+      const store = storeWith(snapshot);
+      const { result } = renderHook(() => usePanel('left', popup), { wrapper: coreWrapper(store) });
+
+      result.current?.contextMenu(3, { x: 40, y: 120 });
+
+      await waitFor(() => {
+        expect(store.getState().refusal?.code).toBe('unknown-entry');
+      });
+      expect(popup).not.toHaveBeenCalled();
+    });
+
     it('a row request of the list does not clear the reason an open failed', async () => {
       mockCore({ showRows: () => null });
       const store = storeWith(snapshot);
       store.dispatch(events.openFailed);
-      const { result } = renderHook(() => usePanel('left'), { wrapper: coreWrapper(store) });
+      const { result } = renderHook(() => usePanel('left', popup), { wrapper: coreWrapper(store) });
 
       result.current?.showRows(40, 30);
       await waitFor(() => {
@@ -127,7 +145,9 @@ describe('usePanel', () => {
     it('the panel model marks the cursor and the selection', () => {
       const entries = leftPanel.rows.entries.map((entry) => ({ ...entry, selected: entry.id === FILE_ENTRIES[0]?.id }));
       const left = { ...leftPanel, rows: { ...leftPanel.rows, entries }, selected: 1 };
-      const { result } = renderHook(() => usePanel('left'), { wrapper: coreWrapper(storeWith({ ...snapshot, left })) });
+      const { result } = renderHook(() => usePanel('left', popup), {
+        wrapper: coreWrapper(storeWith({ ...snapshot, left })),
+      });
       const model = result.current;
 
       expect(model?.active).toBe(true);
@@ -142,7 +162,7 @@ describe('usePanel', () => {
     });
 
     it('maps the extension, date and hidden flag of a row', () => {
-      const { result } = renderHook(() => usePanel('left'), { wrapper: coreWrapper(storeWith(snapshot)) });
+      const { result } = renderHook(() => usePanel('left', popup), { wrapper: coreWrapper(storeWith(snapshot)) });
       const [, , notes, photo] = rows(result.current);
 
       expect([notes?.extension, notes?.hidden, photo?.extension, photo?.hidden]).toEqual(['txt', false, 'png', true]);
@@ -150,7 +170,7 @@ describe('usePanel', () => {
     });
 
     it('a failed listing marks the panel failed', () => {
-      const { result } = renderHook(() => usePanel('left'), {
+      const { result } = renderHook(() => usePanel('left', popup), {
         wrapper: coreWrapper(storeWith({ ...snapshot, left: { ...leftPanel, listing: 'failed' } })),
       });
 
@@ -159,8 +179,10 @@ describe('usePanel', () => {
 
     it('a folder with no rows, or only the parent row, is empty', () => {
       const parentOnly = { ...leftPanel, rows: { entries: [PARENT_ENTRY], first: 0 }, total: 1 };
-      const { result: none } = renderHook(() => usePanel('right'), { wrapper: coreWrapper(storeWith(snapshot)) });
-      const { result: parent } = renderHook(() => usePanel('left'), {
+      const { result: none } = renderHook(() => usePanel('right', popup), {
+        wrapper: coreWrapper(storeWith(snapshot)),
+      });
+      const { result: parent } = renderHook(() => usePanel('left', popup), {
         wrapper: coreWrapper(storeWith({ ...snapshot, left: parentOnly })),
       });
 
@@ -169,7 +191,9 @@ describe('usePanel', () => {
 
     it('rowAt maps the windows rows by their index', () => {
       const left = { ...leftPanel, rows: { entries: [...FILE_ENTRIES], first: 5 }, total: 20 };
-      const { result } = renderHook(() => usePanel('left'), { wrapper: coreWrapper(storeWith({ ...snapshot, left })) });
+      const { result } = renderHook(() => usePanel('left', popup), {
+        wrapper: coreWrapper(storeWith({ ...snapshot, left })),
+      });
 
       expect([5, 6].map((index) => result.current?.rowAt(index)?.name)).toEqual(['notes.txt', 'photo.png']);
       expect([result.current?.total, result.current?.cursorIndex]).toEqual([20, 1]);
@@ -177,7 +201,7 @@ describe('usePanel', () => {
 
     it('the path starts with the zone name and opens each ancestor', async () => {
       mockCore({ openAncestor: () => null });
-      const { result } = renderHook(() => usePanel('left'), { wrapper: coreWrapper(storeWith(snapshot)) });
+      const { result } = renderHook(() => usePanel('left', popup), { wrapper: coreWrapper(storeWith(snapshot)) });
 
       result.current?.path.forEach((segment) => {
         segment.open();
@@ -194,7 +218,9 @@ describe('usePanel', () => {
       mockCore({ openAncestor: () => null });
       const folder: PathView = { segments: ['Users', 'me', 'Documents', 'Work'], start: { depth: 2, kind: 'home' } };
       const left = { ...leftPanel, folder };
-      const { result } = renderHook(() => usePanel('left'), { wrapper: coreWrapper(storeWith({ ...snapshot, left })) });
+      const { result } = renderHook(() => usePanel('left', popup), {
+        wrapper: coreWrapper(storeWith({ ...snapshot, left })),
+      });
 
       expect(result.current?.path.map((segment) => segment.name)).toEqual(['me', 'Documents', 'Work']);
       result.current?.path.forEach((segment) => {
@@ -211,14 +237,16 @@ describe('usePanel', () => {
     it('the home folder itself is the whole path', () => {
       const folder: PathView = { segments: ['Users', 'me'], start: { depth: 2, kind: 'home' } };
       const left = { ...leftPanel, folder };
-      const { result } = renderHook(() => usePanel('left'), { wrapper: coreWrapper(storeWith({ ...snapshot, left })) });
+      const { result } = renderHook(() => usePanel('left', popup), {
+        wrapper: coreWrapper(storeWith({ ...snapshot, left })),
+      });
 
       expect(result.current?.path.map((segment) => segment.name)).toEqual(['me']);
     });
 
     it('openParent sends the command', async () => {
       mockCore({ openParent: () => null });
-      const { result } = renderHook(() => usePanel('left'), { wrapper: coreWrapper(storeWith(snapshot)) });
+      const { result } = renderHook(() => usePanel('left', popup), { wrapper: coreWrapper(storeWith(snapshot)) });
 
       result.current?.openParent();
 
@@ -227,9 +255,34 @@ describe('usePanel', () => {
       });
     });
 
+    it('the context menu of a row is asked and popped up at the point', async () => {
+      const items: MenuItem[] = [{ kind: 'separator' }];
+      mockCore({ contextMenu: () => items });
+      popup.mockClear();
+      const { result } = renderHook(() => usePanel('left', popup), { wrapper: coreWrapper(storeWith(snapshot)) });
+
+      result.current?.contextMenu(3, { x: 40, y: 120 });
+
+      await waitFor(() => {
+        expect(popup).toHaveBeenCalledWith(items, { x: 40, y: 120 });
+      });
+      expect(calls().at(-1)).toEqual({ args: { entry: 3, panel: 'left' }, command: 'context_menu' });
+    });
+
+    it("the background's menu is asked with a null entry", async () => {
+      mockCore({ contextMenu: () => [] });
+      const { result } = renderHook(() => usePanel('right', popup), { wrapper: coreWrapper(storeWith(snapshot)) });
+
+      result.current?.contextMenu(null, { x: 5, y: 6 });
+
+      await waitFor(() => {
+        expect(calls().at(-1)).toEqual({ args: { entry: null, panel: 'right' }, command: 'context_menu' });
+      });
+    });
+
     it('showRows sends the window the kit asked for', async () => {
       mockCore({ showRows: () => null });
-      const { result } = renderHook(() => usePanel('left'), { wrapper: coreWrapper(storeWith(snapshot)) });
+      const { result } = renderHook(() => usePanel('left', popup), { wrapper: coreWrapper(storeWith(snapshot)) });
 
       result.current?.showRows(40, 30);
 
@@ -240,7 +293,7 @@ describe('usePanel', () => {
 
     it('clicking an entry moves the cursor to it', async () => {
       mockCore({ moveCursor: () => null });
-      const { result } = renderHook(() => usePanel('left'), { wrapper: coreWrapper(storeWith(snapshot)) });
+      const { result } = renderHook(() => usePanel('left', popup), { wrapper: coreWrapper(storeWith(snapshot)) });
 
       result.current?.moveCursorTo(11);
 
@@ -254,7 +307,7 @@ describe('usePanel', () => {
 
     it('activates, opens and toggles through the core', async () => {
       mockCore({ activatePanel: () => null, openEntry: () => null, toggleSelect: () => null });
-      const { result } = renderHook(() => usePanel('right'), { wrapper: coreWrapper(storeWith(snapshot)) });
+      const { result } = renderHook(() => usePanel('right', popup), { wrapper: coreWrapper(storeWith(snapshot)) });
 
       result.current?.activate();
       result.current?.open(5);

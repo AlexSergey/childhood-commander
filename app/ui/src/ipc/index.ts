@@ -8,14 +8,23 @@ import type {
   EntryId,
   Event,
   FieldAnswer,
+  KeyEditorView,
+  KeymapEdit,
   Locale,
   MaskMode,
+  MenuItem,
+  NativeMenu,
+  NativeMenuBar,
   OperationId,
+  PaletteEntry,
   PanelId,
   QuestionId,
   SettingsView,
   SettingUpdate,
   Snapshot,
+  UserCommandId,
+  UserCommandsEdit,
+  UserCommandsView,
   ViewId,
   ZoneId,
 } from './bindings.generated';
@@ -51,6 +60,25 @@ export const getDictionary = (locale: Locale): Promise<Dictionary> => call('getD
 
 export const getSettings = (): Promise<SettingsView> => call('getSettings');
 
+export const getKeyEditor = (): Promise<KeyEditorView> => call('getKeyEditor');
+
+export const editKeymap = (edit: KeymapEdit): Promise<void> => call('editKeymap', { edit });
+
+/** The commands' page: the user commands and the placeholders with their labels. */
+export const getUserCommands = (): Promise<UserCommandsView> => call('getUserCommands');
+
+/** Saves, removes or moves a user command. */
+export const editUserCommands = (edit: UserCommandsEdit): Promise<void> => call('editUserCommands', { edit });
+
+/** Hands the worded menu bar to the shell, which builds it natively. */
+export const setMenu = (menu: NativeMenuBar): Promise<void> => call('setMenu', { menu });
+
+/**
+ * Pops `menu`'s items up at the point (`x`, `y`) of the window, in logical pixels; a choice comes back as
+ * `menu-activated`.
+ */
+export const popupMenu = (menu: NativeMenu, x: number, y: number): Promise<void> => call('popupMenu', { menu, x, y });
+
 export const updateSetting = (update: SettingUpdate): Promise<void> => call('updateSetting', { update });
 
 export const openZone = (panel: PanelId, zone: ZoneId): Promise<void> => call('openZone', { panel, zone });
@@ -70,9 +98,22 @@ export const toggleSelect = (panel: PanelId, entry: EntryId): Promise<void> => c
 
 export const selectByMask = (panel: PanelId, mode: MaskMode): Promise<void> => call('selectByMask', { mode, panel });
 
+export const askQuit = (): Promise<void> => call('askQuit');
+
+/** The context menu of `entry` (`null`: the panel's background); the core moves the cursor to it first. */
+export const contextMenu = (panel: PanelId, entry: EntryId | null): Promise<MenuItem[]> =>
+  call('contextMenu', { entry, panel });
+
 export const activatePanel = (panel: PanelId): Promise<void> => call('activatePanel', { panel });
 
 export const runAction = (action: string, panel: PanelId): Promise<void> => call('runAction', { action, panel });
+
+/** Runs a user command on what `panel` shows; returns once it has started. */
+export const runUserCommand = (command: UserCommandId, panel: PanelId): Promise<void> =>
+  call('runUserCommand', { command, panel });
+
+/** The command palette's lines for `query`, best first (the core ranks and marks them). */
+export const findCommands = (query: string): Promise<readonly PaletteEntry[]> => call('findCommands', { query });
 
 export const closeView = (view: ViewId): Promise<void> => call('closeView', { view });
 

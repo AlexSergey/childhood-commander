@@ -53,11 +53,15 @@ impl DemoModule {
             id: ActionId::new(&id, PEEK).map_err(|_| outside("demo.peek"))?,
             applies: Applies::Entry,
             default_keys: vec![KeyChord::new("F2", &[]).map_err(|_| outside("F2"))?],
+            menu: None,
+            context: Vec::new(),
         };
         let ask = ActionDescriptor {
             id: ActionId::new(&id, ASK).map_err(|_| outside("demo.ask"))?,
             applies: Applies::Anywhere,
             default_keys: Vec::new(),
+            menu: None,
+            context: Vec::new(),
         };
         let locales = Locales::new(include_str!("../locales/en.json"));
         Ok(Self { descriptor: ModuleDescriptor::new(id, vec![peek, ask], Vec::new(), &TEXTS, locales)? })

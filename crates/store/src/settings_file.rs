@@ -43,13 +43,7 @@ impl SettingsStore for FileSettingsStore {
     }
 }
 
-/// The settings of a file, and whether some value could not be represented (and is left out).
-struct Decoded {
-    settings: StoredSettings,
-    skipped: bool,
-}
-
-fn decode(bytes: &[u8], current: u32, steps: &[Step]) -> Result<Decoded, StoreError> {
+fn decode(bytes: &[u8], current: u32, steps: &[Step]) -> Result<StoredSettings, StoreError> {
     let mut body = match read_versioned(bytes, FORMAT, current)? {
         Versioned::Current(body) => body,
         Versioned::Older { version, body } => migrate(body, version, current, steps)?,
@@ -57,21 +51,18 @@ fn decode(bytes: &[u8], current: u32, steps: &[Step]) -> Result<Decoded, StoreEr
     let Some(Value::Object(values)) = body.remove(VALUES) else {
         return Err(StoreError::Broken);
     };
-    let mut decoded = Decoded { settings: StoredSettings::default(), skipped: false };
+    let mut settings = StoredSettings::default();
     for (key, value) in values {
-        match serde_json::from_value::<SettingValue>(value) {
-            Ok(value) => {
-                decoded.settings.values.insert(key, value);
-            }
-            Err(_) => decoded.skipped = true,
-        }
+        // Any JSON value is at worst a structured one, so none is skipped.
+        let value = serde_json::from_value::<SettingValue>(value).map_err(|_| StoreError::Broken)?;
+        settings.values.insert(key, value);
     }
-    Ok(decoded)
+    Ok(settings)
 }
 
 fn load_with(folder: &DataFolder, current: u32, steps: &[Step]) -> Result<StoredSettings, StoreError> {
     match read_file(folder, FILE)? {
-        Some(bytes) => decode(&bytes, current, steps).map(|decoded| decoded.settings),
+        Some(bytes) => decode(&bytes, current, steps),
         None => Ok(StoredSettings::default()),
     }
 }
@@ -79,8 +70,8 @@ fn load_with(folder: &DataFolder, current: u32, steps: &[Step]) -> Result<Stored
 fn save_with(folder: &DataFolder, settings: &StoredSettings, current: u32) -> Result<(), StoreError> {
     if let Some(bytes) = read_file(folder, FILE)? {
         match decode(&bytes, current, STEPS) {
-            Ok(Decoded { skipped: false, .. }) => {}
-            Ok(Decoded { skipped: true, .. }) | Err(StoreError::Broken) => keep_aside(folder)?,
+            Ok(_) => {}
+            Err(StoreError::Broken) => keep_aside(folder)?,
             Err(error) => return Err(error),
         }
     }
@@ -105,6 +96,7 @@ fn keep_aside(folder: &DataFolder) -> Result<(), StoreError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use commander_core::Structured;
     use commander_testing::FixtureTree;
     use serde_json::json;
 
@@ -120,7 +112,8 @@ mod tests {
         fs::read_to_string(folder.path().join(name)).unwrap()
     }
 
-    const WITH_BAD_VALUE: &str = "{\"format\":\"settings\",\"version\":1,\"values\":{\"a.bad\":[12],\"b.good\":true}}";
+    const WITH_LIST_VALUE: &str =
+        "{\"format\":\"settings\",\"version\":1,\"values\":{\"a.list\":[12],\"b.good\":true}}";
 
     fn sample() -> StoredSettings {
         let mut settings = StoredSettings::default();
@@ -131,6 +124,18 @@ mod tests {
 
     mod negative {
         use super::*;
+
+        #[test]
+        fn a_list_value_is_loaded_not_skipped() {
+            let tree = FixtureTree::build(&[]).unwrap();
+            let folder = folder(&tree);
+            put(&folder, WITH_LIST_VALUE);
+            let mut expected = StoredSettings::default();
+            expected.values.insert("a.list".to_owned(), SettingValue::Structured(Structured::new(json!([12]))));
+            expected.values.insert("b.good".to_owned(), SettingValue::Toggle(true));
+            assert_eq!(FileSettingsStore::new(folder.clone()).load(), Ok(expected));
+            assert_eq!(text(&folder, FILE), WITH_LIST_VALUE);
+        }
 
         #[test]
         fn never_overwrites_a_file_from_a_newer_version() {
@@ -154,17 +159,6 @@ mod tests {
             assert_eq!(store.load(), Err(StoreError::Broken));
             assert_eq!(text(&folder, FILE), "{ not json");
             assert!(!folder.path().join(BROKEN_FILE).exists());
-        }
-
-        #[test]
-        fn saving_over_a_file_with_a_bad_value_keeps_the_original_aside() {
-            let tree = FixtureTree::build(&[]).unwrap();
-            let folder = folder(&tree);
-            put(&folder, WITH_BAD_VALUE);
-            let store = FileSettingsStore::new(folder.clone());
-            store.save(&sample()).unwrap();
-            assert_eq!(text(&folder, BROKEN_FILE), WITH_BAD_VALUE);
-            assert_eq!(store.load(), Ok(sample()));
         }
 
         #[test]
@@ -223,14 +217,25 @@ mod tests {
         use super::*;
 
         #[test]
-        fn one_bad_value_does_not_cost_the_others() {
+        fn saving_over_a_file_with_a_list_value_keeps_no_copy_aside() {
             let tree = FixtureTree::build(&[]).unwrap();
             let folder = folder(&tree);
-            put(&folder, WITH_BAD_VALUE);
-            let mut expected = StoredSettings::default();
-            expected.values.insert("b.good".to_owned(), SettingValue::Toggle(true));
-            assert_eq!(FileSettingsStore::new(folder.clone()).load(), Ok(expected));
-            assert_eq!(text(&folder, FILE), WITH_BAD_VALUE);
+            put(&folder, WITH_LIST_VALUE);
+            let store = FileSettingsStore::new(folder.clone());
+            store.save(&sample()).unwrap();
+            assert!(!folder.path().join(BROKEN_FILE).exists());
+            assert_eq!(store.load(), Ok(sample()));
+        }
+
+        #[test]
+        fn a_structured_value_survives_a_save_and_a_load() {
+            let tree = FixtureTree::build(&[]).unwrap();
+            let store = FileSettingsStore::new(folder(&tree));
+            let mut settings = sample();
+            let list = SettingValue::Structured(Structured::new(json!([{"context": "panels", "keys": ["F5"]}])));
+            settings.values.insert("core.keys.changes".to_owned(), list);
+            store.save(&settings).unwrap();
+            assert_eq!(store.load(), Ok(settings));
         }
 
         #[test]

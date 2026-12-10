@@ -3,9 +3,19 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import type { Event } from '../src/ipc/bindings.generated';
 
 import { trashQuestion } from '../src/test/questions';
-import { answering, holding, pushEvent, refusing, windowed } from './core-mock';
+import { answering, holding, inSequence, pushEvent, refusing, windowed } from './core-mock';
 import { appInfo, openFailed } from './fixtures/browse';
+import { buttonsSnapshot, manyButtonsSnapshot } from './fixtures/buttons';
 import { HUGE } from './fixtures/huge-folder';
+import {
+  commandsPage,
+  commandsPageWithButton,
+  commandsSettings,
+  keyEditorWithWarning,
+  keysSettings,
+} from './fixtures/keys';
+import { functionKeysNotice, programOutput } from './fixtures/menus';
+import { emptyQueryLines, nfLines, paletteSnapshot } from './fixtures/palette';
 import { closed, nameTaken, openAsking, questions, titles } from './fixtures/questions';
 import {
   DEEP_SEGMENTS,
@@ -452,6 +462,7 @@ test.describe('questions', () => {
     ['question-protected-read-only', 'protectedReadOnly', titles.protectedReadOnly],
     ['question-form', 'form', titles.form],
     ['question-select-by-mask', 'selectByMask', titles.selectByMask],
+    ['question-program', 'program', titles.program],
   ];
 
   for (const [image, key, title] of shown) {
@@ -507,5 +518,109 @@ test.describe('questions', () => {
     await openAsking(page, questions.conflict, titles.conflict, closing);
 
     await expect(page).toHaveScreenshot(['modern', 'question-contrast-more.png']);
+  });
+
+  test('key-editor looks the same', async ({ page }) => {
+    await openBrowse(page, { getKeyEditor: keyEditorWithWarning() }, { settings: keysSettings() });
+    await openSettings(page);
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Keys' }).click();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Keyboard shortcuts' })).toBeVisible();
+
+    await expect(page).toHaveScreenshot(['modern', 'key-editor.png']);
+  });
+
+  test('the button bar looks the same', async ({ page }) => {
+    await openBrowse(page, {}, { snapshot: buttonsSnapshot(true) });
+    await expect(page.getByRole('toolbar', { name: 'Buttons' })).toBeVisible();
+
+    await expect(page).toHaveScreenshot(['modern', 'button-bar.png']);
+  });
+
+  test('the button bar while arranging looks the same', async ({ page }) => {
+    await openBrowse(page, {}, { snapshot: buttonsSnapshot(true) });
+    await page.getByRole('button', { name: 'Arrange the buttons' }).click();
+    await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
+    // Reached by the keyboard, so the focus ring shows.
+    await page.getByRole('button', { name: 'New folder' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByRole('button', { name: 'New folder' })).toBeFocused();
+
+    await expect(page).toHaveScreenshot(['modern', 'button-bar-arranging.png']);
+  });
+
+  test('the button bar with many buttons keeps its arrange button in view', async ({ page }) => {
+    await openBrowse(page, {}, { snapshot: manyButtonsSnapshot() });
+    await expect(page.getByRole('button', { name: 'Arrange the buttons' })).toBeInViewport();
+
+    await expect(page).toHaveScreenshot(['modern', 'button-bar-many.png']);
+  });
+
+  test('the palette looks the same', async ({ page }) => {
+    await openBrowse(
+      page,
+      { findCommands: inSequence(answering(emptyQueryLines(), []), answering(nfLines(), [])) },
+      { snapshot: paletteSnapshot() },
+    );
+    await page.keyboard.press('Meta+Shift+P');
+    const palette = page.getByRole('dialog', { name: 'Find a command' });
+
+    await palette.getByRole('combobox').fill('nf');
+    await expect(palette.getByRole('option')).toHaveCount(2);
+    await settled(page);
+
+    await expect(page).toHaveScreenshot(['modern', 'palette.png']);
+  });
+
+  test('commands-editor looks the same', async ({ page }) => {
+    await openBrowse(page, { getUserCommands: commandsPage() }, { settings: commandsSettings() });
+    await openSettings(page);
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Commands' }).click();
+    await page.getByRole('button', { name: 'Edit' }).click();
+    await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Write args');
+
+    await expect(page).toHaveScreenshot(['modern', 'commands-editor.png']);
+  });
+
+  test('commands-editor-end looks the same', async ({ page }) => {
+    await openBrowse(page, { getUserCommands: commandsPage() }, { settings: commandsSettings() });
+    await openSettings(page);
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Commands' }).click();
+    await page.getByRole('button', { name: 'Edit' }).click();
+    await page.getByRole('button', { name: 'Add a placeholder' }).click();
+    await page.getByRole('button', { name: 'Save' }).scrollIntoViewIfNeeded();
+
+    await expect(page).toHaveScreenshot(['modern', 'commands-editor-end.png']);
+  });
+
+  test("the commands' settings section looks the same", async ({ page }) => {
+    await openBrowse(page, { getUserCommands: commandsPageWithButton() }, { settings: commandsSettings() });
+    await openSettings(page);
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Commands' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Commands' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Edit' })).toBeVisible();
+    await settled(page);
+
+    await expect(page).toHaveScreenshot(['modern', 'settings-commands.png']);
+  });
+
+  test("a user command's output looks the same", async ({ page }) => {
+    await openBrowse(page);
+    await pushEvent(page, programOutput());
+    const dialog = page.getByRole('dialog', { name: '“Write args” ended with code 1' });
+
+    await expect(dialog).toBeVisible();
+    // The output keeps its lines: two of them are drawn one under the other.
+    await expect(dialog.locator('p')).toHaveCSS('white-space', 'pre-wrap');
+
+    await expect(page).toHaveScreenshot(['modern', 'program-output.png']);
+  });
+
+  test('the function-key notice looks the same', async ({ page }) => {
+    await openBrowse(page);
+    await pushEvent(page, functionKeysNotice());
+    await expect(page.getByRole('dialog', { name: 'The function keys control the Mac' })).toBeVisible();
+
+    await expect(page).toHaveScreenshot(['modern', 'function-keys-notice.png']);
   });
 });

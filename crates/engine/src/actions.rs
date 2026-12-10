@@ -5,9 +5,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use commander_core::{
-    ActionId, CancelToken, CommandError, CoreKey, ERROR_INTERNAL, Event, Location, MODULE_FAILED, ModuleContext,
-    ModuleError, ModuleId, Outcome, PANEL_ZONE_GONE, PanelId, Text, ViewId, core_text, foreign_texts, is_inside,
-    is_own_text, shipped_locales,
+    ActionId, CancelToken, CommandError, CoreKey, ERROR_INTERNAL, Event, KeyCommand, Location, MODULE_FAILED,
+    ModuleContext, ModuleError, ModuleId, Outcome, PANEL_ZONE_GONE, PanelId, Text, ViewId, core_text, foreign_texts,
+    is_inside, is_own_text, shipped_locales,
 };
 
 use crate::engine::Inner;
@@ -52,6 +52,7 @@ pub(crate) fn start_action(inner: &Arc<Inner>, action: &ActionId, panel: PanelId
     let locale = state.settings.locale(&shipped_locales());
     let cancel = CancelToken::new();
     state.action = Some(cancel.clone());
+    state.remember_run(KeyCommand::RunAction { action: action.clone() });
     drop(state);
 
     // The source is asked for outside the lock, as the listings do.

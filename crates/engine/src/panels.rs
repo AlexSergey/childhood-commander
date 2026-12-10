@@ -5,10 +5,10 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
 use commander_core::{
-    ByteSize, CommandError, CursorAt, CursorMove, Entry, EntryId, EntryKind, EntryRef, EntryView, ListingState,
-    Location, MaskMode, NamePattern, PANEL_LOADING, PANEL_MASK_MATCHED, PANEL_MASK_NONE, PANEL_SUMMARY,
-    PANEL_ZONE_GONE, PanelId, PanelView, PathStart, PathView, RowWindow, Sort, SourceError, Space, Target, Text,
-    TextArg, ZoneId, core_text, extension_of, sort_for_panel,
+    Availability, ByteSize, CommandError, ContextPlace, CursorAt, CursorMove, Entry, EntryId, EntryKind, EntryRef,
+    EntryView, ListingState, Location, MaskMode, NamePattern, PANEL_LOADING, PANEL_MASK_MATCHED, PANEL_MASK_NONE,
+    PANEL_SUMMARY, PANEL_ZONE_GONE, PanelId, PanelView, PathStart, PathView, RowWindow, Sort, SourceError, Space,
+    Target, Text, TextArg, ZoneId, core_text, extension_of, sort_for_panel,
 };
 
 use crate::engine::MAX_WINDOW;
@@ -342,6 +342,23 @@ impl Panel {
         self.cursor.and_then(|id| self.row(id).ok()).map(|(view, _)| view)
     }
 
+    /// Where a right-click on `entry` lands: `Background` for `None` and for the parent row, `Selection` whenever
+    /// something is selected (the actions act on the whole selection), else `Entry`; `UnknownEntry` for an id the
+    /// panel does not list.
+    pub(crate) fn context_place(&self, entry: Option<EntryId>) -> Result<ContextPlace, CommandError> {
+        let Some(entry) = entry else {
+            return Ok(ContextPlace::Background);
+        };
+        let (view, _) = self.row(entry)?;
+        Ok(if view.kind == EntryKind::Parent {
+            ContextPlace::Background
+        } else if !self.selected.is_empty() {
+            ContextPlace::Selection
+        } else {
+            ContextPlace::Entry
+        })
+    }
+
     /// The folder to open for `entry`: `NotAFolder` for a file or a link, `UnknownEntry` for a stale id.
     pub(crate) fn folder_of(&self, entry: EntryId) -> Result<Location, CommandError> {
         let (view, path) = self.row(entry)?;
@@ -384,6 +401,15 @@ impl Panel {
             other_folder: other_folder.clone(),
             cursor: self.cursor.and_then(|id| self.entry_ref(id)),
             selected: self.selected.iter().filter_map(|id| self.entry_ref(*id)).collect(),
+        }
+    }
+
+    /// What the menus allow here: the same rule as `target(..).applies(..)`, through the same `entry_ref`.
+    pub(crate) fn availability(&self) -> Availability {
+        let is_entry = |id: &EntryId| self.entry_ref(*id).is_some();
+        Availability {
+            cursor: self.cursor.as_ref().is_some_and(is_entry),
+            selection: self.selected.iter().any(is_entry),
         }
     }
 
@@ -518,7 +544,7 @@ mod tests {
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
 
     use super::*;
-    use commander_core::{MaskMode, NamePattern, PANEL_MASK_MATCHED, PANEL_MASK_NONE, ZoneId};
+    use commander_core::{ContextPlace, MaskMode, NamePattern, PANEL_MASK_MATCHED, PANEL_MASK_NONE, ZoneId};
 
     fn zone() -> ZoneId {
         ZoneId::new(1)
@@ -627,6 +653,20 @@ mod tests {
 
     mod negative {
         use super::*;
+
+        #[test]
+        fn a_stale_entry_has_no_context_place() {
+            let panel = below_the_root();
+            let stale = EntryId::new(999);
+            assert_eq!(panel.context_place(Some(stale)), Err(CommandError::UnknownEntry { entry: stale }));
+        }
+
+        #[test]
+        fn the_parent_row_is_the_background() {
+            let panel = below_the_root();
+            let parent = panel.view(None, None).rows.entries[0].id;
+            assert_eq!(panel.context_place(Some(parent)), Ok(ContextPlace::Background));
+        }
 
         #[test]
         fn a_mask_matching_nothing_selects_nothing_and_says_so() {
@@ -942,7 +982,35 @@ mod tests {
     }
 
     mod positive {
+        use super::*;
         use commander_core::Timestamp;
+
+        #[test]
+        fn no_entry_is_the_background() {
+            assert_eq!(below_the_root().context_place(None), Ok(ContextPlace::Background));
+        }
+
+        #[test]
+        fn an_entry_not_selected_is_an_entry() {
+            let panel = below_the_root();
+            assert_eq!(panel.context_place(Some(id_of(&panel, "f.txt"))), Ok(ContextPlace::Entry));
+        }
+
+        #[test]
+        fn an_unselected_entry_beside_a_selection_is_the_selection() {
+            let mut panel = below_the_root();
+            panel.toggle_select(id_of(&panel, "f.txt")).unwrap();
+            assert_eq!(panel.context_place(Some(id_of(&panel, "docs"))), Ok(ContextPlace::Selection));
+            assert_eq!(selected_names(&panel), ["f.txt"]);
+        }
+
+        #[test]
+        fn a_selected_entry_is_the_selection() {
+            let mut panel = below_the_root();
+            let id = id_of(&panel, "f.txt");
+            panel.toggle_select(id).unwrap();
+            assert_eq!(panel.context_place(Some(id)), Ok(ContextPlace::Selection));
+        }
 
         #[test]
         fn a_mask_adds_its_matches_to_the_selection() {
@@ -1013,8 +1081,6 @@ mod tests {
                 [("docs".to_owned(), false), ("a.link".to_owned(), false), ("b.txt".to_owned(), true)]
             );
         }
-
-        use super::*;
 
         #[test]
         fn a_folder_below_the_root_lists_the_parent_row_first() {

@@ -7,10 +7,13 @@ import type {
   EntryView,
   Event,
   KeyBinding,
+  KeyChord,
+  Modifier,
   PanelId,
   PanelView,
   QuestionView,
   Refusal,
+  SettingValue,
   Snapshot,
 } from '../src/ipc/bindings.generated';
 
@@ -31,15 +34,17 @@ export type SandboxCase = {
 
 export type SandboxCases = { readonly cases: readonly SandboxCase[]; readonly feature: string; readonly now: number };
 
-/** The steps about a panel: every one but an answer. */
+/** The steps about a panel: every one but a setting and an answer. */
 export type SandboxPanelStep = Extract<SandboxStep, PanelStep>;
 
 export type SandboxStep = (
   | (PanelStep & { readonly action: string; readonly do: 'run' })
   | (PanelStep & { readonly do: 'activate' })
   | (PanelStep & { readonly do: 'cursor'; readonly name: string })
+  | (PanelStep & { readonly do: 'key'; readonly key: string; readonly modifiers: readonly Modifier[] })
   | (PanelStep & { readonly do: 'open'; readonly name: string })
   | (PanelStep & { readonly do: 'parent' })
+  | (PanelStep & { readonly do: 'run-command'; readonly name: string })
   | (PanelStep & { readonly do: 'select'; readonly names: readonly string[] })
   | (PanelStep & { readonly do: 'select-by-mask' })
   | (PanelStep & { readonly do: 'unselect-by-mask' })
@@ -49,6 +54,19 @@ export type SandboxStep = (
       readonly 'for-all': boolean;
       readonly values: Readonly<Record<string, boolean | string>>;
     }
+  | {
+      readonly args: readonly string[];
+      readonly do: 'save-command';
+      readonly folder: string;
+      readonly group: null | string;
+      readonly name: string;
+      readonly output: 'hidden' | 'shown';
+      readonly program: string;
+    }
+  | { readonly chord: KeyChord; readonly command: string; readonly do: 'bind' }
+  | { readonly chord: KeyChord; readonly do: 'unbind' }
+  | { readonly do: 'reset-keys' }
+  | { readonly do: 'setting'; readonly key: string; readonly value: SettingValue }
 ) &
   StepCore;
 
@@ -80,6 +98,23 @@ type StepCore = {
   readonly listed?: Readonly<Partial<Record<PanelId, SandboxListing>>>;
   readonly refusal: null | Refusal;
 };
+
+/**
+ * The steps only the core's runner plays: they change the keymap or the settings under the replay's fixed snapshot,
+ * or run a program of the sandbox (the flow of the user commands on screen is `user-commands.spec.ts`).
+ */
+const CORE_ONLY_STEPS: ReadonlySet<SandboxStep['do']> = new Set([
+  'bind',
+  'reset-keys',
+  'run-command',
+  'save-command',
+  'setting',
+  'unbind',
+]);
+
+/** Whether the case holds a step only the core's runner plays: the UI does not replay it. */
+export const coreOnly = (sandboxCase: SandboxCase): boolean =>
+  sandboxCase.steps.some((step) => CORE_ONLY_STEPS.has(step.do));
 
 const GOLDEN = fileURLToPath(new URL('../../../fixtures/sandboxes/golden/', import.meta.url));
 
@@ -192,6 +227,60 @@ export const questionBefore = (sandboxCase: SandboxCase, step: SandboxStep): Que
   return question.question;
 };
 
+const sameChord = (chord: KeyChord, key: string, modifiers: readonly Modifier[]): boolean =>
+  chord.key.toLowerCase() === key.toLowerCase() &&
+  chord.modifiers.length === modifiers.length &&
+  modifiers.every((modifier) => chord.modifiers.includes(modifier));
+
+/**
+ * The step a `key` step stands for: the step of the command its chord is bound to in the case's keymap, with the
+ * `key` step's own folder, events, listings and refusal; `null` when no binding has the chord or its command is one
+ * only the UI handles. Any other step is its own.
+ */
+export const effective = (sandboxCase: SandboxCase, step: SandboxStep): null | SandboxStep => {
+  if (step.do !== 'key') {
+    return step;
+  }
+
+  const command = sandboxCase.keymap.find((binding) => sameChord(binding.chord, step.key, step.modifiers))?.command;
+
+  switch (command?.kind) {
+    case 'context-menu':
+    case 'open-palette':
+    case 'open-settings':
+    case 'quit':
+    case 'run-user-command':
+    case 'show-keys':
+    case 'show-menu':
+    case 'toggle-button-bar':
+    case undefined:
+    case 'user-menu': {
+      return null;
+    }
+    case 'move-cursor': {
+      return { ...step, do: 'cursor', name: '' };
+    }
+    case 'open': {
+      return { ...step, do: 'open', name: '' };
+    }
+    case 'open-parent': {
+      return { ...step, do: 'parent' };
+    }
+    case 'run-action': {
+      return { ...step, action: command.action, do: 'run' };
+    }
+    case 'select-by-mask': {
+      return { ...step, do: command.mode === 'add' ? 'select-by-mask' : 'unselect-by-mask' };
+    }
+    case 'switch-panel': {
+      return { ...step, do: 'activate' };
+    }
+    case 'toggle-select': {
+      return { ...step, do: 'select', names: [''] };
+    }
+  }
+};
+
 /**
  * The answers of the case's steps, a sequence per command in step order: `openEntry` (`open`), `openParent`
  * (`parent`), `toggleSelect` (one per name of `select`), `runAction` (`run`) — each a refused step's
@@ -199,11 +288,19 @@ export const questionBefore = (sandboxCase: SandboxCase, step: SandboxStep): Que
  * the others `answering(null, events)`, a `run` followed by the `panel-changed` of each panel its operation listed
  * again; `answerQuestion` (`answer`) the same, but for an answer the question does not offer, which no one can give.
  * `selectByMask` (`select-by-mask` and `unselect-by-mask`, in step order) answers as `run` does: the question it asks.
- * `moveCursor` and `activatePanel` are answered `null` every time: a click on a row also sends both.
+ * `moveCursor` and `activatePanel` are answered `null` every time: a click on a row also sends both. A `key` step
+ * answers as the step of its binding's command (`effective`).
  */
 export const caseAnswers = (sandboxCase: SandboxCase): Parameters<typeof mockCore>[1] => {
   const opened = (step: SandboxStep): Scripted[] =>
-    step.do === 'answer' ? [] : [scripted(step, [listed(sandboxCase, step), ...step.events])];
+    step.do === 'answer' ||
+    step.do === 'bind' ||
+    step.do === 'reset-keys' ||
+    step.do === 'save-command' ||
+    step.do === 'setting' ||
+    step.do === 'unbind'
+      ? []
+      : [scripted(step, [listed(sandboxCase, step), ...step.events])];
   const ran = (step: SandboxStep): Scripted[] =>
     playable(sandboxCase, step) ? [scripted(step, [...step.events, ...relisted(step)])] : [];
   const selected = (step: SandboxStep): Scripted[] =>
@@ -212,11 +309,12 @@ export const caseAnswers = (sandboxCase: SandboxCase): Parameters<typeof mockCor
     kinds: readonly SandboxStep['do'][],
     answer: (step: SandboxStep) => Scripted[],
   ): Sequenced | undefined => {
-    const scripts = sandboxCase.steps.filter((step) => kinds.includes(step.do)).flatMap(answer);
+    const scripts = effects.filter((step) => kinds.includes(step.do)).flatMap(answer);
 
     return scripts.length === 0 ? undefined : inSequence(...scripts);
   };
 
+  const effects = sandboxCase.steps.flatMap((step) => effective(sandboxCase, step) ?? []);
   const answered: Parameters<typeof mockCore>[1][] = [];
 
   for (const [command, sequenced] of [

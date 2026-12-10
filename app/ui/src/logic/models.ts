@@ -1,14 +1,20 @@
 import type {
   AnswerKey,
+  ButtonSymbol,
   DeleteMode,
+  EntryId,
   EntryKind,
   LineKind,
   OutcomeDisplay,
+  Output,
   PanelId,
+  SectionEditor,
   Tone,
+  UserCommandId,
   Why,
   ZoneKind,
 } from '../ipc/bindings.generated';
+import type { MenuPoint } from './use-native-menu';
 
 export type ActionModel = {
   readonly description: string;
@@ -34,12 +40,108 @@ export type AnswerModel = {
   readonly tone: Tone;
 };
 
+/** `id`: the argument's place in the list, which is its identity while it is edited. */
+export type ArgModel =
+  | {
+      readonly id: number;
+      readonly kind: 'asked';
+      readonly label: string;
+      readonly prompt: DraftText;
+      readonly remove: () => void;
+    }
+  | { readonly id: number; readonly kind: 'placeholder'; readonly label: string; readonly remove: () => void }
+  | { readonly id: number; readonly kind: 'text'; readonly remove: () => void; readonly text: DraftText };
+
+/** One argument a program receives, as the program question shows it. */
+export type ArgumentModel = {
+  /** The argument is the empty text: `text` is the dictionary's word for it, drawn apart from a real argument. */
+  readonly empty: boolean;
+  readonly text: string;
+};
+
+export type ButtonBarModel = {
+  readonly arrangeHint: string;
+  readonly arrangeLabel: string;
+  readonly arranging: boolean;
+  readonly buttons: readonly ButtonModel[];
+  readonly doneLabel: string;
+  readonly label: string;
+  /** `editUserCommands({ kind: 'move-button', id, to })`; a refusal goes to the frame's notice. */
+  readonly move: (id: number, to: number) => void;
+  readonly startArranging: () => void;
+  readonly stopArranging: () => void;
+};
+
+/** One button in the commands' section; `problems` by field id (`runs`) from an `invalid-fields` refusal. */
+export type ButtonDraftModel = {
+  readonly down: () => void;
+  readonly id: null | number;
+  readonly label: string;
+  readonly problems: Readonly<Record<string, string>>;
+  /** Nothing for a new one. */
+  readonly remove: () => void;
+  /** The key of the chosen line of `runnable`: JSON of its `KeyCommand`. */
+  readonly runnable: readonly { readonly key: string; readonly title: string }[];
+  readonly runs: string;
+  readonly save: () => void;
+  readonly setLabel: (label: string) => void;
+  readonly setRuns: (key: string) => void;
+  readonly setSymbol: (symbol: ButtonSymbol | null) => void;
+  readonly symbol: ButtonSymbol | null;
+  readonly symbols: readonly { readonly label: string; readonly symbol: ButtonSymbol }[];
+  readonly up: () => void;
+};
+
+export type ButtonModel = {
+  readonly enabled: boolean;
+  readonly id: number;
+  /** The user's label, or the command's title when the label is empty. */
+  readonly label: string;
+  /** Runs the command through `runCommand`; does nothing when not enabled or while arranging. */
+  readonly run: () => void;
+  readonly symbol: ButtonSymbol | null;
+  /** The command's title: the tooltip. */
+  readonly title: string;
+};
+
 export type ChoiceControl = {
   readonly choose: (value: string) => void;
   readonly disabled: boolean;
   readonly kind: 'choice';
   readonly options: readonly { readonly label: string; readonly value: string }[];
   readonly value: string;
+};
+
+export type ChordModel = {
+  /** The chord as macOS writes it: `F2`, `⇧⌘N`. */
+  readonly label: string;
+  /** Frees the chord. */
+  readonly remove: () => void;
+  /** What a screen reader says of the remove button: `ui.keys.remove` with the label. */
+  readonly removeLabel: string;
+  /** The core's warning on the chord (a reserved one), resolved; `null` when none. */
+  readonly warning: null | string;
+};
+
+export type CommandDraftModel = {
+  readonly addText: () => void;
+  readonly args: readonly ArgModel[];
+  /** The core's problem under the arguments (a blank prompt). */
+  readonly argsProblem: null | string;
+  readonly cancel: () => void;
+  readonly folder: {
+    readonly choice: FolderChoice;
+    readonly choose: (choice: FolderChoice) => void;
+    readonly path: DraftText;
+  };
+  readonly group: DraftText;
+  readonly name: DraftText;
+  readonly output: Output;
+  /** Every placeholder of the core's page, each adding itself to the arguments. */
+  readonly placeholders: readonly { readonly add: () => void; readonly label: string }[];
+  readonly program: DraftText;
+  readonly save: () => void;
+  readonly setOutput: (output: Output) => void;
 };
 
 export type DividerModel = {
@@ -53,6 +155,13 @@ export type DividerModel = {
   readonly min: number;
   /** The places the divider takes across the width (per mille): the panels' columns are whole steps of it. */
   readonly steps: number;
+};
+
+/** A text the user edits, with the core's problem under it. */
+export type DraftText = {
+  readonly change: (value: string) => void;
+  readonly problem: null | string;
+  readonly value: string;
 };
 
 export type EntryModel = {
@@ -90,6 +199,8 @@ export type FieldModel = FieldCore &
     | { readonly kind: 'check'; readonly on: boolean; readonly toggle: () => void }
   );
 
+export type FolderChoice = 'active-folder' | 'fixed' | 'other-folder';
+
 /** One of the two items of a conflict. */
 export type ItemModel = {
   readonly kind: EntryKind;
@@ -97,6 +208,33 @@ export type ItemModel = {
   readonly name: string;
   readonly newer: boolean;
   readonly size: string;
+};
+
+export type KeyEditorModel = {
+  /** The dropped bindings, in the core's words. */
+  readonly dropped: readonly string[];
+  /** The function-key notice, in the core's words; `null` when none. */
+  readonly notice: null | string;
+  readonly query: string;
+  /** Brings the preset's keys back. */
+  readonly reset: () => void;
+  readonly rows: readonly KeyRowModel[];
+  readonly search: (query: string) => void;
+  readonly stopRecording: () => void;
+};
+
+export type KeyRowModel = {
+  readonly changed: boolean;
+  readonly chords: readonly ChordModel[];
+  readonly description: readonly TextPart[];
+  /** A stable id of the row: its command as JSON. */
+  readonly id: string;
+  /** The core's `key-taken` (or any refusal) under the row, in its words; `null` when none. */
+  readonly problem: null | string;
+  /** Starts listening for the chord to add. */
+  readonly record: () => void;
+  readonly recording: boolean;
+  readonly title: readonly TextPart[];
 };
 
 export type ModuleViewModel = {
@@ -135,9 +273,39 @@ export type OutcomeModel = {
 
 export type OutcomeTone = 'cancelled' | 'done' | 'failed' | 'refused' | 'warning';
 
+export type PaletteLineModel = {
+  /** Runs the line when enabled (as Enter on it). */
+  readonly choose: () => void;
+  /** The chord as written on a keyboard (`keyLabel`), `null` without one. */
+  readonly chord: null | string;
+  readonly enabled: boolean;
+  readonly highlighted: boolean;
+  /** A stable key: the JSON of the line's command. */
+  readonly key: string;
+  /** The menu and submenu titles, outermost first. */
+  readonly place: readonly string[];
+  /** The title cut into parts, the matched ones marked. */
+  readonly title: readonly TextPart[];
+};
+
+export type PaletteModel = {
+  readonly close: () => void;
+  /** `ui.palette.none` when the query matched nothing; `null` otherwise. */
+  readonly empty: null | string;
+  readonly lines: readonly PaletteLineModel[];
+  /** ↑ ↓ (wrapping), Home, End, Enter, Escape; any other key types. */
+  readonly onKeyDown: (event: KeyboardEvent) => void;
+  /** `ui.palette.placeholder`, also the dialog's label. */
+  readonly placeholder: string;
+  readonly query: string;
+  readonly setQuery: (query: string) => void;
+};
+
 export type PanelModel = {
   readonly activate: () => void;
   readonly active: boolean;
+  /** Asks the core for the context menu of `entry` (`null`: the background) and pops it up at `point`. */
+  readonly contextMenu: (entry: EntryId | null, point: MenuPoint) => void;
   /** The index of the cursor's row in the listing; `null` without a cursor. */
   readonly cursorIndex: null | number;
   /** No entry besides the parent row. */
@@ -171,6 +339,16 @@ export type PathSegmentModel = {
 
 /** What the question is about; the size is in the question's `message`, `more` is the core's text resolved. */
 export type QuestionBodyModel =
+  | {
+      /** Each argument as one line: a line break inside it is shown as ↵, an empty one by the dictionary's words. */
+      readonly args: readonly ArgumentModel[];
+      readonly folder: string;
+      readonly kind: 'program';
+      readonly name: string;
+      /** The core's note, resolved. */
+      readonly note: string;
+      readonly program: string;
+    }
   | { readonly existing: ItemModel; readonly incoming: ItemModel; readonly kind: 'conflict' }
   | { readonly item: string; readonly kind: 'error'; readonly reason: string }
   | { readonly item: string; readonly kind: 'protected'; readonly why: Why }
@@ -234,6 +412,8 @@ export type SettingsNoticeModel = { readonly text: string; readonly title: strin
 
 export type SettingsPageModel = {
   readonly description: string;
+  /** The editor the section shows after its rows; `null` for a section without one. */
+  readonly editor: null | SectionEditor;
   readonly id: string;
   /** While a query is active: the matching rows only, or all of them when the section is listed by its title alone. */
   readonly rows: readonly SettingRowModel[];
@@ -269,6 +449,33 @@ export type ToggleControl = {
   readonly kind: 'toggle';
   readonly set: (value: boolean) => void;
   readonly value: boolean;
+};
+
+export type UserCommandRowModel = {
+  readonly edit: () => void;
+  readonly group: null | string;
+  readonly id: UserCommandId;
+  /** `null` for the last one. */
+  readonly moveDown: (() => void) | null;
+  /** `null` for the first one. */
+  readonly moveUp: (() => void) | null;
+  readonly name: string;
+  readonly program: string;
+  readonly remove: () => void;
+};
+
+export type UserCommandsModel = {
+  /** The stored buttons in order, then the new one being made. */
+  readonly buttons: readonly ButtonDraftModel[];
+  readonly commands: readonly UserCommandRowModel[];
+  /** Opens an empty draft (`id: null`, the active folder, hidden output). */
+  readonly create: () => void;
+  /** The command being edited; `null` when none. */
+  readonly draft: CommandDraftModel | null;
+  /** Adds an empty button draft running the first line of `runnable`. */
+  readonly newButton: () => void;
+  /** A refusal not under a field (a read-only settings file, a command gone), in the core's words. */
+  readonly problem: null | string;
 };
 
 export type ViewBodyModel =

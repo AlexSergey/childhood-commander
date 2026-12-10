@@ -16,11 +16,21 @@ const COMMANDS: &[&str] = &[
     "show_rows",
     "toggle_select",
     "select_by_mask",
+    "ask_quit",
     "activate_panel",
     "run_action",
     "close_view",
     "cancel_operation",
     "answer_question",
+    "get_key_editor",
+    "edit_keymap",
+    "set_menu",
+    "popup_menu",
+    "context_menu",
+    "get_user_commands",
+    "edit_user_commands",
+    "run_user_command",
+    "find_commands",
 ];
 
 fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {

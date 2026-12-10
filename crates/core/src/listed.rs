@@ -18,13 +18,8 @@ use crate::target::Target;
 /// is refused.
 pub fn check_listed(operation: &Operation, target: &Target, other_folder: &Location) -> Result<(), CommandError> {
     let at_cursor = |item: &Location| target.cursor.as_ref().is_some_and(|entry| entry.location == *item);
-    let listed = |item: &Location| {
-        if target.selected.is_empty() {
-            at_cursor(item)
-        } else {
-            target.selected.iter().any(|entry| entry.location == *item)
-        }
-    };
+    let acted_on = target.acted_on();
+    let listed = |item: &Location| acted_on.iter().any(|entry| entry.location == *item);
     let shown = |folder: &Location| *folder == target.folder || folder == other_folder;
     let allowed = match operation {
         Operation::MakeFolder { parent, name } | Operation::MakeFile { parent, name } => {

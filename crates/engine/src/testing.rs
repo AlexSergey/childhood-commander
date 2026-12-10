@@ -7,11 +7,13 @@ use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use commander_core::{
-    ActionDescriptor, ActionId, Applies, Clock, Event, KeyChord, Locales, Module, ModuleContext, ModuleDescriptor,
-    ModuleError, ModuleId, Operations, Outcome, Outcomes, SettingsStore, Target,
+    ActionDescriptor, ActionId, Applies, Clock, Event, FunctionKeys, KeyChord, Keymaps, Locales, Module, ModuleContext,
+    ModuleDescriptor, ModuleError, ModuleId, Operations, Outcome, Outcomes, Preset, SettingDescriptor, SettingKey,
+    SettingKind, SettingValue, SettingsStore, Shape, Structured, Target, UserCommands,
 };
 use commander_testing::{
-    FakeClock, FakeFolderSource, FakeZones, Gate, MemorySettingsStore, Node, RecordingOperations, startup_disk,
+    FakeClock, FakeFolderSource, FakePrograms, FakeZones, FixedKeyboard, Gate, MemorySelectionList,
+    MemorySettingsStore, Node, RecordingOperations, startup_disk,
 };
 
 use crate::engine::SHUTDOWN_LIMIT;
@@ -99,6 +101,9 @@ fn assemble(
         clock,
         operations,
         settings: Arc::clone(&store) as Arc<dyn SettingsStore>,
+        programs: Arc::new(FakePrograms::new()),
+        selection_list: Arc::new(MemorySelectionList::new()),
+        keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
     };
     let mut registry = Registry::new().expect("a registry");
     for module in modules {
@@ -205,6 +210,8 @@ pub(crate) fn descriptor(id: &str, actions: &[(&str, Option<&str>)]) -> ModuleDe
             id: ActionId::parse(action).expect("a test action id"),
             applies: Applies::Anywhere,
             default_keys: key.map(|key| KeyChord::new(key, &[]).expect("a test key")).into_iter().collect(),
+            menu: None,
+            context: Vec::new(),
         })
         .collect();
     let entries: Vec<String> = declared
@@ -257,4 +264,76 @@ pub(crate) fn applying(descriptor: &ModuleDescriptor, applies: Applies) -> Modul
         descriptor.locales().clone(),
     )
     .expect("a test descriptor")
+}
+
+/// A descriptor of module `id` that owns the keymap: the settings `<id>.preset` (a choice of `presets`, the first by
+/// default), `<id>.changes` (hidden) and `<id>.notice` (hidden toggle), and no action.
+pub(crate) fn keymap_provider(id: &str, presets: Vec<Preset>) -> ModuleDescriptor {
+    let key = |name: &str| SettingKey::new(&format!("{id}.{name}")).expect("a test setting key");
+    let options = presets.iter().map(|preset| preset.id.to_owned()).collect::<Vec<_>>();
+    let first = options.first().cloned().unwrap_or_default();
+    let setting = |name: &str, kind, default| SettingDescriptor::new(key(name), kind, default).expect("a setting");
+    let settings = vec![
+        setting("preset", SettingKind::Choice { options }, SettingValue::Text(first)),
+        setting(
+            "changes",
+            SettingKind::Structured { shape: Shape::KeyChanges },
+            SettingValue::Structured(Structured::empty()),
+        )
+        .hidden(),
+        setting("notice", SettingKind::Toggle, SettingValue::Toggle(false)).hidden(),
+    ];
+    let keymaps = Keymaps {
+        presets,
+        reserved: Vec::new(),
+        preset_setting: key("preset"),
+        changes_setting: key("changes"),
+        notice_setting: key("notice"),
+    };
+    let entries: Vec<String> = ["preset", "changes", "notice"]
+        .iter()
+        .flat_map(|name| ["label", "description"].map(|part| format!("\"{id}.{name}.{part}\": \"text\"")))
+        .chain(["name", "description"].map(|part| format!("\"{id}.module.{part}\": \"text\"")))
+        .collect();
+    // The dictionary lives as long as the test process: `Locales` holds `&'static str`.
+    let english: &'static str = Box::leak(format!("{{{}}}", entries.join(",")).into_boxed_str());
+    ModuleDescriptor::new(ModuleId::new(id).expect("a test module id"), vec![], settings, &[], Locales::new(english))
+        .expect("a test descriptor")
+        .with_keymaps(keymaps)
+        .expect("a test provision")
+}
+
+/// A descriptor of module `id` that owns the user commands: the settings `<id>.list`, `<id>.buttons`,
+/// `<id>.trusted` (hidden structured values) and `<id>.button-bar` (a shown toggle), and no action.
+pub(crate) fn commands_provider(id: &str) -> ModuleDescriptor {
+    let key = |name: &str| SettingKey::new(&format!("{id}.{name}")).expect("a test setting key");
+    let structured = |name: &str, shape| {
+        let kind = SettingKind::Structured { shape };
+        SettingDescriptor::new(key(name), kind, SettingValue::Structured(Structured::empty()))
+            .expect("a setting")
+            .hidden()
+    };
+    let settings = vec![
+        structured("list", Shape::UserCommands),
+        structured("buttons", Shape::Buttons),
+        structured("trusted", Shape::Trusted),
+        SettingDescriptor::new(key("button-bar"), SettingKind::Toggle, SettingValue::Toggle(false)).expect("a setting"),
+    ];
+    let entries: Vec<String> = ["list", "buttons", "trusted", "button-bar"]
+        .iter()
+        .flat_map(|name| ["label", "description"].map(|part| format!("\"{id}.{name}.{part}\": \"text\"")))
+        .chain(["name", "description"].map(|part| format!("\"{id}.module.{part}\": \"text\"")))
+        .collect();
+    // The dictionary lives as long as the test process: `Locales` holds `&'static str`.
+    let english: &'static str = Box::leak(format!("{{{}}}", entries.join(",")).into_boxed_str());
+    let commands = UserCommands {
+        list_setting: key("list"),
+        buttons_setting: key("buttons"),
+        trusted_setting: key("trusted"),
+        button_bar_setting: key("button-bar"),
+    };
+    ModuleDescriptor::new(ModuleId::new(id).expect("a test module id"), vec![], settings, &[], Locales::new(english))
+        .expect("a test descriptor")
+        .with_user_commands(commands)
+        .expect("a test provision")
 }

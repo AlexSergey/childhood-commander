@@ -23,6 +23,9 @@ const rowsOf = (panel: PanelModel, first: number, count: number): readonly React
       <EntryRow
         entry={entry}
         key={entry.id}
+        onMenu={(point) => {
+          panel.contextMenu(entry.id, point);
+        }}
         onOpen={() => {
           panel.open(entry.id);
         }}
@@ -50,7 +53,12 @@ export function Panel({ panel, zoneTabs }: PanelProps): ReactElement {
       aria-label={t(panel.id === 'left' ? 'ui.kit.panel-left' : 'ui.kit.panel-right')}
       className="mk-panel"
       data-active={panel.active ? '' : undefined}
+      data-panel={panel.id}
       onClick={panel.activate}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        panel.contextMenu(null, { x: event.clientX, y: event.clientY });
+      }}
     >
       {zoneTabs}
       <PathBar path={panel.path} />

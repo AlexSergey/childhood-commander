@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { ThemeKit } from '../kit';
@@ -7,7 +7,7 @@ import { I18nProvider } from '../i18n';
 import { calls, mockCore } from '../ipc/mock';
 import { KitProvider } from '../kit';
 import { CoreContext, createCoreStore } from '../state/store';
-import { appInfo, dictionary, events, settingsView, snapshot } from '../test/fixtures';
+import { appInfo, dictionary, events, settingsView, snapshot, text } from '../test/fixtures';
 import { plainKit } from '../test/plain-kit';
 import { trashQuestion } from '../test/questions';
 import { modernKit } from '../themes/modern';
@@ -35,6 +35,7 @@ const started = (withSettings = true): ReturnType<typeof createCoreStore> => {
       keymap: [
         ...snapshot.keymap,
         { chord: { key: 'ArrowDown', modifiers: [] }, command: { kind: 'move-cursor', to: { kind: 'next' } } },
+        { chord: { key: 'p', modifiers: ['shift', 'command'] }, command: { kind: 'open-palette' } },
       ],
     },
     type: 'snapshot-loaded',
@@ -335,6 +336,62 @@ describe('Screen', () => {
       expect(screen.getByRole('main')).not.toHaveAttribute('inert');
     });
 
+    it('the palette pauses the keymap', async () => {
+      mockCore({ findCommands: () => [], moveCursor: () => undefined });
+      const store = started();
+      show(store, null, modernKit);
+
+      fireEvent.keyDown(document.body, { key: 'P', metaKey: true, shiftKey: true });
+      await screen.findByRole('dialog', { name: 'Find a command' });
+      fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+      fireEvent.keyDown(document.body, { key: ',', metaKey: true });
+
+      expect(calls().map((call) => call.command)).toEqual(['find_commands']);
+      expect(screen.queryByRole('region', { name: 'Settings' })).not.toBeInTheDocument();
+    });
+
+    it('a question shown closes the palette and it stays closed when the question does', async () => {
+      mockCore({ findCommands: () => [] });
+      const store = started();
+      show(store, null, modernKit);
+      fireEvent.keyDown(document.body, { key: 'P', metaKey: true, shiftKey: true });
+      await screen.findByRole('dialog', { name: 'Find a command' });
+
+      act(() => {
+        store.dispatch({ question: trashQuestion(['notes.txt']), type: 'question-asked' });
+      });
+      expect(screen.queryByRole('dialog', { name: 'Find a command' })).not.toBeInTheDocument();
+      act(() => {
+        store.dispatch({ question: 1, type: 'question-closed' });
+      });
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('Enter on a line closes the palette, then its command runs as its key would', async () => {
+      mockCore({
+        findCommands: () => [
+          {
+            chord: { key: ',', modifiers: ['command'] },
+            command: { kind: 'open-settings' },
+            enabled: true,
+            marks: [],
+            place: [],
+            title: text('core.command.open-settings.name'),
+          },
+        ],
+      });
+      const store = started();
+      show(store, null, modernKit);
+      fireEvent.keyDown(document.body, { key: 'P', metaKey: true, shiftKey: true });
+      await screen.findByRole('option');
+
+      fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
+
+      expect(await screen.findByRole('region', { name: 'Settings' })).toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: 'Find a command' })).not.toBeInTheDocument();
+    });
+
     it('⌘, opens the settings', () => {
       show(started());
 
@@ -378,6 +435,110 @@ describe('Screen', () => {
 
       expect(screen.queryByRole('region', { name: 'Settings' })).not.toBeInTheDocument();
       expect(gear).toHaveFocus();
+    });
+
+    it('the keys section draws the key editor after its rows', async () => {
+      mockCore({
+        getKeyEditor: () => ({
+          dropped: [],
+          notice: null,
+          preset: 'classic',
+          rows: [
+            {
+              changed: false,
+              chords: [{ chord: { key: 'Enter', modifiers: [] }, warning: null }],
+              command: { kind: 'open' },
+              context: 'panels',
+              description: text('core.command.open.description'),
+              title: text('core.command.open.name'),
+            },
+          ],
+        }),
+      });
+      const store = started(false);
+      store.dispatch({
+        settings: {
+          ...settingsView,
+          sections: settingsView.sections.map((section) =>
+            section.id === 'module.demo' ? { ...section, editor: 'keys' } : section,
+          ),
+        },
+        type: 'settings-loaded',
+      });
+      show(store);
+
+      fireEvent.keyDown(document.body, { key: ',', metaKey: true });
+      fireEvent.click(screen.getByRole('button', { name: 'Demo' }));
+
+      expect(await screen.findByRole('button', { name: 'Remove Enter' })).toBeInTheDocument();
+      expect(screen.getByText('Demo flag')).toBeInTheDocument();
+    });
+
+    it('the commands section draws the commands editor after its rows', async () => {
+      mockCore({
+        getUserCommands: () => ({
+          buttons: [],
+          commands: [
+            {
+              args: [],
+              folder: { kind: 'active-folder' },
+              group: null,
+              id: 1,
+              name: 'Write args',
+              output: 'hidden',
+              program: '/bin/echo',
+            },
+          ],
+          placeholders: [],
+          runnable: [],
+        }),
+      });
+      const store = started(false);
+      store.dispatch({
+        settings: {
+          ...settingsView,
+          sections: settingsView.sections.map((section) =>
+            section.id === 'module.demo' ? { ...section, editor: 'commands' } : section,
+          ),
+        },
+        type: 'settings-loaded',
+      });
+      show(store);
+
+      fireEvent.keyDown(document.body, { key: ',', metaKey: true });
+      fireEvent.click(screen.getByRole('button', { name: 'Demo' }));
+
+      expect(await screen.findByText('Write args')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'New command' })).toBeInTheDocument();
+      expect(screen.getByText('Demo flag')).toBeInTheDocument();
+    });
+
+    it('Escape in a draft field cancels the draft first and a second Escape closes the settings', async () => {
+      mockCore({ getUserCommands: () => ({ buttons: [], commands: [], placeholders: [], runnable: [] }) });
+      const store = started(false);
+      store.dispatch({
+        settings: {
+          ...settingsView,
+          sections: settingsView.sections.map((section) =>
+            section.id === 'module.demo' ? { ...section, editor: 'commands' } : section,
+          ),
+        },
+        type: 'settings-loaded',
+      });
+      show(store, null, modernKit);
+      fireEvent.keyDown(document.body, { key: ',', metaKey: true });
+      fireEvent.click(screen.getByRole('button', { name: 'Demo' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'New command' }));
+      const name = await screen.findByRole('textbox', { name: 'Name' });
+
+      fireEvent.keyDown(name, { key: 'Escape' });
+
+      await waitFor(() => {
+        expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument();
+      });
+      expect(screen.getByRole('region', { name: 'Settings' })).toBeInTheDocument();
+      fireEvent.keyDown(screen.getByRole('button', { name: 'New command' }), { key: 'Escape' });
+      expect(screen.queryByRole('region', { name: 'Settings' })).not.toBeInTheDocument();
     });
   });
 });

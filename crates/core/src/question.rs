@@ -18,11 +18,12 @@ use crate::size::ByteSize;
 use crate::text::{Text, TextArg};
 use crate::texts::{
     ANSWER_COPY_KEY, ANSWER_COPY_LABEL, ANSWER_DELETE_KEY, ANSWER_DELETE_LABEL, ANSWER_MOVE_KEY, ANSWER_MOVE_LABEL,
-    ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, FIELD_DESTINATION_LABEL, FIELD_VERIFY_LABEL, QUESTION_COPY_TITLE,
-    QUESTION_DELETE_DANGER, QUESTION_DELETE_TITLE, QUESTION_DROP_COPY_TITLE, QUESTION_DROP_MOVE_TITLE,
-    QUESTION_MORE_NAMES, QUESTION_MOVE_TITLE, QUESTION_NO_TRASH_DANGER, QUESTION_NO_TRASH_MESSAGE,
-    QUESTION_NO_TRASH_TITLE, QUESTION_SIZE, QUESTION_TRANSFER_CONFLICTS, QUESTION_TRANSFER_MORE_REFUSED,
-    QUESTION_TRANSFER_SPACE, QUESTION_TRASH_TITLE, core_text,
+    ANSWER_QUIT_KEY, ANSWER_QUIT_LABEL, ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, FIELD_DESTINATION_LABEL,
+    FIELD_VERIFY_LABEL, QUESTION_COPY_TITLE, QUESTION_DELETE_DANGER, QUESTION_DELETE_TITLE, QUESTION_DROP_COPY_TITLE,
+    QUESTION_DROP_MOVE_TITLE, QUESTION_MORE_NAMES, QUESTION_MOVE_TITLE, QUESTION_NO_TRASH_DANGER,
+    QUESTION_NO_TRASH_MESSAGE, QUESTION_NO_TRASH_TITLE, QUESTION_QUIT_TITLE, QUESTION_SIZE,
+    QUESTION_TRANSFER_CONFLICTS, QUESTION_TRANSFER_MORE_REFUSED, QUESTION_TRANSFER_SPACE, QUESTION_TRASH_TITLE,
+    core_text,
 };
 use crate::view::Tone;
 
@@ -104,6 +105,19 @@ pub enum QuestionBody {
         item: String,
         /// Why it is protected.
         why: Why,
+    },
+    /// Before a user command's first run, or its first after a change.
+    Program {
+        /// The command's name.
+        name: String,
+        /// The program's path.
+        program: String,
+        /// Each argument as text; a path or a literal, lossy.
+        args: Vec<String>,
+        /// The folder it runs in.
+        folder: String,
+        /// What the app cannot promise.
+        note: Text,
     },
     /// Only the fields.
     Form,
@@ -276,7 +290,7 @@ impl Question {
 
     /// Which confirmation the question is: a delete to the Trash is `Trash`, a permanent one `PermanentDelete`, a
     /// copy `Copy`, a move `Move`, a dropped copy or move `Drop`, a conflict `Conflict`, a protected item
-    /// `Protected`; an error and a form are none.
+    /// `Protected`; an error, a program and a form are none.
     pub fn confirmation(&self) -> Option<Confirmation> {
         match &self.parts.body {
             QuestionBody::Delete { mode: DeleteMode::Trash, .. } => Some(Confirmation::Trash),
@@ -288,7 +302,7 @@ impl Question {
             }
             QuestionBody::Conflict { .. } => Some(Confirmation::Conflict),
             QuestionBody::Protected { .. } => Some(Confirmation::Protected),
-            QuestionBody::Error { .. } | QuestionBody::Form => None,
+            QuestionBody::Error { .. } | QuestionBody::Program { .. } | QuestionBody::Form => None,
         }
     }
 
@@ -524,6 +538,28 @@ pub fn no_trash_question(count: u64, size: Option<ByteSize>, names: Vec<String>,
         answers: vec![confirm, cancel_answer()],
         cancel: CancelShown::Button,
         default: AnswerKey::Cancel,
+        for_all: None,
+        fields: Vec::new(),
+    })
+}
+
+/// "Quit Childhood Commander?": a form without fields; Quit (`AnswerKey::Confirm`, letter `core.answer.quit.key`,
+/// `Tone::Normal`) and Cancel as a button; the default Quit. It is no confirmation: no setting skips it.
+pub fn quit_question() -> Question {
+    let confirm = Answer {
+        key: AnswerKey::Confirm,
+        label: core_text(ANSWER_QUIT_LABEL),
+        letter: Some(core_text(ANSWER_QUIT_KEY)),
+        tone: Tone::Normal,
+    };
+    Question::built(QuestionParts {
+        body: QuestionBody::Form,
+        title: core_text(QUESTION_QUIT_TITLE),
+        message: None,
+        danger: None,
+        answers: vec![confirm, cancel_answer()],
+        cancel: CancelShown::Button,
+        default: AnswerKey::Confirm,
         for_all: None,
         fields: Vec::new(),
     })

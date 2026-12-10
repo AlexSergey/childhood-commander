@@ -61,9 +61,17 @@ const SUBSCRIBE = COMMANDS.subscribe;
 // answered and its channel kept, so `pushEvent` can deliver the core's events to it; a scripted answer pushes its events
 // after it, and every command is recorded in `window.__coreCalls`.
 export const mockCore = async (page: Page, answers: Answers): Promise<void> => {
-  // `show_rows` and the two ways up are answered unless a spec gives its own answer: a kit never meets an unanswered
-  // command.
-  const answered: Answers = { openAncestor: null, openParent: null, showRows: null, ...answers };
+  // `show_rows`, the two ways up, the native bar and its popups are answered unless a spec gives its own answer: a kit
+  // never meets an unanswered command.
+  const answered: Answers = {
+    findCommands: [],
+    openAncestor: null,
+    openParent: null,
+    popupMenu: null,
+    setMenu: null,
+    showRows: null,
+    ...answers,
+  };
   const table = Object.fromEntries(
     (Object.keys(answered) as (keyof Answers)[]).map((key) => [COMMANDS[key], answered[key]]),
   );

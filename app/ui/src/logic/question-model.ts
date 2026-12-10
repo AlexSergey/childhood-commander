@@ -8,7 +8,7 @@ import type {
   QuestionView,
   Text,
 } from '../ipc/bindings.generated';
-import type { AnswerModel, FieldModel, ItemModel, QuestionBodyModel, QuestionModel } from './models';
+import type { AnswerModel, ArgumentModel, FieldModel, ItemModel, QuestionBodyModel, QuestionModel } from './models';
 
 import { formatDateTime, formatSize } from '../i18n';
 import { type I18n } from '../i18n/i18n-context';
@@ -68,6 +68,13 @@ const itemOf = (facts: ItemFacts, newer: boolean, i18n: Resolve): ItemModel => (
   size: facts.size === null ? i18n.t('ui.question.size-unknown') : formatSize(facts.size, i18n.locale),
 });
 
+/** An argument with each line break shown as a mark, so every argument stays one line in the kits; an empty one is
+ * named by the dictionary and marked, so it is never a blank line. */
+const argumentOf = (arg: string, i18n: Resolve): ArgumentModel =>
+  arg === ''
+    ? { empty: true, text: i18n.t('ui.question.empty-argument') }
+    : { empty: false, text: arg.replaceAll(/\r\n|\r|\n/gu, '↵') };
+
 const bodyOf = (body: QuestionBody, i18n: Resolve): QuestionBodyModel => {
   switch (body.kind) {
     case 'conflict': {
@@ -85,6 +92,16 @@ const bodyOf = (body: QuestionBody, i18n: Resolve): QuestionBodyModel => {
     }
     case 'form': {
       return { kind: 'form' };
+    }
+    case 'program': {
+      return {
+        args: body.args.map((arg) => argumentOf(arg, i18n)),
+        folder: body.folder,
+        kind: 'program',
+        name: body.name,
+        note: i18n.tText(body.note),
+        program: body.program,
+      };
     }
     case 'protected': {
       return { item: body.item, kind: 'protected', why: body.why };

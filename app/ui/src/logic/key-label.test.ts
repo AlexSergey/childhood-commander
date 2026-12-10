@@ -15,7 +15,7 @@ describe('keyLabel', () => {
     });
 
     it('writes the modifiers in the macOS order whatever the chord lists first', () => {
-      expect(keyLabel({ key: 'F6', modifiers: ['shift', 'control', 'command', 'option'] })).toBe('⌘⌃⌥⇧F6');
+      expect(keyLabel({ key: 'F6', modifiers: ['shift', 'control', 'command', 'option'] })).toBe('⌃⌥⇧⌘F6');
     });
   });
 });

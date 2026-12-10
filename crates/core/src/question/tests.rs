@@ -13,10 +13,11 @@ use crate::names::NameSet;
 use crate::run_policies::{Why, error_question, protected_question};
 use crate::size::Timestamp;
 use crate::texts::{
-    ANSWER_CANCEL_LABEL, ANSWER_COPY_LABEL, ANSWER_CREATE_LABEL, ANSWER_DELETE_KEY, ANSWER_RENAME_LABEL,
-    ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, FIELD_PROBLEM_DOT_NAME, FIELD_PROBLEM_SLASH, FIELD_PROBLEM_TAKEN,
-    QUESTION_DELETE_DANGER, QUESTION_MORE_NAMES, QUESTION_NO_TRASH_MESSAGE, QUESTION_SIZE, QUESTION_TRANSFER_CONFLICTS,
-    QUESTION_TRANSFER_MORE_REFUSED, QUESTION_TRANSFER_SPACE, QUESTION_TRASH_TITLE, core_dictionary, core_text,
+    ANSWER_CANCEL_LABEL, ANSWER_COPY_LABEL, ANSWER_CREATE_LABEL, ANSWER_DELETE_KEY, ANSWER_QUIT_KEY, ANSWER_QUIT_LABEL,
+    ANSWER_RENAME_LABEL, ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, FIELD_PROBLEM_DOT_NAME, FIELD_PROBLEM_SLASH,
+    FIELD_PROBLEM_TAKEN, QUESTION_DELETE_DANGER, QUESTION_MORE_NAMES, QUESTION_NO_TRASH_MESSAGE, QUESTION_QUIT_TITLE,
+    QUESTION_SIZE, QUESTION_TRANSFER_CONFLICTS, QUESTION_TRANSFER_MORE_REFUSED, QUESTION_TRANSFER_SPACE,
+    QUESTION_TRASH_TITLE, core_dictionary, core_text,
 };
 
 const PURPOSES: [NamePurpose; 4] =
@@ -336,6 +337,11 @@ mod negative {
     }
 
     #[test]
+    fn the_quit_question_is_no_confirmation() {
+        assert_eq!(quit_question().confirmation(), None);
+    }
+
+    #[test]
     fn the_no_trash_question_defaults_to_cancel() {
         let question = no_trash_question(3, None, names(3), "The volume has no Trash.");
         assert_eq!(question.default(), AnswerKey::Cancel);
@@ -393,6 +399,22 @@ mod negative {
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn the_quit_question_offers_quit_and_cancel_with_quit_by_default() {
+        let question = quit_question();
+        assert_eq!(question.body(), &QuestionBody::Form);
+        assert_eq!(question.default(), AnswerKey::Confirm);
+        let view = question.view(QuestionId::new(1));
+        assert_eq!(view.title, core_text(QUESTION_QUIT_TITLE));
+        assert_eq!(view.cancel, CancelShown::Button);
+        let keys: Vec<AnswerKey> = question.answers().iter().map(|answer| answer.key).collect();
+        assert_eq!(keys, [AnswerKey::Confirm, AnswerKey::Cancel]);
+        let quit = &question.answers()[0];
+        assert_eq!(quit.label, core_text(ANSWER_QUIT_LABEL));
+        assert_eq!(quit.letter, Some(core_text(ANSWER_QUIT_KEY)));
+        assert_eq!(quit.tone, Tone::Normal);
+    }
 
     #[test]
     fn writes_over_is_the_four_replacing_answers() {

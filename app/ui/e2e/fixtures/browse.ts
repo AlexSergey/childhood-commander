@@ -6,6 +6,8 @@ import type {
   EntryView,
   Event,
   KeyBinding,
+  MenuBar,
+  MenuItem,
   PanelId,
   PanelView,
   PathView,
@@ -27,8 +29,10 @@ const readLocale = (path: string): Dictionary =>
 /** The English words of the core and of the demo module, read from their files, and the one setting only tests have. */
 export const dictionary = (): Dictionary => ({
   ...readLocale('../../../../crates/core/locales/en.json'),
+  ...readLocale('../../../../modules/commands/locales/en.json'),
   ...readLocale('../../../../modules/demo/locales/en.json'),
   ...readLocale('../../../../modules/file-operations/locales/en.json'),
+  ...readLocale('../../../../modules/hotkeys/locales/en.json'),
   'demo.flag.description': 'A setting only the tests have.',
   'demo.flag.label': 'Demo flag',
   'demo.module.description': 'What the demo module does.',
@@ -115,7 +119,7 @@ const chord = (key: string, modifiers: KeyBinding['chord']['modifiers'] = []): K
   modifiers,
 });
 
-// The core's default keymap (crates/core/src/keymap.rs).
+// The classic preset's keymap of the panels (modules/hotkeys/src/presets.rs), as the app binds it.
 const KEYMAP: KeyBinding[] = [
   { chord: chord('ArrowUp'), command: { kind: 'move-cursor', to: { kind: 'previous' } } },
   { chord: chord('ArrowDown'), command: { kind: 'move-cursor', to: { kind: 'next' } } },
@@ -124,28 +128,76 @@ const KEYMAP: KeyBinding[] = [
   { chord: chord('PageUp'), command: { kind: 'move-cursor', to: { kind: 'page-up' } } },
   { chord: chord('PageDown'), command: { kind: 'move-cursor', to: { kind: 'page-down' } } },
   { chord: chord('Enter'), command: { kind: 'open' } },
+  { chord: chord('ArrowDown', ['command']), command: { kind: 'open' } },
+  { chord: chord('Backspace'), command: { kind: 'open-parent' } },
+  { chord: chord('ArrowUp', ['command']), command: { kind: 'open-parent' } },
   { chord: chord('Tab'), command: { kind: 'switch-panel' } },
   { chord: chord('Space'), command: { kind: 'toggle-select' } },
+  { chord: chord('Insert'), command: { kind: 'toggle-select' } },
   { chord: chord('+'), command: { kind: 'select-by-mask', mode: 'add' } },
   { chord: chord('+', ['shift']), command: { kind: 'select-by-mask', mode: 'add' } },
   { chord: chord('-'), command: { kind: 'select-by-mask', mode: 'remove' } },
   { chord: chord('-', ['shift']), command: { kind: 'select-by-mask', mode: 'remove' } },
-  { chord: chord('Backspace'), command: { kind: 'open-parent' } },
-  { chord: chord('ArrowUp', ['command']), command: { kind: 'open-parent' } },
-  { chord: chord('ArrowDown', ['command']), command: { kind: 'open' } },
   { chord: chord(',', ['command']), command: { kind: 'open-settings' } },
+  { chord: chord('F2'), command: { kind: 'user-menu' } },
+  { chord: chord('u', ['shift', 'command']), command: { kind: 'user-menu' } },
+  { chord: chord('F4', ['shift']), command: { action: 'file-operations.make-file', kind: 'run-action' } },
+  { chord: chord('n', ['control', 'command']), command: { action: 'file-operations.make-file', kind: 'run-action' } },
+  { chord: chord('F5'), command: { action: 'file-operations.copy', kind: 'run-action' } },
+  { chord: chord('c', ['shift', 'command']), command: { action: 'file-operations.copy', kind: 'run-action' } },
+  { chord: chord('F5', ['shift']), command: { action: 'file-operations.copy-as', kind: 'run-action' } },
+  { chord: chord('d', ['command']), command: { action: 'file-operations.copy-as', kind: 'run-action' } },
+  { chord: chord('F6'), command: { action: 'file-operations.move', kind: 'run-action' } },
+  { chord: chord('m', ['shift', 'command']), command: { action: 'file-operations.move', kind: 'run-action' } },
+  { chord: chord('F6', ['shift']), command: { action: 'file-operations.rename', kind: 'run-action' } },
+  { chord: chord('r', ['command']), command: { action: 'file-operations.rename', kind: 'run-action' } },
+  { chord: chord('F7'), command: { action: 'file-operations.make-folder', kind: 'run-action' } },
+  { chord: chord('n', ['shift', 'command']), command: { action: 'file-operations.make-folder', kind: 'run-action' } },
+  { chord: chord('F8'), command: { action: 'file-operations.trash', kind: 'run-action' } },
+  { chord: chord('Delete'), command: { action: 'file-operations.trash', kind: 'run-action' } },
+  { chord: chord('Backspace', ['command']), command: { action: 'file-operations.trash', kind: 'run-action' } },
+  { chord: chord('F8', ['shift']), command: { action: 'file-operations.delete', kind: 'run-action' } },
+  { chord: chord('Delete', ['shift']), command: { action: 'file-operations.delete', kind: 'run-action' } },
+  {
+    chord: chord('Backspace', ['option', 'command']),
+    command: { action: 'file-operations.delete', kind: 'run-action' },
+  },
+  { chord: chord('F9'), command: { kind: 'show-menu' } },
+  { chord: chord('F10'), command: { kind: 'quit' } },
+  { chord: chord('F10', ['shift']), command: { kind: 'context-menu' } },
+  { chord: chord('p', ['shift', 'command']), command: { kind: 'open-palette' } },
 ];
+
+const userName = (name: string): Text => text('core.command.user.name', { name: { kind: 'text', value: name } });
+
+const userItem = (command: number, name: string): MenuItem => ({
+  checked: null,
+  chord: null,
+  command: { command, kind: 'run-user-command' },
+  enabled: true,
+  kind: 'command',
+  title: userName(name),
+});
+
+/** The user menu of two commands: `Write args`, and `Note` in the submenu `Tools`. */
+export const userMenu = (): MenuBar => ({
+  menus: [],
+  user: [userItem(1, 'Write args'), { items: [userItem(2, 'Note')], kind: 'submenu', title: userName('Tools') }],
+});
 
 /** Two panels over the home folder, the left one active with the cursor on `cursor`. */
 export const browseSnapshot = (
-  over: { left?: PanelView; right?: PanelView } = {},
+  over: { left?: PanelView; menu?: MenuBar; right?: PanelView } = {},
   cursor: number = DOCUMENTS.id,
 ): Snapshot => ({
   actions: [],
   active: 'left',
+  buttons: { buttons: [], setting: 'commands.button-bar', shown: false },
+  functionKeys: 'standard',
   keymap: KEYMAP,
   left: over.left ?? panelView({ cursor, entries: HOME_ENTRIES }),
   locale: 'en',
+  menu: over.menu ?? { menus: [], user: [] },
   operation: null,
   question: null,
   right: over.right ?? panelView({ cursor: null, entries: HOME_ENTRIES }),

@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use commander_core::{CopyOptions, DeleteMode, Destination, Location, Operation, OperationKind, Timestamp, ZoneId};
 use commander_testing::{FixtureTree, Node};
 
-use super::{ActRecord, Check, DryRun, DryRunRecord, WouldBe, would_be_acts};
+use super::{ActRecord, Check, DryRun, DryRunRecord, ProgramRecord, WouldBe, would_be_acts};
 use crate::{JsonlRunLog, RunId, RunLogError};
 
 fn run() -> RunId {
@@ -120,6 +120,41 @@ mod positive {
             )
         );
         assert_eq!(lines[1], r#"{"seq":2,"operation":"trash","acts":[]}"#);
+    }
+
+    #[test]
+    fn a_program_record_is_one_kebab_line() {
+        let (_tree, root) = tree();
+        let log = JsonlRunLog::create(&root.join("logs"), &run()).unwrap();
+        let path = log.path().to_path_buf();
+        let dry_run = DryRun::new(Some(log), |_| {});
+        let ok = ProgramRecord {
+            seq: dry_run.next_seq(),
+            program: "/h/write-args.sh".to_owned(),
+            args: vec!["a b".to_owned()],
+            folder: "/h".to_owned(),
+            check: Check::Ok,
+            reason: None,
+        };
+        let refused = ProgramRecord {
+            seq: dry_run.next_seq(),
+            check: Check::Refused,
+            reason: Some("missing".to_owned()),
+            ..ok.clone()
+        };
+
+        dry_run.record_program(&ok);
+        dry_run.record_program(&refused);
+
+        assert_eq!(
+            fs::read_to_string(path).unwrap(),
+            concat!(
+                r#"{"seq":1,"program":"/h/write-args.sh","args":["a b"],"folder":"/h","check":"ok"}"#,
+                "\n",
+                r#"{"seq":2,"program":"/h/write-args.sh","args":["a b"],"folder":"/h","check":"refused","reason":"missing"}"#,
+                "\n",
+            )
+        );
     }
 
     #[test]

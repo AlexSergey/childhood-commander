@@ -126,7 +126,9 @@ setup (plan 001) and adapted to a file manager, to be confirmed by the user.
   (`app/tauri/src/lib.rs`). `scripts/check-crate-deps.ts` fails on such an `#[expect]` anywhere else, and anywhere on
   an `#[allow]` of the lint or an `allow`/`expect` of a group that holds it (`clippy::all`, `clippy::style`,
   `warnings`), inside `cfg_attr` too. A `NamedTempFile` that removes its own temporary file when dropped removes no
-  user file: only the store uses it, in the app's own data folder.
+  user file: only the store uses it, in the app's own data folder. The list file of a user command's selection
+  (`selection.txt`, `crates/store/src/selection_list.rs`) is overwritten by the store's atomic write and emptied the
+  same way after the run, never removed, so the single deletion point stays the only code that removes a file.
   **Not covered yet:** calls that truncate an existing file (`std::fs::write`, `File::create`, `File::set_len`,
   `OpenOptions::truncate`, `rustix::fs::ftruncate`) stay unbanned: the tests and the app's own files use them widely.
   The executor writes a user's file only under a new temporary name, created exclusively (see "No half file under a

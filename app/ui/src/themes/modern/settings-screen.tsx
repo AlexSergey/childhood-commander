@@ -18,7 +18,7 @@ const focusSearch = (root: HTMLElement | null): void => {
  * The settings as a full-window section: the sidebar and the page. An `Escape` nothing else used clears a query and
  * gives the search the focus, wherever the focus is on the screen; with no query it closes the screen.
  */
-export function SettingsScreen({ model }: SettingsScreenProps): ReactElement {
+export function SettingsScreen({ editor, model }: SettingsScreenProps): ReactElement {
   const { t } = useI18n();
   const rootRef = useRef<HTMLElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
@@ -85,7 +85,7 @@ export function SettingsScreen({ model }: SettingsScreenProps): ReactElement {
           {model.page === null ? (
             <h1 className="mk-settings-title">{search.nothing}</h1>
           ) : (
-            <SettingsPage notice={model.notice} page={model.page} />
+            <SettingsPage editor={editor} notice={model.notice} page={model.page} />
           )}
         </div>
       </div>

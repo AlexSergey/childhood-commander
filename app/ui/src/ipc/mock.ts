@@ -12,6 +12,9 @@ export type RecordedCall = { readonly args: CallArgs; readonly command: string }
 
 type CallArgs = Readonly<Record<string, unknown>>;
 
+// The native bar is sent by the screen whatever a test is about: answered unless the test answers it.
+const unasked: Partial<CoreAnswers> = { findCommands: (): [] => [], setMenu: (): null => null };
+
 let recorded: RecordedCall[] = [];
 let channel: Channel<Event> | undefined;
 
@@ -21,7 +24,7 @@ const keyOf = (command: string): CommandKey | undefined =>
   (Object.keys(COMMANDS) as CommandKey[]).find((key) => COMMANDS[key] === command);
 
 // Replaces the Rust core with the given answers; a command without an answer fails, as an unknown command would.
-// `subscribe` is always answered: the mock keeps its channel for `pushEvents`.
+// `subscribe` is always answered: the mock keeps its channel for `pushEvents`; `setMenu` with `null`.
 export const mockCore = (answers: Partial<CoreAnswers>): void => {
   recorded = [];
   channel = undefined;
@@ -38,7 +41,7 @@ export const mockCore = (answers: Partial<CoreAnswers>): void => {
       return;
     }
 
-    const answer = key === undefined ? undefined : answers[key];
+    const answer = key === undefined ? undefined : (answers[key] ?? unasked[key]);
 
     if (answer === undefined) {
       throw new Error(`The core has no answer for "${command}" in this test`);

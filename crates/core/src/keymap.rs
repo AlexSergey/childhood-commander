@@ -1,14 +1,15 @@
 //! The default keymap as data: which key does what, before any module adds its own.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::ids::ActionId;
 use crate::mask_question::MaskMode;
 use crate::panel::CursorMove;
+use crate::user_command::UserCommandId;
 
 /// A modifier key, in the order macOS writes them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
 pub enum Modifier {
     /// The Control key.
@@ -19,6 +20,17 @@ pub enum Modifier {
     Shift,
     /// The Command key.
     Command,
+}
+
+impl Modifier {
+    fn symbol(self) -> char {
+        match self {
+            Self::Control => '⌃',
+            Self::Option => '⌥',
+            Self::Shift => '⇧',
+            Self::Command => '⌘',
+        }
+    }
 }
 
 /// Why a key chord was refused.
@@ -36,15 +48,31 @@ pub enum KeyChordError {
 }
 
 /// A key as `KeyboardEvent.key` names it (`ArrowDown`, `Enter`, `F2`, `a`) with its modifiers, sorted and unique.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+/// A stored or sent chord is read through `KeyChord::new`, so it is checked and its modifiers are sorted.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", try_from = "ChordParts")]
 pub struct KeyChord {
     key: String,
     modifiers: Vec<Modifier>,
 }
 
+#[derive(Deserialize)]
+struct ChordParts {
+    key: String,
+    modifiers: Vec<Modifier>,
+}
+
+impl TryFrom<ChordParts> for KeyChord {
+    type Error = KeyChordError;
+
+    fn try_from(parts: ChordParts) -> Result<Self, Self::Error> {
+        Self::new(&parts.key, &parts.modifiers)
+    }
+}
+
 impl KeyChord {
-    /// Checks the key, then sorts and deduplicates the modifiers.
+    /// Checks the key, then sorts and deduplicates the modifiers. A one-character key that is a letter is stored
+    /// lower-case (`N` is `n`).
     pub fn new(key: &str, modifiers: &[Modifier]) -> Result<Self, KeyChordError> {
         if key.is_empty() {
             return Err(KeyChordError::EmptyKey);
@@ -55,7 +83,12 @@ impl KeyChord {
         let mut modifiers = modifiers.to_vec();
         modifiers.sort();
         modifiers.dedup();
-        Ok(Self { key: key.to_owned(), modifiers })
+        let mut letters = key.chars();
+        let key = match (letters.next(), letters.next()) {
+            (Some(letter), None) if letter.is_alphabetic() => key.to_lowercase(),
+            _ => key.to_owned(),
+        };
+        Ok(Self { key, modifiers })
     }
 
     /// The key.
@@ -67,10 +100,37 @@ impl KeyChord {
     pub fn modifiers(&self) -> &[Modifier] {
         &self.modifiers
     }
+
+    /// Whether the chord has no modifier and is not a function key: it types into a field and is never a menu's key
+    /// equivalent.
+    pub fn is_plain(&self) -> bool {
+        self.modifiers.is_empty() && !self.is_function_key()
+    }
+
+    /// Whether the key is F1 to F20.
+    pub fn is_function_key(&self) -> bool {
+        let number = self.key.strip_prefix('F').filter(|digits| !digits.starts_with('0'));
+        number
+            .filter(|digits| digits.chars().all(|digit| digit.is_ascii_digit()))
+            .and_then(|digits| digits.parse::<u8>().ok())
+            .is_some_and(|number| (1..=20).contains(&number))
+    }
+
+    /// The chord as the UI's `keyLabel` writes it: the modifiers in the order of macOS, then the key, a
+    /// one-character key upper-cased (`⇧⌘N`, `⇧F6`, `Space`).
+    pub fn label(&self) -> String {
+        let mut label: String = self.modifiers.iter().map(|modifier| modifier.symbol()).collect();
+        if self.key.chars().count() == 1 {
+            label.push_str(&self.key.to_uppercase());
+        } else {
+            label.push_str(&self.key);
+        }
+        label
+    }
 }
 
 /// What a key does. The UI turns it into the matching command on the active panel.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum KeyCommand {
     /// Moves the cursor.
@@ -98,10 +158,29 @@ pub enum KeyCommand {
         /// Whether the matches are added or taken away.
         mode: MaskMode,
     },
+    /// Runs a user command on the active panel.
+    RunUserCommand {
+        /// The command to run.
+        command: UserCommandId,
+    },
+    /// The UI pops up the user menu at the active panel.
+    UserMenu,
+    /// The UI pops up the whole menu bar as one menu at the active panel (F9).
+    ShowMenu,
+    /// The UI asks for the context menu of the cursor's entry and pops it up.
+    ContextMenu,
+    /// The UI opens the command palette.
+    OpenPalette,
+    /// The UI opens the settings at the keys' section.
+    ShowKeys,
+    /// Shows or hides the button bar (the setting `commands.button-bar`).
+    ToggleButtonBar,
+    /// Asks whether to quit (F10); the system's Quit (⌘Q) does not ask.
+    Quit,
 }
 
 /// A key chord and what it does.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct KeyBinding {
     /// The keys.
@@ -159,6 +238,12 @@ mod tests {
         fn rejects_a_key_with_whitespace() {
             assert_eq!(KeyChord::new(" ", &[]), Err(KeyChordError::Whitespace { key: " ".to_owned() }));
             assert!(KeyChord::new("a b", &[Modifier::Shift]).is_err());
+        }
+
+        #[test]
+        fn a_chord_with_whitespace_does_not_deserialize() {
+            let result = serde_json::from_str::<KeyChord>(r#"{"key":"a b","modifiers":[]}"#);
+            assert!(result.is_err());
         }
 
         #[test]
@@ -275,6 +360,82 @@ mod tests {
         fn key_chord_serializes_with_lowercase_modifiers() {
             let chord = KeyChord::new("F2", &[Modifier::Shift]).unwrap();
             assert_eq!(serde_json::to_string(&chord).unwrap(), r#"{"key":"F2","modifiers":["shift"]}"#);
+        }
+
+        fn chord(key: &str, modifiers: &[Modifier]) -> KeyChord {
+            KeyChord::new(key, modifiers).unwrap()
+        }
+
+        #[test]
+        fn a_letter_key_is_stored_lower_case() {
+            assert_eq!(chord("N", &[Modifier::Shift, Modifier::Command]).key(), "n");
+            assert_eq!(chord("F5", &[]).key(), "F5");
+        }
+
+        #[test]
+        fn a_chord_deserializes_with_its_modifiers_sorted() {
+            let chord: KeyChord = serde_json::from_str(r#"{"key":"N","modifiers":["command","shift"]}"#).unwrap();
+            assert_eq!(chord.key(), "n");
+            assert_eq!(chord.modifiers(), &[Modifier::Shift, Modifier::Command]);
+        }
+
+        #[test]
+        fn every_command_round_trips_through_json() {
+            let action = ActionId::parse("demo.peek").unwrap();
+            let commands = [
+                KeyCommand::MoveCursor { to: CursorMove::Next },
+                KeyCommand::ToggleSelect,
+                KeyCommand::Open,
+                KeyCommand::SwitchPanel,
+                KeyCommand::OpenParent,
+                KeyCommand::OpenSettings,
+                KeyCommand::RunAction { action },
+                KeyCommand::SelectByMask { mode: MaskMode::Remove },
+                KeyCommand::RunUserCommand { command: UserCommandId::new(3) },
+                KeyCommand::UserMenu,
+                KeyCommand::ShowMenu,
+                KeyCommand::ContextMenu,
+                KeyCommand::OpenPalette,
+                KeyCommand::ShowKeys,
+                KeyCommand::ToggleButtonBar,
+                KeyCommand::Quit,
+            ];
+            for command in commands {
+                let json = serde_json::to_string(&command).unwrap();
+                assert_eq!(serde_json::from_str::<KeyCommand>(&json).unwrap(), command, "{json}");
+            }
+        }
+
+        #[test]
+        fn run_user_command_is_tagged_on_the_wire() {
+            let command = KeyCommand::RunUserCommand { command: UserCommandId::new(3) };
+            assert_eq!(serde_json::to_string(&command).unwrap(), r#"{"kind":"run-user-command","command":3}"#);
+            assert_eq!(serde_json::to_string(&KeyCommand::UserMenu).unwrap(), r#"{"kind":"user-menu"}"#);
+        }
+
+        #[test]
+        fn plain_and_function_keys() {
+            for key in ["a", "+", "Enter"] {
+                assert!(chord(key, &[]).is_plain(), "{key}");
+            }
+            assert!(!chord("F5", &[]).is_plain());
+            assert!(!chord("a", &[Modifier::Shift]).is_plain());
+            assert!(!chord("a", &[Modifier::Command]).is_plain());
+            for key in ["F1", "F5", "F20"] {
+                assert!(chord(key, &[]).is_function_key(), "{key}");
+            }
+            for key in ["F21", "F0", "Fn", "f5", "F", "F05", "a"] {
+                assert!(!chord(key, &[]).is_function_key(), "{key}");
+            }
+        }
+
+        #[test]
+        fn labels_follow_the_order_of_macos() {
+            assert_eq!(chord("N", &[Modifier::Command, Modifier::Shift]).label(), "⇧⌘N");
+            assert_eq!(chord("F6", &[Modifier::Shift]).label(), "⇧F6");
+            assert_eq!(chord("Space", &[]).label(), "Space");
+            let all = [Modifier::Command, Modifier::Shift, Modifier::Option, Modifier::Control];
+            assert_eq!(chord("k", &all).label(), "⌃⌥⇧⌘K");
         }
     }
 }

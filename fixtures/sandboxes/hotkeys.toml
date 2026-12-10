@@ -1,0 +1,207 @@
+feature = "hotkeys"
+
+[[case]]
+name = "in the Mac preset F7 does nothing"
+kind = "negative"
+[[case.dir]]
+path = "home/n1"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n1"
+[[case.step]]
+do = "setting"
+key = "hotkeys.preset"
+value = "mac"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "F7"
+[case.expect]
+
+[[case]]
+name = "binding F5 to New folder is refused and F5 still asks to copy"
+kind = "negative"
+[[case.file]]
+path = "home/n2/a.txt"
+text = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n2"
+[[case.step]]
+do = "bind"
+chord = { key = "F5", modifiers = [] }
+command = "file-operations.make-folder"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "F5"
+[[case.step]]
+do = "answer"
+answer = "cancel"
+[case.expect]
+
+[[case]]
+name = "F8 unbound then pressed trashes nothing"
+kind = "negative"
+[[case.file]]
+path = "home/n3/keep.txt"
+text = "keep"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n3"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "keep.txt"
+[[case.step]]
+do = "unbind"
+chord = { key = "F8", modifiers = [] }
+[[case.step]]
+do = "key"
+panel = "left"
+key = "F8"
+[case.expect]
+after = [{ path = "home/n3/keep.txt", text = "keep" }]
+
+[[case]]
+name = "a reserved chord is bound with its warning and changes nothing on disk"
+kind = "negative"
+[[case.dir]]
+path = "home/n4"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n4"
+[[case.step]]
+do = "bind"
+chord = { key = "Space", modifiers = ["command"] }
+command = "file-operations.make-folder"
+[case.expect]
+
+[[case]]
+name = "F7 then a name makes a folder"
+kind = "positive"
+[[case.dir]]
+path = "home/p1"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p1"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "F7"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "Reports" }
+[case.expect]
+after = [{ path = "home/p1/Reports", folder = true }]
+
+[[case]]
+name = "shift F6 renames"
+kind = "positive"
+[[case.file]]
+path = "home/p2/notes.txt"
+text = "notes"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p2"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "notes.txt"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "F6"
+modifiers = ["shift"]
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "memo.txt" }
+[case.expect]
+after = [{ path = "home/p2/notes.txt", absent = true }, { path = "home/p2/memo.txt", text = "notes" }]
+
+[[case]]
+name = "the Mac preset: shift command N makes a folder"
+kind = "positive"
+[[case.dir]]
+path = "home/p3"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p3"
+[[case.step]]
+do = "setting"
+key = "hotkeys.preset"
+value = "mac"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "n"
+modifiers = ["shift", "command"]
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "Reports" }
+[case.expect]
+after = [{ path = "home/p3/Reports", folder = true }]
+
+[[case]]
+name = "New folder bound to control command K makes a folder"
+kind = "positive"
+[[case.dir]]
+path = "home/p4"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p4"
+[[case.step]]
+do = "bind"
+chord = { key = "k", modifiers = ["control", "command"] }
+command = "file-operations.make-folder"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "k"
+modifiers = ["control", "command"]
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "Reports" }
+[case.expect]
+after = [{ path = "home/p4/Reports", folder = true }]
+
+[[case]]
+name = "reset brings F7 back"
+kind = "positive"
+[[case.dir]]
+path = "home/p5"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p5"
+[[case.step]]
+do = "unbind"
+chord = { key = "F7", modifiers = [] }
+[[case.step]]
+do = "reset-keys"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "F7"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "Reports" }
+[case.expect]
+after = [{ path = "home/p5/Reports", folder = true }]

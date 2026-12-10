@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use commander_core::is_feature_name;
+use commander_core::{KeyChord, Modifier, SettingValue, is_feature_name};
 use serde::{Deserialize, Serialize};
 
 use crate::case_checks;
@@ -127,6 +127,16 @@ pub struct LinkSpec {
     pub target: String,
 }
 
+/// A setting's value in words: the text, the toggle or the number as it is, a structured value as JSON.
+pub fn setting_words(value: &SettingValue) -> String {
+    match value {
+        SettingValue::Toggle(on) => on.to_string(),
+        SettingValue::Text(text) => text.clone(),
+        SettingValue::Number(number) => number.to_string(),
+        SettingValue::Structured(structured) => structured.value().to_string(),
+    }
+}
+
 /// One step of a case, run on the app.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "do", rename_all = "kebab-case", deny_unknown_fields)]
@@ -179,6 +189,66 @@ pub enum Step {
         /// The panel.
         panel: Side,
     },
+    /// Press a chord on `panel` (made active first): the runner looks it up in the snapshot's keymap and calls what
+    /// the UI would.
+    Key {
+        /// The panel.
+        panel: Side,
+        /// The key as `KeyboardEvent.key` names it.
+        key: String,
+        /// The modifiers held.
+        #[serde(default)]
+        modifiers: Vec<Modifier>,
+    },
+    /// Set a setting, as the settings screen does (`update_setting`).
+    Setting {
+        /// The setting's key.
+        key: String,
+        /// The new value.
+        value: SettingValue,
+    },
+    /// Bind a chord to a command in the key editor (`edit_keymap`, context `panels`).
+    Bind {
+        /// The chord.
+        chord: KeyChord,
+        /// A core command's id (`open`, `quit`, ...) or an action's id (`file-operations.make-folder`; one with a dot).
+        command: String,
+    },
+    /// Free a chord in the key editor.
+    Unbind {
+        /// The chord.
+        chord: KeyChord,
+    },
+    /// The key editor's "Reset to the layout": the user's changes are gone.
+    ResetKeys {},
+    /// Save a user command (`edit_user_commands`, a new one; a second save of a name changes that command).
+    SaveCommand {
+        /// The command's name.
+        name: String,
+        /// As given; `{sandbox}/` at its start stands for the sandbox's root.
+        program: String,
+        /// Each one argument: `{cursor-path}`, `{cursor-name}`, `{selected-paths}`, `{selected-list-file}`,
+        /// `{active-folder}`, `{other-folder}`, `{other-cursor-path}` and `{asked:<prompt>}` are placeholders; any
+        /// other text is a literal.
+        #[serde(default)]
+        args: Vec<String>,
+        /// `active-folder` (the default), `other-folder`, or a path (`{sandbox}/` as for `program`).
+        #[serde(default = "active_folder")]
+        folder: String,
+        /// `hidden` (the default) or `shown`; checked when the file is read.
+        #[serde(default = "hidden")]
+        output: String,
+        /// The user menu's submenu, if any.
+        #[serde(default)]
+        group: Option<String>,
+    },
+    /// Run the user command named `name` (`run_user_command`).
+    RunCommand {
+        /// The panel.
+        panel: Side,
+        /// The command's name.
+        name: String,
+    },
     /// Answer the shown question.
     Answer {
         /// An `AnswerKey`'s kebab name: `confirm`, `cancel`, `replace`, ...; checked when the file is read.
@@ -190,6 +260,14 @@ pub enum Step {
         #[serde(default)]
         values: BTreeMap<String, CaseValue>,
     },
+}
+
+fn active_folder() -> String {
+    "active-folder".to_owned()
+}
+
+fn hidden() -> String {
+    "hidden".to_owned()
 }
 
 /// The value of one field in an `answer` step.
@@ -377,6 +455,14 @@ pub enum CaseFileError {
         /// The answer.
         answer: String,
     },
+    /// A `save-command` step whose output is neither `hidden` nor `shown`.
+    #[error("`{case}`: `{output}` is not an output")]
+    BadOutput {
+        /// The case's name.
+        case: String,
+        /// The output.
+        output: String,
+    },
     /// An expectation that does not say exactly one thing.
     #[error("`{case}`: the expectation of `{path}` must say one thing")]
     ExpectationShape {
@@ -447,6 +533,27 @@ mod tests {
 
         fn refused(text: &str) -> CaseFileError {
             CaseFile::parse("demo", text).unwrap_err()
+        }
+
+        #[test]
+        fn a_key_step_with_an_unknown_modifier_is_refused() {
+            let step = "[[case.step]]\ndo = \"key\"\npanel = \"left\"\nkey = \"F6\"\nmodifiers = [\"hyper\"]\n";
+            let error = refused(&one_case(step));
+            assert!(matches!(&error, CaseFileError::Parse { message, .. } if message.contains("hyper")), "{error}");
+        }
+
+        #[test]
+        fn rejects_an_unknown_output() {
+            let body = "[[case.step]]\ndo = \"save-command\"\nname = \"a\"\nprogram = \"/x\"\noutput = \"loud\"\n";
+            let error = refused(&one_case(body));
+            assert!(matches!(&error, CaseFileError::BadOutput { case, output } if case == "one" && output == "loud"));
+        }
+
+        #[test]
+        fn rejects_an_unknown_field_of_save_command() {
+            let body = "[[case.step]]\ndo = \"save-command\"\nname = \"a\"\nprogram = \"/x\"\nshell = true\n";
+            let error = refused(&one_case(body));
+            assert!(matches!(&error, CaseFileError::Parse { message, .. } if message.contains("shell")), "{error}");
         }
 
         #[test]
@@ -677,6 +784,19 @@ mod tests {
         }
 
         #[test]
+        fn rejects_a_reset_keys_step_with_a_panel() {
+            let body = "[[case.step]]\ndo = \"reset-keys\"\npanel = \"left\"\n";
+            assert!(matches!(refused(&one_case(body)), CaseFileError::Parse { .. }));
+        }
+
+        #[test]
+        fn rejects_a_bind_step_without_its_command() {
+            let body = "[[case.step]]\ndo = \"bind\"\nchord = { key = \"F5\", modifiers = [] }\n";
+            let error = refused(&one_case(body));
+            assert!(matches!(&error, CaseFileError::Parse { message, .. } if message.contains("command")), "{error}");
+        }
+
+        #[test]
         fn rejects_an_unknown_answer() {
             let body = "[[case.step]]\ndo = \"answer\"\nanswer = \"maybe\"\n";
             assert!(
@@ -708,11 +828,65 @@ mod tests {
         use super::super::*;
         use commander_testing::{FixtureTree, Node};
 
+        const KEY_AND_SETTING: &str = r#"
+feature = "demo"
+
+[[case]]
+name = "one"
+kind = "positive"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "F6"
+modifiers = ["shift", "command"]
+[[case.step]]
+do = "key"
+panel = "right"
+key = "Tab"
+[[case.step]]
+do = "setting"
+key = "hotkeys.preset"
+value = "mac"
+[[case.step]]
+do = "setting"
+key = "demo.flag"
+value = true
+[case.expect]
+"#;
+
+        #[test]
+        fn a_key_step_reads_its_modifiers() {
+            let case_file = CaseFile::parse("demo", KEY_AND_SETTING).unwrap();
+            assert_eq!(
+                case_file.cases[0].steps[..2],
+                [
+                    Step::Key {
+                        panel: Side::Left,
+                        key: "F6".to_owned(),
+                        modifiers: vec![Modifier::Shift, Modifier::Command]
+                    },
+                    Step::Key { panel: Side::Right, key: "Tab".to_owned(), modifiers: Vec::new() },
+                ]
+            );
+        }
+
+        #[test]
+        fn a_setting_step_reads_its_value() {
+            let case_file = CaseFile::parse("demo", KEY_AND_SETTING).unwrap();
+            assert_eq!(
+                case_file.cases[0].steps[2..],
+                [
+                    Step::Setting { key: "hotkeys.preset".to_owned(), value: SettingValue::Text("mac".to_owned()) },
+                    Step::Setting { key: "demo.flag".to_owned(), value: SettingValue::Toggle(true) },
+                ]
+            );
+        }
+
         #[test]
         fn every_case_file_of_the_repository_is_valid() {
             let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sandboxes");
             let features = CaseFile::features(&folder).unwrap();
-            assert_eq!(features, ["demo", "file-operations", "panels", "select-by-mask"]);
+            assert_eq!(features, ["commands", "demo", "file-operations", "hotkeys", "panels", "select-by-mask"]);
             for feature in &features {
                 CaseFile::read(&folder, feature).unwrap();
             }
@@ -942,6 +1116,42 @@ values = { name = "albums", open = true }
             );
         }
 
+        const KEY_EDITOR_STEPS: &str = r#"
+[[case.step]]
+do = "bind"
+chord = { key = "k", modifiers = ["control", "command"] }
+command = "file-operations.make-folder"
+[[case.step]]
+do = "unbind"
+chord = { key = "F8", modifiers = [] }
+[[case.step]]
+do = "reset-keys"
+"#;
+
+        fn key_editor_steps() -> Vec<Step> {
+            let text = format!(
+                "feature = \"demo\"\n[[case]]\nname = \"a\"\nkind = \"positive\"\n{KEY_EDITOR_STEPS}[case.expect]\n"
+            );
+            CaseFile::parse("demo", &text).unwrap().cases[0].steps.clone()
+        }
+
+        #[test]
+        fn a_bind_step_reads_its_chord_and_command() {
+            let chord = KeyChord::new("k", &[Modifier::Control, Modifier::Command]).unwrap();
+            let expected = Step::Bind { chord, command: "file-operations.make-folder".to_owned() };
+            assert_eq!(key_editor_steps()[0], expected);
+        }
+
+        #[test]
+        fn an_unbind_step_reads_its_chord() {
+            assert_eq!(key_editor_steps()[1], Step::Unbind { chord: KeyChord::new("F8", &[]).unwrap() });
+        }
+
+        #[test]
+        fn a_reset_keys_step_has_no_field() {
+            assert_eq!(key_editor_steps()[2], Step::ResetKeys {});
+        }
+
         #[test]
         fn reads_the_mask_steps() {
             let body = "[[case.step]]\ndo = \"select-by-mask\"\npanel = \"left\"\n\
@@ -950,6 +1160,34 @@ values = { name = "albums", open = true }
                 format!("feature = \"demo\"\n[[case]]\nname = \"a\"\nkind = \"positive\"\n{body}[case.expect]\n");
             let steps = CaseFile::parse("demo", &text).unwrap().cases[0].steps.clone();
             assert_eq!(steps, [Step::SelectByMask { panel: Side::Left }, Step::UnselectByMask { panel: Side::Right }]);
+        }
+
+        fn steps_of(body: &str) -> Vec<Step> {
+            let text =
+                format!("feature = \"demo\"\n[[case]]\nname = \"a\"\nkind = \"positive\"\n{body}[case.expect]\n");
+            CaseFile::parse("demo", &text).unwrap().cases[0].steps.clone()
+        }
+
+        #[test]
+        fn reads_save_command_with_its_defaults() {
+            let steps = steps_of(
+                "[[case.step]]\ndo = \"save-command\"\nname = \"Write\"\nprogram = \"{sandbox}/home/c1/bin/w.sh\"\n",
+            );
+            let expected = Step::SaveCommand {
+                name: "Write".to_owned(),
+                program: "{sandbox}/home/c1/bin/w.sh".to_owned(),
+                args: Vec::new(),
+                folder: "active-folder".to_owned(),
+                output: "hidden".to_owned(),
+                group: None,
+            };
+            assert_eq!(steps, [expected]);
+        }
+
+        #[test]
+        fn reads_run_command() {
+            let steps = steps_of("[[case.step]]\ndo = \"run-command\"\npanel = \"left\"\nname = \"Write\"\n");
+            assert_eq!(steps, [Step::RunCommand { panel: Side::Left, name: "Write".to_owned() }]);
         }
 
         #[test]

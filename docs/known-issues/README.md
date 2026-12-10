@@ -38,6 +38,7 @@ moves to the table of fixed issues below. Links to it are updated in the same ch
 | [After `⌘,` and `Escape` the focus goes to the page, not the panel](./ui-focus-after-settings-goes-to-body.md) | ui | open | the panels hold no focusable list; the keys work at once |
 | [A click on an action bar button leaves no focus to give back in WebKit](./ui-action-bar-click-gives-no-focus.md) | ui | open | WebKit does not focus a clicked button; a dialog gives the focus to the body |
 | [Two incoming names that differ only in Unicode normalisation are not found as a case clash](./core-case-clash-without-normalisation.md) | core | open | `case_clashes` lowercases without NFC/NFD; the exclusive rename fails the second item, never replaces |
+| [The sandbox's program guard and the program's start leave a window](./operations-program-guard-race.md) | operations | parked | `std::process` reopens the checked paths; closing it needs `fexecve` in `ffi`, for a debug-only guard |
 | [A walk goes on into a volume mounted inside a folder](./operations-walk-crosses-mount-points.md) | operations | parked | the walk does not compare devices; a delete or a move of the folder reaches the mounted volume's files |
 | [A change of case may replace an item put at the new name in the instant before the rename](./operations-rename-case-race.md) | operations | parked | `rename_case` checks the identity, then `renameat`; needs a case-sensitive volume, a hard link and a race |
 | [On the real disk, paths under `/tmp`, `/var` and `/etc` are refused](./operations-real-disk-refuses-system-links.md) | operations | parked | the reach walks from `/` and those are links into `/private`; safe, release builds only |
@@ -48,3 +49,4 @@ moves to the table of fixed issues below. Links to it are updated in the same ch
 | Issue    | Part | Fixed by |
 | -------- | ---- | -------- |
 | [A name that is not valid UTF-8 gets a lossy name and a wrong path](./fixed/system-non-utf8-names.md) | system | [plan 005, step 01/02](../plans/005-first-operations/01-contracts/02-exact-names.md) |
+| [A stored list that fails its check is lost on any other settings write](./fixed/engine-bad-structured-list-lost-on-save.md) | engine | [plan 021, final review](../plans/021-commands/00-design.md) |

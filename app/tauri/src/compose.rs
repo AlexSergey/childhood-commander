@@ -4,14 +4,15 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use commander_core::{BuildMode, Clock, DescriptorError, ModuleId, Operations, Volumes};
+use commander_core::{BuildMode, Clock, DescriptorError, KeyboardSettings, ModuleId, Operations, Programs, Volumes};
 use commander_engine::{Engine, EngineConfig, EngineError, Ports, Registry, RegistryError};
+use commander_macos::MacKeyboard;
 use commander_operations::{
-    DiskCopier, DiskPorts, DryRun, Executor, GuardedOperations, JsonlRunLog, Reach, RunId, RunLogError, SandboxError,
-    SandboxRoot,
+    DiskCopier, DiskPorts, DryRun, Executor, GuardedOperations, GuardedPrograms, JsonlRunLog, Reach, RunId,
+    RunLogError, SandboxError, SandboxRoot,
 };
-use commander_store::{DataFolder, DataFolderError, FileSettingsStore};
-use commander_system::{LocalVolumes, LocalZones, SystemClock, SystemProbe, VolumeProbe};
+use commander_store::{DataFolder, DataFolderError, FileSelectionList, FileSettingsStore};
+use commander_system::{LocalVolumes, LocalZones, SystemClock, SystemProbe, SystemPrograms, VolumeProbe};
 
 use crate::compose::trash::trash_for;
 use crate::mode::Choice;
@@ -61,7 +62,8 @@ pub struct Paths {
     pub startup_root: PathBuf,
 }
 
-/// The system's answers a test replaces: the volumes' probe, the clock and the volumes.
+/// The system's answers a test replaces: the volumes' probe, the clock, the volumes, the keyboard's preferences and the
+/// user's programs.
 pub struct Host {
     /// Tells a volume's name, capacity and kind.
     pub probe: Arc<dyn VolumeProbe>,
@@ -69,6 +71,10 @@ pub struct Host {
     pub clock: Arc<dyn Clock>,
     /// Tells a volume's device, file system, limits and free space.
     pub volumes: Arc<dyn Volumes>,
+    /// Tells whether F1 to F12 reach the app.
+    pub keyboard: Arc<dyn KeyboardSettings>,
+    /// Runs the user's programs: `SystemPrograms` in the app, a fake in the shell's tests.
+    pub programs: Arc<dyn Programs>,
 }
 
 impl fmt::Debug for Host {
@@ -78,9 +84,15 @@ impl fmt::Debug for Host {
 }
 
 impl Host {
-    /// The real system: `SystemProbe`, `SystemClock` and `LocalVolumes`.
+    /// The real system: `SystemProbe`, `SystemClock`, `LocalVolumes`, `MacKeyboard` and `SystemPrograms`.
     pub fn system() -> Host {
-        Host { probe: Arc::new(SystemProbe), clock: Arc::new(SystemClock), volumes: Arc::new(LocalVolumes) }
+        Host {
+            probe: Arc::new(SystemProbe),
+            clock: Arc::new(SystemClock),
+            volumes: Arc::new(LocalVolumes),
+            keyboard: Arc::new(MacKeyboard),
+            programs: Arc::new(SystemPrograms),
+        }
     }
 }
 
@@ -118,12 +130,15 @@ impl fmt::Debug for Composition {
     }
 }
 
-/// The engine over `paths` and `host`: the registry (`file-operations`, and the demo module in a debug build only),
+/// The engine over `paths` and `host`: the registry (`hotkeys`, `file-operations`, `commands`, and the demo module in a
+/// debug build only),
 /// `LocalZones` over `paths.volumes` and `paths.startup_root` with `host.probe`, `host.clock`, the settings file in
 /// the data folder, and `GuardedOperations` with the reach made from `mode` in front of the `Executor` on the same
 /// reach as the operations port; the executor's ports are the Trash of `mode` (`trash_for`), `DiskCopier` and
-/// `host.volumes`. A volumes folder that cannot be watched is told on stderr: the zones are listed, without live
-/// updates. The composition's build names `mode`: a sandbox by its canonical folder.
+/// `host.volumes`. The programs' port is `GuardedPrograms` with the same reach in front of `host.programs`, and the
+/// selection's list file is `FileSelectionList` in the data folder. A volumes folder that cannot be watched is told on
+/// stderr: the zones are listed, without live updates. The composition's build names `mode`: a sandbox by its canonical
+/// folder.
 pub fn compose(paths: Paths, host: Host, mode: Mode) -> Result<Composition, ComposeError> {
     let trash = trash_for(&mode, &host.volumes);
     let (reach, build) = match mode {
@@ -137,13 +152,18 @@ pub fn compose(paths: Paths, host: Host, mode: Mode) -> Result<Composition, Comp
     };
     let ports = DiskPorts { trash, copier: Arc::new(DiskCopier), volumes: Arc::clone(&host.volumes) };
     let executor: Arc<dyn Operations> = Arc::new(Executor::new(reach.clone(), ports));
+    let programs: Arc<dyn Programs> = Arc::new(GuardedPrograms::new(reach.clone(), host.programs));
     let operations: Arc<dyn Operations> = Arc::new(GuardedOperations::new(reach, executor));
     let zones = Arc::new(LocalZones::new(paths.volumes, paths.startup_root, host.probe));
+    let selection_list = Arc::new(FileSelectionList::new(paths.data_folder.clone()));
     let ports = Ports {
         zones: Arc::clone(&zones) as _,
         clock: host.clock,
         operations: Arc::clone(&operations),
         settings: Arc::new(FileSettingsStore::new(paths.data_folder)),
+        programs,
+        selection_list,
+        keyboard: host.keyboard,
     };
     let engine = Engine::new(registry()?, ports, EngineConfig { home: paths.home })?;
     if !zones.live() {
@@ -152,8 +172,8 @@ pub fn compose(paths: Paths, host: Host, mode: Mode) -> Result<Composition, Comp
     Ok(Composition { engine, operations, build })
 }
 
-/// The ids of the modules this build's registry registers, in order: `file-operations` in every build, then `demo` in
-/// a debug build.
+/// The ids of the modules this build's registry registers, in order: `hotkeys`, `file-operations` and `commands` in
+/// every build, then `demo` in a debug build.
 pub fn module_ids() -> Result<Vec<ModuleId>, ComposeError> {
     Ok(registry()?.modules().map(|module| module.descriptor().id().clone()).collect())
 }
@@ -230,19 +250,24 @@ fn tell_log_stopped(error: &RunLogError) {
 
 fn registry() -> Result<Registry, ComposeError> {
     let mut registry = Registry::new()?;
+    registry.register(Box::new(commander_module_hotkeys::HotkeysModule::new()?))?;
     registry.register(Box::new(commander_module_file_operations::FileOperationsModule::new()?))?;
+    registry.register(Box::new(commander_module_commands::CommandsModule::new()?))?;
     #[cfg(debug_assertions)]
     registry.register(Box::new(commander_module_demo::DemoModule::new()?))?;
     Ok(registry)
 }
 
-/// The tests' host: `SystemProbe` (the app's tests assert no zone) and `FakeClock::at(1_700_000_000)`.
+/// The tests' host: `SystemProbe` (the app's tests assert no zone), `FakeClock::at(1_700_000_000)`, the function
+/// keys `Standard` and `FakePrograms`.
 #[cfg(test)]
 pub(crate) fn test_host() -> Host {
     Host {
         probe: Arc::new(SystemProbe),
         clock: Arc::new(commander_testing::FakeClock::at(1_700_000_000)),
         volumes: Arc::new(LocalVolumes),
+        keyboard: Arc::new(commander_testing::FixedKeyboard::new(commander_core::FunctionKeys::Standard)),
+        programs: Arc::new(commander_testing::FakePrograms::new()),
     }
 }
 

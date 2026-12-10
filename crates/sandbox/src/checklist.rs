@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::case_file::{Case, CaseFile, CaseKind, CaseValue, Expected, Side, Step, VolumeSpec};
+use commander_core::KeyChord;
+
+use crate::case_file::{Case, CaseFile, CaseKind, CaseValue, Expected, Side, Step, VolumeSpec, setting_words};
 
 /// The checklist of a run by hand: `EXPECTED.md`.
 pub fn checklist(case_file: &CaseFile) -> String {
@@ -117,6 +119,25 @@ fn step_line(step: &Step) -> String {
         Step::Run { panel, action } => format!("In the {} panel, run `{action}`.", side(*panel)),
         Step::SelectByMask { panel } => format!("In the {} panel, press `+` (select by mask).", side(*panel)),
         Step::UnselectByMask { panel } => format!("In the {} panel, press `-` (unselect by mask).", side(*panel)),
+        Step::Key { panel, key, modifiers } => {
+            let chord = KeyChord::new(key, modifiers).map_or_else(|_| key.clone(), |chord| chord.label());
+            format!("In the {} panel, press `{chord}`.", side(*panel))
+        }
+        Step::Setting { key, value } => {
+            format!("Open the settings (⌘,) and set `{key}` to `{}`.", setting_words(value))
+        }
+        Step::Bind { chord, command } => {
+            format!("Open the settings (⌘,), choose “Keys” and add `{}` to `{command}`.", chord.label())
+        }
+        Step::Unbind { chord } => format!("Open the settings (⌘,), choose “Keys” and remove `{}`.", chord.label()),
+        Step::ResetKeys {} => "Open the settings (⌘,), choose “Keys” and press “Reset to the layout”.".to_owned(),
+        Step::SaveCommand { name, program, args, .. } => {
+            let with = if args.is_empty() { String::new() } else { format!(" with `{}`", args.join(" ")) };
+            format!("Open the settings (⌘,), choose “Commands” and add the command `{name}` running `{program}`{with}.")
+        }
+        Step::RunCommand { panel, name } => {
+            format!("In the {} panel, run your command `{name}` (F2, then choose it).", side(*panel))
+        }
         Step::Answer { answer, for_all, values } => answer_line(answer, *for_all, values),
     }
 }
@@ -274,6 +295,37 @@ size = 2048
         }
 
         #[test]
+        fn a_key_step_names_its_chord() {
+            let text = checklist(&one_case(
+                "positive",
+                "[[case.step]]\ndo = \"key\"\npanel = \"left\"\nkey = \"F6\"\nmodifiers = [\"shift\"]\n",
+            ));
+            assert!(text.contains("  - In the left panel, press `⇧F6`.\n"), "{text}");
+        }
+
+        #[test]
+        fn a_setting_step_names_its_key_and_value() {
+            let text = checklist(&one_case(
+                "positive",
+                "[[case.step]]\ndo = \"setting\"\nkey = \"hotkeys.preset\"\nvalue = \"mac\"\n",
+            ));
+            assert!(text.contains("  - Open the settings (⌘,) and set `hotkeys.preset` to `mac`.\n"), "{text}");
+        }
+
+        #[test]
+        fn bind_unbind_and_reset_keys_say_where_to_press() {
+            let body = "[[case.step]]\ndo = \"bind\"\nchord = { key = \"F5\", modifiers = [] }\n\
+                        command = \"file-operations.make-folder\"\n\
+                        [[case.step]]\ndo = \"unbind\"\nchord = { key = \"F8\", modifiers = [] }\n\
+                        [[case.step]]\ndo = \"reset-keys\"\n";
+            let text = checklist(&one_case("positive", body));
+            let keys = "Open the settings (⌘,), choose “Keys” and";
+            assert!(text.contains(&format!("  - {keys} add `F5` to `file-operations.make-folder`.\n")), "{text}");
+            assert!(text.contains(&format!("  - {keys} remove `F8`.\n")), "{text}");
+            assert!(text.contains(&format!("  - {keys} press “Reset to the layout”.\n")), "{text}");
+        }
+
+        #[test]
         fn lists_negatives_first_with_steps_and_expectations() {
             let expected = "# Sandbox: demo
 
@@ -377,6 +429,19 @@ absent = true
                 "  - `home/d` is a folder.",
                 "  - `home/l` is a link to `t`.",
                 "  - `home/g` is gone.",
+            ] {
+                assert!(text.lines().any(|found| found == line), "{line}\n{text}");
+            }
+        }
+
+        #[test]
+        fn save_command_and_run_command_say_where_to_go() {
+            let steps = "[[case.step]]\ndo = \"save-command\"\nname = \"Write\"\nprogram = \"/x/w.sh\"\nargs = [\"{cursor-name}\", \"-n\"]\n\
+                         [[case.step]]\ndo = \"run-command\"\npanel = \"left\"\nname = \"Write\"\n";
+            let text = checklist(&one_case("positive", steps));
+            for line in [
+                "  - Open the settings (⌘,), choose “Commands” and add the command `Write` running `/x/w.sh` with `{cursor-name} -n`.",
+                "  - In the left panel, run your command `Write` (F2, then choose it).",
             ] {
                 assert!(text.lines().any(|found| found == line), "{line}\n{text}");
             }

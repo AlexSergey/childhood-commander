@@ -12,29 +12,28 @@ use std::sync::mpsc::Receiver;
 
 use commander_app::{Host, Mode, Paths, compose};
 use commander_core::{
-    ActionId, ActionView, AnswerKey, ByteSize, CaseRule, CommandError, CursorMove, DestinationLimits, EntryId,
-    EntryKind, EntryView, Event, KeyBinding, ListingState, MaskMode, OperationKind, OperationOutcome, PanelId,
-    PanelView, Phase, QuestionView, Refusal, Timestamp, VolumeFacts, Volumes,
+    ActionId, ActionView, AnswerKey, Arg, ByteSize, CaseRule, CommandError, CursorMove, DestinationLimits, Dictionary,
+    EntryId, EntryKind, EntryView, Event, FolderArg, FunctionKeys, KeyBinding, KeyChord, KeyCommand, KeyContext,
+    KeymapEdit, ListingState, MaskMode, Modifier, OperationKind, OperationOutcome, Output, PanelId, PanelView, Phase,
+    Placeholder, QuestionView, Refusal, SettingUpdate, Text, TextArg, Timestamp, UserCommandDraft, UserCommandsEdit,
+    VolumeFacts, Volumes, core_commands,
 };
 use commander_engine::Engine;
 use commander_macos::{is_locked, set_flags};
 use commander_operations::SandboxRoot;
-use commander_sandbox::{Case, CaseFile, CaseKind, Expected, Side, Step, generate};
+use commander_sandbox::{Case, CaseFile, CaseKind, Expected, Side, Step, generate, setting_words};
 use commander_store::DataFolder;
-use commander_system::LocalVolumes;
-use commander_testing::{FakeClock, FakeVolumes, FixtureTree, Node, TreeSnapshot};
+use commander_system::{LocalVolumes, SystemPrograms};
+use commander_testing::{FakeClock, FakeVolumes, FixedKeyboard, FixtureTree, Node, TreeSnapshot};
 use serde::Serialize;
 
 use crate::answer::{answer_words, key, masked, secrets, typed};
-use crate::lines::{Names, event_line, remember, text_line};
+use crate::lines::{Names, SANDBOX_PATH, event_line, remember, text_line};
 use crate::probe::Probe;
 use crate::support::{GUARD, settle};
 
 /// The sandbox's "now", the generator's and the clock's.
 pub(crate) const NOW: u64 = 1_700_000_000;
-
-/// What stands for the sandbox's own path in the JSON: a destination field holds an absolute path.
-const SANDBOX_PATH: &str = "/sandbox";
 
 /// The mode a folder of the case file is given back before the temporary folder is removed.
 const RESTORED_MODE: u32 = 0o700;
@@ -338,6 +337,8 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
 
     let root = SandboxRoot::open(&folder).map_err(|error| error.to_string())?;
     let sandbox = root.path().to_path_buf();
+    // A setting a case writes lands in the data folder: it is not a change of the tree.
+    let data = root.data_folder().strip_prefix(&sandbox).map_err(|error| error.to_string())?.to_path_buf();
     let no_volumes = tree.root().join("no-volumes");
     let paths = Paths {
         data_folder: DataFolder::open(root.data_folder()).map_err(|error| error.to_string())?,
@@ -349,6 +350,8 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
         probe: Arc::new(Probe::new(no_volumes)),
         clock: Arc::new(FakeClock::at(NOW)),
         volumes: volumes_of(case, &sandbox)?,
+        keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
+        programs: Arc::new(SystemPrograms),
     };
     let composition = compose(paths, host, Mode::Sandbox { root }).map_err(|error| error.to_string())?;
     let engine = &composition.engine;
@@ -369,6 +372,7 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
         ended: None,
         acted: false,
         masking: false,
+        programming: false,
     };
     remember(&mut player.names, &snapshot.left);
     remember(&mut player.names, &snapshot.right);
@@ -376,15 +380,16 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
     player.keep_folder(&snapshot.right);
 
     let outside = tree.root().join("outside");
-    let before = TreeSnapshot::take(&sandbox).map_err(|error| error.to_string())?;
+    let before = TreeSnapshot::take(&sandbox).map_err(|error| error.to_string())?.without(&data);
     let canary = TreeSnapshot::take(&outside).map_err(|error| error.to_string())?;
 
     let mut ui_steps = Vec::new();
     let mut kept_secret = Vec::new();
     for (index, step) in case.steps.iter().enumerate() {
         let number = index + 1;
-        let question = player.shown_question()?;
-        player.lines.push(format!("  step {number} {}", step_words(step, question.as_ref())));
+        let shown = engine.snapshot().map_err(|error| error.to_string())?;
+        let question = shown.question;
+        player.lines.push(format!("  step {number} {}", step_words(step, question.as_ref(), &shown.keymap)));
         player.step_events.clear();
         player.refusal = None;
         player.listed.clear();
@@ -398,10 +403,12 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
     let serialized = serde_json::to_string(&ui_steps)
         .map_err(|error| error.to_string())?
         .replace(&*sandbox.to_string_lossy(), SANDBOX_PATH);
-    if [tree.root(), sandbox.as_path()].iter().any(|path| serialized.contains(&*path.to_string_lossy())) {
+    let report = player.lines.join("\n");
+    let holds =
+        |path: &Path| serialized.contains(&*path.to_string_lossy()) || report.contains(&*path.to_string_lossy());
+    if [tree.root(), sandbox.as_path()].iter().any(|path| holds(path)) {
         return Err("a golden would hold a path of this machine".to_owned());
     }
-    let report = player.lines.join("\n");
     if kept_secret.iter().any(|secret| serialized.contains(secret) || report.contains(secret)) {
         return Err("a golden would hold a secret".to_owned());
     }
@@ -416,7 +423,7 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
     };
 
     let mut lines = player.lines;
-    let after = TreeSnapshot::take(&sandbox).map_err(|error| error.to_string())?;
+    let after = TreeSnapshot::take(&sandbox).map_err(|error| error.to_string())?.without(&data);
     let judged = judge(case.kind, &before.diff(&after))?;
     lines.push(format!("  {judged}"));
     for expected in &case.expect.after {
@@ -429,8 +436,9 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
     Ok((lines, ui_case))
 }
 
-/// A step as its report line writes it: `open left photos`, `select left a, b`, `run left demo.peek`.
-fn step_words(step: &Step, question: Option<&QuestionView>) -> String {
+/// A step as its report line writes it: `open left photos`, `select left a, b`, `run left demo.peek`, `key left ⇧F6`
+/// (then ` unbound` or ` ui-only`), `setting hotkeys.preset mac`, `save-command <name>`, `run-command left <name>`.
+fn step_words(step: &Step, question: Option<&QuestionView>, keymap: &[KeyBinding]) -> String {
     match step {
         Step::Open { panel, name } => format!("open {} {name}", side_word(*panel)),
         Step::Parent { panel } => format!("parent {}", side_word(*panel)),
@@ -440,8 +448,51 @@ fn step_words(step: &Step, question: Option<&QuestionView>) -> String {
         Step::Run { panel, action } => format!("run {} {action}", side_word(*panel)),
         Step::SelectByMask { panel } => format!("select-by-mask {}", side_word(*panel)),
         Step::UnselectByMask { panel } => format!("unselect-by-mask {}", side_word(*panel)),
+        Step::Key { panel, key, modifiers } => key_words(*panel, key, modifiers, keymap),
+        Step::Setting { key, value } => format!("setting {key} {}", setting_words(value)),
+        Step::Bind { chord, command } => format!("bind {} {command}", chord.label()),
+        Step::Unbind { chord } => format!("unbind {}", chord.label()),
+        Step::ResetKeys {} => "reset-keys".to_owned(),
+        Step::SaveCommand { name, .. } => format!("save-command {name}"),
+        Step::RunCommand { panel, name } => format!("run-command {} {name}", side_word(*panel)),
         Step::Answer { answer, for_all, values } => answer_words(answer, *for_all, values, question),
     }
+}
+
+fn key_words(panel: Side, key: &str, modifiers: &[Modifier], keymap: &[KeyBinding]) -> String {
+    let Ok(chord) = KeyChord::new(key, modifiers) else { return format!("key {} {key}", side_word(panel)) };
+    let mut words = format!("key {} {}", side_word(panel), chord.label());
+    match keymap.iter().find(|binding| binding.chord == chord) {
+        None => words.push_str(" unbound"),
+        Some(binding) if core_call(&binding.command).is_none() => words.push_str(" ui-only"),
+        Some(_) => {}
+    }
+    words
+}
+
+/// What the runner calls on the core for a key's command, as the UI would.
+enum CoreCall<'a> {
+    MoveCursor(&'a CursorMove),
+    Open,
+    OpenParent,
+    SwitchPanel,
+    ToggleSelect,
+    SelectByMask(MaskMode),
+    RunAction(&'a ActionId),
+}
+
+/// The core call of a key's command; `None` for a command that is the UI's own, for which the runner calls nothing.
+fn core_call(command: &KeyCommand) -> Option<CoreCall<'_>> {
+    Some(match command {
+        KeyCommand::MoveCursor { to } => CoreCall::MoveCursor(to),
+        KeyCommand::Open => CoreCall::Open,
+        KeyCommand::OpenParent => CoreCall::OpenParent,
+        KeyCommand::SwitchPanel => CoreCall::SwitchPanel,
+        KeyCommand::ToggleSelect => CoreCall::ToggleSelect,
+        KeyCommand::SelectByMask { mode } => CoreCall::SelectByMask(*mode),
+        KeyCommand::RunAction { action } => CoreCall::RunAction(action),
+        _ => return None,
+    })
 }
 
 /// The panel a step is about; an answer is about the question, not a panel.
@@ -453,9 +504,16 @@ fn step_side(step: &Step) -> Option<Side> {
         | Step::Select { panel, .. }
         | Step::Activate { panel }
         | Step::Run { panel, .. }
+        | Step::Key { panel, .. }
         | Step::SelectByMask { panel }
-        | Step::UnselectByMask { panel } => Some(*panel),
-        Step::Answer { .. } => None,
+        | Step::UnselectByMask { panel }
+        | Step::RunCommand { panel, .. } => Some(*panel),
+        Step::Setting { .. }
+        | Step::Bind { .. }
+        | Step::Unbind { .. }
+        | Step::ResetKeys {}
+        | Step::SaveCommand { .. }
+        | Step::Answer { .. } => None,
     }
 }
 
@@ -486,6 +544,8 @@ enum End {
     Answered { cancel: bool },
     /// The panel's own `active-panel-changed`.
     Activated { panel: PanelId },
+    /// A user command's run: a question (the next step answers it) or, with none, both panels listed again.
+    Program,
     /// An operation's end: its `operation-finished`, then a `Ready` `panel-changed` of each panel whose folder the
     /// operation touched (read from the snapshot taken when the operation started), when it changed anything.
     Operation,
@@ -521,6 +581,7 @@ impl End {
                 matches!(event, Event::ActivePanelChanged { panel: activated } if activated == panel)
             }
             End::Operation => matches!(event, Event::OperationFinished { .. }),
+            End::Program => matches!(event, Event::QuestionAsked { .. }),
         }
     }
 }
@@ -551,6 +612,8 @@ struct Player<'a> {
     acted: bool,
     /// The mask dialog is shown: its answer ends when its command returns, and a refused answer keeps the dialog.
     masking: bool,
+    /// A user command's run is asking or running: an answer to its question ends in the next question or the run's end.
+    programming: bool,
 }
 
 impl Player<'_> {
@@ -558,17 +621,10 @@ impl Player<'_> {
         match step {
             Step::Open { panel, name } => {
                 let panel = panel_of(*panel);
-                let (entry, from) = (self.entry(panel, name)?, self.folder(panel)?);
-                let result = self.engine.open_entry(panel, entry);
-                self.finish(result, &End::Listed { panel, from })
+                let entry = self.entry(panel, name)?;
+                self.open(panel, entry)
             }
-            Step::Parent { panel } => {
-                let panel = panel_of(*panel);
-                let from = self.folder(panel)?;
-                let end = if from.is_empty() { End::Nothing } else { End::Listed { panel, from } };
-                let result = self.engine.open_parent(panel);
-                self.finish(result, &end)
-            }
+            Step::Parent { panel } => self.open_parent(panel_of(*panel)),
             Step::Cursor { panel, name } => {
                 let panel = panel_of(*panel);
                 let entry = self.entry(panel, name)?;
@@ -579,8 +635,7 @@ impl Player<'_> {
                 let panel = panel_of(*panel);
                 for name in names {
                     let entry = self.entry(panel, name)?;
-                    let result = self.engine.toggle_select(panel, entry);
-                    self.finish(result, &End::Nothing)?;
+                    self.toggle(panel, entry)?;
                 }
                 Ok(())
             }
@@ -591,12 +646,40 @@ impl Player<'_> {
             }
             Step::Run { panel, action } => {
                 let id = ActionId::parse(action).map_err(|error| format!("`{action}` is not an action: {error}"))?;
-                self.acting = Some(panel_of(*panel));
-                let result = self.engine.run_action(&id, panel_of(*panel));
-                self.finish(result, &End::ActionDone)
+                self.run_action(panel_of(*panel), &id)
+            }
+            Step::Key { panel, key, modifiers } => self.press(*panel, key, modifiers),
+            Step::Setting { key, value } => {
+                let result = self.engine.update_setting(SettingUpdate { key: key.clone(), value: value.clone() });
+                self.finish(result, &End::Nothing)
+            }
+            Step::Bind { chord, command } => {
+                let command = command_named(command)?;
+                let edit = KeymapEdit::Bind { context: KeyContext::Panels, chord: chord.clone(), command };
+                let result = self.engine.edit_keymap(edit);
+                let bound = result.is_ok();
+                self.finish(result, &End::Nothing)?;
+                if bound {
+                    self.warn_about(chord)?;
+                }
+                Ok(())
+            }
+            Step::Unbind { chord } => {
+                let edit = KeymapEdit::Unbind { context: KeyContext::Panels, chord: chord.clone() };
+                let result = self.engine.edit_keymap(edit);
+                self.finish(result, &End::Nothing)
+            }
+            Step::ResetKeys {} => {
+                let result = self.engine.edit_keymap(KeymapEdit::Reset);
+                self.finish(result, &End::Nothing)
             }
             Step::SelectByMask { panel } => self.ask_mask(*panel, MaskMode::Add),
             Step::UnselectByMask { panel } => self.ask_mask(*panel, MaskMode::Remove),
+            Step::SaveCommand { name, program, args, folder, output, group } => {
+                let draft = CommandWords { name, program, args, folder, output, group: group.as_deref() };
+                self.save_command(&draft)
+            }
+            Step::RunCommand { panel, name } => self.run_command(panel_of(*panel), name),
             Step::Answer { answer, for_all, values } => {
                 let question = question.ok_or("no question is shown")?;
                 let answer = key(answer)?;
@@ -606,15 +689,99 @@ impl Player<'_> {
                 let end = match &self.running {
                     _ if self.masking => End::Nothing,
                     Some(_) if answer == AnswerKey::Cancel => End::Operation,
+                    _ if self.programming && answer != AnswerKey::Cancel => End::Program,
                     _ => End::Answered { cancel: answer == AnswerKey::Cancel },
                 };
                 // A refused answer keeps the mask dialog; an accepted one or a Cancel closes it.
                 if result.is_ok() {
                     self.masking = false;
+                    self.programming &= answer != AnswerKey::Cancel;
                 }
                 self.finish(result, &end)
             }
         }
+    }
+
+    /// Lists the folder `entry` of `panel`.
+    fn open(&mut self, panel: PanelId, entry: EntryId) -> Result<(), String> {
+        let from = self.folder(panel)?;
+        let result = self.engine.open_entry(panel, entry);
+        self.finish(result, &End::Listed { panel, from })
+    }
+
+    fn open_parent(&mut self, panel: PanelId) -> Result<(), String> {
+        let from = self.folder(panel)?;
+        let end = if from.is_empty() { End::Nothing } else { End::Listed { panel, from } };
+        let result = self.engine.open_parent(panel);
+        self.finish(result, &end)
+    }
+
+    fn toggle(&mut self, panel: PanelId, entry: EntryId) -> Result<(), String> {
+        let result = self.engine.toggle_select(panel, entry);
+        self.finish(result, &End::Nothing)
+    }
+
+    fn run_action(&mut self, panel: PanelId, action: &ActionId) -> Result<(), String> {
+        self.acting = Some(panel);
+        let result = self.engine.run_action(action, panel);
+        self.finish(result, &End::ActionDone)
+    }
+
+    /// Presses a chord on `side`'s panel, made active first: finds its binding in the snapshot's keymap and calls
+    /// what the UI would; a chord nothing binds, and a command that is the UI's own, call nothing.
+    fn press(&mut self, side: Side, key: &str, modifiers: &[Modifier]) -> Result<(), String> {
+        let chord = KeyChord::new(key, modifiers).map_err(|error| format!("`{key}` is not a key: {error}"))?;
+        let panel = panel_of(side);
+        let snapshot = self.engine.snapshot().map_err(|error| error.to_string())?;
+        if snapshot.active != panel {
+            let result = self.engine.activate_panel(panel);
+            self.finish(result, &End::Activated { panel })?;
+        }
+        let Some(binding) = snapshot.keymap.iter().find(|binding| binding.chord == chord) else { return Ok(()) };
+        let Some(call) = core_call(&binding.command) else { return Ok(()) };
+        match call {
+            CoreCall::MoveCursor(to) => {
+                let result = self.engine.move_cursor(panel, to.clone());
+                self.finish(result, &End::Nothing)
+            }
+            CoreCall::Open => match self.cursor_entry(panel)? {
+                Some(entry) => self.open(panel, entry),
+                None => Ok(()),
+            },
+            CoreCall::OpenParent => self.open_parent(panel),
+            CoreCall::SwitchPanel => {
+                let other = panel.other();
+                let result = self.engine.activate_panel(other);
+                self.finish(result, &End::Activated { panel: other })
+            }
+            CoreCall::ToggleSelect => match self.cursor_entry(panel)? {
+                Some(entry) => self.toggle(panel, entry),
+                None => Ok(()),
+            },
+            CoreCall::SelectByMask(mode) => self.ask_mask(side, mode),
+            CoreCall::RunAction(action) => self.run_action(panel, action),
+        }
+    }
+
+    /// The entry under `panel`'s cursor, if any.
+    fn cursor_entry(&self, panel: PanelId) -> Result<Option<EntryId>, String> {
+        let snapshot = self.engine.snapshot().map_err(|error| error.to_string())?;
+        let view = match panel {
+            PanelId::Left => snapshot.left,
+            PanelId::Right => snapshot.right,
+        };
+        Ok(view.cursor.map(|at| at.entry))
+    }
+
+    /// A line `warning <the English of the warning>` when the key editor shows one on `chord`.
+    fn warn_about(&mut self, chord: &KeyChord) -> Result<(), String> {
+        let editor = self.engine.key_editor().map_err(|error| error.to_string())?;
+        let english = self.engine.dictionary("en").map_err(|error| error.to_string())?;
+        let warnings = editor.rows.iter().flat_map(|row| &row.chords).filter(|view| view.chord == *chord);
+        for warning in warnings.filter_map(|view| view.warning.as_ref()) {
+            self.lines.push(format!("    warning {}", english_of(warning, &english)));
+        }
+        Ok(())
     }
 
     /// Asks for a mask; the command returns once the dialog is asked.
@@ -648,11 +815,6 @@ impl Player<'_> {
             .ok_or_else(|| format!("`{name}` is not in the {} panel's rows", panel_word(panel)))
     }
 
-    /// The question shown now, if any.
-    fn shown_question(&self) -> Result<Option<QuestionView>, String> {
-        Ok(self.engine.snapshot().map_err(|error| error.to_string())?.question)
-    }
-
     /// The panel of a step: its own, or the active one for a step about no panel.
     fn panel_for(&self, side: Option<Side>) -> Result<PanelId, String> {
         match side {
@@ -680,6 +842,7 @@ impl Player<'_> {
                 self.lines.push(format!("    {}", refusal_line(&refusal, self.root)));
                 self.refusal = Some(refusal);
             }
+            Ok(()) if matches!(end, End::Program) => self.program_ends()?,
             Ok(()) if !matches!(end, End::Nothing) => {
                 while !end.reached(&self.record()?) {}
                 // A step whose operation ended waits for its panels to be listed again.
@@ -692,12 +855,74 @@ impl Player<'_> {
         self.barrier()
     }
 
-    /// Receives events until a `Ready` `panel-changed` of each of `panels` came, keeping its rows; they are written
-    /// the left panel's first, since the two listings race.
-    fn listed_again(&mut self, mut panels: Vec<PanelId>) -> Result<(), String> {
+    /// Saves the command a `save-command` step writes; a second save of a name changes that command.
+    fn save_command(&mut self, words: &CommandWords<'_>) -> Result<(), String> {
+        let known = self.engine.user_commands().map_err(|error| error.to_string())?.commands;
+        let folder = match words.folder {
+            "active-folder" => FolderArg::ActiveFolder,
+            "other-folder" => FolderArg::OtherFolder,
+            path => FolderArg::Fixed { path: self.in_sandbox(path) },
+        };
+        let draft = UserCommandDraft {
+            id: known.iter().find(|command| command.name == words.name).map(|command| command.id),
+            name: words.name.to_owned(),
+            program: self.in_sandbox(words.program),
+            args: words.args.iter().map(|arg| arg_of(arg)).collect(),
+            folder,
+            output: if words.output == "shown" { Output::Shown } else { Output::Hidden },
+            group: words.group.map(str::to_owned),
+        };
+        let result = self.engine.edit_user_commands(UserCommandsEdit::SaveCommand { command: draft });
+        self.finish(result, &End::Nothing)
+    }
+
+    /// Runs the saved command named `name`; its end is a question or both panels listed again.
+    fn run_command(&mut self, panel: PanelId, name: &str) -> Result<(), String> {
+        let known = self.engine.user_commands().map_err(|error| error.to_string())?.commands;
+        let id = known.iter().find(|command| command.name == name).map(|command| command.id);
+        let id = id.ok_or_else(|| format!("no command is named `{name}`"))?;
+        let result = self.engine.run_user_command(id, panel);
+        self.programming = result.is_ok();
+        self.finish(result, &End::Program)
+    }
+
+    /// A user command's run ends in a question, or in both panels listed again; its `program-failed` and
+    /// `module-shows` come before the listings and are written as they come.
+    fn program_ends(&mut self) -> Result<(), String> {
+        loop {
+            let event = self.events.recv_timeout(GUARD).map_err(|_| "the run did not end within the guard")?;
+            match event {
+                Event::QuestionAsked { .. } => {
+                    self.write(&event);
+                    return Ok(());
+                }
+                Event::PanelChanged { .. } => {
+                    self.programming = false;
+                    return self.listed_again_from(vec![PanelId::Left, PanelId::Right], Some(event));
+                }
+                other => self.write(&other),
+            }
+        }
+    }
+
+    /// The path of a case file's text: `{sandbox}/` at its start stands for the sandbox's root.
+    fn in_sandbox(&self, text: &str) -> PathBuf {
+        text.strip_prefix("{sandbox}/").map_or_else(|| PathBuf::from(text), |rest| self.root.join(rest))
+    }
+
+    fn listed_again(&mut self, panels: Vec<PanelId>) -> Result<(), String> {
+        self.listed_again_from(panels, None)
+    }
+
+    /// Receives events (`first`, when one was received already, then the rest) until a `Ready` `panel-changed` of
+    /// each of `panels` came, keeping its rows; they are written the left panel's first, since the two listings race.
+    fn listed_again_from(&mut self, mut panels: Vec<PanelId>, mut first: Option<Event>) -> Result<(), String> {
         let mut received = Vec::new();
         while !panels.is_empty() {
-            let event = self.events.recv_timeout(GUARD).map_err(|_| "the panels were not listed within the guard")?;
+            let event = match first.take() {
+                Some(event) => event,
+                None => self.events.recv_timeout(GUARD).map_err(|_| "the panels were not listed within the guard")?,
+            };
             if let Event::PanelChanged { panel, view } = &event
                 && view.listing == ListingState::Ready
                 && panels.contains(panel)
@@ -755,6 +980,10 @@ impl Player<'_> {
     }
 
     fn write(&mut self, event: &Event) {
+        // The bar's availability follows the cursor and the selection, which the panels' events already show.
+        if matches!(event, Event::MenuChanged { .. } | Event::ButtonsChanged { .. }) {
+            return;
+        }
         match event {
             Event::OperationStarted { kind, .. } => {
                 self.running = Some(self.touched_panels(*kind));
@@ -779,6 +1008,58 @@ impl Player<'_> {
         }
         self.lines.push(format!("    {}", event_line(event, &self.names, self.root)));
     }
+}
+
+/// The words of a `save-command` step.
+struct CommandWords<'a> {
+    name: &'a str,
+    program: &'a str,
+    args: &'a [String],
+    folder: &'a str,
+    output: &'a str,
+    group: Option<&'a str>,
+}
+
+/// An argument of a `save-command` step: a placeholder written in braces, else a literal.
+fn arg_of(text: &str) -> Arg {
+    let placeholder = match text {
+        "{cursor-path}" => Placeholder::CursorPath,
+        "{cursor-name}" => Placeholder::CursorName,
+        "{selected-paths}" => Placeholder::SelectedPaths,
+        "{selected-list-file}" => Placeholder::SelectedListFile,
+        "{active-folder}" => Placeholder::ActiveFolder,
+        "{other-folder}" => Placeholder::OtherFolder,
+        "{other-cursor-path}" => Placeholder::OtherCursorPath,
+        other => match other.strip_prefix("{asked:").and_then(|rest| rest.strip_suffix('}')) {
+            Some(prompt) => Placeholder::Asked { prompt: prompt.to_owned() },
+            None => return Arg::Literal { text: text.to_owned() },
+        },
+    };
+    Arg::Placeholder { placeholder }
+}
+
+/// The command a `bind` step names: a core command's id, or an action's id (one with a dot).
+fn command_named(name: &str) -> Result<KeyCommand, String> {
+    if name.contains('.') {
+        let action = ActionId::parse(name).map_err(|error| format!("`{name}` is not an action: {error}"))?;
+        return Ok(KeyCommand::RunAction { action });
+    }
+    core_commands()
+        .into_iter()
+        .find(|core| core.id == name)
+        .map(|core| core.command)
+        .ok_or_else(|| format!("`{name}` is not a core command"))
+}
+
+/// A text in English: its template with each `{name}` replaced by its text argument.
+fn english_of(text: &Text, english: &Dictionary) -> String {
+    let mut words = english.get(text.key().as_str()).unwrap_or(text.key().as_str()).to_owned();
+    for (name, arg) in text.args() {
+        if let TextArg::Text(value) = arg {
+            words = words.replace(&format!("{{{name}}}"), value);
+        }
+    }
+    words
 }
 
 /// A refused command: `refused <code>`, then ` <field>=<text>` for each problem under a field.

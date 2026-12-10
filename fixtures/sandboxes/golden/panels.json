@@ -9,6 +9,13 @@
         {
           "key": "F5",
           "modifiers": []
+        },
+        {
+          "key": "c",
+          "modifiers": [
+            "shift",
+            "command"
+          ]
         }
       ],
       "name": {
@@ -29,6 +36,12 @@
           "modifiers": [
             "shift"
           ]
+        },
+        {
+          "key": "d",
+          "modifiers": [
+            "command"
+          ]
         }
       ],
       "name": {
@@ -47,6 +60,13 @@
         {
           "key": "F6",
           "modifiers": []
+        },
+        {
+          "key": "m",
+          "modifiers": [
+            "shift",
+            "command"
+          ]
         }
       ],
       "name": {
@@ -67,6 +87,12 @@
           "modifiers": [
             "shift"
           ]
+        },
+        {
+          "key": "r",
+          "modifiers": [
+            "command"
+          ]
         }
       ],
       "name": {
@@ -85,6 +111,13 @@
         {
           "key": "F7",
           "modifiers": []
+        },
+        {
+          "key": "n",
+          "modifiers": [
+            "shift",
+            "command"
+          ]
         }
       ],
       "name": {
@@ -104,6 +137,13 @@
           "key": "F4",
           "modifiers": [
             "shift"
+          ]
+        },
+        {
+          "key": "n",
+          "modifiers": [
+            "control",
+            "command"
           ]
         }
       ],
@@ -127,6 +167,12 @@
         {
           "key": "Delete",
           "modifiers": []
+        },
+        {
+          "key": "Backspace",
+          "modifiers": [
+            "command"
+          ]
         }
       ],
       "name": {
@@ -153,6 +199,13 @@
           "modifiers": [
             "shift"
           ]
+        },
+        {
+          "key": "Backspace",
+          "modifiers": [
+            "option",
+            "command"
+          ]
         }
       ],
       "name": {
@@ -167,12 +220,7 @@
     {
       "id": "demo.peek",
       "applies": "entry",
-      "keys": [
-        {
-          "key": "F2",
-          "modifiers": []
-        }
-      ],
+      "keys": [],
       "name": {
         "key": "demo.action.peek.name",
         "args": {}
@@ -280,6 +328,37 @@
     },
     {
       "chord": {
+        "key": "ArrowDown",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "open"
+      }
+    },
+    {
+      "chord": {
+        "key": "Backspace",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "open-parent"
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowUp",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "open-parent"
+      }
+    },
+    {
+      "chord": {
         "key": "Tab",
         "modifiers": []
       },
@@ -290,6 +369,15 @@
     {
       "chord": {
         "key": "Space",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "toggle-select"
+      }
+    },
+    {
+      "chord": {
+        "key": "Insert",
         "modifiers": []
       },
       "command": {
@@ -342,37 +430,6 @@
     },
     {
       "chord": {
-        "key": "Backspace",
-        "modifiers": []
-      },
-      "command": {
-        "kind": "open-parent"
-      }
-    },
-    {
-      "chord": {
-        "key": "ArrowUp",
-        "modifiers": [
-          "command"
-        ]
-      },
-      "command": {
-        "kind": "open-parent"
-      }
-    },
-    {
-      "chord": {
-        "key": "ArrowDown",
-        "modifiers": [
-          "command"
-        ]
-      },
-      "command": {
-        "kind": "open"
-      }
-    },
-    {
-      "chord": {
         "key": ",",
         "modifiers": [
           "command"
@@ -384,8 +441,67 @@
     },
     {
       "chord": {
+        "key": "F2",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "user-menu"
+      }
+    },
+    {
+      "chord": {
+        "key": "u",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "user-menu"
+      }
+    },
+    {
+      "chord": {
+        "key": "F4",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.make-file"
+      }
+    },
+    {
+      "chord": {
+        "key": "n",
+        "modifiers": [
+          "control",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.make-file"
+      }
+    },
+    {
+      "chord": {
         "key": "F5",
         "modifiers": []
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.copy"
+      }
+    },
+    {
+      "chord": {
+        "key": "c",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
       },
       "command": {
         "kind": "run-action",
@@ -406,8 +522,33 @@
     },
     {
       "chord": {
+        "key": "d",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.copy-as"
+      }
+    },
+    {
+      "chord": {
         "key": "F6",
         "modifiers": []
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.move"
+      }
+    },
+    {
+      "chord": {
+        "key": "m",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
       },
       "command": {
         "kind": "run-action",
@@ -428,6 +569,18 @@
     },
     {
       "chord": {
+        "key": "r",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.rename"
+      }
+    },
+    {
+      "chord": {
         "key": "F7",
         "modifiers": []
       },
@@ -438,14 +591,15 @@
     },
     {
       "chord": {
-        "key": "F4",
+        "key": "n",
         "modifiers": [
-          "shift"
+          "shift",
+          "command"
         ]
       },
       "command": {
         "kind": "run-action",
-        "action": "file-operations.make-file"
+        "action": "file-operations.make-folder"
       }
     },
     {
@@ -462,6 +616,18 @@
       "chord": {
         "key": "Delete",
         "modifiers": []
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.trash"
+      }
+    },
+    {
+      "chord": {
+        "key": "Backspace",
+        "modifiers": [
+          "command"
+        ]
       },
       "command": {
         "kind": "run-action",
@@ -494,12 +660,56 @@
     },
     {
       "chord": {
-        "key": "F2",
-        "modifiers": []
+        "key": "Backspace",
+        "modifiers": [
+          "option",
+          "command"
+        ]
       },
       "command": {
         "kind": "run-action",
-        "action": "demo.peek"
+        "action": "file-operations.delete"
+      }
+    },
+    {
+      "chord": {
+        "key": "F9",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "show-menu"
+      }
+    },
+    {
+      "chord": {
+        "key": "F10",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "quit"
+      }
+    },
+    {
+      "chord": {
+        "key": "F10",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "context-menu"
+      }
+    },
+    {
+      "chord": {
+        "key": "p",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "open-palette"
       }
     }
   ],

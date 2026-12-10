@@ -312,6 +312,7 @@ export type Modifier = "control" | "option" | "shift" | "command";
 
 /**
  * A key as `KeyboardEvent.key` names it (`ArrowDown`, `Enter`, `F2`, `a`) with its modifiers, sorted and unique.
+ * A stored or sent chord is read through `KeyChord::new`, so it is checked and its modifiers are sorted.
  */
 export type KeyChord = { key: string, modifiers: Array<Modifier>, };
 
@@ -319,6 +320,11 @@ export type KeyChord = { key: string, modifiers: Array<Modifier>, };
  * What the matches do to the selection.
  */
 export type MaskMode = "add" | "remove";
+
+/**
+ * A user command's id: numbered by the engine when it is saved, stable in the settings file.
+ */
+export type UserCommandId = number;
 
 /**
  * What a key does. The UI turns it into the matching command on the active panel.
@@ -335,7 +341,11 @@ action: ActionId, } | { "kind": "select-by-mask",
 /**
  * Whether the matches are added or taken away.
  */
-mode: MaskMode, };
+mode: MaskMode, } | { "kind": "run-user-command", 
+/**
+ * The command to run.
+ */
+command: UserCommandId, } | { "kind": "user-menu" } | { "kind": "show-menu" } | { "kind": "context-menu" } | { "kind": "open-palette" } | { "kind": "show-keys" } | { "kind": "toggle-button-bar" } | { "kind": "quit" };
 
 /**
  * A key chord and what it does.
@@ -349,6 +359,99 @@ chord: KeyChord,
  * What they do.
  */
 command: KeyCommand, };
+
+/**
+ * Where a keymap applies.
+ */
+export type KeyContext = "panels";
+
+/**
+ * A chord of a row.
+ */
+export type ChordView = { 
+/**
+ * The chord.
+ */
+chord: KeyChord, 
+/**
+ * `core.keys.reserved` (`chord` = its label) when the provider lists the chord as reserved.
+ */
+warning: Text | null, };
+
+/**
+ * A command of the key editor with its chords.
+ */
+export type KeyRow = { 
+/**
+ * The command.
+ */
+command: KeyCommand, 
+/**
+ * Where its chords apply.
+ */
+context: KeyContext, 
+/**
+ * Its name.
+ */
+title: Text, 
+/**
+ * What it does.
+ */
+description: Text, 
+/**
+ * The chords the merged keymap binds to the command, in keymap order.
+ */
+chords: Array<ChordView>, 
+/**
+ * Whether a stored change binds the command, or frees a chord the preset binds to it.
+ */
+changed: boolean, };
+
+/**
+ * The key editor's page (`get_key_editor`).
+ */
+export type KeyEditorView = { 
+/**
+ * The preset in use (`classic`, `mac`).
+ */
+preset: string, 
+/**
+ * A row per command.
+ */
+rows: Array<KeyRow>, 
+/**
+ * The dropped bindings, in the core's words (`core.keys.dropped.*`).
+ */
+dropped: Array<Text>, 
+/**
+ * `core.keys.function-keys.text` when the preference sends the media keys.
+ */
+notice: Text | null, };
+
+/**
+ * A change of the keymap (`edit_keymap`).
+ */
+export type KeymapEdit = { "kind": "bind", 
+/**
+ * Where the chord applies.
+ */
+context: KeyContext, 
+/**
+ * The chord.
+ */
+chord: KeyChord, 
+/**
+ * What it runs.
+ */
+command: KeyCommand, } | { "kind": "unbind", 
+/**
+ * Where the chord applies.
+ */
+context: KeyContext, 
+/**
+ * The chord.
+ */
+chord: KeyChord, } | { "kind": "reset" };
 
 /**
  * Where an action applies: anywhere in a panel, on the entry under the cursor, or on the selection (the cursor's
@@ -548,7 +651,27 @@ item: string,
 /**
  * Why it is protected.
  */
-why: Why, } | { "kind": "form" };
+why: Why, } | { "kind": "program", 
+/**
+ * The command's name.
+ */
+name: string, 
+/**
+ * The program's path.
+ */
+program: string, 
+/**
+ * Each argument as text; a path or a literal, lossy.
+ */
+args: Array<string>, 
+/**
+ * The folder it runs in.
+ */
+folder: string, 
+/**
+ * What the app cannot promise.
+ */
+note: Text, } | { "kind": "form" };
 
 /**
  * A text field's selection as the browser takes it (`setSelectionRange`), in UTF-16 code units.
@@ -897,6 +1020,11 @@ title: Text,
 progress: OperationProgress | null, };
 
 /**
+ * The closed set of structured values.
+ */
+export type Shape = "key-changes" | "user-commands" | "buttons" | "trusted";
+
+/**
  * What a setting holds.
  */
 export type SettingKind = { "kind": "toggle" } | { "kind": "choice", 
@@ -911,12 +1039,21 @@ min: number,
 /**
  * The largest allowed value.
  */
-max: number, };
+max: number, } | { "kind": "structured", 
+/**
+ * The shape the value is checked against.
+ */
+shape: Shape, };
 
 /**
- * A setting's value: `boolean | string | number` in TypeScript.
+ * A structured value as stored: raw JSON, checked by its shape when it is resolved.
  */
-export type SettingValue = boolean | string | number;
+export type Structured = Array<unknown>;
+
+/**
+ * A setting's value: `boolean | string | number | Structured` in TypeScript.
+ */
+export type SettingValue = boolean | string | number | Structured;
 
 /**
  * Why a value was not taken; crosses the IPC.
@@ -1021,6 +1158,11 @@ shown: boolean, };
 export type SettingSectionKind = "core" | "module";
 
 /**
+ * The editor a settings section shows after its settings.
+ */
+export type SectionEditor = "keys" | "commands";
+
+/**
  * A section of the settings screen.
  */
 export type SettingSectionView = { 
@@ -1039,7 +1181,11 @@ title: Text,
 /**
  * Its description.
  */
-description: Text, };
+description: Text, 
+/**
+ * The editor the section shows after its settings.
+ */
+editor: SectionEditor | null, };
 
 /**
  * What the settings screen says about a file that was not loaded.
@@ -1118,6 +1264,292 @@ key: string,
 value: SettingValue, };
 
 /**
+ * One argument of a command.
+ */
+export type Arg = { "kind": "literal", 
+/**
+ * The text.
+ */
+text: string, } | { "kind": "placeholder", 
+/**
+ * What fills it.
+ */
+placeholder: Placeholder, };
+
+/**
+ * What fills an argument when the command runs.
+ */
+export type Placeholder = { "kind": "cursor-path" } | { "kind": "cursor-name" } | { "kind": "selected-paths" } | { "kind": "selected-list-file" } | { "kind": "active-folder" } | { "kind": "other-folder" } | { "kind": "other-cursor-path" } | { "kind": "asked", 
+/**
+ * The question, in the user's own words.
+ */
+prompt: string, };
+
+/**
+ * The folder a command runs in.
+ */
+export type FolderArg = { "kind": "active-folder" } | { "kind": "other-folder" } | { "kind": "fixed", 
+/**
+ * An absolute path.
+ */
+path: string, };
+
+/**
+ * What is done with a program's output.
+ */
+export type Output = "hidden" | "shown";
+
+/**
+ * A command the user wrote: a program, its arguments, the folder it runs in and what is done with its output.
+ */
+export type UserCommand = { 
+/**
+ * The command's id.
+ */
+id: UserCommandId, 
+/**
+ * The user's name, shown as typed.
+ */
+name: string, 
+/**
+ * An absolute path; checked when it is saved and again when it runs.
+ */
+program: string, 
+/**
+ * The arguments, in order.
+ */
+args: Array<Arg>, 
+/**
+ * The folder the program runs in.
+ */
+folder: FolderArg, 
+/**
+ * What is done with the program's output.
+ */
+output: Output, 
+/**
+ * The user menu's submenu it sits in; `None` at the menu's top. One level.
+ */
+group: string | null, };
+
+/**
+ * A command as the editor sends it: `id: None` adds it.
+ */
+export type UserCommandDraft = { 
+/**
+ * The id of the command it changes; `None` adds a new one.
+ */
+id: UserCommandId | null, 
+/**
+ * The user's name.
+ */
+name: string, 
+/**
+ * An absolute path.
+ */
+program: string, 
+/**
+ * The arguments, in order.
+ */
+args: Array<Arg>, 
+/**
+ * The folder the program runs in.
+ */
+folder: FolderArg, 
+/**
+ * What is done with the output.
+ */
+output: Output, 
+/**
+ * The user menu's submenu; blank or `None` is the menu's top.
+ */
+group: string | null, };
+
+/**
+ * A placeholder with its label, for the editor.
+ */
+export type PlaceholderView = { 
+/**
+ * The placeholder (`Asked` with an empty prompt).
+ */
+placeholder: Placeholder, 
+/**
+ * What it stands for.
+ */
+label: Text, };
+
+/**
+ * A button of the button bar (plan 05 saves and draws it).
+ */
+export type Button = { 
+/**
+ * The button's id.
+ */
+id: ButtonId, 
+/**
+ * What it says.
+ */
+label: string, 
+/**
+ * The icon it shows, if any.
+ */
+symbol: ButtonSymbol | null, 
+/**
+ * `RunAction`, `RunUserCommand` or `UserMenu`; any other is refused when saved.
+ */
+runs: KeyCommand, };
+
+/**
+ * A button's id.
+ */
+export type ButtonId = number;
+
+/**
+ * The kit's icons a button may show; every kit draws each.
+ */
+export type ButtonSymbol = "folder" | "copy" | "move" | "trash" | "terminal" | "star" | "gear" | "play";
+
+/**
+ * A button as the editor sends it: `id: None` adds it.
+ */
+export type ButtonDraft = { 
+/**
+ * The id of the button it changes; `None` adds a new one.
+ */
+id: ButtonId | null, 
+/**
+ * What it says.
+ */
+label: string, 
+/**
+ * The icon it shows, if any.
+ */
+symbol: ButtonSymbol | null, 
+/**
+ * What it runs.
+ */
+runs: KeyCommand, };
+
+/**
+ * One button.
+ */
+export type ButtonView = { 
+/**
+ * The button's id.
+ */
+id: ButtonId, 
+/**
+ * The user's label, as typed; empty when the button shows its command's title.
+ */
+label: string, 
+/**
+ * The icon it shows, if any.
+ */
+symbol: ButtonSymbol | null, 
+/**
+ * `RunAction`, `RunUserCommand` or `UserMenu`.
+ */
+runs: KeyCommand, 
+/**
+ * The command's title, for the tooltip and a button without a label; `core.error.unknown-command` when the
+ * action or the user command is gone.
+ */
+title: Text, 
+/**
+ * Whether it can run now: the action's or the user command's `applies` met by the active panel; the user menu
+ * always; a gone command never.
+ */
+enabled: boolean, };
+
+/**
+ * The button bar as the UI draws it.
+ */
+export type ButtonBarView = { 
+/**
+ * Whether the bar is shown (`commands.button-bar`).
+ */
+shown: boolean, 
+/**
+ * The toggle's key, which `toggle-button-bar` updates; empty without a user-commands provider.
+ */
+setting: string, 
+/**
+ * The buttons in the user's order.
+ */
+buttons: Array<ButtonView>, };
+
+/**
+ * What a button may run, with its title.
+ */
+export type RunnableView = { 
+/**
+ * The command.
+ */
+command: KeyCommand, 
+/**
+ * Its title, as in `ButtonView::title`.
+ */
+title: Text, };
+
+/**
+ * The commands' page.
+ */
+export type UserCommandsView = { 
+/**
+ * The commands as stored, in the user menu's order.
+ */
+commands: Array<UserCommand>, 
+/**
+ * The stored buttons, in order.
+ */
+buttons: Array<Button>, 
+/**
+ * Every placeholder with its label, in the editor's order.
+ */
+placeholders: Array<PlaceholderView>, 
+/**
+ * What a button may run: every action, every user command, then the user menu.
+ */
+runnable: Array<RunnableView>, };
+
+/**
+ * A change of the user commands (`Engine::edit_user_commands`).
+ */
+export type UserCommandsEdit = { "kind": "save-command", 
+/**
+ * The command.
+ */
+command: UserCommandDraft, } | { "kind": "remove-command", 
+/**
+ * The command.
+ */
+id: UserCommandId, } | { "kind": "move-command", 
+/**
+ * The command.
+ */
+id: UserCommandId, 
+/**
+ * The new index, clamped to the list.
+ */
+to: number, } | { "kind": "save-button", 
+/**
+ * The button.
+ */
+button: ButtonDraft, } | { "kind": "remove-button", 
+/**
+ * The button.
+ */
+id: ButtonId, } | { "kind": "move-button", 
+/**
+ * The button.
+ */
+id: ButtonId, 
+/**
+ * The new index; past the end puts it last.
+ */
+to: number, };
+
+/**
  * An action as the action bar shows it.
  */
 export type ActionView = { 
@@ -1141,6 +1573,180 @@ name: Text,
  * Its description.
  */
 description: Text, };
+
+/**
+ * Whether the system's function-key preference sends F1 to F12 to the app.
+ */
+export type FunctionKeys = "standard" | "media";
+
+/**
+ * A menu of the bar, in the order the bar shows them.
+ */
+export type MenuId = "app" | "file" | "edit" | "selection" | "commands" | "view" | "go" | "window" | "help";
+
+/**
+ * One line of the palette.
+ */
+export type PaletteEntry = { 
+/**
+ * The command it runs.
+ */
+command: KeyCommand, 
+/**
+ * Its title.
+ */
+title: Text, 
+/**
+ * The first chord the merged keymap binds to the command.
+ */
+chord: KeyChord | null, 
+/**
+ * The titles of the menu and submenu it sits in, outermost first; empty when it has no menu place.
+ */
+place: Array<Text>, 
+/**
+ * Whether the active panel lets it run now.
+ */
+enabled: boolean, 
+/**
+ * The matched runs of the resolved title, `[start, end)` in characters (Unicode scalar values).
+ */
+marks: Array<[number, number]>, };
+
+/**
+ * An item of the system's own, worded and acted by macOS.
+ */
+export type SystemItem = "about" | "services" | "hide" | "hide-others" | "show-all" | "quit" | "undo" | "redo" | "cut" | "copy" | "paste" | "select-all" | "minimise" | "zoom" | "bring-all-to-front" | "enter-full-screen";
+
+/**
+ * An item of a menu.
+ */
+export type MenuItem = { "kind": "command", 
+/**
+ * The command it runs.
+ */
+command: KeyCommand, 
+/**
+ * Its title.
+ */
+title: Text, 
+/**
+ * Its first chord.
+ */
+chord: KeyChord | null, 
+/**
+ * Whether the active panel allows it now.
+ */
+enabled: boolean, 
+/**
+ * Whether a toggle is on.
+ */
+checked: boolean | null, } | { "kind": "submenu", 
+/**
+ * Its title.
+ */
+title: Text, 
+/**
+ * Its items.
+ */
+items: Array<MenuItem>, } | { "kind": "separator" } | { "kind": "system", 
+/**
+ * Which.
+ */
+item: SystemItem, };
+
+/**
+ * A menu of the bar.
+ */
+export type Menu = { 
+/**
+ * Which.
+ */
+id: MenuId, 
+/**
+ * Its title.
+ */
+title: Text, 
+/**
+ * Its items.
+ */
+items: Array<MenuItem>, };
+
+/**
+ * The menu bar, and the user menu (F2), built by the engine from the commands.
+ */
+export type MenuBar = { 
+/**
+ * The menus, in the bar's order; a menu with nothing in it is left out.
+ */
+menus: Array<Menu>, 
+/**
+ * The user menu.
+ */
+user: Array<MenuItem>, };
+
+/**
+ * An item of a menu as the UI sends it to the shell, every `Text` resolved (`set_menu`).
+ */
+export type NativeItem = { "kind": "command", 
+/**
+ * The UI's handle, echoed in `MenuActivated`.
+ */
+id: string, 
+/**
+ * Its title.
+ */
+title: string, 
+/**
+ * Its first chord; the shell makes it the key equivalent unless it types into a field.
+ */
+chord: KeyChord | null, 
+/**
+ * Whether it can run now.
+ */
+enabled: boolean, 
+/**
+ * `Some` for a toggle: whether it is on.
+ */
+checked: boolean | null, } | { "kind": "submenu", 
+/**
+ * Its title.
+ */
+title: string, 
+/**
+ * Its items.
+ */
+items: Array<NativeItem>, } | { "kind": "separator" } | { "kind": "system", 
+/**
+ * Which.
+ */
+item: SystemItem, };
+
+/**
+ * A menu of the bar as the UI sends it to the shell.
+ */
+export type NativeMenu = { 
+/**
+ * Which.
+ */
+id: MenuId, 
+/**
+ * Its title (the app's menu shows the app's name whatever it says).
+ */
+title: string, 
+/**
+ * Its items.
+ */
+items: Array<NativeItem>, };
+
+/**
+ * The menu bar as the UI sends it to the shell, every `Text` resolved in the current locale.
+ */
+export type NativeMenuBar = { 
+/**
+ * The menus, in the bar's order.
+ */
+menus: Array<NativeMenu>, };
 
 /**
  * The UI's first answer: the whole state it draws, after which events keep it current.
@@ -1185,7 +1791,19 @@ question: QuestionView | null,
 /**
  * The operation running now, if any.
  */
-operation: OperationView | null, };
+operation: OperationView | null, 
+/**
+ * Whether F1 to F12 reach the app or control the Mac.
+ */
+functionKeys: FunctionKeys, 
+/**
+ * The menu bar, and the user menu.
+ */
+menu: MenuBar, 
+/**
+ * The button bar: shown or not, its buttons and what they can run now.
+ */
+buttons: ButtonBarView, };
 
 /**
  * Everything that goes up, through one channel.
@@ -1235,6 +1853,14 @@ view: ViewId, } | { "type": "action-failed",
  * The action.
  */
 action: ActionId, 
+/**
+ * Why, in the core's words.
+ */
+reason: Text, } | { "type": "program-failed", 
+/**
+ * The command.
+ */
+command: UserCommandId, 
 /**
  * Why, in the core's words.
  */
@@ -1290,7 +1916,27 @@ locale: Locale, } | { "type": "theme-changed",
 /**
  * The new theme.
  */
-theme: string, } | { "type": "question-asked", 
+theme: string, } | { "type": "keymap-changed", 
+/**
+ * The bindings now.
+ */
+keymap: Array<KeyBinding>, 
+/**
+ * The actions, with their keys now.
+ */
+actions: Array<ActionView>, 
+/**
+ * The bar with the keys now.
+ */
+menu: MenuBar, } | { "type": "menu-changed", 
+/**
+ * The bar now.
+ */
+menu: MenuBar, } | { "type": "buttons-changed", 
+/**
+ * The bar now.
+ */
+buttons: ButtonBarView, } | { "type": "question-asked", 
 /**
  * What the UI draws.
  */
@@ -1298,7 +1944,15 @@ question: QuestionView, } | { "type": "question-closed",
 /**
  * The question.
  */
-question: QuestionId, };
+question: QuestionId, } | { "type": "function-keys-changed", 
+/**
+ * The preference now.
+ */
+functionKeys: FunctionKeys, } | { "type": "quit-confirmed" } | { "type": "menu-activated", 
+/**
+ * The id the UI gave the item.
+ */
+item: string, };
 
 /**
  * What the UI gets when a command is refused: the code for tests and logic, the core's text to show.

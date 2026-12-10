@@ -21,8 +21,8 @@ Direct dependencies of the workspace. All are taken from `[workspace.dependencie
 | `blake3`           | 1.8.9   | CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception | operations (the verify's hash); `default-features = false`, feature `std`                           |
 | `libc`             | 0.2.191 | MIT OR Apache-2.0                                   | macos (the C functions `rustix` lacks, in its `ffi`)                                                      |
 | `notify`           | 8.2.2   | CC0-1.0                                             | system (mounts and ejects); feature `macos_fsevent` only                                                  |
-| `objc2`            | 0.6.5   | MIT                                                 | macos (the system's Trash: `Retained`, the autorelease pool)                                              |
-| `objc2-foundation` | 0.3.2   | MIT                                                 | macos (`NSFileManager`'s Trash, `NSURL`); features `std`, `NSError`, `NSFileManager`, `NSString`, `NSURL` |
+| `objc2`            | 0.6.5   | MIT                                                 | macos (the Trash, the defaults: `Retained`, the autorelease pool)                                            |
+| `objc2-foundation` | 0.3.2   | MIT                                                 | macos (`NSFileManager`'s Trash, `NSURL`, `NSUserDefaults` for the function-key preference); features `std`, `NSError`, `NSFileManager`, `NSString`, `NSURL`, `NSUserDefaults` |
 | `rustix`           | 1.1.6   | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | system (`statfs`, for the free space), operations (the exclusive rename, the copier); feature `fs`        |
 | `serde`            | 1.0.229 | MIT OR Apache-2.0                                   | core, store, sandbox, operations; e2e, app (tests)                                                        |
 | `serde_json`       | 1.0.157 | MIT OR Apache-2.0                                   | core, store, operations; engine, e2e, app (tests)                                                         |

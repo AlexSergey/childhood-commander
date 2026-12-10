@@ -7,13 +7,16 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use commander_core::{
-    ActionDescriptor, ActionId, Applies, DeleteMode, Event, ListingState, Locales, Module, ModuleContext,
-    ModuleDescriptor, ModuleError, ModuleId, ModuleView, Operation, Outcomes, PanelId, Question, Reply, Target, Text,
-    TextArg, TextKey, ViewBody, Zones,
+    ActionDescriptor, ActionId, Applies, ContextPlace, DeleteMode, Event, FunctionKeys, KeyBinding, KeyChord,
+    KeyCommand, KeyContext, Keymap, Keymaps, ListingState, Locales, MenuId, MenuPlace, Modifier, Module, ModuleContext,
+    ModuleDescriptor, ModuleError, ModuleId, ModuleView, Operation, Outcomes, PanelId, Preset, Question, Reply,
+    SettingDescriptor, SettingKey, SettingKind, SettingValue, Shape, StoredSettings, Structured, Target, Text, TextArg,
+    TextKey, UserCommand, UserCommands, ViewBody, Zones, encode_commands, encode_trusted,
 };
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_testing::{
-    FakeClock, FakeFolderSource, FakeZones, MemorySettingsStore, Node, RecordingOperations, startup_disk,
+    FakeClock, FakeFolderSource, FakePrograms, FakeZones, FixedKeyboard, MemorySelectionList, MemorySettingsStore,
+    Node, RecordingOperations, startup_disk,
 };
 
 /// How long `next_event` waits before the test fails: a guard, never a timing assumption.
@@ -37,9 +40,14 @@ pub(crate) struct Setup {
     pub(crate) zones: Arc<FakeZones>,
     /// The settings file the engine runs on.
     pub(crate) store: Arc<MemorySettingsStore>,
+    /// The programs the user commands run.
+    pub(crate) programs: Arc<FakePrograms>,
+    /// The selection list file.
+    pub(crate) list: Arc<MemorySelectionList>,
 }
 
-/// The ports over `zones`, with a `FakeClock`, `RecordingOperations` and an empty `MemorySettingsStore`.
+/// The ports over `zones`, with a `FakeClock`, `RecordingOperations`, an empty `MemorySettingsStore` and the
+/// function keys `Standard`.
 pub(crate) fn ports(zones: &Arc<FakeZones>) -> Ports {
     ports_with(zones, Arc::new(MemorySettingsStore::new()))
 }
@@ -50,7 +58,15 @@ pub(crate) fn ports_with(zones: &Arc<FakeZones>, store: Arc<MemorySettingsStore>
 }
 
 fn ports_over(zones: &Arc<FakeZones>, store: Arc<MemorySettingsStore>, operations: Arc<RecordingOperations>) -> Ports {
-    Ports { zones: Arc::clone(zones) as Arc<dyn Zones>, clock: Arc::new(FakeClock::at(0)), operations, settings: store }
+    Ports {
+        zones: Arc::clone(zones) as Arc<dyn Zones>,
+        clock: Arc::new(FakeClock::at(0)),
+        operations,
+        settings: store,
+        programs: Arc::new(FakePrograms::new()),
+        selection_list: Arc::new(MemorySelectionList::new()),
+        keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
+    }
 }
 
 /// An engine over `FakeZones` with one startup disk at `root()` holding `tree` (paths relative to the root),
@@ -75,13 +91,42 @@ pub(crate) fn engine_with_operations(
     store: MemorySettingsStore,
     operations: Arc<RecordingOperations>,
 ) -> Setup {
-    engine_over(FakeFolderSource::new(&root(), tree).expect("a fake tree"), modules, store, operations)
+    let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
+    engine_over(FakeFolderSource::new(&root(), tree).expect("a fake tree"), modules, store, operations, keyboard)
+}
+
+/// An engine with the `commands` module (`commands_provider`) and the key owner (`KeyOwner`) registered, over
+/// `store`, whose user commands run on `programs` and write their list to `list`.
+pub(crate) fn engine_running(
+    tree: &[Node<'_>],
+    store: MemorySettingsStore,
+    programs: FakePrograms,
+    list: MemorySelectionList,
+) -> Setup {
+    let source = FakeFolderSource::new(&root(), tree).expect("a fake tree");
+    let modules: Vec<Box<dyn Module>> = vec![Box::new(KeyOwner::new()), Box::new(commands_provider())];
+    let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
+    let programs = Arc::new(programs);
+    let list = Arc::new(list);
+    engine_with_programs(source, modules, store, (Arc::new(RecordingOperations::new()), keyboard), (programs, list))
+}
+
+/// `engine_with_settings` whose function-key preference is read from `keyboard`.
+pub(crate) fn engine_with_keyboard(
+    tree: &[Node<'_>],
+    modules: Vec<Box<dyn Module>>,
+    store: MemorySettingsStore,
+    keyboard: Arc<FixedKeyboard>,
+) -> Setup {
+    let source = FakeFolderSource::new(&root(), tree).expect("a fake tree");
+    engine_over(source, modules, store, Arc::new(RecordingOperations::new()), keyboard)
 }
 
 /// `engine_on` where listing the given folders (relative to the root) is denied.
 pub(crate) fn engine_denying(tree: &[Node<'_>], denied: &[&str]) -> Setup {
     let source = FakeFolderSource::new(&root(), tree).expect("a fake tree").with_denied(denied);
-    engine_over(source, Vec::new(), MemorySettingsStore::new(), Arc::new(RecordingOperations::new()))
+    let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
+    engine_over(source, Vec::new(), MemorySettingsStore::new(), Arc::new(RecordingOperations::new()), keyboard)
 }
 
 fn engine_over(
@@ -89,6 +134,18 @@ fn engine_over(
     modules: Vec<Box<dyn Module>>,
     store: MemorySettingsStore,
     operations: Arc<RecordingOperations>,
+    keyboard: Arc<FixedKeyboard>,
+) -> Setup {
+    let runs = (Arc::new(FakePrograms::new()), Arc::new(MemorySelectionList::new()));
+    engine_with_programs(source, modules, store, (operations, keyboard), runs)
+}
+
+fn engine_with_programs(
+    source: FakeFolderSource,
+    modules: Vec<Box<dyn Module>>,
+    store: MemorySettingsStore,
+    (operations, keyboard): (Arc<RecordingOperations>, Arc<FixedKeyboard>),
+    (programs, list): (Arc<FakePrograms>, Arc<MemorySelectionList>),
 ) -> Setup {
     let store = Arc::new(store);
     let (source, gate) = source.held();
@@ -98,11 +155,16 @@ fn engine_over(
     for module in modules {
         registry.register(module).expect("a registrable module");
     }
-    let ports = ports_over(&zones, Arc::clone(&store), operations);
+    let ports = Ports {
+        keyboard,
+        programs: Arc::clone(&programs) as _,
+        selection_list: Arc::clone(&list) as _,
+        ..ports_over(&zones, Arc::clone(&store), operations)
+    };
     let engine = Engine::new(registry, ports, EngineConfig { home: home() }).expect("an engine");
     let events = engine.subscribe();
     gate.open();
-    Setup { engine, events, zones, store }
+    Setup { engine, events, zones, store, programs, list }
 }
 
 /// Waits for the first event that `wanted` accepts, skipping the others; fails the test after `GUARD`.
@@ -141,10 +203,11 @@ pub(crate) fn wait_both_ready(setup: &Setup) {
 }
 
 /// A command that did nothing sent no event: a harmless command's own event is the next one (commands publish in
-/// order, so anything the earlier command sent would come first).
+/// order, so anything the earlier command sent would come first). The menu bar's availability follows the panels and
+/// is skipped.
 pub(crate) fn assert_no_event_before_the_barrier(setup: &Setup) {
     setup.engine.activate_panel(PanelId::Right).unwrap();
-    let next = setup.events.recv_timeout(GUARD).unwrap();
+    let next = next_event(&setup.events, |event| !matches!(event, Event::MenuChanged { .. }));
     assert!(matches!(next, Event::ActivePanelChanged { panel: PanelId::Right }), "{next:?}");
 }
 
@@ -181,6 +244,8 @@ impl Asking {
             id: ActionId::new(&module, "go").expect("an action id"),
             applies: Applies::Anywhere,
             default_keys: Vec::new(),
+            menu: None,
+            context: Vec::new(),
         };
         let keys = ["ask.action.go.name", "ask.action.go.description"].into_iter().chain(ASKING_TEXTS);
         let entries: Vec<String> = keys.map(|key| format!("\"{key}\": \"{{answer}}\"")).collect();
@@ -249,6 +314,8 @@ impl Requesting {
             id: ActionId::new(&module, "go").expect("an action id"),
             applies: Applies::Anywhere,
             default_keys: Vec::new(),
+            menu: None,
+            context: Vec::new(),
         };
         let english = r#"{"request.action.go.name": "Go", "request.action.go.description": "Go"}"#;
         let descriptor = ModuleDescriptor::new(module, vec![go], vec![], &[], Locales::new(english))
@@ -278,4 +345,211 @@ impl Module for Requesting {
         out.request(Operation::Delete { items, mode: DeleteMode::Trash });
         Ok(())
     }
+}
+
+/// A module that owns the keymap: the presets `one` and `two` (each binds one chord to opening the settings), the
+/// settings `keys.preset`, `keys.changes` (hidden) and `keys.notice` (hidden), and the action `keys.peek`.
+pub(crate) struct KeyOwner {
+    descriptor: ModuleDescriptor,
+}
+
+impl KeyOwner {
+    /// Presets `one` (F3) and `two` (F4), both opening the settings; the action `keys.peek` with the default key F8.
+    pub(crate) fn new() -> Self {
+        Self::binding(["F3", "F4"], Some("F8"))
+    }
+
+    /// Presets `one` (Enter) and `two` (Tab), the action `keys.peek` without a default key: no function key bound.
+    pub(crate) fn without_function_keys() -> Self {
+        Self::binding(["Enter", "Tab"], None)
+    }
+
+    fn binding(presets: [&str; 2], peek_key: Option<&str>) -> Self {
+        let key = |name: &str| SettingKey::new(&format!("keys.{name}")).expect("a setting key");
+        let setting = |name: &str, kind, default| SettingDescriptor::new(key(name), kind, default).expect("a setting");
+        let settings = vec![
+            setting(
+                "preset",
+                SettingKind::Choice { options: vec!["one".to_owned(), "two".to_owned()] },
+                SettingValue::Text("one".to_owned()),
+            ),
+            setting(
+                "changes",
+                SettingKind::Structured { shape: Shape::KeyChanges },
+                SettingValue::Structured(Structured::empty()),
+            )
+            .hidden(),
+            setting("notice", SettingKind::Toggle, SettingValue::Toggle(false)).hidden(),
+        ];
+        let preset = |id: &'static str, chord: &str| Preset {
+            id,
+            keymaps: vec![Keymap {
+                context: KeyContext::Panels,
+                bindings: vec![KeyBinding {
+                    chord: KeyChord::new(chord, &[]).expect("a chord"),
+                    command: KeyCommand::OpenSettings,
+                }],
+            }],
+        };
+        let keymaps = Keymaps {
+            presets: vec![preset("one", presets[0]), preset("two", presets[1])],
+            reserved: vec![KeyChord::new("Space", &[Modifier::Command]).expect("a chord")],
+            preset_setting: key("preset"),
+            changes_setting: key("changes"),
+            notice_setting: key("notice"),
+        };
+        let peek = ActionDescriptor {
+            id: ActionId::parse("keys.peek").expect("an action id"),
+            applies: Applies::Anywhere,
+            default_keys: peek_key.map(|key| KeyChord::new(key, &[]).expect("a chord")).into_iter().collect(),
+            menu: None,
+            context: Vec::new(),
+        };
+        let english = r#"{
+            "keys.action.peek.name": "Peek", "keys.action.peek.description": "Peek",
+            "keys.preset.label": "p", "keys.preset.description": "p",
+            "keys.changes.label": "c", "keys.changes.description": "c",
+            "keys.notice.label": "n", "keys.notice.description": "n",
+            "keys.module.name": "Keys", "keys.module.description": "Keys"
+        }"#;
+        let descriptor = ModuleDescriptor::new(
+            ModuleId::new("keys").expect("a module id"),
+            vec![peek],
+            settings,
+            &[],
+            Locales::new(english),
+        )
+        .expect("the key owner's descriptor")
+        .with_keymaps(keymaps)
+        .expect("its provision");
+        Self { descriptor }
+    }
+}
+
+impl Module for KeyOwner {
+    fn descriptor(&self) -> &ModuleDescriptor {
+        &self.descriptor
+    }
+
+    fn run(&self, _: &ActionId, _: &Target, _: &ModuleContext<'_>, _: &mut dyn Outcomes) -> Result<(), ModuleError> {
+        Ok(())
+    }
+}
+
+/// A module `demo` of three actions with menu and context places: `demo.peek` (an entry, File menu group 2, the
+/// context of an entry and of the selection, default key F3), `demo.make` (anywhere, File menu group 1 order 0, the
+/// background) and `demo.inspect` (an entry, File menu group 1 order 1, the background: greyed without a cursor).
+pub(crate) struct MenuModule {
+    descriptor: ModuleDescriptor,
+}
+
+/// The module of the context menu's integration tests.
+pub(crate) fn menu_module() -> MenuModule {
+    let module = ModuleId::new("demo").expect("a module id");
+    let action = |name: &str, applies, group, order, context: Vec<ContextPlace>, keys: &[&str]| ActionDescriptor {
+        id: ActionId::new(&module, name).expect("an action id"),
+        applies,
+        default_keys: keys.iter().map(|key| KeyChord::new(key, &[]).expect("a chord")).collect(),
+        menu: Some(MenuPlace { menu: MenuId::File, group, order }),
+        context,
+    };
+    let actions = vec![
+        action("peek", Applies::Entry, 2, 0, vec![ContextPlace::Entry, ContextPlace::Selection], &["F3"]),
+        action("make", Applies::Anywhere, 1, 0, vec![ContextPlace::Background], &[]),
+        action("inspect", Applies::Entry, 1, 1, vec![ContextPlace::Background], &[]),
+    ];
+    let english = r#"{
+        "demo.action.peek.name": "Peek", "demo.action.peek.description": "Peek",
+        "demo.action.make.name": "Make", "demo.action.make.description": "Make",
+        "demo.action.inspect.name": "Inspect", "demo.action.inspect.description": "Inspect"
+    }"#;
+    let descriptor = ModuleDescriptor::new(module, actions, vec![], &[], Locales::new(english))
+        .expect("the menu module's descriptor");
+    MenuModule { descriptor }
+}
+
+impl Module for MenuModule {
+    fn descriptor(&self) -> &ModuleDescriptor {
+        &self.descriptor
+    }
+
+    fn run(&self, _: &ActionId, _: &Target, _: &ModuleContext<'_>, _: &mut dyn Outcomes) -> Result<(), ModuleError> {
+        Ok(())
+    }
+}
+
+/// The module `commands` that owns the user commands: the settings `commands.list`, `commands.buttons`,
+/// `commands.trusted` (hidden structured values) and `commands.button-bar` (shown), and no action.
+pub(crate) struct Commands {
+    descriptor: ModuleDescriptor,
+}
+
+/// The module that owns the user commands in the integration tests.
+pub(crate) fn commands_provider() -> Commands {
+    let key = |name: &str| SettingKey::new(&format!("commands.{name}")).expect("a setting key");
+    let structured = |name: &str, shape| {
+        let kind = SettingKind::Structured { shape };
+        SettingDescriptor::new(key(name), kind, SettingValue::Structured(Structured::empty()))
+            .expect("a setting")
+            .hidden()
+    };
+    let settings = vec![
+        SettingDescriptor::new(key("button-bar"), SettingKind::Toggle, SettingValue::Toggle(false)).expect("a setting"),
+        structured("list", Shape::UserCommands),
+        structured("buttons", Shape::Buttons),
+        structured("trusted", Shape::Trusted),
+    ];
+    let english = r#"{
+        "commands.module.name": "Commands", "commands.module.description": "Your own commands",
+        "commands.button-bar.label": "Show the button bar", "commands.button-bar.description": "A row of buttons",
+        "commands.list.label": "User commands", "commands.list.description": "The commands you added",
+        "commands.buttons.label": "Buttons", "commands.buttons.description": "The buttons of the button bar",
+        "commands.trusted.label": "Trusted commands", "commands.trusted.description": "The commands you allowed"
+    }"#;
+    let provision = UserCommands {
+        list_setting: key("list"),
+        buttons_setting: key("buttons"),
+        trusted_setting: key("trusted"),
+        button_bar_setting: key("button-bar"),
+    };
+    let descriptor = ModuleDescriptor::new(
+        ModuleId::new("commands").expect("a module id"),
+        vec![],
+        settings,
+        &[],
+        Locales::new(english),
+    )
+    .expect("the commands module's descriptor")
+    .with_user_commands(provision)
+    .expect("its provision");
+    Commands { descriptor }
+}
+
+impl Module for Commands {
+    fn descriptor(&self) -> &ModuleDescriptor {
+        &self.descriptor
+    }
+
+    fn run(&self, _: &ActionId, _: &Target, _: &ModuleContext<'_>, _: &mut dyn Outcomes) -> Result<(), ModuleError> {
+        Ok(())
+    }
+}
+
+/// The stored `commands.list` and `commands.trusted` holding `commands` and `trusted`.
+pub(crate) fn stored_commands(commands: &[UserCommand], trusted: &[commander_core::Definition]) -> StoredSettings {
+    let list = encode_commands(commands).expect("commands that encode");
+    let trusted = encode_trusted(trusted).expect("definitions that encode");
+    let values = [
+        ("commands.list".to_owned(), SettingValue::Structured(list)),
+        ("commands.trusted".to_owned(), SettingValue::Structured(trusted)),
+    ];
+    StoredSettings { values: values.into() }
+}
+
+/// A settings file holding `commands` and the `trusted` definitions.
+pub(crate) fn store_with_commands(
+    commands: &[UserCommand],
+    trusted: &[commander_core::Definition],
+) -> MemorySettingsStore {
+    MemorySettingsStore::with(stored_commands(commands, trusted))
 }

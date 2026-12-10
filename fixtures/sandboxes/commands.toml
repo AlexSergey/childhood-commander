@@ -1,0 +1,320 @@
+feature = "commands"
+
+[[case]]
+name = "a program that is not absolute is refused at save"
+kind = "negative"
+[[case.file]]
+path = "home/n1/bin/write-args.sh"
+mode = 493
+text = "#!/bin/sh\nfor a; do printf '%s\\n--\\n' \"$a\"; done > \"$(dirname \"$0\")/args.txt\"\n"
+[[case.step]]
+do = "save-command"
+name = "Write args"
+program = "bin/write-args.sh"
+args = ["{cursor-name}"]
+[case.expect]
+[[case.expect.after]]
+path = "home/n1/bin/write-args.sh"
+text = "#!/bin/sh\nfor a; do printf '%s\\n--\\n' \"$a\"; done > \"$(dirname \"$0\")/args.txt\"\n"
+
+[[case]]
+name = "Cancel at the first run's question runs nothing"
+kind = "negative"
+[[case.file]]
+path = "home/n2/bin/write-args.sh"
+mode = 493
+text = "#!/bin/sh\nfor a; do printf '%s\\n--\\n' \"$a\"; done > \"$(dirname \"$0\")/args.txt\"\n"
+[[case.file]]
+path = "home/n2/a.txt"
+text = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n2"
+[[case.step]]
+do = "save-command"
+name = "Write args"
+program = "{sandbox}/home/n2/bin/write-args.sh"
+args = ["{cursor-name}"]
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run-command"
+panel = "left"
+name = "Write args"
+[[case.step]]
+do = "answer"
+answer = "cancel"
+[case.expect]
+[[case.expect.after]]
+path = "home/n2/bin/args.txt"
+absent = true
+
+[[case]]
+name = "a program that is gone fails and writes nothing"
+kind = "negative"
+[[case.file]]
+path = "home/n3/a.txt"
+text = "a"
+[[case.dir]]
+path = "home/n3/bin"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n3"
+[[case.step]]
+do = "save-command"
+name = "gone"
+program = "{sandbox}/home/n3/bin/gone.sh"
+args = ["{cursor-name}"]
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run-command"
+panel = "left"
+name = "gone"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+[[case.expect.after]]
+path = "home/n3/bin/args.txt"
+absent = true
+
+[[case]]
+name = "a program outside home is refused by the sandbox"
+kind = "negative"
+[[case.file]]
+path = "home/n4/a.txt"
+text = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n4"
+[[case.step]]
+do = "save-command"
+name = "echo"
+program = "/bin/echo"
+args = ["hi"]
+[[case.step]]
+do = "run-command"
+panel = "left"
+name = "echo"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+[[case.expect.after]]
+path = "home/n4/a.txt"
+text = "a"
+
+[[case]]
+name = "a name with spaces and quotes and a text with a line break each arrive as one argument"
+kind = "positive"
+[[case.file]]
+path = "home/p1/bin/write-args.sh"
+mode = 493
+text = "#!/bin/sh\nfor a; do printf '%s\\n--\\n' \"$a\"; done > \"$(dirname \"$0\")/args.txt\"\n"
+[[case.file]]
+path = 'home/p1/a "b" c.txt'
+text = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p1"
+[[case.step]]
+do = "save-command"
+name = "Write args"
+program = "{sandbox}/home/p1/bin/write-args.sh"
+args = ["{cursor-name}", "line one\nline two"]
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = 'a "b" c.txt'
+[[case.step]]
+do = "run-command"
+panel = "left"
+name = "Write args"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+[[case.expect.after]]
+path = "home/p1/bin/args.txt"
+text = "a \"b\" c.txt\n--\nline one\nline two\n--\n"
+
+[[case]]
+name = "the second run asks nothing"
+kind = "positive"
+[[case.file]]
+path = "home/p2/bin/write-args.sh"
+mode = 493
+text = "#!/bin/sh\nfor a; do printf '%s\\n--\\n' \"$a\"; done > \"$(dirname \"$0\")/args.txt\"\n"
+[[case.file]]
+path = "home/p2/a.txt"
+text = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p2"
+[[case.step]]
+do = "save-command"
+name = "Write args"
+program = "{sandbox}/home/p2/bin/write-args.sh"
+args = ["{cursor-name}"]
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run-command"
+panel = "left"
+name = "Write args"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run-command"
+panel = "left"
+name = "Write args"
+[case.expect]
+[[case.expect.after]]
+path = "home/p2/bin/args.txt"
+text = "a.txt\n--\n"
+
+[[case]]
+name = "a changed argument asks again"
+kind = "positive"
+[[case.file]]
+path = "home/p3/a.txt"
+text = "a"
+[[case.file]]
+path = "home/p3/bin/write-args.sh"
+mode = 493
+text = "#!/bin/sh\nfor a; do printf '%s\\n--\\n' \"$a\"; done > \"$(dirname \"$0\")/args.txt\"\n"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p3"
+[[case.step]]
+do = "save-command"
+name = "args"
+program = "{sandbox}/home/p3/bin/write-args.sh"
+args = ["{cursor-name}"]
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run-command"
+panel = "left"
+name = "args"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "save-command"
+name = "args"
+program = "{sandbox}/home/p3/bin/write-args.sh"
+args = ["x", "{cursor-name}"]
+[[case.step]]
+do = "run-command"
+panel = "left"
+name = "args"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+[[case.expect.after]]
+path = "home/p3/bin/args.txt"
+text = "x\n--\na.txt\n--\n"
+
+[[case]]
+name = "selected paths give one argument each"
+kind = "positive"
+[[case.file]]
+path = "home/p4/a.txt"
+text = "a"
+[[case.file]]
+path = "home/p4/b.txt"
+text = "b"
+[[case.file]]
+path = "home/p4/c.txt"
+text = "c"
+[[case.file]]
+path = "home/p4/bin/write-names.sh"
+mode = 493
+text = "#!/bin/sh\nfor a; do printf '%s\\n--\\n' \"${a##*/}\"; done > \"$(dirname \"$0\")/args.txt\"\n"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p4"
+[[case.step]]
+do = "save-command"
+name = "names"
+program = "{sandbox}/home/p4/bin/write-names.sh"
+args = ["{selected-paths}"]
+[[case.step]]
+do = "select"
+panel = "left"
+names = ["a.txt", "c.txt"]
+[[case.step]]
+do = "run-command"
+panel = "left"
+name = "names"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+[[case.expect.after]]
+path = "home/p4/bin/args.txt"
+text = "a.txt\n--\nc.txt\n--\n"
+
+[[case]]
+name = "the selection list file lists the selected paths"
+kind = "positive"
+[[case.file]]
+path = "home/p5/a.txt"
+text = "a"
+[[case.file]]
+path = "home/p5/b.txt"
+text = "b"
+[[case.file]]
+path = "home/p5/c.txt"
+text = "c"
+[[case.file]]
+path = "home/p5/bin/read-list.sh"
+mode = 493
+text = "#!/bin/sh\nwhile IFS= read -r p; do printf '%s\\n' \"${p##*/}\"; done < \"$1\" > \"$(dirname \"$0\")/args.txt\"\n"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p5"
+[[case.step]]
+do = "save-command"
+name = "list"
+program = "{sandbox}/home/p5/bin/read-list.sh"
+args = ["{selected-list-file}"]
+[[case.step]]
+do = "select"
+panel = "left"
+names = ["a.txt", "b.txt"]
+[[case.step]]
+do = "run-command"
+panel = "left"
+name = "list"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+[[case.expect.after]]
+path = "home/p5/bin/args.txt"
+text = "a.txt\nb.txt\n"

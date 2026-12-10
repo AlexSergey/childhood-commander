@@ -6,7 +6,15 @@ import { Icon, iconForEntry } from './icons';
 import { splitName } from './split-name';
 
 /** One entry of a panel: the cursor row is `aria-selected`, a selected row carries `data-selected`. */
-export function EntryRow({ entry, onOpen, onPoint, panelActive, position, setSize }: EntryRowProps): ReactElement {
+export function EntryRow({
+  entry,
+  onMenu,
+  onOpen,
+  onPoint,
+  panelActive,
+  position,
+  setSize,
+}: EntryRowProps): ReactElement {
   const { stem, tail } = splitName(entry.name, entry.extension);
 
   return (
@@ -22,6 +30,11 @@ export function EntryRow({ entry, onOpen, onPoint, panelActive, position, setSiz
       data-panel-active={panelActive ? '' : undefined}
       data-selected={entry.selected ? '' : undefined}
       onClick={onPoint}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onMenu({ x: event.clientX, y: event.clientY });
+      }}
       onDoubleClick={onOpen}
       role="option"
     >

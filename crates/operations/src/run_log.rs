@@ -1,4 +1,4 @@
-//! The run's log: one JSON line per operation, in a file made for the run and never overwritten.
+//! The run's log: one JSON line per operation or program, in a file made for the run and never overwritten.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
@@ -6,8 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use commander_core::Timestamp;
-
-use crate::DryRunRecord;
+use serde::Serialize;
 
 /// The name of one run: `run-<seconds>-<pid>`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,7 +64,7 @@ impl JsonlRunLog {
     }
 
     /// Appends `record` as one line of JSON and flushes it.
-    pub fn append(&self, record: &DryRunRecord) -> Result<(), RunLogError> {
+    pub fn append<T: Serialize>(&self, record: &T) -> Result<(), RunLogError> {
         let write_error = |source| RunLogError::Write { path: self.path.clone(), source };
         let mut line = serde_json::to_vec(record).map_err(|error| write_error(io::Error::other(error)))?;
         line.push(b'\n');

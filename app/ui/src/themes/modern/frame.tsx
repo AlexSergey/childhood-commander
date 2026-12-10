@@ -17,13 +17,14 @@ const columnsOf = (fraction: number, steps: number): CSSProperties => {
 };
 
 /**
- * The screen: title and gear, both panels, the notice line, the operation, the action bar, the views and the question
- * over everything. The settings screen takes the panels' area while it is open; the panels and the action bar stay
- * laid out, `inert` and hidden.
+ * The screen: title and gear, the button bar, both panels, the notice line, the operation, the action bar, the views
+ * and the question over everything. The settings screen takes the panels' area while it is open; the panels and the
+ * action bar stay laid out, `inert` and hidden.
  */
 export function Frame({
   actionBar,
   banner,
+  buttonBar,
   divider,
   left,
   notice,
@@ -63,6 +64,11 @@ export function Frame({
         <p className="mk-build-banner" role="note" title={banner}>
           {banner}
         </p>
+      )}
+      {buttonBar === null ? null : (
+        <div className="mk-frame-buttons" data-covered={covered ? '' : undefined} inert={covered}>
+          {buttonBar}
+        </div>
       )}
       <main
         className="mk-frame-panels"

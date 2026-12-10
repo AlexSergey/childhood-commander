@@ -12,8 +12,10 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::ids::{ModuleId, is_kebab_case};
+use crate::keymaps::KeyChange;
 use crate::text::TextKey;
 use crate::texts;
+use crate::user_command::{Button, Definition, UserCommand};
 
 /// The core setting that picks the theme.
 pub const THEME_SETTING: &str = "core.ui.theme";
@@ -84,9 +86,80 @@ pub enum SettingKind {
         /// The largest allowed value.
         max: u32,
     },
+    /// A value of a closed shape; always hidden, edited by its own commands.
+    Structured {
+        /// The shape the value is checked against.
+        shape: Shape,
+    },
 }
 
-/// A setting's value: `boolean | string | number` in TypeScript.
+/// The closed set of structured values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum Shape {
+    /// The changes to the key bindings.
+    KeyChanges,
+    /// The user's commands.
+    UserCommands,
+    /// The buttons of the button bar.
+    Buttons,
+    /// The trusted definitions.
+    Trusted,
+}
+
+impl Shape {
+    /// `WrongType { key }` when `value` is not the shape's list: a list of `KeyChange`s, `UserCommand`s, `Button`s or
+    /// `Definition`s.
+    pub fn check(self, key: &str, value: &Structured) -> Result<(), SettingProblem> {
+        let wrong = || SettingProblem::WrongType { key: key.to_owned() };
+        let list = value.value();
+        if !list.is_array() {
+            return Err(wrong());
+        }
+        let decoded = match self {
+            Self::KeyChanges => serde_json::from_value::<Vec<KeyChange>>(list.clone()).map(drop),
+            Self::UserCommands => serde_json::from_value::<Vec<UserCommand>>(list.clone()).map(drop),
+            Self::Buttons => serde_json::from_value::<Vec<Button>>(list.clone()).map(drop),
+            Self::Trusted => serde_json::from_value::<Vec<Definition>>(list.clone()).map(drop),
+        };
+        decoded.map_err(|_| wrong())
+    }
+}
+
+/// A structured value as stored: raw JSON, checked by its shape when it is resolved.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(transparent)]
+#[ts(type = "Array<unknown>")]
+pub struct Structured(serde_json::Value);
+
+impl Structured {
+    /// Wraps a JSON value (the commands that write a structured setting build it with `serde_json::to_value`).
+    pub fn new(value: serde_json::Value) -> Self {
+        Self(value)
+    }
+
+    /// The raw value.
+    pub fn value(&self) -> &serde_json::Value {
+        &self.0
+    }
+
+    /// The value as key changes; `None` when it is not a list of them.
+    pub fn key_changes(&self) -> Option<Vec<KeyChange>> {
+        serde_json::from_value(self.0.clone()).ok()
+    }
+
+    /// The value of a list of key changes; `None` when it cannot be written as JSON.
+    pub fn of_key_changes(changes: &[KeyChange]) -> Option<Self> {
+        serde_json::to_value(changes).ok().map(Self)
+    }
+
+    /// The empty list: every shape's default.
+    pub fn empty() -> Self {
+        Self(serde_json::Value::Array(Vec::new()))
+    }
+}
+
+/// A setting's value: `boolean | string | number | Structured` in TypeScript.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(untagged)]
 pub enum SettingValue {
@@ -96,6 +169,8 @@ pub enum SettingValue {
     Text(String),
     /// The value of a number.
     Number(u32),
+    /// Any other JSON value; `Shape::check` checks it. Last, so the untagged decode tries the others first.
+    Structured(Structured),
 }
 
 /// The section of the settings screen a core setting is listed in. A module's settings are listed in the module's
@@ -284,6 +359,7 @@ impl SettingDescriptor {
                     Err(SettingProblem::OutOfRange { key: key() })
                 }
             }
+            (SettingKind::Structured { shape }, SettingValue::Structured(value)) => shape.check(&self.key.0, value),
             _ => Err(SettingProblem::WrongType { key: key() }),
         }
     }
@@ -415,6 +491,14 @@ impl ModuleSettings {
     pub fn text(&self, key: &str) -> Option<&str> {
         match self.values.get(key) {
             Some(SettingValue::Text(text)) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// The structured value at `key`; `None` when absent or not structured.
+    pub fn structured(&self, key: &str) -> Option<&Structured> {
+        match self.values.get(key) {
+            Some(SettingValue::Structured(value)) => Some(value),
             _ => None,
         }
     }
@@ -550,6 +634,92 @@ mod tests {
             );
         }
 
+        fn structured(shape: Shape) -> SettingDescriptor {
+            SettingDescriptor::new(
+                key("demo.list"),
+                SettingKind::Structured { shape },
+                SettingValue::Structured(Structured::empty()),
+            )
+            .unwrap()
+        }
+
+        #[test]
+        fn a_structured_setting_refuses_a_toggle_value() {
+            assert_eq!(
+                structured(Shape::KeyChanges).check(&SettingValue::Toggle(true)),
+                Err(SettingProblem::WrongType { key: "demo.list".to_owned() })
+            );
+        }
+
+        #[test]
+        fn key_changes_refuse_a_list_with_one_bad_change() {
+            let changes = serde_json::json!([
+                {"context": "panels", "chord": {"key": "F5", "modifiers": []}, "command": {"kind": "open"}},
+                {"context": "panels", "chord": {"key": "", "modifiers": []}, "command": null},
+            ]);
+            let value = SettingValue::Structured(Structured::new(changes));
+            assert_eq!(
+                structured(Shape::KeyChanges).check(&value),
+                Err(SettingProblem::WrongType { key: "demo.list".to_owned() })
+            );
+            let numbers = SettingValue::Structured(Structured::new(serde_json::json!([1, "a"])));
+            assert!(structured(Shape::KeyChanges).check(&numbers).is_err());
+        }
+
+        fn bad_command() -> serde_json::Value {
+            serde_json::json!({"id": 2, "name": "x", "program": "/bin/x", "args": [{"kind": "nope"}],
+                "folder": {"kind": "active-folder"}, "output": "hidden", "group": null})
+        }
+
+        #[test]
+        fn user_commands_refuse_a_list_with_one_bad_command() {
+            let good = serde_json::json!({"id": 1, "name": "x", "program": "/bin/x", "args": [],
+                "folder": {"kind": "active-folder"}, "output": "hidden", "group": null});
+            let value = SettingValue::Structured(Structured::new(serde_json::json!([good, bad_command()])));
+            assert_eq!(
+                structured(Shape::UserCommands).check(&value),
+                Err(SettingProblem::WrongType { key: "demo.list".to_owned() })
+            );
+            let numbers = SettingValue::Structured(Structured::new(serde_json::json!([1, "a"])));
+            for shape in [Shape::UserCommands, Shape::Buttons, Shape::Trusted] {
+                assert!(structured(shape).check(&numbers).is_err(), "{shape:?}");
+            }
+        }
+
+        #[test]
+        fn a_structured_setting_refuses_an_object() {
+            let object = SettingValue::Structured(Structured::new(serde_json::json!({"a": 1})));
+            assert_eq!(
+                structured(Shape::UserCommands).check(&object),
+                Err(SettingProblem::WrongType { key: "demo.list".to_owned() })
+            );
+        }
+
+        #[test]
+        fn a_toggle_refuses_a_structured_value() {
+            let descriptor =
+                SettingDescriptor::new(key("demo.flag"), SettingKind::Toggle, SettingValue::Toggle(true)).unwrap();
+            assert_eq!(
+                descriptor.check(&SettingValue::Structured(Structured::empty())),
+                Err(SettingProblem::WrongType { key: "demo.flag".to_owned() })
+            );
+        }
+
+        #[test]
+        fn a_value_that_is_not_a_list_of_key_changes_has_none() {
+            assert_eq!(Structured::new(serde_json::json!({"a": 1})).key_changes(), None);
+            assert_eq!(Structured::new(serde_json::json!([1])).key_changes(), None);
+        }
+
+        #[test]
+        fn an_object_decodes_as_structured_not_as_text() {
+            let decode = |json: &str| serde_json::from_str::<SettingValue>(json).unwrap();
+            assert_eq!(decode("{\"a\":1}"), SettingValue::Structured(Structured::new(serde_json::json!({"a": 1}))));
+            assert_eq!(decode("\"x\""), SettingValue::Text("x".to_owned()));
+            assert_eq!(decode("true"), SettingValue::Toggle(true));
+            assert_eq!(decode("7"), SettingValue::Number(7));
+        }
+
         #[test]
         fn a_text_for_a_number_is_the_wrong_type() {
             let descriptor = number(200, 800, 500).unwrap();
@@ -648,7 +818,8 @@ mod tests {
         fn typescript_shapes_match_the_json() {
             let config = ts_rs::Config::default();
             assert_eq!(<SettingKey as TS>::inline(&config), "string");
-            assert_eq!(<SettingValue as TS>::inline(&config), "boolean | string | number");
+            assert_eq!(<SettingValue as TS>::inline(&config), "boolean | string | number | Structured");
+            assert_eq!(<Structured as TS>::inline(&config), "Array<unknown>");
         }
 
         #[test]
@@ -793,6 +964,92 @@ mod tests {
             assert_eq!(confirmations.description_key().as_str(), "core.setting.section.confirmations.description");
             assert_eq!(demo.title_key().as_str(), "demo.module.name");
             assert_eq!(demo.description_key().as_str(), "demo.module.description");
+        }
+
+        #[test]
+        fn a_list_fits_every_shape() {
+            let key = SettingKey::new("demo.list").unwrap();
+            for shape in [Shape::KeyChanges, Shape::UserCommands, Shape::Buttons, Shape::Trusted] {
+                let descriptor = SettingDescriptor::new(
+                    key.clone(),
+                    SettingKind::Structured { shape },
+                    SettingValue::Structured(Structured::empty()),
+                )
+                .unwrap();
+                let list = SettingValue::Structured(Structured::new(serde_json::json!([])));
+                assert_eq!(descriptor.check(&list), Ok(()), "{shape:?}");
+            }
+        }
+
+        #[test]
+        fn buttons_and_trusted_take_their_lists() {
+            let buttons =
+                serde_json::json!([{"id": 1, "label": "Go", "symbol": "play", "runs": {"kind": "user-menu"}}]);
+            let trusted = serde_json::json!([{"program": "/bin/x", "args": [], "folder": {"kind": "other-folder"}}]);
+            let check = |shape, list| {
+                let kind = SettingKind::Structured { shape };
+                let empty = SettingValue::Structured(Structured::empty());
+                SettingDescriptor::new(SettingKey::new("demo.list").unwrap(), kind, empty)
+                    .unwrap()
+                    .check(&SettingValue::Structured(Structured::new(list)))
+            };
+            assert_eq!(check(Shape::Buttons, buttons), Ok(()));
+            assert_eq!(check(Shape::Trusted, trusted), Ok(()));
+        }
+
+        #[test]
+        fn key_changes_take_a_list_of_changes() {
+            let changes = serde_json::json!([
+                {"context": "panels", "chord": {"key": "F5", "modifiers": []}, "command": {"kind": "open"}},
+                {"context": "panels", "chord": {"key": "F6", "modifiers": ["shift"]}, "command": null},
+            ]);
+            let descriptor = SettingDescriptor::new(
+                SettingKey::new("demo.list").unwrap(),
+                SettingKind::Structured { shape: Shape::KeyChanges },
+                SettingValue::Structured(Structured::empty()),
+            )
+            .unwrap();
+            assert_eq!(descriptor.check(&SettingValue::Structured(Structured::new(changes))), Ok(()));
+        }
+
+        #[test]
+        fn a_list_of_key_changes_is_read_as_such() {
+            let list = serde_json::json!([
+                {"context": "panels", "chord": {"key": "F5", "modifiers": []}, "command": {"kind": "open"}},
+                {"context": "panels", "chord": {"key": "F6", "modifiers": []}, "command": null},
+            ]);
+            let changes = Structured::new(list).key_changes().unwrap();
+            assert_eq!(changes.len(), 2);
+            assert_eq!(changes[0].command, Some(crate::KeyCommand::Open));
+            assert_eq!(changes[1].command, None);
+            assert_eq!(Structured::empty().key_changes(), Some(Vec::new()));
+        }
+
+        #[test]
+        fn a_structured_value_round_trips_as_its_json() {
+            let value = Structured::new(serde_json::json!([{"a": 1}]));
+            let json = serde_json::to_string(&value).unwrap();
+            assert_eq!(json, "[{\"a\":1}]");
+            assert_eq!(serde_json::from_str::<Structured>(&json).unwrap(), value);
+        }
+
+        #[test]
+        fn module_settings_give_a_structured_value() {
+            let list = Structured::new(serde_json::json!([1]));
+            let settings = ModuleSettings::new(BTreeMap::from([
+                ("demo.list".to_owned(), SettingValue::Structured(list.clone())),
+                ("demo.flag".to_owned(), SettingValue::Toggle(true)),
+            ]));
+            assert_eq!(settings.structured("demo.list"), Some(&list));
+            assert_eq!(settings.structured("demo.flag"), None);
+            assert_eq!(settings.structured("demo.missing"), None);
+        }
+
+        #[test]
+        fn the_kind_is_tagged_structured_with_its_shape() {
+            let kind = SettingKind::Structured { shape: Shape::KeyChanges };
+            let json = serde_json::to_string(&kind).unwrap();
+            assert_eq!(json, "{\"kind\":\"structured\",\"shape\":\"key-changes\"}");
         }
 
         #[test]

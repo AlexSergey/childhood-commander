@@ -35,6 +35,13 @@ impl TreeSnapshot {
         Ok(TreeSnapshot(entries))
     }
 
+    /// The snapshot without `folder` (relative to the recorded root) and everything under it.
+    #[must_use]
+    pub fn without(mut self, folder: &Path) -> TreeSnapshot {
+        self.0.retain(|path, _| !path.starts_with(folder));
+        self
+    }
+
     /// The paths that differ, one per line, `+`, `-` or `~` first, a space, the path; sorted; empty when equal.
     pub fn diff(&self, other: &TreeSnapshot) -> String {
         let mut paths: Vec<&PathBuf> = self.0.keys().chain(other.0.keys()).collect();
@@ -200,6 +207,20 @@ mod tests {
 
             assert_eq!(first.diff(&second), "");
             assert_eq!(first, second);
+        }
+
+        #[test]
+        fn without_leaves_a_folder_out() {
+            let tree = tree();
+            let before = take(tree.root());
+
+            fs::write(tree.root().join("inner/b.txt"), b"b").unwrap();
+            let after = take(tree.root());
+
+            let (before, after) = (before.without(Path::new("inner")), after.without(Path::new("inner")));
+            assert_eq!(before.diff(&after), "");
+            assert!(!format!("{after:?}").contains("inner"), "{after:?}");
+            assert!(format!("{after:?}").contains("a.txt"), "{after:?}");
         }
 
         #[test]

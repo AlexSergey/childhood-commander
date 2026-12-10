@@ -95,6 +95,122 @@ catalog! {
     ERROR_BAD_ANSWER = "core.error.bad-answer";
     /// `CommandError::InvalidFields`.
     ERROR_INVALID_FIELDS = "core.error.invalid-fields";
+    /// `CommandError::KeyTaken`; arguments `chord` and `command` (the title of the command that has the chord).
+    ERROR_KEY_TAKEN = "core.error.key-taken";
+    /// `CommandError::UnknownCommand`.
+    ERROR_UNKNOWN_COMMAND = "core.error.unknown-command";
+    /// `CommandError::NotAProvider`.
+    ERROR_NO_PROVIDER = "core.error.no-provider";
+    /// The name of the core command `move-cursor-previous`.
+    COMMAND_MOVE_CURSOR_PREVIOUS_NAME = "core.command.move-cursor-previous.name";
+    /// The description of the core command `move-cursor-previous`.
+    COMMAND_MOVE_CURSOR_PREVIOUS_DESCRIPTION = "core.command.move-cursor-previous.description";
+    /// The name of the core command `move-cursor-next`.
+    COMMAND_MOVE_CURSOR_NEXT_NAME = "core.command.move-cursor-next.name";
+    /// The description of the core command `move-cursor-next`.
+    COMMAND_MOVE_CURSOR_NEXT_DESCRIPTION = "core.command.move-cursor-next.description";
+    /// The name of the core command `move-cursor-first`.
+    COMMAND_MOVE_CURSOR_FIRST_NAME = "core.command.move-cursor-first.name";
+    /// The description of the core command `move-cursor-first`.
+    COMMAND_MOVE_CURSOR_FIRST_DESCRIPTION = "core.command.move-cursor-first.description";
+    /// The name of the core command `move-cursor-last`.
+    COMMAND_MOVE_CURSOR_LAST_NAME = "core.command.move-cursor-last.name";
+    /// The description of the core command `move-cursor-last`.
+    COMMAND_MOVE_CURSOR_LAST_DESCRIPTION = "core.command.move-cursor-last.description";
+    /// The name of the core command `move-cursor-page-up`.
+    COMMAND_MOVE_CURSOR_PAGE_UP_NAME = "core.command.move-cursor-page-up.name";
+    /// The description of the core command `move-cursor-page-up`.
+    COMMAND_MOVE_CURSOR_PAGE_UP_DESCRIPTION = "core.command.move-cursor-page-up.description";
+    /// The name of the core command `move-cursor-page-down`.
+    COMMAND_MOVE_CURSOR_PAGE_DOWN_NAME = "core.command.move-cursor-page-down.name";
+    /// The description of the core command `move-cursor-page-down`.
+    COMMAND_MOVE_CURSOR_PAGE_DOWN_DESCRIPTION = "core.command.move-cursor-page-down.description";
+    /// The name of the core command `open`.
+    COMMAND_OPEN_NAME = "core.command.open.name";
+    /// The description of the core command `open`.
+    COMMAND_OPEN_DESCRIPTION = "core.command.open.description";
+    /// The name of the core command `open-parent`.
+    COMMAND_OPEN_PARENT_NAME = "core.command.open-parent.name";
+    /// The description of the core command `open-parent`.
+    COMMAND_OPEN_PARENT_DESCRIPTION = "core.command.open-parent.description";
+    /// The name of the core command `switch-panel`.
+    COMMAND_SWITCH_PANEL_NAME = "core.command.switch-panel.name";
+    /// The description of the core command `switch-panel`.
+    COMMAND_SWITCH_PANEL_DESCRIPTION = "core.command.switch-panel.description";
+    /// The name of the core command `toggle-select`.
+    COMMAND_TOGGLE_SELECT_NAME = "core.command.toggle-select.name";
+    /// The description of the core command `toggle-select`.
+    COMMAND_TOGGLE_SELECT_DESCRIPTION = "core.command.toggle-select.description";
+    /// The name of the core command `select-by-mask`.
+    COMMAND_SELECT_BY_MASK_NAME = "core.command.select-by-mask.name";
+    /// The description of the core command `select-by-mask`.
+    COMMAND_SELECT_BY_MASK_DESCRIPTION = "core.command.select-by-mask.description";
+    /// The name of the core command `unselect-by-mask`.
+    COMMAND_UNSELECT_BY_MASK_NAME = "core.command.unselect-by-mask.name";
+    /// The description of the core command `unselect-by-mask`.
+    COMMAND_UNSELECT_BY_MASK_DESCRIPTION = "core.command.unselect-by-mask.description";
+    /// The name of the core command `open-settings`.
+    COMMAND_OPEN_SETTINGS_NAME = "core.command.open-settings.name";
+    /// The description of the core command `open-settings`.
+    COMMAND_OPEN_SETTINGS_DESCRIPTION = "core.command.open-settings.description";
+    /// The name of the core command `show-keys`.
+    COMMAND_SHOW_KEYS_NAME = "core.command.show-keys.name";
+    /// The description of the core command `show-keys`.
+    COMMAND_SHOW_KEYS_DESCRIPTION = "core.command.show-keys.description";
+    /// The name of the core command `user-menu`.
+    COMMAND_USER_MENU_NAME = "core.command.user-menu.name";
+    /// The description of the core command `user-menu`.
+    COMMAND_USER_MENU_DESCRIPTION = "core.command.user-menu.description";
+    /// The name of the core command `show-menu`.
+    COMMAND_SHOW_MENU_NAME = "core.command.show-menu.name";
+    /// The description of the core command `show-menu`.
+    COMMAND_SHOW_MENU_DESCRIPTION = "core.command.show-menu.description";
+    /// The name of the core command `context-menu`.
+    COMMAND_CONTEXT_MENU_NAME = "core.command.context-menu.name";
+    /// The description of the core command `context-menu`.
+    COMMAND_CONTEXT_MENU_DESCRIPTION = "core.command.context-menu.description";
+    /// The name of the core command `open-palette`.
+    COMMAND_OPEN_PALETTE_NAME = "core.command.open-palette.name";
+    /// The description of the core command `open-palette`.
+    COMMAND_OPEN_PALETTE_DESCRIPTION = "core.command.open-palette.description";
+    /// The name of the core command `toggle-button-bar`.
+    COMMAND_TOGGLE_BUTTON_BAR_NAME = "core.command.toggle-button-bar.name";
+    /// The description of the core command `toggle-button-bar`.
+    COMMAND_TOGGLE_BUTTON_BAR_DESCRIPTION = "core.command.toggle-button-bar.description";
+    /// The name of the core command `quit`.
+    COMMAND_QUIT_NAME = "core.command.quit.name";
+    /// The description of the core command `quit`.
+    COMMAND_QUIT_DESCRIPTION = "core.command.quit.description";
+    /// A chord macOS keeps for itself; argument `chord`.
+    KEYS_RESERVED = "core.keys.reserved";
+    /// A change bound a chord to a command that is gone; argument `chord`.
+    KEYS_DROPPED_UNKNOWN = "core.keys.dropped.unknown";
+    /// A chord was bound twice; argument `chord`.
+    KEYS_DROPPED_TWICE = "core.keys.dropped.twice";
+    /// The title of the one-time notice: F1 to F12 control the Mac.
+    KEYS_FUNCTION_KEYS_TITLE = "core.keys.function-keys.title";
+    /// The text of the one-time notice: how to reach F1 to F12.
+    KEYS_FUNCTION_KEYS_TEXT = "core.keys.function-keys.text";
+    /// The title of the app menu.
+    MENU_APP = "core.menu.app";
+    /// The title of the file menu.
+    MENU_FILE = "core.menu.file";
+    /// The title of the edit menu.
+    MENU_EDIT = "core.menu.edit";
+    /// The title of the selection menu.
+    MENU_SELECTION = "core.menu.selection";
+    /// The title of the commands menu.
+    MENU_COMMANDS = "core.menu.commands";
+    /// The title of the view menu.
+    MENU_VIEW = "core.menu.view";
+    /// The title of the go menu.
+    MENU_GO = "core.menu.go";
+    /// The title of the window menu.
+    MENU_WINDOW = "core.menu.window";
+    /// The title of the help menu.
+    MENU_HELP = "core.menu.help";
+    /// The title of the user-commands menu.
+    MENU_USER_COMMANDS = "core.menu.user-commands";
     /// `SourceError::NotFound`.
     SOURCE_NOT_FOUND = "core.source.not-found";
     /// `SourceError::NotAFolder`.
@@ -395,6 +511,12 @@ catalog! {
     QUESTION_SELECT_BY_MASK_TITLE = "core.question.select-by-mask.title";
     /// The title of the mask dialog that removes matches from the selection.
     QUESTION_UNSELECT_BY_MASK_TITLE = "core.question.unselect-by-mask.title";
+    /// The title of the quit question.
+    QUESTION_QUIT_TITLE = "core.question.quit.title";
+    /// The label of the quit question's confirm.
+    ANSWER_QUIT_LABEL = "core.answer.quit.label";
+    /// The letter of the quit question's confirm.
+    ANSWER_QUIT_KEY = "core.answer.quit.key";
     /// The label of the confirm that adds matches to the selection.
     ANSWER_SELECT_LABEL = "core.answer.select.label";
     /// The label of the confirm that removes matches from the selection.
@@ -407,6 +529,66 @@ catalog! {
     PANEL_MASK_MATCHED = "core.panel.mask.matched";
     /// The status line when a mask matches nothing: `{mask}`, `{selected}` selected.
     PANEL_MASK_NONE = "core.panel.mask.none";
+    /// The title of the program question; argument `name`.
+    QUESTION_PROGRAM_TITLE = "core.question.program.title";
+    /// The note of the program question.
+    QUESTION_PROGRAM_NOTE = "core.question.program.note";
+    /// The label of the confirm that runs a program.
+    ANSWER_RUN_LABEL = "core.answer.run.label";
+    /// The letter of the confirm that runs a program.
+    ANSWER_RUN_KEY = "core.answer.run.key";
+    /// The title of the question asking a user command's arguments; argument `name`.
+    QUESTION_ASKED_TITLE = "core.question.asked.title";
+    /// The label of an asked field; argument `prompt`.
+    FIELD_ASKED_LABEL = "core.field.asked.label";
+    /// A program that is not there; argument `path`.
+    PROGRAM_FAILED_NOT_FOUND = "core.program.failed.not-found";
+    /// A program that cannot be run; argument `path`.
+    PROGRAM_FAILED_NOT_EXECUTABLE = "core.program.failed.not-executable";
+    /// A program that could not be started; argument `path`.
+    PROGRAM_FAILED_IO = "core.program.failed.io";
+    /// A run refused because a listed path holds a line break: the list file is one path per line.
+    PROGRAM_FAILED_LINE_BREAK = "core.program.failed.line-break";
+    /// A user command's title in the menus and the key editor; argument `name`.
+    COMMAND_USER_NAME = "core.command.user.name";
+    /// A user command's description in the key editor; argument `program`.
+    COMMAND_USER_DESCRIPTION = "core.command.user.description";
+    /// The title of a user command's shown output; arguments `name` and `code`.
+    PROGRAM_OUTPUT_TITLE = "core.program.output.title";
+    /// The title of a user command's output when a signal ended it; argument `name`.
+    PROGRAM_STOPPED_TITLE = "core.program.stopped.title";
+    /// The body of a user command's shown output; argument `output`.
+    PROGRAM_OUTPUT_BODY = "core.program.output.body";
+    /// The title of a user command's dry run; argument `name`.
+    PROGRAM_DRY_RUN = "core.program.dry-run";
+    /// `CommandError::CommandNotApplicable`; argument `name`.
+    ERROR_COMMAND_NOT_APPLICABLE = "core.error.command-not-applicable";
+    /// A user command's program that is not an absolute path.
+    FIELD_PROGRAM_NOT_ABSOLUTE = "core.field.program.not-absolute";
+    /// A user command's fixed folder that is not an absolute path.
+    FIELD_FOLDER_NOT_ABSOLUTE = "core.field.folder.not-absolute";
+    /// A user command's program or fixed folder whose path is not valid UTF-8 text.
+    FIELD_PATH_NOT_UTF8 = "core.field.path.not-utf8";
+    /// An asked placeholder without a prompt.
+    FIELD_PROMPT_EMPTY = "core.field.prompt.empty";
+    /// A button that runs something a button cannot run.
+    FIELD_RUNS_INVALID = "core.field.runs.invalid";
+    /// The editor's label of the `cursor-path` placeholder.
+    PLACEHOLDER_CURSOR_PATH = "core.placeholder.cursor-path";
+    /// The editor's label of the `cursor-name` placeholder.
+    PLACEHOLDER_CURSOR_NAME = "core.placeholder.cursor-name";
+    /// The editor's label of the `selected-paths` placeholder.
+    PLACEHOLDER_SELECTED_PATHS = "core.placeholder.selected-paths";
+    /// The editor's label of the `selected-list-file` placeholder.
+    PLACEHOLDER_SELECTED_LIST_FILE = "core.placeholder.selected-list-file";
+    /// The editor's label of the `active-folder` placeholder.
+    PLACEHOLDER_ACTIVE_FOLDER = "core.placeholder.active-folder";
+    /// The editor's label of the `other-folder` placeholder.
+    PLACEHOLDER_OTHER_FOLDER = "core.placeholder.other-folder";
+    /// The editor's label of the `other-cursor-path` placeholder.
+    PLACEHOLDER_OTHER_CURSOR_PATH = "core.placeholder.other-cursor-path";
+    /// The editor's label of the `asked` placeholder.
+    PLACEHOLDER_ASKED = "core.placeholder.asked";
     /// The title of the question when the Trash cannot take items (plural on `count`).
     QUESTION_NO_TRASH_TITLE = "core.question.no-trash.title";
     /// Why the Trash cannot take them; argument `detail`.

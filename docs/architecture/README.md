@@ -19,7 +19,7 @@ app/ui (React): ipc → state → logic → kit ← themes/<name>; app/ composes
       │  ▲
       │  └──────── events (one channel, one `Event` union) ─────────┐
       ▼  typed commands (generated types), `Result<_, Refusal>`     │
-app/tauri (commander-app): nineteen one-line commands, the composition root, the event forwarder
+app/tauri (commander-app): twenty-nine one-line commands, the composition root, the event forwarder, the native bar
       │
       ▼
 commander-engine: the module registry, the event bus, the zones and the panels' model, settings in memory,
@@ -41,17 +41,23 @@ commander-engine: the module registry, the event bus, the zones and the panels' 
 
 - **The engine depends on the core alone**: everything it needs from outside is a port (a trait) in `commander-core`,
   implemented in another crate and injected by the app: `Engine::new(registry, Ports { zones, clock, operations,
-  settings }, EngineConfig { home })`. Tests inject the fakes of `commander-testing`.
+  settings, programs, selection_list, keyboard }, EngineConfig { home })`; `programs` is `Programs`, the user's
+  programs (`SystemPrograms` in `commander-system` behind `GuardedPrograms`, the reach in front of every program, in
+  `commander-operations`); `selection_list` is `SelectionList`, the list file of a user command's selection
+  (`FileSelectionList` in `commander-store`); `keyboard` is `KeyboardSettings`, the system's function-key preference
+  (`MacKeyboard` in `commander-macos`). Tests inject the fakes of `commander-testing`.
 - **Events, not polling**: the engine streams typed events to the UI through one channel; a command returns at once.
 - **No async runtime in the core**: `std::thread` and `std::sync::mpsc`; Tauri's runtime stays in the shell.
 - **The app composes from injected paths**: `compose(Paths { data_folder, home, volumes, startup_root }, Host {
-  probe, clock, volumes }, Mode)`. The binary builds the real places once in its setup (`Places::macos`); the shell's
-  tests pass fixture folders and a fake clock only, so no test reaches the real home or the real data folder.
+  probe, clock, volumes, keyboard, programs }, Mode)`. The binary builds the real places once in its setup
+  (`Places::macos`); the shell's tests pass fixture folders, a fake clock, a fixed keyboard and fake programs only, so
+  no test reaches the real home or the real data folder, and none starts a program.
 - **The executor behind the guard in every mode**: `compose` puts `GuardedOperations` in front of the `Executor` on
   the same reach (`GuardedOperations::new(reach.clone(), Arc::new(Executor::new(reach, ports)))`), so every path is
   checked by the reach before the executor runs and each act's path is admitted again right before it; the ports are
   the Trash of the mode (`app/tauri/src/compose/trash.rs`), `DiskCopier` and `Host.volumes`. A dry run is answered by
-  the guard itself and never reaches the executor.
+  the guard itself and never reaches the executor. The programs' port is `GuardedPrograms` on the same reach in
+  front of `Host.programs` (`SystemPrograms` in the app).
 
 ## Crates
 
@@ -60,12 +66,12 @@ How to add a module (a feature crate): [`modules.md`](./modules.md).
 | Crate                   | Folder              | Status        | Responsibility and API                                                                                                                                                                                                                                                                                                                                                                                                    | May depend on |
 | ----------------------- | ------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
 | `commander-core`        | `crates/core`       | built         | types, ports and contracts, no IO: ids, `Text` and the core's text catalog, `Locale`, `Dictionary`, zones, `FolderSource`, `Trash` (with `TrashError`), `Copier` (with `CopyError`, `Metadata`, `MetadataFacts` and the pure `Kept::of` comparison of what a copy kept), `Volumes` (with `VolumeFacts` and the pure `DestinationLimits` check), `PanelView`, `Module`, `Operation`, settings, `Event`, `Refusal`, the sandbox marker                                                                                                                                                                                                           | —             |
-| `commander-macos`       | `crates/macos`      | built         | the only crate with `unsafe` (in its private `ffi`, one operation per block): the macOS calls `rustix` lacks, behind safe functions: `path_limits` (`PathLimits`: a volume's name length, case sensitivity, file size bits), `copy_acl`, `acl_text`, `acl_text_of`, `set_created`, `set_flags`, `is_locked`, `UF_IMMUTABLE`, `effective_uid`, and `MacTrash`, the system's Trash with Put Back (`NSFileManager`, through `objc2-foundation`, on the path's exact bytes), composed by the app in a release build only | core          |
-| `commander-operations`  | `crates/operations` | built         | how far the operations may reach: `SandboxRoot`, `Reach` (strictly inside a sandbox's `home`), `Admitted`, the dry run (`DryRun`, its JSON-lines log), `SandboxTrash` and `RefusingTrash`, two adapters of the core's `Trash` port (the sandbox's admits the item and its place through `Reach` and renames through the single deletion point, exclusively, numbering with the core's `free_name`; a FIFO, socket or device is refused), the single deletion point (`deletion.rs`, the only code that removes, replaces or renames onto a name, on `Admitted` paths: the exclusive rename, the atomic swap of a Replace, the removal of a file, a link or an empty folder, the one call of the Trash), `GuardedOperations` (the operations port that puts every path through the reach before the executor), `DiskCopier` (the core's `Copier` through `rustix` and `commander-macos`: the APFS clone, the data in cancellable 1 MiB blocks created exclusively, each kind of metadata on its own, the flags, the read-back and a reader past the cache, never following a link), the executor's frame (`Executor` on `DiskPorts`: the Trash, the copier and the volumes; the phases told in the progress; each act's path admitted again right before it): a new folder and a new file (the name asked with the start name proposed, checked against the volume's limits, created exclusively and never replacing, asked again when taken meanwhile) and the delete (to the Trash without a walk, each item checked again before its act; a Trash that cannot take an item asks the no-Trash question, default Cancel, for it and every item left before any permanent delete; permanently, the walk (`walk.rs`, never following a link, a FIFO never opened) removed post-order, a folder only when empty, a locked item never unlocked, a permission error asked) and the copy (planned and confirmed, then each item written under a hidden temporary name, checked by size or by its BLAKE3 hash read back, renamed into place exclusively, its metadata read back; a link as a link; a folder made `0700` while filled; the conflicts asked, a protected item first, and Replace, Keep both, Rename the existing and Resume applied), the move (within a volume by an exclusive rename, across volumes as a copy whose source is removed only after its copy is checked), the rename and the copy under a new name; the app composes the executor behind the guard in every mode | core, macos   |
-| `commander-system`      | `crates/system`     | built         | the safe adapters of the system: `LocalZones` (with `VolumeProbe`, `SystemProbe`, the `notify` watcher), `LocalFolderSource`, `LocalVolumes` (a volume's device, file system, free space and limits), `SystemClock`                                                                                                                                                                                                                                                                               | core, macos   |
-| `commander-store`       | `crates/store`      | built         | the only crate that touches the app's data folder: `DataFolder`, `FileSettingsStore`                                                                                                                                                                                                                                                                                                                                      | core          |
+| `commander-macos`       | `crates/macos`      | built         | the only crate with `unsafe` (in its private `ffi`, one operation per block): the macOS calls `rustix` lacks, behind safe functions: `path_limits` (`PathLimits`: a volume's name length, case sensitivity, file size bits), `copy_acl`, `acl_text`, `acl_text_of`, `set_created`, `set_flags`, `is_locked`, `UF_IMMUTABLE`, `effective_uid`, `MacTrash`, the system's Trash with Put Back (`NSFileManager`, through `objc2-foundation`, on the path's exact bytes), composed by the app in a release build only, and `MacKeyboard`, the function-key preference (`NSUserDefaults`) | core          |
+| `commander-operations`  | `crates/operations` | built         | how far the operations may reach: `SandboxRoot`, `Reach` (strictly inside a sandbox's `home`), `Admitted`, the dry run (`DryRun`, its JSON-lines log), `SandboxTrash` and `RefusingTrash`, two adapters of the core's `Trash` port (the sandbox's admits the item and its place through `Reach` and renames through the single deletion point, exclusively, numbering with the core's `free_name`; a FIFO, socket or device is refused), the single deletion point (`deletion.rs`, the only code that removes, replaces or renames onto a name, on `Admitted` paths: the exclusive rename, the atomic swap of a Replace, the removal of a file, a link or an empty folder, the one call of the Trash), `GuardedOperations` (the operations port that puts every path through the reach before the executor), `GuardedPrograms` (the programs port: the reach in front of every program, its folder and its path arguments; a dry run logs a `program` line and starts nothing), `DiskCopier` (the core's `Copier` through `rustix` and `commander-macos`: the APFS clone, the data in cancellable 1 MiB blocks created exclusively, each kind of metadata on its own, the flags, the read-back and a reader past the cache, never following a link), the executor's frame (`Executor` on `DiskPorts`: the Trash, the copier and the volumes; the phases told in the progress; each act's path admitted again right before it): a new folder and a new file (the name asked with the start name proposed, checked against the volume's limits, created exclusively and never replacing, asked again when taken meanwhile) and the delete (to the Trash without a walk, each item checked again before its act; a Trash that cannot take an item asks the no-Trash question, default Cancel, for it and every item left before any permanent delete; permanently, the walk (`walk.rs`, never following a link, a FIFO never opened) removed post-order, a folder only when empty, a locked item never unlocked, a permission error asked) and the copy (planned and confirmed, then each item written under a hidden temporary name, checked by size or by its BLAKE3 hash read back, renamed into place exclusively, its metadata read back; a link as a link; a folder made `0700` while filled; the conflicts asked, a protected item first, and Replace, Keep both, Rename the existing and Resume applied), the move (within a volume by an exclusive rename, across volumes as a copy whose source is removed only after its copy is checked), the rename and the copy under a new name; the app composes the executor behind the guard in every mode | core, macos   |
+| `commander-system`      | `crates/system`     | built         | the safe adapters of the system: `LocalZones` (with `VolumeProbe`, `SystemProbe`, the `notify` watcher), `LocalFolderSource`, `LocalVolumes` (a volume's device, file system, free space and limits), `SystemClock`, `SystemPrograms` (a user command's program run with `std::process` by its absolute path, the argument vector as given, never through a shell; the shown output cut at 64 KiB a stream)                                                                                                                                                                                                                                                                               | core, macos   |
+| `commander-store`       | `crates/store`      | built         | the only crate that touches the app's data folder: `DataFolder`, `FileSettingsStore`, `FileSelectionList` (`selection.txt`, the list file of a user command's selection)                                                                                                                                                                                                                                                                                                                                      | core          |
 | `commander-engine`      | `crates/engine`     | built         | `Engine` (one method per command, `subscribe`, `shutdown`), `Registry`, `EventBus`, `Ports`                                                                                                                                                                                                                                                                                                                               | core          |
-| `commander-module-<id>` | `modules/<id>`      | built         | one feature behind `Module`; never knows another module (`demo`: development only, registered in a debug build; `file-operations`: registered in every build)                                                                                                                                                                                                                                                                                                                                        | core          |
+| `commander-module-<id>` | `modules/<id>`      | built         | one feature behind `Module`; never knows another module (`demo`: development only, registered in a debug build; `file-operations`: registered in every build; `hotkeys`: owns the keymap, no action, registered first in every build; `commands`: owns the user commands, no action, registered in every build after `file-operations`)                                                                                                                                                                                                                                                                                                                                        | core          |
 | `commander-testing`     | `crates/testing`    | built         | fixture trees, `TreeSnapshot`, the fakes of every port, `ModuleHarness` and `check_module` (dev only)                                                                                                                                                                                                                                                                                                                     | core          |
 | `commander-sandbox`     | `crates/sandbox`    | built         | development only: the case files, their checks and the generator (the locked flag of a case's file comes from `commander-macos`); a dev-dependency of `commander-e2e` alone                                                                                                                                                                                                                                                                                                               | core, macos |
 | `commander-e2e`         | `crates/e2e`        | built         | end-to-end and golden tests of the core (tests only)                                                                                                                                                                                                                                                                                                                                                                      | anything      |
@@ -149,6 +155,12 @@ crumb opens `open_ancestor` with its depth below the zone's root, so `..` and `o
 A module (`Module`: a `ModuleDescriptor` and `run`) reads through the ports of its `ModuleContext` and returns
 outcomes: a typed view (`ModuleView`: text, list, progress), an operation as data (`Operation`) or a
 navigation. The engine checks every outcome before it reaches the UI or the operations port:
+
+The module `commands` owns the user commands, the trust and the buttons as the structured settings
+`commands.list`, `commands.buttons` and `commands.trusted` (hidden) and the toggle `commands.button-bar`, and declares
+no action; the engine edits the list through `Engine::edit_user_commands` (save, remove, move; one write at a time
+through the settings, a stored list that failed its shape check is never written over) and answers its page with
+`Engine::user_commands`.
 
 Its `Target` carries the panel's folder, the other panel's folder (`other_folder`, for a copy or a move) and the
 cursor and selection; its `ModuleContext` carries the user's `locale`.
@@ -234,6 +246,32 @@ a new name included (`name_question`, never skipped by a setting): the module on
 destination. The answered destination is parsed without IO by `destination_answer`; whether it is a folder and is there
 is found on disk by the executor.
 
+A user command asks two more questions of its own, built by the core: the program question (`program_question`: the
+program, each argument as one line of text, the folder and a note that the app cannot see what the program changes;
+Run is the dangerous answer, the default is Cancel, and no setting skips it, so it is always asked before a command's
+first run and its first after a change) and the asked question (`asked_question`: one text field `asked-<n>` per
+`Asked` placeholder, the default Run). A user command is resolved into an `Invocation` by the pure `invocation_of`: a
+program, an argument vector and a folder, never a shell line; each placeholder becomes one or more whole arguments, so a
+name with spaces, quotes or a line break stays one argument. The core declares two ports for running it, `Programs`
+(runs an absolute program with its argument vector and waits; no shell) and `SelectionList` (the file that lists the
+selected paths for `SelectedListFile`).
+
+A user command's run is not an operation: the program is the user's own, and the app cannot see what it changes.
+`Engine::run_user_command` (`crates/engine/src/programs.rs`) reads the command from the `list` setting of the module
+that owns the user commands (`UserCommands`, one owner, as for the keymap), checks it under the lock (known, its
+`applies` met by the panel, the one action slot free: an action and a program never run at once) and returns once its
+thread has started. That thread, never the UI's and never under the lock, refuses a list file whose paths would not be
+one per line (a listed name with a line break: `core.program.failed.line-break`, nothing run), asks the asked texts,
+writes the list file, builds the invocation and, unless the stored `trusted` definitions hold the command's whole
+definition (program, arguments, folder: any change asks again), asks the program question; Run stores the definition as
+trusted (a refused save is ignored: it asks again next time; a stored list that failed its check is never written over).
+It then runs the program through `Programs` and empties the list file whatever the end. A Cancel or a shutdown at a
+question ends the run quietly; any other end reports itself, `ProgramFailed` for a failure, a view of the owner module
+for a shown output, a non-zero exit, a signal (`core.program.stopped.title`) or a dry run (`core.program.dry-run`, the
+program and its arguments one per line), and then lists both panels again, keeping their selection: a program may change
+anything.
+`State.recent` keeps the last twenty commands run through `run_action` and `run_user_command`, newest first, in memory.
+
 A module asks with `cx.ask(question)` and its action's thread waits for the answer; the UI's thread and the engine's
 lock never wait. The engine accepts from a module only a form whose texts are the module's own (the core's Cancel
 aside), as it checks the module's outcomes (`module_may_ask`); any other question is refused and the action fails
@@ -248,11 +286,29 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
 
 ## Events and commands
 
-- **Commands**: nineteen, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine:
+- **Commands**: twenty-nine, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine
+  (but `set_menu` and `popup_menu`, into the shell's own menu in `app/tauri/src/menu.rs`):
   `app_info`, `subscribe`, `hello`, `get_dictionary`, `get_settings`, `update_setting`, `open_zone`, `open_entry`,
   `open_parent`, `open_ancestor`, `move_cursor`, `show_rows`, `toggle_select`, `select_by_mask` (`panel`, `mode`: it
-  asks for the mask; the mask comes back through `answer_question`), `activate_panel`, `run_action`, `close_view`,
-  `cancel_operation`, `answer_question` (`id`, `answer`, `forAll`, `values`). Each returns
+  asks for the mask; the mask comes back through `answer_question`), `ask_quit` (F10: it asks whether to quit; Quit
+  comes back through `answer_question`), `activate_panel`, `run_action`, `close_view`,
+  `cancel_operation`, `answer_question` (`id`, `answer`, `forAll`, `values`), `get_key_editor` (the key editor's
+  page: a row per command with its chords, a warning on a reserved one, whether the user changed it, the dropped
+  bindings and the function-key notice) and `edit_keymap` (`edit`: bind, unbind or reset; the changes are written to the
+  module's hidden `changes` setting through the engine's own settings write, which sends `SettingChanged` and
+  `KeymapChanged`) and `set_menu` (`menu`: the bar the UI worded, built natively by the shell; a failure is
+  `internal`) and `popup_menu` (`menu`, `x`, `y`: the menu's items built as the bar's and shown at a point of the
+  window in logical pixels; a failure is `internal`) and `context_menu` (`panel`, `entry` or `null`: it moves the
+  cursor to the entry, makes the panel the active one and answers the items of the right-click menu; `unknown-entry`
+  for a stale entry) and `get_user_commands` (the commands' page: the user commands and every placeholder with its
+  label) and `edit_user_commands` (`edit`: save, remove or move a command, or save, remove or move a button of the
+  button bar; a refused save is `invalid-fields` with the problem under each field: `name`, `program`, `args`, `folder`,
+  and for a button `runs`; removing a command drops its buttons in the same save) and `run_user_command` (`command`,
+  `panel`: it returns once the run has started; `unknown-command`, `command-not-applicable`) and `find_commands`
+  (`query`: the palette's lines, best first, each with its title, first chord, menu place, whether it can run now and
+  the marked runs of its title; the recent list that breaks ties is in memory only). Their refusals: `no-provider` (no
+  module keeps the keys), `key-taken` (the chord runs another command, named by its title), `unknown-command` (a user
+  command that is gone) and `unknown-action`. Each returns
   `Result<_, Refusal>` (`app_info` and `subscribe` cannot be refused). `app_info` answers
   `AppInfo { name, version, build }`, the build being Tauri state the setup manages.
 - **The selection by mask**: the mask dialog (`mask_question`) proposes `*.<ext>` of the file under the cursor, else
@@ -267,9 +323,18 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   message. `fields` holds the problem under each refused field of a question, empty but for `invalid-fields`.
 - **Events**: one `Event` enum (`#[serde(tag = "type")]`, a discriminated union in TypeScript) through the one channel
   `subscribe` opens: `PanelChanged`, `ActivePanelChanged`, `ZonesChanged`, `ModuleShows`, `ViewClosed`,
-  `ActionFailed`, `OperationStarted`, `OperationProgress`, `OperationFinished`, `SettingChanged`, `LocaleChanged`,
-  `ThemeChanged`, `OpenFailed` (an open that failed while the panel kept its folder), `QuestionAsked` and
-  `QuestionClosed`.
+  `ActionFailed`, `ProgramFailed` (a user command could not run or failed, its reason in the core's words),
+  `OperationStarted`, `OperationProgress`, `OperationFinished`, `SettingChanged`, `LocaleChanged`,
+  `ThemeChanged`, `KeymapChanged` (the keymap, the actions with their keys and the menu bar with those keys),
+  `MenuChanged` (the menu bar with its items enabled anew), `ButtonsChanged` (the button bar: shown, its buttons and
+  what they can run), `OpenFailed` (an open that failed while the panel kept
+  its folder), `QuestionAsked`, `QuestionClosed`, `FunctionKeysChanged`, `QuitConfirmed` (Quit was answered: the event
+  forwarder passes it on, then ends the app with `AppHandle::exit(0)`, so the run loop's `ExitRequested` shuts the
+  engine down as for any quit) and `MenuActivated` (sent by the shell, never by the engine: a native menu item was
+  chosen; `EventForwarder::send` puts it on the same channel). The snapshot
+  carries the bar too (`Snapshot.menu`) and the button bar (`Snapshot.buttons`: whether it is shown, its buttons each
+  with its command's title and whether it can run now; the engine queues `ButtonsChanged` after the event that changed
+  it, when it differs from the one last sent, in `menus.rs` beside the availability).
 - **A running operation**: `OperationStarted` carries its kind and title (`core.operation.title.<kind>`) when the
   engine launches it; a refused request sends no start, only its end. Each `OperationProgress` tells its phase
   (planning, confirming, acting, verifying), the item being handled and the seconds left, which the engine computes
@@ -298,6 +363,70 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   command. One command never reaches the core: `OpenSettings` (`⌘,`) opens the settings screen, which is the UI's own
   state. `+` and `⇧+` select by mask, `-` and `⇧-` unselect (`SelectByMask { mode }`); a key is matched by the
   character it types, so `⇧=` (key `+` with Shift) and the keypad's `+` (key `+` alone) both select.
+  A key may run sixteen kinds of command (`KeyCommand`): the cursor, selection, opening, panel and settings commands
+  above, a module's action, a user command, the user menu, the menu bar as one menu, the context menu, the command
+  palette, the keys' section of the settings, the button bar's toggle and quit. A chord stores a one-letter key
+  lower-case (`N` is `n`) and is checked wherever it is read, so a stored change is validated like a typed one. The
+  keymap's contexts, the presets a module provides and the user's changes (`KeyChange`) are the core's data, merged
+  by the pure `merge_keymap`; a module declares that it owns the keymap with `ModuleDescriptor::with_keymaps` (the
+  registry admits one owner), and the core's own commands are described by `core_commands`. The engine merges the
+  keymap (`crates/engine/src/keys.rs`): the owner's chosen preset, or `default_keymap()` without an owner, the user's
+  changes and the free default keys of the actions (a default key already bound, or freed by the user, is simply not
+  used). It keeps the result in its state, gives it in the snapshot (the actions' keys come from it) and sends
+  `KeymapChanged` when the preset or the changes setting changes the bindings, and whenever the list of user commands
+  changes. A user command is bound like an action (`RunUserCommand`, a row of its own in the key editor after the
+  described commands); a change binding one that is gone is dropped from the merge and listed among the dropped
+  bindings. The module `hotkeys` owns the keymap: the classic two-panel preset (the default: the function keys with
+  their `⌘` twins, `F2` the user menu, `Insert` selects, `F9` the menu, `F10` asks to quit, `⇧F10` the context menu,
+  `⇧⌘P` the palette) and the Mac preset (the `⌘` chords and `⌃Enter` for the context menu), and the chords macOS keeps
+  for itself; a one-letter chord matches in either case (`⇧⌘N` arrives as the key `N`), in the core's own matching of a
+  stored chord and in the UI's `matches`. F10 (`quit`) asks "Quit Childhood Commander?" through the engine's own
+  question (`quit_question`, `crates/engine/src/quit.rs`, answered under the lock, never twice at once, never skipped by
+  a setting); `⌘Q` stays the system's Quit, the App menu's predefined item, and asks nothing.
+  The system's function-key preference (`FunctionKeys`: `Standard`, or `Media` when F1–F12 control the Mac) is read
+  through the port `KeyboardSettings` when the engine starts and when the app becomes active (`app_activated`, on the
+  window's focus), carried by the snapshot (`functionKeys`) and sent as `FunctionKeysChanged` when it differs. When
+  it is `Media` while the merged keymap binds a function key, the first `hello` shows the keymap owner's one-time
+  notice (`core.keys.function-keys.title`, `.text`, a text view of the owner) and sets the owner's hidden notice
+  setting (`hotkeys.function-keys-notice`), so it is never shown again; a failed save shows it again next start.
+- **Menus**: a command sits in a menu of the bar by its place (`MenuPlace`: a `MenuId`, a group and an order, the
+  group being what a separator divides), and in a context menu by its `ContextPlace`s; a core command has them in
+  `core_commands`, an action in its descriptor. The pure `menu_bar` and `context_menu`
+  (`crates/core/src/menu.rs`) lay the menus out: the system's leading items, the commands by group, the system's
+  closing items (`SystemItem`: worded and acted by macOS), a menu with nothing in it left out. An item carries the
+  command, its title, its first chord from the merged keymap, whether it is enabled and, for a toggle, whether it is
+  on. What is enabled is the active panel's availability (`Availability`: the cursor on an entry, not the parent row;
+  something selected), by the same rule as `Target::applies`. The user menu (`user_menu`, `MenuBar.user`) holds the user
+  commands in the list's order, a group's commands in one submenu where its first command is, each greyed by the same
+  rule; when it is not empty it is also the Commands menu's submenu "User commands". The engine keeps the bar
+  (`crates/engine/src/menus.rs`): it is in the snapshot and in `KeymapChanged`; whenever the availability differs from
+  the one last sent (the cursor, the selection, a listing, another panel made active) the engine queues `MenuChanged`
+  after the events of the change, under the lock that takes the outbox, and the snapshot is built with the availability
+  it records. The UI words the bar (`useNativeMenu`: every `Text` resolved in the current locale, each command item's id
+  `m:` and its command's wire form, so a choice made on an older bar still runs what it showed) and sends it with
+  `set_menu`, one at a time and only the newest waiting, once the dictionary is loaded and whenever the bar or the
+  locale changes; the shell builds it natively on the main thread (`app/tauri/src/menu.rs`: a system item is macOS's
+  own, Window and Help are the system's window and help menus) and, for a bar that differs only in what is enabled
+  or checked, only updates those items. A chosen item comes back as `menu-activated` and runs through the keymap's
+  own path (`runCommand`), dropped while the keymap is paused, so a key never runs twice and never under a dialog. A
+  chord is the item's key equivalent only when it cannot take typing from a field: it holds ⌘, or its key is F1–F20 (the
+  core's `KeyChord::is_function_key`) with any modifiers (`menu/accelerator.rs`); any other chord, a ⌃ chord without ⌘
+  included (⌃A, ⌃E, ⌃K are macOS's text-editing keys), is no key equivalent and the menu shows no key for that item.
+  **Popups**: `popup_menu` shows a menu at a point of the window (`popup_menu_at`) and waits for the build, not for a
+  choice; its items are planned and built as the bar's (`plan_items`), `menu.id` and `menu.title` are not shown, and
+  a chosen item comes back as `menu-activated`. The UI's `popup(items, point)` leaves out the system items and the
+  separators they leave first, last or doubled, names each command item `p:` and its command's wire form (as the
+  bar's `m:`, so an id never resolves to another command) and shows nothing for an empty popup. F9 (`show-menu`)
+  pops the whole bar up as one menu, a submenu per menu, at the active panel's top-left corner (`panelAnchor`:
+  macOS gives no way to open the menu bar itself).
+  F2 (`user-menu`) pops the snapshot's `menu.user` up the same way, a group as a submenu, and does nothing while the
+  user menu is empty; a chosen command runs as its key would (`run-user-command`). The program question's body is
+  drawn by every kit: the program, each argument on its own line (a line break shown as `↵`), the folder and the note.
+  **The context menu** is built by the core from the commands' `context` places with the same `MenuItem` data
+  (`Engine::context_menu`, `crates/engine/src/menus.rs`): the engine chooses the place (`Selection` whenever
+  something is selected, `Entry` otherwise, `Background` for no entry and for the parent row), moves the cursor to
+  the entry and makes the panel active (so an item runs, as its key would, on what the menu was opened on) and
+  answers the items with the merged keymap's chords and the panel's availability; the selection is never changed.
 - Every command is listed in `app/tauri/build.rs` (`COMMANDS`) and granted in `app/tauri/capabilities/default.json`;
   the two other permissions are Tauri's own `core:window:allow-start-dragging` and
   `core:window:allow-internal-toggle-maximize`, for the window's drag region (a drag; a double-click zooms); nothing
@@ -352,9 +481,17 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   core's words, so the UI lists and words nothing of its own. A file that may not be written (`newer-version`,
   `unreadable`) is `readOnly`, and the settings screen disables every control; a broken one stays editable, its notice
   saying the defaults are in use. The UI reads them once after `hello`; `SettingChanged` keeps its copy fresh.
-- **One bad value never costs the others**: it falls back to its default and is reported (`SettingProblem`). A file
-  that fails the full decode, or holds a value that was skipped, is kept aside as `settings.broken.json` before
-  anything overwrites it. An older file is migrated in memory; a file from a newer version is never written.
+- **A setting is a toggle, a choice, a number or a structured value**: a list of a closed shape (`Shape`), always
+  hidden, written only by its own commands, never by `update_setting`. Every value of the file is read; none is
+  skipped.
+- **One bad value never costs the others**: it falls back to its default and is reported (`SettingProblem`), and the
+  stored value is written back as it was by every save until the user sets that key (`ResolvedSettings::to_stored`), so
+  an unrelated or automatic write never loses a damaged list the user may fix by hand. A file that fails the full decode
+  is kept aside as `settings.broken.json` before anything overwrites it. An older file is migrated in memory; a file
+  from a newer version is never written.
+- `selection.txt` is the list file of a user command's `SelectedListFile`: written atomically (`0600`) for a run, one
+  path per line as its exact bytes (the engine refuses a run whose paths hold a line break), and emptied after it
+  (`FileSelectionList`); it is never removed, so the single deletion point stays the only code that removes a file.
 
 ## Development builds and sandboxes
 
@@ -380,9 +517,15 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
 - **The identity check**: a debug build under the released app's identifier (`io.github.alexsergey.childhood-commander`)
   refuses to start (`start it with npm run dev`); the development config runs it as `<identifier>.dev`, so a
   development build never reaches the released app's data folder.
+- **The user's programs**: `GuardedPrograms` puts the reach in front of every program of a user command. A sandbox
+  runs only a program inside its `home`, in `home` or a folder inside it, with every path argument `home` itself or
+  inside it, and none of them a link or resolving outside `home` (a literal is never a path; the list file is the
+  app's own). The guard limits what the app hands a program, not what the program itself does once it runs. A dry
+  run checks the same paths, logs one `program` line (the program, the arguments, the folder, the check) and starts
+  nothing; a release build runs the user's own program as it is.
 - **The dry run's log**: `NO_COMMIT/dev-runs/<run>.jsonl` at the repository's root (git-ignored), one JSON line per
-  operation, the run named `run-<start>-<process>`. A log that cannot be made, or that stops being written, is told
-  on stderr by the composition and the dry run goes on without it.
+  operation or program, the run named `run-<start>-<process>`. A log that cannot be made, or that stops being
+  written, is told on stderr by the composition and the dry run goes on without it.
 - **The public composition**: `compose`, `Paths`, `Host`, `Mode`, `Composition` and `module_ids` are the app crate's
   API, so the sandboxes' runner composes exactly what the app runs.
 - **The build in the IPC**: `AppInfo.build` (`BuildMode`: `release`, `dry-run`, or `sandbox` with its canonical
@@ -408,6 +551,13 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
 | `themes/` | one folder per kit (`modern/`): its components and tokens in layers (`tokens/primitive`, `semantic`, `motion`, `base/typography`; colours only in `primitive.css`); a theme only draws | `ipc/`, `state/`, `app/`, another theme; `logic/` but as types |
 | `app/`    | the composition: picks the kit by the theme setting, lays out the screen through it                    | —                                                              |
 
+- **The panel's root** (`kit.Panel`) carries `data-panel` (`left` or `right`): the logic finds where a menu pops up
+  through it, never through a kit's class name.
+- **The context menu** is asked of the core and popped up natively: a right-click (a ⌃-click too) on a kit's row
+  calls `onMenu` (`contextMenu(panel, entry)`), on the panel's background `panel.contextMenu(null, point)`, both at
+  the pointer; the keymap's `context-menu` (⇧F10 classic, ⌃Enter Mac) asks for the cursor's entry and opens under the
+  cursor's row (`cursorAnchor`). A right-click never selects and never moves the cursor itself: the core does. A
+  chosen item comes back as `menu-activated` and runs through `runCommand`.
 - **`FrameProps.banner`** is the development build's banner (`null` in a release build); every kit draws it under the
   window's strip.
 - Only `ipc/` talks to the Tauri API; the generated IPC types may be imported as types everywhere, never as values.
@@ -437,6 +587,36 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
   ignored, and the found runs are marked. `Escape` with a query clears it and focuses the search field, wherever the
   focus is on the screen; Back or `Escape` with an empty query closes it and gives the focus back to what had it (the
   body after `⌘,`, see the known issues).
+  A section the core marks with an `editor` (the keys' section: `keys`) gets it after its rows:
+  `SettingsScreenProps.editor` is a slot the app fills (`KeyEditorSlot`, which calls `useKeyEditor` and draws
+  `ThemeKit.KeyEditor`): the commands with their chords, a search, "Add a key" recording the next chord, a remove
+  button per chord (the focus then moves to the row's "Add a key"), a warning under a reserved chord, a refusal
+  under its row, "Reset to the layout", the dropped bindings and the function-key notice.
+  The section of the user commands (`commands`) gets `CommandsEditorSlot`, which calls `useUserCommands` and draws
+  `ThemeKit.CommandsEditor`: the list with Edit, Move up, Move down and Remove, New command, and the draft as a form
+  (Name, Program, Submenu, the arguments in order with Add text and a menu of the placeholders, Run in, Output, Save,
+  Cancel). `useUserCommands` reads the page on mount and after each `keymap-changed`; the UI checks no name and no
+  path: a refused save puts the core's problem under its field. After the command's draft come the buttons of the bar,
+  one form each (Label, Icon, Runs, Save, Remove, Move up, Move down) and New button (`useButtonDrafts`); a refused
+  Runs shows under its field.
+  While a row records, the key never reaches the settings screen, so `Escape` stops the recording and does not close
+  the settings. The key command `show-keys` opens the settings at the section whose editor is `keys`
+  (`useSettingsScreen`'s `showSection`; the UI hardcodes no module id).
+- **The button bar**: `ThemeKit.ButtonBar` is drawn in the frame's slot `FrameProps.buttonBar`, above the panels
+  (`null` while the bar is hidden; `inert` and hidden under the settings with the action bar). `useButtonBar` turns
+  `snapshot.buttons` into its model; a button runs through the keymap's own `runCommand` (dropped while the keymap
+  is paused), a greyed one does nothing. "Arrange the buttons" starts the arranging: a drag to another button's place,
+  or ⇧← and ⇧→ on a focused button, sends `move-button` (`editUserCommands`); Escape or Done ends it, and so does
+  hiding the bar.
+- **The command palette**: `ThemeKit.Palette` is drawn in the frame's `question` slot (after a question and an
+  outcome's dialog, which close it when they come) while it is open: ⇧⌘P (`open-palette`) or Commands › Find a
+  command… opens it, and the keymap is paused while it is open. `usePalette` (`logic/use-palette.ts`) sends
+  `findCommands` on every change, so the last answer sent wins and an older one arriving later is dropped; it resolves
+  the core's titles, places and chords (`keyLabel`), cuts the title by the core's marks counted in characters, and
+  moves the highlight (↑ ↓ wrapping, Home, End; a key of an input method's composition does nothing). Enter on an
+  enabled line closes the palette first; the screen then runs the line's command through the keymap's own `runCommand`
+  on the next render, as its key would; a greyed line runs nothing. Escape closes it and the focus goes back to what
+  had it.
 - **The question**: the core's shown question (`CoreState.question`) is drawn by `ThemeKit.Question` in the frame's slot
   `FrameProps.question`, over everything, inside the kit's own `Dialog` (its `DialogProps` take `busy`, `describedBy`,
   `onKeyDown` and the `alertdialog` role; one dialog element, one focus and close logic). `useQuestion`

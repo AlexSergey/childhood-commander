@@ -122,7 +122,7 @@ pub struct PanelView {
 }
 
 /// Where the cursor goes.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum CursorMove {
     /// To a given entry.

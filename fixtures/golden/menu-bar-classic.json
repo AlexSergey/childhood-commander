@@ -1,0 +1,504 @@
+{
+  "menus": [
+    {
+      "id": "app",
+      "title": {
+        "key": "core.menu.app",
+        "args": {}
+      },
+      "items": [
+        {
+          "kind": "system",
+          "item": "about"
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "open-settings"
+          },
+          "title": {
+            "key": "core.command.open-settings.name",
+            "args": {}
+          },
+          "chord": {
+            "key": ",",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "system",
+          "item": "services"
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "system",
+          "item": "hide"
+        },
+        {
+          "kind": "system",
+          "item": "hide-others"
+        },
+        {
+          "kind": "system",
+          "item": "show-all"
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "system",
+          "item": "quit"
+        }
+      ]
+    },
+    {
+      "id": "file",
+      "title": {
+        "key": "core.menu.file",
+        "args": {}
+      },
+      "items": [
+        {
+          "kind": "command",
+          "command": {
+            "kind": "open"
+          },
+          "title": {
+            "key": "core.command.open.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "Enter",
+            "modifiers": []
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "run-action",
+            "action": "file-operations.make-folder"
+          },
+          "title": {
+            "key": "file-operations.action.make-folder.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "F7",
+            "modifiers": []
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "run-action",
+            "action": "file-operations.make-file"
+          },
+          "title": {
+            "key": "file-operations.action.make-file.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "F4",
+            "modifiers": [
+              "shift"
+            ]
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "run-action",
+            "action": "file-operations.copy"
+          },
+          "title": {
+            "key": "file-operations.action.copy.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "F5",
+            "modifiers": []
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "run-action",
+            "action": "file-operations.move"
+          },
+          "title": {
+            "key": "file-operations.action.move.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "F6",
+            "modifiers": []
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "run-action",
+            "action": "file-operations.rename"
+          },
+          "title": {
+            "key": "file-operations.action.rename.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "F6",
+            "modifiers": [
+              "shift"
+            ]
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "run-action",
+            "action": "file-operations.copy-as"
+          },
+          "title": {
+            "key": "file-operations.action.copy-as.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "F5",
+            "modifiers": [
+              "shift"
+            ]
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "run-action",
+            "action": "file-operations.trash"
+          },
+          "title": {
+            "key": "file-operations.action.trash.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "F8",
+            "modifiers": []
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "run-action",
+            "action": "file-operations.delete"
+          },
+          "title": {
+            "key": "file-operations.action.delete.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "F8",
+            "modifiers": [
+              "shift"
+            ]
+          },
+          "enabled": true,
+          "checked": null
+        }
+      ]
+    },
+    {
+      "id": "edit",
+      "title": {
+        "key": "core.menu.edit",
+        "args": {}
+      },
+      "items": [
+        {
+          "kind": "system",
+          "item": "undo"
+        },
+        {
+          "kind": "system",
+          "item": "redo"
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "system",
+          "item": "cut"
+        },
+        {
+          "kind": "system",
+          "item": "copy"
+        },
+        {
+          "kind": "system",
+          "item": "paste"
+        },
+        {
+          "kind": "system",
+          "item": "select-all"
+        }
+      ]
+    },
+    {
+      "id": "selection",
+      "title": {
+        "key": "core.menu.selection",
+        "args": {}
+      },
+      "items": [
+        {
+          "kind": "command",
+          "command": {
+            "kind": "toggle-select"
+          },
+          "title": {
+            "key": "core.command.toggle-select.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "Space",
+            "modifiers": []
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "select-by-mask",
+            "mode": "add"
+          },
+          "title": {
+            "key": "core.command.select-by-mask.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "+",
+            "modifiers": []
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "select-by-mask",
+            "mode": "remove"
+          },
+          "title": {
+            "key": "core.command.unselect-by-mask.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "-",
+            "modifiers": []
+          },
+          "enabled": true,
+          "checked": null
+        }
+      ]
+    },
+    {
+      "id": "commands",
+      "title": {
+        "key": "core.menu.commands",
+        "args": {}
+      },
+      "items": [
+        {
+          "kind": "command",
+          "command": {
+            "kind": "open-palette"
+          },
+          "title": {
+            "key": "core.command.open-palette.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "p",
+            "modifiers": [
+              "shift",
+              "command"
+            ]
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "user-menu"
+          },
+          "title": {
+            "key": "core.command.user-menu.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "F2",
+            "modifiers": []
+          },
+          "enabled": true,
+          "checked": null
+        }
+      ]
+    },
+    {
+      "id": "view",
+      "title": {
+        "key": "core.menu.view",
+        "args": {}
+      },
+      "items": [
+        {
+          "kind": "command",
+          "command": {
+            "kind": "toggle-button-bar"
+          },
+          "title": {
+            "key": "core.command.toggle-button-bar.name",
+            "args": {}
+          },
+          "chord": null,
+          "enabled": true,
+          "checked": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "system",
+          "item": "enter-full-screen"
+        }
+      ]
+    },
+    {
+      "id": "go",
+      "title": {
+        "key": "core.menu.go",
+        "args": {}
+      },
+      "items": [
+        {
+          "kind": "command",
+          "command": {
+            "kind": "open-parent"
+          },
+          "title": {
+            "key": "core.command.open-parent.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "Backspace",
+            "modifiers": []
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "switch-panel"
+          },
+          "title": {
+            "key": "core.command.switch-panel.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "Tab",
+            "modifiers": []
+          },
+          "enabled": true,
+          "checked": null
+        }
+      ]
+    },
+    {
+      "id": "window",
+      "title": {
+        "key": "core.menu.window",
+        "args": {}
+      },
+      "items": [
+        {
+          "kind": "system",
+          "item": "minimise"
+        },
+        {
+          "kind": "system",
+          "item": "zoom"
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "system",
+          "item": "bring-all-to-front"
+        }
+      ]
+    },
+    {
+      "id": "help",
+      "title": {
+        "key": "core.menu.help",
+        "args": {}
+      },
+      "items": [
+        {
+          "kind": "command",
+          "command": {
+            "kind": "show-keys"
+          },
+          "title": {
+            "key": "core.command.show-keys.name",
+            "args": {}
+          },
+          "chord": null,
+          "enabled": true,
+          "checked": null
+        }
+      ]
+    }
+  ],
+  "user": []
+}

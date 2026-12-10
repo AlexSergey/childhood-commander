@@ -1,0 +1,285 @@
+//! The two presets: the classic two-panel layout and the Mac layout.
+
+use commander_core::{
+    ActionId, CursorMove, DescriptorError, KeyBinding, KeyChord, KeyCommand, KeyContext, Keymap, MaskMode, Modifier,
+    Preset,
+};
+
+pub(crate) const CLASSIC: &str = "classic";
+pub(crate) const MAC: &str = "mac";
+
+/// A key and its modifiers, as `KeyboardEvent.key` names it.
+type Key = (&'static str, &'static [Modifier]);
+
+const SHIFT: &[Modifier] = &[Modifier::Shift];
+const COMMAND: &[Modifier] = &[Modifier::Command];
+const CONTROL: &[Modifier] = &[Modifier::Control];
+const SHIFT_COMMAND: &[Modifier] = &[Modifier::Shift, Modifier::Command];
+const CONTROL_COMMAND: &[Modifier] = &[Modifier::Control, Modifier::Command];
+const OPTION_COMMAND: &[Modifier] = &[Modifier::Option, Modifier::Command];
+
+/// One command and the keys each layout binds to it.
+struct Row {
+    command: KeyCommand,
+    classic: &'static [Key],
+    mac: &'static [Key],
+}
+
+fn row(command: KeyCommand, classic: &'static [Key], mac: &'static [Key]) -> Row {
+    Row { command, classic, mac }
+}
+
+fn go(to: CursorMove) -> KeyCommand {
+    KeyCommand::MoveCursor { to }
+}
+
+fn mask(mode: MaskMode) -> KeyCommand {
+    KeyCommand::SelectByMask { mode }
+}
+
+/// A file operation's action; the id is a literal of this crate's table, so a refusal names it.
+fn operation(name: &str) -> Result<KeyCommand, DescriptorError> {
+    let id = format!("file-operations.{name}");
+    ActionId::parse(&id)
+        .map(|action| KeyCommand::RunAction { action })
+        .map_err(|_| DescriptorError::Provision { key: id })
+}
+
+/// The table of the two layouts, in the order the bindings are listed.
+fn table() -> Result<Vec<Row>, DescriptorError> {
+    Ok(vec![
+        row(go(CursorMove::Previous), &[("ArrowUp", &[])], &[("ArrowUp", &[])]),
+        row(go(CursorMove::Next), &[("ArrowDown", &[])], &[("ArrowDown", &[])]),
+        row(go(CursorMove::First), &[("Home", &[])], &[("Home", &[])]),
+        row(go(CursorMove::Last), &[("End", &[])], &[("End", &[])]),
+        row(go(CursorMove::PageUp), &[("PageUp", &[])], &[("PageUp", &[])]),
+        row(go(CursorMove::PageDown), &[("PageDown", &[])], &[("PageDown", &[])]),
+        row(
+            KeyCommand::Open,
+            &[("Enter", &[]), ("ArrowDown", COMMAND)],
+            &[("Enter", &[]), ("ArrowDown", COMMAND), ("o", COMMAND)],
+        ),
+        row(KeyCommand::OpenParent, &[("Backspace", &[]), ("ArrowUp", COMMAND)], &[("ArrowUp", COMMAND)]),
+        row(KeyCommand::SwitchPanel, &[("Tab", &[])], &[("Tab", &[])]),
+        row(KeyCommand::ToggleSelect, &[("Space", &[]), ("Insert", &[])], &[("Space", &[])]),
+        row(mask(MaskMode::Add), &[("+", &[]), ("+", SHIFT)], &[("+", &[]), ("+", SHIFT)]),
+        row(mask(MaskMode::Remove), &[("-", &[]), ("-", SHIFT)], &[("-", &[]), ("-", SHIFT)]),
+        row(KeyCommand::OpenSettings, &[(",", COMMAND)], &[(",", COMMAND)]),
+        row(KeyCommand::UserMenu, &[("F2", &[]), ("u", SHIFT_COMMAND)], &[("u", SHIFT_COMMAND)]),
+        row(operation("make-file")?, &[("F4", SHIFT), ("n", CONTROL_COMMAND)], &[("n", CONTROL_COMMAND)]),
+        row(operation("copy")?, &[("F5", &[]), ("c", SHIFT_COMMAND)], &[("c", SHIFT_COMMAND)]),
+        row(operation("copy-as")?, &[("F5", SHIFT), ("d", COMMAND)], &[("d", COMMAND)]),
+        row(operation("move")?, &[("F6", &[]), ("m", SHIFT_COMMAND)], &[("m", SHIFT_COMMAND)]),
+        row(operation("rename")?, &[("F6", SHIFT), ("r", COMMAND)], &[("r", COMMAND)]),
+        row(operation("make-folder")?, &[("F7", &[]), ("n", SHIFT_COMMAND)], &[("n", SHIFT_COMMAND)]),
+        row(operation("trash")?, &[("F8", &[]), ("Delete", &[]), ("Backspace", COMMAND)], &[("Backspace", COMMAND)]),
+        row(
+            operation("delete")?,
+            &[("F8", SHIFT), ("Delete", SHIFT), ("Backspace", OPTION_COMMAND)],
+            &[("Backspace", OPTION_COMMAND)],
+        ),
+        row(KeyCommand::ShowMenu, &[("F9", &[])], &[]),
+        row(KeyCommand::Quit, &[("F10", &[])], &[]),
+        row(KeyCommand::ContextMenu, &[("F10", SHIFT)], &[("Enter", CONTROL)]),
+        row(KeyCommand::OpenPalette, &[("p", SHIFT_COMMAND)], &[("p", SHIFT_COMMAND)]),
+    ])
+}
+
+/// One preset: the table's keys of one layout, as a keymap of the panels.
+fn preset(id: &'static str, keys: fn(&Row) -> &'static [Key]) -> Result<Preset, DescriptorError> {
+    let mut bindings = Vec::new();
+    for row in table()? {
+        for (key, modifiers) in keys(&row) {
+            let chord =
+                KeyChord::new(key, modifiers).map_err(|_| DescriptorError::Provision { key: (*key).to_owned() })?;
+            bindings.push(KeyBinding { chord, command: row.command.clone() });
+        }
+    }
+    Ok(Preset { id, keymaps: vec![Keymap { context: KeyContext::Panels, bindings }] })
+}
+
+/// The classic two-panel layout: the function keys and their command-key twins.
+pub(crate) fn classic() -> Result<Preset, DescriptorError> {
+    preset(CLASSIC, |row| row.classic)
+}
+
+/// The Mac layout: the command-key chords only, and `⌃Enter` for the context menu.
+pub(crate) fn mac() -> Result<Preset, DescriptorError> {
+    preset(MAC, |row| row.mac)
+}
+
+#[cfg(test)]
+mod tests {
+    use commander_core::KeyContext;
+
+    use super::*;
+    use crate::reserved::reserved;
+
+    fn bindings(preset: &Preset) -> &[KeyBinding] {
+        preset.bindings(KeyContext::Panels)
+    }
+
+    /// The preset as `(label, command)` pairs.
+    fn pairs(preset: &Preset) -> Vec<(String, KeyCommand)> {
+        bindings(preset).iter().map(|binding| (binding.chord.label(), binding.command.clone())).collect()
+    }
+
+    fn pair(label: &str, command: &KeyCommand) -> (String, KeyCommand) {
+        (label.to_owned(), command.clone())
+    }
+
+    fn run(name: &str) -> KeyCommand {
+        operation(name).unwrap()
+    }
+
+    mod negative {
+        use super::*;
+
+        fn presets() -> [Preset; 2] {
+            [classic().unwrap(), mac().unwrap()]
+        }
+
+        #[test]
+        fn no_preset_binds_a_chord_twice() {
+            for preset in presets() {
+                let list = bindings(&preset);
+                for (at, binding) in list.iter().enumerate() {
+                    assert!(
+                        list[..at].iter().all(|earlier| earlier.chord != binding.chord),
+                        "{} binds {} twice",
+                        preset.id,
+                        binding.chord.label()
+                    );
+                }
+            }
+        }
+
+        #[test]
+        fn no_preset_binds_a_reserved_chord() {
+            let reserved = reserved().unwrap();
+            for preset in presets() {
+                for binding in bindings(&preset) {
+                    assert!(!reserved.contains(&binding.chord), "{} binds {}", preset.id, binding.chord.label());
+                }
+            }
+        }
+
+        #[test]
+        fn no_preset_binds_an_option_letter_chord() {
+            for preset in presets() {
+                for binding in bindings(&preset) {
+                    let letter = binding.chord.key().chars().count() == 1;
+                    let option = binding.chord.modifiers().contains(&Modifier::Option);
+                    assert!(!(letter && option), "{} binds {}", preset.id, binding.chord.label());
+                }
+            }
+        }
+    }
+
+    mod positive {
+        use super::*;
+
+        #[test]
+        fn the_classic_preset_is_the_table() {
+            let add = mask(MaskMode::Add);
+            let remove = mask(MaskMode::Remove);
+            let expected = [
+                pair("ArrowUp", &go(CursorMove::Previous)),
+                pair("ArrowDown", &go(CursorMove::Next)),
+                pair("Home", &go(CursorMove::First)),
+                pair("End", &go(CursorMove::Last)),
+                pair("PageUp", &go(CursorMove::PageUp)),
+                pair("PageDown", &go(CursorMove::PageDown)),
+                pair("Enter", &KeyCommand::Open),
+                pair("⌘ArrowDown", &KeyCommand::Open),
+                pair("Backspace", &KeyCommand::OpenParent),
+                pair("⌘ArrowUp", &KeyCommand::OpenParent),
+                pair("Tab", &KeyCommand::SwitchPanel),
+                pair("Space", &KeyCommand::ToggleSelect),
+                pair("Insert", &KeyCommand::ToggleSelect),
+                pair("+", &add),
+                pair("⇧+", &add),
+                pair("-", &remove),
+                pair("⇧-", &remove),
+                pair("⌘,", &KeyCommand::OpenSettings),
+                pair("F2", &KeyCommand::UserMenu),
+                pair("⇧⌘U", &KeyCommand::UserMenu),
+                pair("⇧F4", &run("make-file")),
+                pair("⌃⌘N", &run("make-file")),
+                pair("F5", &run("copy")),
+                pair("⇧⌘C", &run("copy")),
+                pair("⇧F5", &run("copy-as")),
+                pair("⌘D", &run("copy-as")),
+                pair("F6", &run("move")),
+                pair("⇧⌘M", &run("move")),
+                pair("⇧F6", &run("rename")),
+                pair("⌘R", &run("rename")),
+                pair("F7", &run("make-folder")),
+                pair("⇧⌘N", &run("make-folder")),
+                pair("F8", &run("trash")),
+                pair("Delete", &run("trash")),
+                pair("⌘Backspace", &run("trash")),
+                pair("⇧F8", &run("delete")),
+                pair("⇧Delete", &run("delete")),
+                pair("⌥⌘Backspace", &run("delete")),
+                pair("F9", &KeyCommand::ShowMenu),
+                pair("F10", &KeyCommand::Quit),
+                pair("⇧F10", &KeyCommand::ContextMenu),
+                pair("⇧⌘P", &KeyCommand::OpenPalette),
+            ];
+            assert_eq!(pairs(&classic().unwrap()), expected);
+        }
+
+        #[test]
+        fn the_mac_preset_is_the_table() {
+            let add = mask(MaskMode::Add);
+            let remove = mask(MaskMode::Remove);
+            let expected = [
+                pair("ArrowUp", &go(CursorMove::Previous)),
+                pair("ArrowDown", &go(CursorMove::Next)),
+                pair("Home", &go(CursorMove::First)),
+                pair("End", &go(CursorMove::Last)),
+                pair("PageUp", &go(CursorMove::PageUp)),
+                pair("PageDown", &go(CursorMove::PageDown)),
+                pair("Enter", &KeyCommand::Open),
+                pair("⌘ArrowDown", &KeyCommand::Open),
+                pair("⌘O", &KeyCommand::Open),
+                pair("⌘ArrowUp", &KeyCommand::OpenParent),
+                pair("Tab", &KeyCommand::SwitchPanel),
+                pair("Space", &KeyCommand::ToggleSelect),
+                pair("+", &add),
+                pair("⇧+", &add),
+                pair("-", &remove),
+                pair("⇧-", &remove),
+                pair("⌘,", &KeyCommand::OpenSettings),
+                pair("⇧⌘U", &KeyCommand::UserMenu),
+                pair("⌃⌘N", &run("make-file")),
+                pair("⇧⌘C", &run("copy")),
+                pair("⌘D", &run("copy-as")),
+                pair("⇧⌘M", &run("move")),
+                pair("⌘R", &run("rename")),
+                pair("⇧⌘N", &run("make-folder")),
+                pair("⌘Backspace", &run("trash")),
+                pair("⌥⌘Backspace", &run("delete")),
+                pair("⌃Enter", &KeyCommand::ContextMenu),
+                pair("⇧⌘P", &KeyCommand::OpenPalette),
+            ];
+            assert_eq!(pairs(&mac().unwrap()), expected);
+        }
+
+        #[test]
+        fn every_classic_function_key_command_but_three_has_a_command_chord() {
+            let preset = classic().unwrap();
+            let excepted = ["F9", "F10", "⇧F10"];
+            for binding in bindings(&preset).iter().filter(|binding| binding.chord.is_function_key()) {
+                if excepted.contains(&binding.chord.label().as_str()) {
+                    continue;
+                }
+                let twin = bindings(&preset).iter().any(|other| {
+                    other.command == binding.command && other.chord.modifiers().contains(&Modifier::Command)
+                });
+                assert!(twin, "{} has no command chord", binding.chord.label());
+            }
+        }
+    }
+}

@@ -4,12 +4,15 @@ use std::sync::{Arc, PoisonError};
 
 use commander_core::{
     CommandError, DEFAULT_THEME, Event, LOCALE_SETTING, Locale, ModuleId, ModuleSettings, ResolvedSettings,
-    SYSTEM_LOCALE, SettingUpdate, SettingValue, SettingsFile, SettingsSchema, SettingsStore, SettingsView, StoreError,
-    StoredSettings, THEME_SETTING, always_asked_views, shipped_locales,
+    SYSTEM_LOCALE, SectionEditor, SettingKind, SettingProblem, SettingUpdate, SettingValue, SettingsFile,
+    SettingsSchema, SettingsStore, SettingsView, StoreError, StoredSettings, THEME_SETTING, always_asked_views,
+    shipped_locales,
 };
 
 use crate::engine::Inner;
+use crate::keys;
 use crate::locale::resolve_locale;
+use crate::state::State;
 
 /// The resolved values, the file's state and the system's languages, inside the engine's state.
 #[derive(Debug)]
@@ -50,6 +53,16 @@ impl SettingsState {
         }
     }
 
+    /// The resolved value of `key`.
+    pub(crate) fn value(&self, key: &str) -> Option<&SettingValue> {
+        self.resolved.value(key)
+    }
+
+    /// Why the stored value of `key` was refused and replaced by its default; `None` when it fit.
+    pub(crate) fn problem(&self, key: &str) -> Option<&SettingProblem> {
+        self.resolved.problem(key)
+    }
+
     /// The values under the module's namespace.
     pub(crate) fn module(&self, module: &ModuleId) -> ModuleSettings {
         self.resolved.for_module(module)
@@ -72,10 +85,12 @@ impl SettingsState {
         !matches!(self.resolved.value(setting), Some(SettingValue::Toggle(false)))
     }
 
-    /// What the file holds once `key` takes `value`; nothing changes yet.
-    pub(crate) fn stored_with(&self, key: &str, value: &SettingValue) -> StoredSettings {
+    /// What the file holds once each key takes its value; nothing changes yet.
+    pub(crate) fn stored_with(&self, values: &[(String, SettingValue)]) -> StoredSettings {
         let mut next = self.resolved.clone();
-        next.set(key, value.clone());
+        for (key, value) in values {
+            next.set(key, value.clone());
+        }
         next.to_stored()
     }
 
@@ -105,7 +120,19 @@ impl SettingsState {
 
 /// The settings page.
 pub(crate) fn view(inner: &Inner) -> Result<SettingsView, CommandError> {
-    Ok(inner.state.lock()?.settings.view(&inner.schema))
+    let mut view = inner.state.lock()?.settings.view(&inner.schema);
+    let editors = [
+        (inner.registry.keymaps().map(|(provider, _)| provider), SectionEditor::Keys),
+        (inner.registry.user_commands().map(|(provider, _)| provider), SectionEditor::Commands),
+    ];
+    for (provider, editor) in editors {
+        let Some(provider) = provider else { continue };
+        let section = format!("module.{}", provider.as_str());
+        if let Some(section) = view.sections.iter_mut().find(|candidate| candidate.id == section) {
+            section.editor = Some(editor);
+        }
+    }
+    Ok(view)
 }
 
 /// Checks the update, saves the file with it, then takes it and publishes. Updates run one at a time, so the file
@@ -113,19 +140,81 @@ pub(crate) fn view(inner: &Inner) -> Result<SettingsView, CommandError> {
 /// not held while the store writes. A failed save changes nothing.
 pub(crate) fn update(inner: &Arc<Inner>, update: SettingUpdate) -> Result<(), CommandError> {
     let SettingUpdate { key, value } = update;
+    let refuse_structured = |schema: &SettingsSchema| {
+        let structured = schema
+            .descriptor(&key)
+            .is_some_and(|descriptor| matches!(descriptor.kind(), SettingKind::Structured { .. }));
+        if structured { Err(CommandError::Setting(SettingProblem::WrongType { key: key.clone() })) } else { Ok(()) }
+    };
+    save_then_apply(inner, &key, refuse_structured, |_| Ok(Some(value)))
+}
+
+/// The engine's own write of `key`: `update` without its refusal of a structured key, for a hidden setting the
+/// engine keeps (the function-key notice) or a structured one it changes.
+pub(crate) fn write(inner: &Arc<Inner>, key: &str, value: SettingValue) -> Result<(), CommandError> {
+    save_then_apply(inner, key, |_| Ok(()), |_| Ok(Some(value)))
+}
+
+/// `write` of a value computed from the state under the same one-at-a-time lock, so that what it reads is what it
+/// saves over; `None` writes nothing.
+pub(crate) fn write_computed(
+    inner: &Arc<Inner>,
+    key: &str,
+    compute: impl FnOnce(&State) -> Result<Option<SettingValue>, CommandError>,
+) -> Result<(), CommandError> {
+    save_then_apply(inner, key, |_| Ok(()), compute)
+}
+
+/// `write_computed` of several keys in one save: `compute` returns the key and value pairs (none writes nothing); each
+/// is checked by the schema, the file is saved once with all of them, and each is then taken and published in order.
+pub(crate) fn write_computed_many(
+    inner: &Arc<Inner>,
+    compute: impl FnOnce(&State) -> Result<Vec<(String, SettingValue)>, CommandError>,
+) -> Result<(), CommandError> {
+    save_many(inner, |_| Ok(()), compute)
+}
+
+fn save_then_apply(
+    inner: &Arc<Inner>,
+    key: &str,
+    admit: impl FnOnce(&SettingsSchema) -> Result<(), CommandError>,
+    produce: impl FnOnce(&State) -> Result<Option<SettingValue>, CommandError>,
+) -> Result<(), CommandError> {
+    save_many(inner, admit, |state| Ok(produce(state)?.map(|value| (key.to_owned(), value)).into_iter().collect()))
+}
+
+/// Under the one-at-a-time lock: refuses a read-only file, then what `admit` refuses, then a value the schema
+/// refuses; saves once, takes the values and publishes.
+fn save_many(
+    inner: &Arc<Inner>,
+    admit: impl FnOnce(&SettingsSchema) -> Result<(), CommandError>,
+    produce: impl FnOnce(&State) -> Result<Vec<(String, SettingValue)>, CommandError>,
+) -> Result<(), CommandError> {
     let _one_at_a_time = inner.settings_updates.lock().unwrap_or_else(PoisonError::into_inner);
-    let stored = {
+    let (values, stored) = {
         let state = inner.state.lock()?;
         if state.settings.file.is_read_only() {
             return Err(CommandError::SettingsReadOnly);
         }
-        inner.schema.check(&key, &value).map_err(CommandError::Setting)?;
-        state.settings.stored_with(&key, &value)
+        admit(&inner.schema)?;
+        let values = produce(&state)?;
+        if values.is_empty() {
+            return Ok(());
+        }
+        for (key, value) in &values {
+            inner.schema.check(key, value).map_err(CommandError::Setting)?;
+        }
+        let stored = state.settings.stored_with(&values);
+        (values, stored)
     };
     inner.ports.settings.save(&stored).map_err(|_| CommandError::Internal)?;
     let mut state = inner.state.lock()?;
-    for event in state.settings.apply(&key, value, &shipped_locales()) {
-        state.queue(event);
+    for (key, value) in values {
+        for event in state.settings.apply(&key, value, &shipped_locales()) {
+            state.queue(event);
+        }
+        keys::refresh_keys(&inner.registry, &mut state, &key);
+        crate::menus::refresh_check(&inner.registry, &mut state, &key);
     }
     drop(state);
     inner.send_events();
@@ -141,7 +230,7 @@ mod tests {
 
     use commander_core::{
         ActionDescriptor, ActionId, Applies, DIVIDER_SETTING, Locales, ModuleDescriptor, PanelId, SettingDescriptor,
-        SettingKey, SettingKind, SettingProblem, SettingSectionKind,
+        SettingKey, SettingSectionKind, Shape, Structured,
     };
     use commander_testing::{MemorySettingsStore, Node};
 
@@ -187,6 +276,8 @@ mod tests {
             id: ActionId::parse("demo.peek").unwrap(),
             applies: Applies::Anywhere,
             default_keys: Vec::new(),
+            menu: None,
+            context: Vec::new(),
         }];
         let module_id = ModuleId::new("demo").unwrap();
         ModuleDescriptor::new(module_id, actions, vec![flag], &[], Locales::new(english)).unwrap()
@@ -214,6 +305,27 @@ mod tests {
             assert_eq!(error, CommandError::Setting(SettingProblem::WrongType { key: THEME_SETTING.to_owned() }));
             assert_eq!(setup.store.saved(), []);
             assert_eq!(setting(&setup, THEME_SETTING), text(DEFAULT_THEME));
+        }
+
+        #[test]
+        fn update_refuses_a_structured_key_as_wrong_type() {
+            let list = SettingDescriptor::new(
+                SettingKey::new("demo.list").unwrap(),
+                SettingKind::Structured { shape: Shape::KeyChanges },
+                SettingValue::Structured(Structured::empty()),
+            )
+            .unwrap()
+            .hidden();
+            let english: &'static str = r#"{"demo.list.label":"a","demo.list.description":"b","demo.module.name":"e","demo.module.description":"f"}"#;
+            let module_id = ModuleId::new("demo").unwrap();
+            let described =
+                ModuleDescriptor::new(module_id, Vec::new(), vec![list], &[], Locales::new(english)).unwrap();
+            let setup = engine_on(&[Node::Folder("home")], vec![Box::new(TestModule::new(described))]);
+            let result =
+                setup.engine.update_setting(update("demo.list", SettingValue::Structured(Structured::empty())));
+            assert_eq!(result, Err(CommandError::Setting(SettingProblem::WrongType { key: "demo.list".to_owned() })));
+            assert_eq!(setup.store.saved(), []);
+            assert!(!setup.events.try_iter().any(|event| matches!(event, Event::SettingChanged { .. })));
         }
 
         #[test]

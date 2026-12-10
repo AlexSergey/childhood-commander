@@ -2,7 +2,15 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import type { Event, FieldView, ModuleView, PanelId, QuestionView, Text } from '../src/ipc/bindings.generated';
+import type {
+  Event,
+  FieldView,
+  Modifier,
+  ModuleView,
+  PanelId,
+  QuestionView,
+  Text,
+} from '../src/ipc/bindings.generated';
 
 import { formatDateTime, formatSize } from '../src/i18n/format';
 import { translateText } from '../src/i18n/translate';
@@ -11,6 +19,8 @@ import { argsOf, commandNames, openBrowse } from './open-browse';
 import {
   caseAnswers,
   caseSnapshot,
+  coreOnly,
+  effective,
   listedAgain,
   playable,
   questionBefore,
@@ -332,15 +342,99 @@ const answer = async (
   await expectEnded(page, step);
 };
 
-// `+` or `-` as a person presses it, then what the core answered: the mask dialog it asked.
-const pressMask = async (page: Page, key: string, before: number, step: SandboxStep): Promise<void> => {
-  await page.keyboard.press(key);
+// What the core answered to a mask key: the mask dialog it asked.
+const expectMask = async (page: Page, before: number, step: SandboxStep): Promise<void> => {
   await expectSent(page, before, 'select_by_mask');
   await expectNotice(page, failureOf(step));
   const asked = askedIn(step);
 
   if (asked !== null) {
     await expectQuestion(page, asked);
+  }
+};
+
+// `+` or `-` as a person presses it, then what the core answered.
+const pressMask = async (page: Page, key: string, before: number, step: SandboxStep): Promise<void> => {
+  await page.keyboard.press(key);
+  await expectMask(page, before, step);
+};
+
+// What a run brought: the module's view or the question shown, the failure, the operation's end.
+const expectRan = async (page: Page, step: SandboxStep): Promise<void> => {
+  const shown = step.events.find((event) => event.type === 'module-shows');
+  const asked = askedIn(step);
+
+  if (shown !== undefined) {
+    await expectView(page, shown.content);
+  }
+  if (asked !== null) {
+    await expectQuestion(page, asked);
+  }
+  await expectNotice(page, failureOf(step));
+  await expectEnded(page, step);
+};
+
+const MODIFIER_KEYS: Readonly<Record<Modifier, string>> = {
+  command: 'Meta',
+  control: 'Control',
+  option: 'Alt',
+  shift: 'Shift',
+};
+
+// The chord as Playwright writes it: `Shift+Meta+n`.
+const chordOf = (key: string, modifiers: readonly Modifier[]): string =>
+  [...modifiers.map((modifier) => MODIFIER_KEYS[modifier]), key].join('+');
+
+// What the core answered to the chord, as the screen shows it, by the step of the command the chord is bound to.
+const expectKey = async (
+  page: Page,
+  sandboxCase: SandboxCase,
+  effect: null | SandboxStep,
+  before: number,
+): Promise<void> => {
+  if (effect === null) {
+    return;
+  }
+
+  switch (effect.do) {
+    case 'activate': {
+      await expectSent(page, before, 'activate_panel');
+      break;
+    }
+    case 'answer':
+    case 'bind':
+    case 'key':
+    case 'reset-keys':
+    case 'run-command':
+    case 'save-command':
+    case 'setting':
+    case 'unbind': {
+      break;
+    }
+    case 'cursor': {
+      await expectSent(page, before, 'move_cursor');
+      break;
+    }
+    case 'open':
+    case 'parent': {
+      await expectNotice(page, failureOf(effect));
+      await expectRows(page, sandboxCase, effect);
+      break;
+    }
+    case 'run': {
+      await expectRan(page, effect);
+      break;
+    }
+    case 'select': {
+      await expectSent(page, before, 'toggle_select');
+      await expectNotice(page, failureOf(effect));
+      break;
+    }
+    case 'select-by-mask':
+    case 'unselect-by-mask': {
+      await expectMask(page, before, effect);
+      break;
+    }
   }
 };
 
@@ -358,10 +452,27 @@ const play = async (page: Page, sandboxCase: SandboxCase, step: SandboxStep): Pr
       await answer(page, sandboxCase, step);
       break;
     }
+    case 'bind':
+    case 'reset-keys':
+    case 'run-command':
+    case 'save-command':
+    case 'setting':
+    case 'unbind': {
+      throw new Error('A setting or a key editor step changes the core: the case is not replayed');
+    }
+    case 'unselect-by-mask': {
+      await pressMask(page, 'Minus', before, step);
+      break;
+    }
     case 'cursor': {
       await rowNamed(page, step.panel, step.name).click();
       await expectSent(page, before, 'move_cursor');
       await expectRows(page, sandboxCase, step);
+      break;
+    }
+    case 'key': {
+      await page.keyboard.press(chordOf(step.key, step.modifiers));
+      await expectKey(page, sandboxCase, effective(sandboxCase, step), before);
       break;
     }
     case 'open': {
@@ -381,17 +492,7 @@ const play = async (page: Page, sandboxCase: SandboxCase, step: SandboxStep): Pr
         // The button's name is its key, then its label: `Copy` is not `Copy as`.
         .getByRole('button', { name: new RegExp(`(^|\\s)${escaped(actionLabel(sandboxCase, step.action))}$`, 'u') })
         .click();
-      const shown = step.events.find((event) => event.type === 'module-shows');
-      const asked = askedIn(step);
-
-      if (shown !== undefined) {
-        await expectView(page, shown.content);
-      }
-      if (asked !== null) {
-        await expectQuestion(page, asked);
-      }
-      await expectNotice(page, failure);
-      await expectEnded(page, step);
+      await expectRan(page, step);
       break;
     }
     case 'select': {
@@ -412,10 +513,6 @@ const play = async (page: Page, sandboxCase: SandboxCase, step: SandboxStep): Pr
       await pressMask(page, 'Shift+Equal', before, step);
       break;
     }
-    case 'unselect-by-mask': {
-      await pressMask(page, 'Minus', before, step);
-      break;
-    }
   }
 };
 
@@ -424,6 +521,8 @@ for (const { cases, feature } of sandboxCases()) {
     test.describe(`${kind} cases`, () => {
       for (const sandboxCase of cases.filter((candidate) => candidate.kind === kind)) {
         test(`${feature}: ${sandboxCase.name}`, async ({ page }) => {
+          // eslint-disable-next-line playwright/no-skipped-test -- a case the UI cannot replay is reported, not dropped
+          test.skip(coreOnly(sandboxCase), "a step only the core's runner plays");
           await openBrowse(page, caseAnswers(sandboxCase), { snapshot: caseSnapshot(sandboxCase) });
           await expect(rowsOf(page, 'left')).not.toHaveCount(0);
           await expectFolder(page, sandboxCase, 'left', 'home');

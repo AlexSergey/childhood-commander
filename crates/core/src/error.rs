@@ -5,6 +5,7 @@ use ts_rs::TS;
 
 use crate::form::{AnswerError, FieldProblem};
 use crate::ids::{ActionId, EntryId, OperationId, QuestionId, ViewId, ZoneId};
+use crate::keymap::KeyChord;
 use crate::settings::SettingProblem;
 use crate::source::SourceError;
 use crate::text::{Text, TextArg};
@@ -51,6 +52,12 @@ pub enum CommandError {
     NotApplicable {
         /// The action.
         action: ActionId,
+    },
+    /// A user command's run needs an item that is not there (the cursor, a selection, the other panel's cursor).
+    #[error("the command `{name}` does not apply here")]
+    CommandNotApplicable {
+        /// The command's name.
+        name: String,
     },
     /// The entry is not a folder.
     #[error("the entry is not a folder")]
@@ -100,6 +107,23 @@ pub enum CommandError {
         /// The problem under each refused field.
         problems: Vec<FieldProblem>,
     },
+    /// The chord already runs another command.
+    #[error("{chord:?} already runs another command")]
+    KeyTaken {
+        /// The chord.
+        chord: KeyChord,
+        /// The title of the command that has it.
+        command: Text,
+    },
+    /// No user command with this id.
+    #[error("unknown command {command}")]
+    UnknownCommand {
+        /// The user command's id.
+        command: u32,
+    },
+    /// No module keeps the keys or the commands.
+    #[error("no module keeps the keys")]
+    NotAProvider,
 }
 
 /// What the UI gets when a command is refused: the code for tests and logic, the core's text to show.
@@ -135,6 +159,10 @@ impl CommandError {
         "unknown-question",
         "bad-answer",
         "invalid-fields",
+        "key-taken",
+        "unknown-command",
+        "no-provider",
+        "command-not-applicable",
     ];
 
     /// The kebab-case code of the refusal.
@@ -158,6 +186,10 @@ impl CommandError {
             Self::UnknownQuestion { .. } => "unknown-question",
             Self::BadAnswer => "bad-answer",
             Self::InvalidFields { .. } => "invalid-fields",
+            Self::KeyTaken { .. } => "key-taken",
+            Self::UnknownCommand { .. } => "unknown-command",
+            Self::NotAProvider => "no-provider",
+            Self::CommandNotApplicable { .. } => "command-not-applicable",
         }
     }
 
@@ -194,6 +226,14 @@ impl CommandError {
             }
             Self::BadAnswer => texts::core_text(texts::ERROR_BAD_ANSWER),
             Self::InvalidFields { .. } => texts::core_text(texts::ERROR_INVALID_FIELDS),
+            Self::KeyTaken { chord, command } => texts::core_text(texts::ERROR_KEY_TAKEN)
+                .with("chord", TextArg::Text(chord.label()))
+                .with("command", TextArg::List(vec![command.clone()])),
+            Self::UnknownCommand { .. } => texts::core_text(texts::ERROR_UNKNOWN_COMMAND),
+            Self::NotAProvider => texts::core_text(texts::ERROR_NO_PROVIDER),
+            Self::CommandNotApplicable { name } => {
+                texts::core_text(texts::ERROR_COMMAND_NOT_APPLICABLE).with("name", TextArg::Text(name.clone()))
+            }
         }
     }
 
@@ -245,6 +285,10 @@ mod tests {
             CommandError::UnknownQuestion { question: QuestionId::new(6) },
             CommandError::BadAnswer,
             CommandError::InvalidFields { problems: vec![name_problem()] },
+            CommandError::KeyTaken { chord: KeyChord::new("F5", &[]).unwrap(), command: name_problem().text },
+            CommandError::UnknownCommand { command: 7 },
+            CommandError::NotAProvider,
+            CommandError::CommandNotApplicable { name: "Write args".to_owned() },
         ]
     }
 
@@ -349,6 +393,18 @@ mod tests {
             let fields = CommandError::from(AnswerError::Fields { problems: vec![name_problem()] });
             assert_eq!(fields.refusal().code, "invalid-fields");
             assert_eq!(fields.refusal().fields, [name_problem()]);
+        }
+
+        #[test]
+        fn key_taken_names_the_chord_and_the_command() {
+            let chord = KeyChord::new("n", &[crate::Modifier::Shift, crate::Modifier::Command]).unwrap();
+            let command = Text::new(TextKey::new("core.command.open.name").unwrap());
+            let text = CommandError::KeyTaken { chord, command: command.clone() }.text();
+            assert_eq!(text.key().as_str(), "core.error.key-taken");
+            assert_eq!(text.args().get("chord"), Some(&TextArg::Text("⇧⌘N".to_owned())));
+            assert_eq!(text.args().get("command"), Some(&TextArg::List(vec![command])));
+            assert_eq!(CommandError::UnknownCommand { command: 7 }.code(), "unknown-command");
+            assert_eq!(CommandError::NotAProvider.code(), "no-provider");
         }
 
         #[test]

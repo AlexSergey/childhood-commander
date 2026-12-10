@@ -1,22 +1,29 @@
 import type { ReactElement } from 'react';
 
-import type { EntryKind, ZoneKind } from '../../ipc/bindings.generated';
+import type { ButtonSymbol, EntryKind, ZoneKind } from '../../ipc/bindings.generated';
 
 export type IconName =
   | 'alert'
   | 'check'
   | 'chevron-down'
   | 'chevron-left'
+  | 'chevron-right'
   | 'close'
+  | 'copy'
   | 'file'
   | 'folder'
   | 'gear'
   | 'link'
   | 'lock'
   | 'minus'
+  | 'move'
   | 'parent'
+  | 'play'
   | 'search'
+  | 'star'
   | 'startup-disk'
+  | 'terminal'
+  | 'trash'
   | 'volume';
 
 const shapes: Record<IconName, ReactElement> = {
@@ -29,7 +36,14 @@ const shapes: Record<IconName, ReactElement> = {
   check: <path d="M3 8.5l3.25 3.25L13 4.75" />,
   'chevron-down': <path d="M4 6l4 4 4-4" />,
   'chevron-left': <path d="M10 3.5l-4.5 4.5 4.5 4.5" />,
+  'chevron-right': <path d="M6 3.5l4.5 4.5L6 12.5" />,
   close: <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />,
+  copy: (
+    <>
+      <rect height="8.5" rx="1.5" width="8.5" x="5.75" y="5.75" />
+      <path d="M10.25 3.75v-.5a1.5 1.5 0 00-1.5-1.5h-5.5a1.5 1.5 0 00-1.5 1.5v5.5a1.5 1.5 0 001.5 1.5h.5" />
+    </>
+  ),
   file: <path d="M4 1.75h5l3 3v9.5H4zM9 1.75v3h3" />,
   folder: <path d="M1.75 3.75h4l1.5 1.5h7v7.5h-12.5z" />,
   gear: (
@@ -47,13 +61,16 @@ const shapes: Record<IconName, ReactElement> = {
     </>
   ),
   minus: <path d="M3.5 8h9" />,
+  move: <path d="M2.5 8h10M9 4.5l3.5 3.5L9 11.5" />,
   parent: <path d="M8 13.25v-9.5M4 7.5l4-4 4 4" />,
+  play: <path d="M5 3.25v9.5l7.5-4.75z" />,
   search: (
     <>
       <circle cx="7" cy="7" r="4.25" />
       <path d="M10.25 10.25l3.5 3.5" />
     </>
   ),
+  star: <path d="M8 1.75l1.9 4.1 4.35.5-3.25 3 .9 4.4L8 11.55 4.1 13.75l.9-4.4-3.25-3 4.35-.5z" />,
   'startup-disk': (
     <>
       <rect height="9" rx="1.5" width="12.5" x="1.75" y="3.5" />
@@ -61,6 +78,13 @@ const shapes: Record<IconName, ReactElement> = {
       <circle cx="11.5" cy="11.25" r="0.5" />
     </>
   ),
+  terminal: (
+    <>
+      <rect height="11" rx="1.5" width="12.5" x="1.75" y="2.5" />
+      <path d="M4.5 6l2 2-2 2M8.5 10.25h3" />
+    </>
+  ),
+  trash: <path d="M2.5 4h11M6 4V2.5h4V4M3.75 4l.75 9.5h7l.75-9.5M6.5 6.5v5M9.5 6.5v5" />,
   volume: (
     <>
       <rect height="6" rx="1.5" width="12.5" x="1.75" y="5" />
@@ -105,3 +129,16 @@ const zoneIcons: Record<ZoneKind, IconName> = {
 export const iconForEntry = (kind: EntryKind): IconName => entryIcons[kind];
 
 export const iconForZone = (kind: ZoneKind): IconName => zoneIcons[kind];
+
+const symbolIcons: Record<ButtonSymbol, IconName> = {
+  copy: 'copy',
+  folder: 'folder',
+  gear: 'gear',
+  move: 'move',
+  play: 'play',
+  star: 'star',
+  terminal: 'terminal',
+  trash: 'trash',
+};
+
+export const iconForSymbol = (symbol: ButtonSymbol): IconName => symbolIcons[symbol];

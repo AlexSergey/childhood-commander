@@ -88,9 +88,10 @@ const answers: Partial<CoreAnswers> = {
   toggleSelect: () => undefined,
 };
 
-// What a kit sent to the core after the start: the loading commands are the same for every kit and left out, and so
-// is the window of rows a kit asks for: a virtual list asks for the rows it shows, the plain kit draws all it has.
-const LOADING = new Set(['app_info', 'get_dictionary', 'get_settings', 'hello', 'show_rows', 'subscribe']);
+// What a kit sent to the core after the start: the loading commands and the native bar are the same for every kit and
+// left out, and so is the window of rows a kit asks for: a virtual list asks for the rows it shows, the plain kit draws
+// all it has.
+const LOADING = new Set(['app_info', 'get_dictionary', 'get_settings', 'hello', 'set_menu', 'show_rows', 'subscribe']);
 const sent = (): readonly RecordedCall[] => calls().filter((call) => !LOADING.has(call.command));
 
 const show = async (kit: ThemeKit, over: Partial<CoreAnswers> = {}): Promise<() => void> => {
@@ -499,6 +500,109 @@ describe('the kits together', () => {
         'activate_panel',
         'toggle_select',
         'run_action',
+      ]);
+      expect(plain).toEqual(modern);
+    });
+
+    it('the palette draws the same roles and labels, and Enter runs the same command', async () => {
+      const lines = [
+        {
+          chord: { key: 'F2', modifiers: [] },
+          command: { action: 'demo.peek', kind: 'run-action' },
+          enabled: true,
+          marks: [[0, 2]],
+          place: [text('core.menu.file')],
+          title: text('demo.action.peek.name'),
+        },
+        {
+          chord: null,
+          command: { kind: 'open-settings' },
+          enabled: false,
+          marks: [],
+          place: [],
+          title: text('demo.action.peek.name'),
+        },
+      ];
+      const withPalette: Snapshot = {
+        ...withKeys,
+        keymap: [
+          ...withKeys.keymap,
+          { chord: { key: 'p', modifiers: ['shift', 'command'] }, command: { kind: 'open-palette' } },
+        ],
+      };
+      const seen: (readonly string[])[] = [];
+      const [modern, plain] = await sentByEachKit(
+        async () => {
+          fireEvent.keyDown(document.body, { key: 'P', metaKey: true, shiftKey: true });
+          const dialog = await screen.findByRole('dialog', { name: 'Find a command' });
+
+          await within(dialog).findAllByRole('option');
+          seen.push([
+            within(dialog).getByRole('combobox').tagName,
+            ...within(dialog)
+              .getAllByRole('option')
+              .map((option) => `${option.getAttribute('aria-disabled')}:${option.textContent.replaceAll(/\s+/g, '')}`),
+          ]);
+          fireEvent.keyDown(within(dialog).getByRole('combobox'), { key: 'Enter' });
+          await waitFor(() => {
+            expect(sent().map((call) => call.command)).toContain('run_action');
+          });
+        },
+        { findCommands: () => lines, hello: () => withPalette },
+      );
+
+      expect(seen[0]).toHaveLength(3);
+      expect(seen[1]).toEqual(seen[0]);
+      expect(modern?.filter((call) => call.command === 'run_action')).toEqual([
+        { args: { action: 'demo.peek', panel: 'left' }, command: 'run_action' },
+      ]);
+      expect(plain?.filter((call) => call.command === 'run_action')).toEqual(
+        modern?.filter((call) => call.command === 'run_action'),
+      );
+    });
+
+    it('the button bar is the same toolbar, and a click runs the same command', async () => {
+      const withBar: Snapshot = {
+        ...withKeys,
+        buttons: {
+          buttons: [
+            {
+              enabled: true,
+              id: 1,
+              label: 'New folder',
+              runs: { action: 'file-operations.make-folder', kind: 'run-action' },
+              symbol: 'folder',
+              title: text('core.command.make-folder.name'),
+            },
+            { enabled: false, id: 2, label: 'Menu', runs: { kind: 'user-menu' }, symbol: null, title: text('x') },
+          ],
+          setting: 'commands.button-bar',
+          shown: true,
+        },
+      };
+      const names: (readonly string[])[] = [];
+      const [modern, plain] = await sentByEachKit(
+        async () => {
+          const bar = screen.getByRole('toolbar', { name: 'Buttons' });
+
+          names.push(
+            within(bar)
+              .getAllByRole('button')
+              .map((button) => button.textContent),
+          );
+          fireEvent.click(within(bar).getByRole('button', { name: 'Menu' }));
+          fireEvent.click(within(bar).getByRole('button', { name: 'New folder' }));
+          await waitFor(() => {
+            expect(sent()).toHaveLength(1);
+          });
+        },
+        { hello: () => withBar },
+      );
+
+      expect(names[0]).toEqual(['New folder', 'Menu', 'Arrange the buttons']);
+      expect(names[1]).toEqual(names[0]);
+      expect(modern?.map((call) => [call.command, call.args])).toEqual([
+        ['run_action', { action: 'file-operations.make-folder', panel: 'left' }],
       ]);
       expect(plain).toEqual(modern);
     });

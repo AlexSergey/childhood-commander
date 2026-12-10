@@ -421,6 +421,40 @@ export const maskQuestion = (mode: MaskMode, proposal: string, id = 1): Question
   };
 };
 
+/** "Quit Childhood Commander?": a form without fields, Quit with its letter (the default) and Cancel. */
+export const quitQuestion = (id = 1): QuestionView => ({
+  ...base,
+  answers: [
+    { key: 'confirm', label: said('core.answer.quit.label'), letter: said('core.answer.quit.key'), tone: 'normal' },
+    cancel,
+  ],
+  body: { kind: 'form' },
+  default: 'confirm',
+  id,
+  title: said('core.question.quit.title'),
+});
+
+/** The program question of the user command "Write args": the program, three arguments (one with a line break) and
+ * the folder; Cancel is the default and Run is dangerous. */
+export const programQuestion = (id = 1): QuestionView => ({
+  ...base,
+  answers: [
+    { key: 'confirm', label: said('core.answer.run.label'), letter: said('core.answer.run.key'), tone: 'danger' },
+    cancel,
+  ],
+  body: {
+    args: ['-n', '/Users/me/a b "c"\nd.txt', '', 'Hello'],
+    folder: '/Users/me',
+    kind: 'program',
+    name: 'Write args',
+    note: said('core.question.program.note'),
+    program: '/Users/me/bin/write-args.sh',
+  },
+  default: 'cancel',
+  id,
+  title: said('core.question.program.title', { name: { kind: 'text', value: 'Write args' } }),
+});
+
 /** The words of the questions' texts, as the core's dictionary and the demo's file hold them. */
 export const questionDictionary: Dictionary = {
   ...demoWords,
@@ -431,6 +465,8 @@ export const questionDictionary: Dictionary = {
   'core.answer.delete.label': 'Delete',
   'core.answer.keep-both.key': 'K',
   'core.answer.keep-both.label': 'Keep both',
+  'core.answer.quit.key': 'Q',
+  'core.answer.quit.label': 'Quit',
   'core.answer.rename-existing.key': 'E',
   'core.answer.rename-existing.label': 'Rename the existing',
   'core.answer.replace-if-older.key': 'O',
@@ -443,6 +479,8 @@ export const questionDictionary: Dictionary = {
   'core.answer.resume.label': 'Resume',
   'core.answer.retry.key': 'R',
   'core.answer.retry.label': 'Retry',
+  'core.answer.run.key': 'R',
+  'core.answer.run.label': 'Run',
   'core.answer.select.label': 'Select',
   'core.answer.skip-all.key': 'A',
   'core.answer.skip-all.label': 'Skip all',
@@ -470,6 +508,9 @@ export const questionDictionary: Dictionary = {
   'core.question.for-all.key': 'A',
   'core.question.for-all.label': 'Do the same for the remaining items',
   'core.question.more-names': 'and {count} more',
+  'core.question.program.note':
+    'The app cannot see what the program changes. It asks again whenever the command changes.',
+  'core.question.program.title': 'Run “{name}”?',
   'core.question.protected.locked.message':
     'The item is locked against changes. Replacing it removes the old item with its lock.',
   'core.question.protected.locked.title': '“{name}” is locked. Replace it anyway?',
@@ -481,6 +522,7 @@ export const questionDictionary: Dictionary = {
   'core.question.protected.read-only.title': '“{name}” is read-only. Replace it anyway?',
   'core.question.protected.yes.key': 'Y',
   'core.question.protected.yes.label': 'Yes, replace',
+  'core.question.quit.title': 'Quit Childhood Commander?',
   'core.question.select-by-mask.title': 'Select by mask',
   'core.question.size': '{size} in all',
   'core.question.transfer.conflicts.one': '{count} item already exists there; you will be asked about it',
@@ -492,6 +534,7 @@ export const questionDictionary: Dictionary = {
   'core.question.unselect-by-mask.title': 'Unselect by mask',
   'core.source.permission-denied': 'You may not open that folder.',
   'ui.question.date-unknown': 'Date unknown',
+  'ui.question.empty-argument': '(empty)',
   'ui.question.existing': 'Existing',
   'ui.question.incoming': 'Incoming',
   'ui.question.newer': 'Newer',

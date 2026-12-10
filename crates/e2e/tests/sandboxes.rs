@@ -32,7 +32,7 @@ use run::{case_files_folder, check_expected, judge, root_reads_a_locked_folder, 
 use support::assert_golden;
 
 /// The features whose case files this test runs.
-const TESTED: [&str; 4] = ["demo", "file-operations", "panels", "select-by-mask"];
+const TESTED: [&str; 6] = ["commands", "demo", "file-operations", "hotkeys", "panels", "select-by-mask"];
 
 /// The core's features with a case file of their own; a later plan adds to it.
 const CORE_FEATURES: &[&str] = &["panels", "select-by-mask"];
@@ -435,6 +435,11 @@ mod positive {
     }
 
     #[test]
+    fn the_hotkeys_cases_hold() {
+        assert_feature("hotkeys");
+    }
+
+    #[test]
     fn the_panels_cases_hold() {
         if root_reads_a_locked_folder() {
             println!("skipped: root reads a folder of mode 000");
@@ -446,6 +451,11 @@ mod positive {
     #[test]
     fn the_select_by_mask_cases_hold() {
         assert_feature("select-by-mask");
+    }
+
+    #[test]
+    fn the_commands_cases_hold() {
+        assert_feature("commands");
     }
 
     #[test]

@@ -312,7 +312,7 @@ pub enum ContractProblem {
         /// The key.
         key: String,
     },
-    /// The module declares no actions.
+    /// The module declares no actions and owns no keymap.
     NoActions,
     /// A text shown or failed with lies outside the module's own namespace (the core's keys included).
     TextOfOtherModule {
@@ -343,7 +343,7 @@ pub fn check_module(module: &dyn Module) -> Vec<ContractProblem> {
     let descriptor = module.descriptor();
     let mut problems: Vec<ContractProblem> =
         descriptor.check_texts(&shipped_locales()).into_iter().map(ContractProblem::Texts).collect();
-    if descriptor.actions().is_empty() {
+    if descriptor.actions().is_empty() && descriptor.keymaps().is_none() && descriptor.user_commands().is_none() {
         problems.push(ContractProblem::NoActions);
     }
     if let Ok(english) = Dictionary::parse(descriptor.id().as_str(), descriptor.locales().english()) {
@@ -426,9 +426,10 @@ fn show_arg(arg: &TextArg) -> String {
 #[cfg(test)]
 mod tests {
     use commander_core::{
-        AnswerKey, Applies, DeleteMode, Destination, Field, FieldAnswer, FieldId, FieldKind, FieldValue, Locales,
-        ModuleDescriptor, ModuleId, Outcomes, Selection, SettingDescriptor, SettingKey, SettingKind, TextKey,
-        TextProblem, TextRule, core_keys, delete_question, form_question,
+        AnswerKey, Applies, DeleteMode, Destination, Field, FieldAnswer, FieldId, FieldKind, FieldValue, KeyContext,
+        Keymap, Keymaps, Locales, ModuleDescriptor, ModuleId, Outcomes, Preset, Selection, SettingDescriptor,
+        SettingKey, SettingKind, SettingValue, Shape, Structured, TextKey, TextProblem, TextRule, UserCommands,
+        core_keys, delete_question, form_question,
     };
 
     use super::*;
@@ -589,7 +590,7 @@ mod tests {
     fn action(name: &str) -> ActionDescriptor {
         let id = ActionId::new(&ModuleId::new("demo").unwrap(), name).unwrap();
         let applies = if name == "touch" { Applies::Entry } else { Applies::Anywhere };
-        ActionDescriptor { id, applies, default_keys: Vec::new() }
+        ActionDescriptor { id, applies, default_keys: Vec::new(), menu: None, context: Vec::new() }
     }
 
     fn demo_with(english: &'static str, actions: Vec<ActionDescriptor>) -> Demo {
@@ -800,6 +801,90 @@ mod tests {
 
     mod positive {
         use super::*;
+
+        #[test]
+        fn a_module_owning_the_keymap_needs_no_action() {
+            let setting = |key: &str, kind: SettingKind, default: SettingValue| {
+                SettingDescriptor::new(SettingKey::new(key).unwrap(), kind, default).unwrap()
+            };
+            let options = vec!["solo".to_owned()];
+            let settings = vec![
+                setting("demo.preset", SettingKind::Choice { options }, SettingValue::Text("solo".to_owned())),
+                setting(
+                    "demo.changes",
+                    SettingKind::Structured { shape: Shape::KeyChanges },
+                    SettingValue::Structured(Structured::empty()),
+                )
+                .hidden(),
+                setting("demo.notice", SettingKind::Toggle, SettingValue::Toggle(false)).hidden(),
+            ];
+            let keymaps = Keymaps {
+                presets: vec![Preset {
+                    id: "solo",
+                    keymaps: vec![Keymap { context: KeyContext::Panels, bindings: Vec::new() }],
+                }],
+                reserved: Vec::new(),
+                preset_setting: SettingKey::new("demo.preset").unwrap(),
+                changes_setting: SettingKey::new("demo.changes").unwrap(),
+                notice_setting: SettingKey::new("demo.notice").unwrap(),
+            };
+            let english = english(&[
+                "demo.module.name",
+                "demo.module.description",
+                "demo.preset.label",
+                "demo.preset.description",
+                "demo.preset.option.solo",
+                "demo.changes.label",
+                "demo.changes.description",
+                "demo.notice.label",
+                "demo.notice.description",
+            ]);
+            let descriptor = ModuleDescriptor::new(
+                ModuleId::new("demo").unwrap(),
+                Vec::new(),
+                settings,
+                &["demo.preset.option.solo"],
+                Locales::new(english),
+            )
+            .unwrap()
+            .with_keymaps(keymaps)
+            .unwrap();
+            assert_eq!(check_module(&Demo { descriptor }), []);
+        }
+
+        #[test]
+        fn a_module_owning_the_user_commands_needs_no_action() {
+            let setting = |key: &str, kind: SettingKind, default: SettingValue| {
+                SettingDescriptor::new(SettingKey::new(key).unwrap(), kind, default).unwrap()
+            };
+            let list = |key: &str, shape: Shape| {
+                setting(key, SettingKind::Structured { shape }, SettingValue::Structured(Structured::empty())).hidden()
+            };
+            let settings = vec![
+                list("demo.list", Shape::UserCommands),
+                list("demo.buttons", Shape::Buttons),
+                list("demo.trusted", Shape::Trusted),
+                setting("demo.bar", SettingKind::Toggle, SettingValue::Toggle(false)),
+            ];
+            let provision = UserCommands {
+                list_setting: SettingKey::new("demo.list").unwrap(),
+                buttons_setting: SettingKey::new("demo.buttons").unwrap(),
+                trusted_setting: SettingKey::new("demo.trusted").unwrap(),
+                button_bar_setting: SettingKey::new("demo.bar").unwrap(),
+            };
+            let keys: Vec<String> = ["list", "buttons", "trusted", "bar"]
+                .iter()
+                .flat_map(|name| ["label", "description"].map(|part| format!("demo.{name}.{part}")))
+                .chain(["demo.module.name".to_owned(), "demo.module.description".to_owned()])
+                .collect();
+            let english = english(&keys.iter().map(String::as_str).collect::<Vec<_>>());
+            let descriptor =
+                ModuleDescriptor::new(ModuleId::new("demo").unwrap(), Vec::new(), settings, &[], Locales::new(english))
+                    .unwrap()
+                    .with_user_commands(provision)
+                    .unwrap();
+            assert_eq!(check_module(&Demo { descriptor }), []);
+        }
 
         #[test]
         fn a_list_argument_is_shown_text_by_text() {

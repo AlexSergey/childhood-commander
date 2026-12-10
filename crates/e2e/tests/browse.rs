@@ -20,11 +20,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
-use commander_core::{CursorMove, EntryId, Event, ListingState, PanelId, PanelView};
+use commander_core::{CursorMove, EntryId, Event, FunctionKeys, ListingState, PanelId, PanelView};
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_store::{DataFolder, FileSettingsStore};
 use commander_system::LocalZones;
-use commander_testing::{FakeClock, FixtureTree, Node, RecordingOperations};
+use commander_testing::{
+    FakeClock, FakePrograms, FixedKeyboard, FixtureTree, MemorySelectionList, Node, RecordingOperations,
+};
 use lines::{Names, event_line, remember};
 use probe::Probe;
 use support::{GUARD, assert_golden, settle};
@@ -38,6 +40,9 @@ fn browse_engine(disk: &Path, home: &Path, volumes: &Path, data: &Path) -> Engin
         clock: Arc::new(FakeClock::at(0)),
         operations: Arc::new(RecordingOperations::new()),
         settings: Arc::new(FileSettingsStore::new(DataFolder::open(data.to_path_buf()).expect("a data folder"))),
+        programs: Arc::new(FakePrograms::new()),
+        selection_list: Arc::new(MemorySelectionList::new()),
+        keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
     };
     let registry = Registry::new().expect("a registry");
     Engine::new(registry, ports, EngineConfig { home: home.to_path_buf() }).expect("an engine")
@@ -102,6 +107,9 @@ impl Setup {
     fn record_until(&mut self, wanted: impl Fn(&Event) -> bool) -> Event {
         loop {
             let event = self.events.recv_timeout(GUARD).expect("the awaited event within the guard");
+            if matches!(event, Event::MenuChanged { .. }) {
+                continue;
+            }
             if let Event::PanelChanged { view, .. } = &event {
                 remember(&mut self.names, view);
             }
@@ -139,10 +147,16 @@ impl Setup {
         self.log.join("\n") + "\n"
     }
 
-    /// A command that did nothing sent no event: the next one is the barrier's own (commands publish in order).
+    /// A command that did nothing sent no event: the next one is the barrier's own (commands publish in order); the
+    /// menu bar's availability is not recorded.
     fn assert_no_event_before_the_barrier(&self) {
         self.engine.activate_panel(PanelId::Right).unwrap();
-        let next = self.events.recv_timeout(GUARD).unwrap();
+        let next = loop {
+            let event = self.events.recv_timeout(GUARD).unwrap();
+            if !matches!(event, Event::MenuChanged { .. }) {
+                break event;
+            }
+        };
         assert!(matches!(next, Event::ActivePanelChanged { panel: PanelId::Right }), "{next:?}");
     }
 }

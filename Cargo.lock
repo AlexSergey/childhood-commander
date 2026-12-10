@@ -427,8 +427,10 @@ dependencies = [
  "commander-core",
  "commander-engine",
  "commander-macos",
+ "commander-module-commands",
  "commander-module-demo",
  "commander-module-file-operations",
+ "commander-module-hotkeys",
  "commander-operations",
  "commander-store",
  "commander-system",
@@ -460,7 +462,10 @@ dependencies = [
  "commander-core",
  "commander-engine",
  "commander-macos",
+ "commander-module-commands",
  "commander-module-demo",
+ "commander-module-file-operations",
+ "commander-module-hotkeys",
  "commander-operations",
  "commander-sandbox",
  "commander-store",
@@ -492,6 +497,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "commander-module-commands"
+version = "0.1.0"
+dependencies = [
+ "commander-core",
+ "commander-testing",
+]
+
+[[package]]
 name = "commander-module-demo"
 version = "0.1.0"
 dependencies = [
@@ -501,6 +514,14 @@ dependencies = [
 
 [[package]]
 name = "commander-module-file-operations"
+version = "0.1.0"
+dependencies = [
+ "commander-core",
+ "commander-testing",
+]
+
+[[package]]
+name = "commander-module-hotkeys"
 version = "0.1.0"
 dependencies = [
  "commander-core",

@@ -88,10 +88,11 @@ mod helpers {
         view
     }
 
-    /// The events up to the barrier's, the barrier's included.
+    /// The events up to the barrier's, the barrier's included, without the menu bar's.
     pub(crate) fn until_the_barrier(setup: &Setup) -> Vec<Event> {
         setup.engine.activate_panel(PanelId::Right).unwrap();
-        events_until(&setup.events, |event| matches!(event, Event::ActivePanelChanged { .. }))
+        let seen = events_until(&setup.events, |event| matches!(event, Event::ActivePanelChanged { .. }));
+        seen.into_iter().filter(|event| !matches!(event, Event::MenuChanged { .. })).collect()
     }
 
     pub(crate) fn field_value(shown: &QuestionView) -> String {

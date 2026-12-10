@@ -12,6 +12,7 @@ import {
   copyRefusedQuestion,
   formQuestion,
   permanentQuestion,
+  programQuestion,
   protectedQuestion,
   trashQuestion,
 } from '../../test/questions';
@@ -119,6 +120,21 @@ describe('Question (modern)', () => {
 
       fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
       expect(cancel).toHaveFocus();
+    });
+
+    it("the program question's default is Cancel", () => {
+      const { actions } = show(programQuestion());
+      const cancel = screen.getByRole('button', { name: 'Cancel' });
+      const run = screen.getByRole('button', { name: /^Run/u });
+
+      expect(cancel).toHaveAttribute('data-default');
+      expect(cancel).toHaveFocus();
+      expect(run).not.toHaveAttribute('data-default');
+      expect(run).toHaveAttribute('data-variant', 'danger');
+
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter' });
+
+      expect(actions.answer).toHaveBeenCalledWith('cancel');
     });
 
     it('there is one dialog element', () => {
@@ -378,6 +394,26 @@ describe('Question (modern)', () => {
       expect(screen.getByText('and 2 more that cannot be written there')).toBeDefined();
       expect(screen.getByText('3 items already exist there; you will be asked about each')).toBeDefined();
       expect(screen.getByText('4 MB needed, 1 MB free')).toBeDefined();
+    });
+
+    it('the program question shows each argument on its own line', () => {
+      show(programQuestion());
+      const lines = within(screen.getByRole('list', { name: 'Arguments' })).getAllByRole('listitem');
+
+      expect(lines.map((line) => line.textContent)).toEqual(['-n', '/Users/me/a b "c"↵d.txt', '(empty)', 'Hello']);
+      expect(lines.map((line) => line.dataset.empty !== undefined)).toEqual([false, false, true, false]);
+      expect(screen.getByText('/Users/me/bin/write-args.sh')).toBeInTheDocument();
+      expect(screen.getByText('In folder')).toBeInTheDocument();
+      expect(screen.getByText('/Users/me')).toBeInTheDocument();
+      expect(screen.getByText(/asks again whenever the command changes/u)).toBeInTheDocument();
+    });
+
+    it('R runs the program', () => {
+      const { actions } = show(programQuestion());
+
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'r' });
+
+      expect(actions.answer).toHaveBeenCalledWith('confirm');
     });
 
     it('the protected item shows its path and why', () => {

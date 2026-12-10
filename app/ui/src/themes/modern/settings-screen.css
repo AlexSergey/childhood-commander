@@ -233,3 +233,196 @@
   background: var(--menu-item-active);
   color: var(--menu-item-active-text);
 }
+
+[data-theme='modern'] .mk-commands-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+[data-theme='modern'] .mk-command-none {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
+  font-weight: var(--type-footnote-weight);
+}
+
+[data-theme='modern'] .mk-command-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--elevation-1-border);
+  border-radius: var(--radius-5);
+  background: var(--surface-raised-sheen), var(--elevation-1-surface);
+  box-shadow: var(--elevation-1-shadow);
+}
+
+[data-theme='modern'] .mk-command-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+  padding: var(--space-3) var(--space-4);
+}
+
+[data-theme='modern'] .mk-command-row + .mk-command-row {
+  border-top: 1px solid var(--border-divider);
+}
+
+[data-theme='modern'] .mk-command-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+[data-theme='modern'] .mk-command-row-name {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--type-body-strong-size);
+  line-height: var(--type-body-strong-line);
+  font-weight: var(--type-body-strong-weight);
+  letter-spacing: var(--type-body-strong-tracking);
+}
+
+[data-theme='modern'] .mk-command-row-program,
+[data-theme='modern'] .mk-command-row-group {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
+  font-weight: var(--type-footnote-weight);
+  letter-spacing: var(--type-footnote-tracking);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-theme='modern'] .mk-command-row-buttons,
+[data-theme='modern'] .mk-command-add,
+[data-theme='modern'] .mk-command-form-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+[data-theme='modern'] .mk-command-add {
+  align-items: flex-start;
+}
+
+[data-theme='modern'] .mk-command-problem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  margin: 0;
+  color: var(--text-danger);
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
+  font-weight: var(--type-footnote-weight);
+}
+
+[data-theme='modern'] .mk-command-problem .mk-icon {
+  flex: none;
+}
+
+[data-theme='modern'] .mk-command-new {
+  display: flex;
+}
+
+[data-theme='modern'] .mk-command-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--elevation-1-border);
+  border-radius: var(--radius-5);
+  background: var(--surface-raised-sheen), var(--elevation-1-surface);
+}
+
+[data-theme='modern'] .mk-command-args {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-theme='modern'] .mk-command-arg {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+[data-theme='modern'] .mk-command-arg .mk-field-input {
+  flex: 1;
+}
+
+[data-theme='modern'] .mk-command-arg-label {
+  flex: 1;
+  color: var(--text-primary);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--type-body-weight);
+}
+
+[data-theme='modern'] .mk-command-choice {
+  justify-items: start;
+}
+
+[data-theme='modern'] .mk-command-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+[data-theme='modern'] .mk-command-form .mk-field > label,
+[data-theme='modern'] .mk-command-form .mk-field-label {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-label-size);
+  line-height: var(--type-label-line);
+  font-weight: var(--type-label-weight);
+  letter-spacing: var(--type-label-tracking);
+}
+
+[data-theme='modern'] .mk-command-form .mk-field-hint,
+[data-theme='modern'] .mk-command-form .mk-field-problem {
+  margin: 0;
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
+  font-weight: var(--type-footnote-weight);
+  letter-spacing: var(--type-footnote-tracking);
+}
+
+[data-theme='modern'] .mk-command-menu-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--elevation-2-border);
+  border-radius: var(--radius-4);
+  background: var(--elevation-2-surface);
+  box-shadow: var(--elevation-2-shadow);
+}
+
+[data-theme='modern'] .mk-command-menu-item {
+  padding: var(--space-1-5) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-3);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+  white-space: nowrap;
+  cursor: default;
+}
+
+[data-theme='modern'] .mk-command-menu-item:hover,
+[data-theme='modern'] .mk-command-menu-item:focus-visible {
+  background: var(--menu-item-active);
+  color: var(--menu-item-active-text);
+  outline: none;
+}

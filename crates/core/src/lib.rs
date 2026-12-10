@@ -11,6 +11,7 @@ mod app_info;
 mod cancel;
 mod clock;
 mod command;
+mod commands;
 mod confirmations;
 mod conflict;
 mod destination;
@@ -21,18 +22,24 @@ mod error;
 mod event;
 mod form;
 mod ids;
+mod keyboard;
 mod keymap;
+mod keymaps;
 mod listed;
 mod locale;
 mod location;
 mod mask_question;
+mod menu;
 mod module;
 mod module_texts;
 mod name_pattern;
 mod name_question;
 mod names;
 mod operation;
+mod palette;
 mod panel;
+mod program_question;
+mod programs;
 mod question;
 mod questions;
 mod report;
@@ -45,6 +52,7 @@ mod source;
 mod target;
 mod text;
 mod texts;
+mod user_command;
 mod view;
 mod volume;
 mod zone;
@@ -54,9 +62,11 @@ pub use app_info::{AppInfo, BuildMode};
 pub use cancel::CancelToken;
 pub use clock::Clock;
 pub use command::{
-    ActionView, OperationView, SettingOption, SettingProblemView, SettingSectionKind, SettingSectionView,
-    SettingUpdate, SettingView, SettingsFile, SettingsNotice, SettingsView, Snapshot,
+    ActionView, ButtonBarView, ButtonView, ChordView, KeyEditorView, KeyRow, KeymapEdit, OperationView, SectionEditor,
+    SettingOption, SettingProblemView, SettingSectionKind, SettingSectionView, SettingUpdate, SettingView,
+    SettingsFile, SettingsNotice, SettingsView, Snapshot,
 };
+pub use commands::{CoreCommand, Described, core_commands};
 pub use confirmations::{ALWAYS_ASKED, AlwaysAskedView, Confirmation, always_asked_views};
 pub use conflict::{
     ConflictAnswer, ConflictDecision, ConflictPair, ConflictPolicy, ItemFacts, Newer, Prefix, SkipReason,
@@ -73,11 +83,19 @@ pub use form::{
     FieldViewKind, Reply, Selection, TextRange, TextRule, Values, form_question,
 };
 pub use ids::{ActionId, EntryId, IdError, ModuleId, OperationId, PanelId, QuestionId, ViewId, ZoneId};
+pub use keyboard::KeyboardSettings;
 pub use keymap::{KeyBinding, KeyChord, KeyChordError, KeyCommand, Modifier, default_keymap};
+pub use keymaps::{
+    Dropped, FunctionKeys, KeyChange, KeyContext, Keymap, Keymaps, MergedKeymap, Preset, chord_taken, merge_keymap,
+};
 pub use listed::check_listed;
 pub use locale::{Locale, LocaleError, shipped_locales};
 pub use location::{Location, PathStart, PathView};
 pub use mask_question::{MASK_FIELD, MaskMode, mask_proposal, mask_question};
+pub use menu::{
+    Availability, ContextPlace, Menu, MenuBar, MenuId, MenuItem, MenuPlace, NativeItem, NativeMenu, NativeMenuBar,
+    SystemItem, context_menu, menu_bar,
+};
 pub use module::{
     ActionDescriptor, Applies, DescriptorError, Locales, Module, ModuleContext, ModuleDescriptor, ModuleError,
 };
@@ -89,11 +107,14 @@ pub use operation::{
     CopyOptions, DeleteMode, LineKind, Operation, OperationError, OperationKind, OperationOutcome, OperationProgress,
     OperationReport, Operations, OutcomeDisplay, Phase, ProgressSink, ReportLine,
 };
+pub use palette::{PaletteEntry, Ranked, rank};
 pub use panel::{CursorAt, CursorMove, EntryView, ListingState, PanelView, RowWindow, Sort, SortDirection, SortKey};
+pub use program_question::{asked_field, asked_question, program_question};
+pub use programs::{OUTPUT_LIMIT, ProgramEnd, ProgramError, Programs, SelectionList, listable};
 pub use question::{
     CancelShown, FIRST_NAMES, Question, QuestionBody, QuestionError, QuestionParts, QuestionView, RefusedView,
-    Transfer, TransferFacts, conflicts_note, delete_question, no_trash_question, space_note, transfer_fields,
-    transfer_question,
+    Transfer, TransferFacts, conflicts_note, delete_question, no_trash_question, quit_question, space_note,
+    transfer_fields, transfer_question,
 };
 pub use questions::{Questions, Unanswered};
 pub use report::{operation_title, summary};
@@ -107,13 +128,21 @@ pub use secret::Secret;
 pub use settings::{
     CoreSection, DEFAULT_THEME, DIVIDER_SETTING, LOCALE_SETTING, ModuleSettings, ResolvedSettings, SYSTEM_LOCALE,
     SchemaError, SettingDescriptor, SettingError, SettingKey, SettingKind, SettingProblem, SettingSection,
-    SettingValue, SettingsSchema, SettingsStore, StoreError, StoredSettings, THEME_SETTING, THEMES, core_settings,
+    SettingValue, SettingsSchema, SettingsStore, Shape, StoreError, StoredSettings, Structured, THEME_SETTING, THEMES,
+    core_settings,
 };
 pub use size::{ByteSize, Timestamp};
 pub use source::{Capabilities, Capability, FolderSource, ListingSink, SourceError};
 pub use target::{EntryRef, Target};
 pub use text::{Text, TextArg, TextKey, TextKeyError};
 pub use texts::*;
+pub use user_command::{
+    Arg, Button, ButtonDraft, ButtonId, ButtonSymbol, Definition, ENV_ACTIVE_FOLDER, ENV_CURSOR, ENV_OTHER_FOLDER,
+    FolderArg, Invocation, InvocationArg, Output, Placeholder, PlaceholderView, RunPlaces, RunnableView, UserCommand,
+    UserCommandDraft, UserCommandId, UserCommands, UserCommandsEdit, UserCommandsView, decode_buttons, decode_commands,
+    decode_trusted, encode_buttons, encode_commands, encode_trusted, invocation_of, placeholder_views, runnable_views,
+    user_menu,
+};
 pub use view::{ListItem, ModuleView, Outcome, Outcomes, ProgressView, Tone, ViewBody};
 pub use volume::{
     CaseRule, CharacterRule, DestinationLimits, LimitProblem, NameUnits, VolumeError, VolumeFacts, Volumes,

@@ -1,0 +1,91 @@
+[data-theme='modern'] .mk-frame-buttons {
+  grid-area: buttons;
+  min-width: 0;
+}
+
+[data-theme='modern'] .mk-buttons {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  padding: var(--space-1) var(--space-2);
+  white-space: nowrap;
+}
+
+/* The buttons scroll when they do not fit; the arranging control beside them never does. Its padding holds the focus
+   ring, which the scrolling box would clip. */
+[data-theme='modern'] .mk-buttons-list {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-0-5);
+  min-width: 0;
+  padding: var(--space-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+[data-theme='modern'] .mk-buttons-list::-webkit-scrollbar {
+  display: none;
+}
+
+[data-theme='modern'] .mk-buttons::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--separator-line-centred);
+  pointer-events: none;
+}
+
+[data-theme='modern'] .mk-button.mk-buttons-button {
+  flex: 0 0 auto;
+  gap: var(--space-1-5);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--type-body-weight);
+  letter-spacing: var(--type-body-tracking);
+}
+
+/* A greyed button keeps its focus and does nothing: it reads as unavailable, without the disabled state's removal
+   from the tab order. */
+[data-theme='modern'] .mk-button.mk-buttons-button[aria-disabled='true'] {
+  color: var(--text-disabled);
+}
+
+[data-theme='modern'] .mk-button.mk-buttons-button[aria-disabled='true']:hover {
+  background: transparent;
+  color: var(--text-disabled);
+}
+
+[data-theme='modern'] .mk-buttons[data-arranging] .mk-buttons-button {
+  border: 1px dashed var(--border-strong);
+  cursor: grab;
+}
+
+[data-theme='modern'] .mk-buttons-arrange {
+  flex: 0 0 auto;
+}
+
+[data-theme='modern'] .mk-buttons-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
+  font-weight: var(--type-footnote-weight);
+  letter-spacing: var(--type-footnote-tracking);
+  text-overflow: ellipsis;
+}
+
+[data-theme='modern'] .mk-buttons-hint + .mk-buttons-arrange {
+  margin-inline-start: var(--space-2);
+}
+
+[data-theme='modern'] .mk-button-drafts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}

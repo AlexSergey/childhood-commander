@@ -6,7 +6,7 @@ use std::sync::mpsc::{self, SyncSender};
 
 use commander_core::{
     ActionId, AnswerKey, CancelToken, CommandError, Confirmation, Event, FieldAnswer, OperationId, Question,
-    QuestionId, QuestionView, Questions, Reply, Unanswered, module_may_ask,
+    QuestionId, QuestionView, Questions, Reply, Unanswered, UserCommandId, module_may_ask,
 };
 
 use crate::engine::Inner;
@@ -21,6 +21,10 @@ pub(crate) enum Asker {
     Action(ActionId),
     /// The engine itself: the mask dialog, answered under the lock.
     Mask(MaskAsk),
+    /// The engine itself: the quit question, answered under the lock.
+    Quit,
+    /// A user command's run: its asked texts and its program question.
+    Program(UserCommandId),
 }
 
 /// A question asked and not yet ended: the asker's thread waits on the other end of `reply`; none waits on the
@@ -172,6 +176,11 @@ impl QuestionQueue {
         }
     }
 
+    /// Whether a question of `asker` is shown or waiting.
+    pub(crate) fn holds(&self, asker: &Asker) -> bool {
+        self.shown.iter().chain(&self.waiting).any(|pending| pending.asker == *asker)
+    }
+
     /// How many questions wait behind the shown one.
     #[cfg(test)]
     pub(crate) fn waiting(&self) -> usize {
@@ -197,13 +206,13 @@ impl EngineQuestions {
         EngineQuestions { inner, asker, cancel }
     }
 
-    /// Whether the asker may ask `question`: an operation asks any; an action only a form whose texts are its module's
-    /// own; the engine never asks through a port.
+    /// Whether the asker may ask `question`: an operation and a user command's run ask any (the run's questions are
+    /// the core's own); an action only a form whose texts are its module's own; the engine never asks through a port.
     fn may_ask(&self, question: &Question) -> bool {
         match &self.asker {
-            Asker::Operation(_) => true,
+            Asker::Operation(_) | Asker::Program(_) => true,
             Asker::Action(action) => module_may_ask(action.module(), question),
-            Asker::Mask(_) => false,
+            Asker::Mask(_) | Asker::Quit => false,
         }
     }
 }

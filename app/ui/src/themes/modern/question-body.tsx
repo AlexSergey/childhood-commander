@@ -5,6 +5,8 @@ import type { ItemModel, QuestionBodyModel, RefusedModel } from '../../logic/mod
 import { useI18n } from '../../i18n';
 import { Icon, iconForEntry } from './icons';
 
+type ProgramModel = Extract<QuestionBodyModel, { readonly kind: 'program' }>;
+
 /** What the question is about: the names of a delete or a transfer (with what the destination refuses and the notes),
  * a failed item and its reason. */
 export function QuestionBody({ body }: { readonly body: QuestionBodyModel }): null | ReactElement {
@@ -25,6 +27,9 @@ export function QuestionBody({ body }: { readonly body: QuestionBodyModel }): nu
     }
     case 'form': {
       return null;
+    }
+    case 'program': {
+      return <ProgramBody body={body} />;
     }
     case 'protected': {
       return <p className="mk-question-path">{body.item}</p>;
@@ -95,6 +100,32 @@ function Names({ more, names }: { readonly more: null | string; readonly names: 
         ))}
       </ul>
       {more === null ? null : <p className="mk-question-more">{more}</p>}
+    </>
+  );
+}
+
+function ProgramBody({ body }: { readonly body: ProgramModel }): ReactElement {
+  const { t } = useI18n();
+  const argumentsId = useId();
+
+  return (
+    <>
+      <p className="mk-question-item-heading">{t('ui.question.program')}</p>
+      <p className="mk-question-path">{body.program}</p>
+      <p className="mk-question-item-heading" id={argumentsId}>
+        {t('ui.question.arguments')}
+      </p>
+      <ul aria-labelledby={argumentsId} className="mk-question-args">
+        {body.args.map((arg, index) => (
+          // eslint-disable-next-line @eslint-react/no-array-index-key -- arguments may repeat
+          <li data-empty={arg.empty ? '' : undefined} key={`${index}-${arg.text}`}>
+            {arg.text}
+          </li>
+        ))}
+      </ul>
+      <p className="mk-question-item-heading">{t('ui.question.folder')}</p>
+      <p className="mk-question-path">{body.folder}</p>
+      <p className="mk-question-note">{body.note}</p>
     </>
   );
 }

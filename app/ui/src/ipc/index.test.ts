@@ -5,21 +5,31 @@ import type { Event, PanelId, Snapshot } from './bindings.generated';
 import {
   activatePanel,
   answerQuestion,
+  askQuit,
   cancelOperation,
   closeView,
   CommandRefused,
   COMMANDS,
+  contextMenu,
+  editKeymap,
+  editUserCommands,
+  findCommands,
   getAppInfo,
   getDictionary,
+  getKeyEditor,
   getSettings,
+  getUserCommands,
   hello,
   moveCursor,
   openAncestor,
   openEntry,
   openParent,
   openZone,
+  popupMenu,
   runAction,
+  runUserCommand,
   selectByMask,
+  setMenu,
   showRows,
   subscribe,
   toggleSelect,
@@ -28,6 +38,7 @@ import {
 import { calls, mockCore, pushEvents, refuse } from './mock';
 
 const LEFT: PanelId = 'left';
+const RIGHT: PanelId = 'right';
 
 describe('ipc', () => {
   describe('negative cases', () => {
@@ -143,6 +154,85 @@ describe('ipc', () => {
       ]);
     });
 
+    it('sends get_key_editor', async () => {
+      const editor = { dropped: [], notice: null, preset: 'classic', rows: [] };
+      mockCore({ getKeyEditor: () => editor });
+
+      await expect(getKeyEditor()).resolves.toEqual(editor);
+      expect(calls()).toEqual([{ args: {}, command: COMMANDS.getKeyEditor }]);
+    });
+
+    it('sends edit_keymap with the edit', async () => {
+      mockCore({ editKeymap: () => null });
+
+      await editKeymap({ chord: { key: 'F8', modifiers: [] }, context: 'panels', kind: 'unbind' });
+
+      expect(calls()).toEqual([
+        {
+          args: { edit: { chord: { key: 'F8', modifiers: [] }, context: 'panels', kind: 'unbind' } },
+          command: COMMANDS.editKeymap,
+        },
+      ]);
+    });
+
+    it('sends get_user_commands', async () => {
+      const page = { commands: [], placeholders: [] };
+      mockCore({ getUserCommands: () => page });
+
+      await expect(getUserCommands()).resolves.toEqual(page);
+      expect(calls()).toEqual([{ args: {}, command: COMMANDS.getUserCommands }]);
+    });
+
+    it('sends edit_user_commands with the edit', async () => {
+      mockCore({ editUserCommands: () => null });
+
+      await editUserCommands({ id: 2, kind: 'remove-command' });
+
+      expect(calls()).toEqual([
+        { args: { edit: { id: 2, kind: 'remove-command' } }, command: COMMANDS.editUserCommands },
+      ]);
+    });
+
+    it('sends run_user_command with the command and the panel', async () => {
+      mockCore({ runUserCommand: () => null });
+
+      await runUserCommand(3, RIGHT);
+
+      expect(calls()).toEqual([{ args: { command: 3, panel: RIGHT }, command: COMMANDS.runUserCommand }]);
+    });
+
+    it('sends find_commands with the query', async () => {
+      mockCore({ findCommands: () => [] });
+
+      await expect(findCommands('nf')).resolves.toEqual([]);
+
+      expect(calls()).toEqual([{ args: { query: 'nf' }, command: COMMANDS.findCommands }]);
+    });
+
+    it('sends set_menu with the bar', async () => {
+      mockCore({ setMenu: () => null });
+      const menu = {
+        menus: [{ id: 'file' as const, items: [{ kind: 'separator' as const }], title: 'File' }],
+      };
+
+      await setMenu(menu);
+
+      expect(calls()).toEqual([{ args: { menu }, command: COMMANDS.setMenu }]);
+    });
+
+    it('sends popup_menu with the menu and the point', async () => {
+      mockCore({ popupMenu: () => null });
+      const menu = {
+        id: 'commands' as const,
+        items: [{ kind: 'separator' as const }],
+        title: '',
+      };
+
+      await popupMenu(menu, 12, 34);
+
+      expect(calls()).toEqual([{ args: { menu, x: 12, y: 34 }, command: COMMANDS.popupMenu }]);
+    });
+
     it('showRows sends the command', async () => {
       mockCore({ showRows: () => null });
 
@@ -157,6 +247,30 @@ describe('ipc', () => {
       await selectByMask(LEFT, 'remove');
 
       expect(calls()).toEqual([{ args: { mode: 'remove', panel: LEFT }, command: COMMANDS.selectByMask }]);
+    });
+
+    it('sends ask_quit', async () => {
+      mockCore({ askQuit: () => null });
+
+      await askQuit();
+
+      expect(calls()).toEqual([{ args: {}, command: COMMANDS.askQuit }]);
+    });
+
+    it('sends context_menu with the panel and the entry', async () => {
+      mockCore({ contextMenu: () => [] });
+
+      await expect(contextMenu(LEFT, 3)).resolves.toEqual([]);
+
+      expect(calls()).toEqual([{ args: { entry: 3, panel: LEFT }, command: COMMANDS.contextMenu }]);
+    });
+
+    it('sends context_menu with a null entry for the background', async () => {
+      mockCore({ contextMenu: () => [] });
+
+      await contextMenu(RIGHT, null);
+
+      expect(calls()).toEqual([{ args: { entry: null, panel: RIGHT }, command: COMMANDS.contextMenu }]);
     });
 
     it('subscribe delivers pushed events in order', async () => {

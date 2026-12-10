@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use commander_core::{AnswerKey, is_feature_name};
+use commander_core::{AnswerKey, Output, is_feature_name};
 use serde::Deserialize;
 use serde::de::value::StrDeserializer;
 
@@ -27,6 +27,7 @@ pub(crate) fn check(feature: &str, file: &CaseFile) -> Result<(), CaseFileError>
     check_volumes(file)?;
     check_links(file)?;
     check_answers(file)?;
+    check_outputs(file)?;
     check_expectations(file)
 }
 
@@ -218,6 +219,18 @@ fn check_answers(file: &CaseFile) -> Result<(), CaseFileError> {
             let Step::Answer { answer, .. } = step else { continue };
             if AnswerKey::deserialize(StrDeserializer::<serde::de::value::Error>::new(answer)).is_err() {
                 return Err(CaseFileError::BadAnswer { case: case.name.clone(), answer: answer.clone() });
+            }
+        }
+    }
+    Ok(())
+}
+
+fn check_outputs(file: &CaseFile) -> Result<(), CaseFileError> {
+    for case in &file.cases {
+        for step in &case.steps {
+            let Step::SaveCommand { output, .. } = step else { continue };
+            if Output::deserialize(StrDeserializer::<serde::de::value::Error>::new(output)).is_err() {
+                return Err(CaseFileError::BadOutput { case: case.name.clone(), output: output.clone() });
             }
         }
     }

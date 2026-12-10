@@ -1,12 +1,17 @@
 export { useActionBar } from './use-action-bar';
 export { useBuildBanner } from './use-build-banner';
+export { useButtonBar } from './use-button-bar';
 export { useDivider } from './use-divider';
+export { useKeyEditor } from './use-key-editor';
 export { useKeymap } from './use-keymap';
 export { useModuleViews } from './use-module-views';
+export { useNativeMenu } from './use-native-menu';
 export { useNotice } from './use-notice';
 export { useOperation } from './use-operation';
 export { useOutcome } from './use-outcome';
+export { usePalette } from './use-palette';
 export { usePanel } from './use-panel';
 export { useQuestion } from './use-question';
 export { useSettingsModel } from './use-settings';
+export { useUserCommands } from './use-user-commands';
 export { useZoneTabs } from './use-zone-tabs';

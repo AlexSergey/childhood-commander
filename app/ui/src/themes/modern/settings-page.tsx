@@ -1,15 +1,17 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
 import type { SettingsNoticeModel, SettingsPageModel } from '../../logic/models';
 
 import { Notice } from './notice';
 import { MarkedText, SettingsRow } from './settings-row';
 
-/** One section's page: the settings file's notice, the title and description, one panel of rows. */
+/** One section's page: the settings file's notice, the title, the description, a panel of rows, then its editor. */
 export function SettingsPage({
+  editor,
   notice,
   page,
 }: {
+  readonly editor: ReactNode;
   readonly notice: null | SettingsNoticeModel;
   readonly page: SettingsPageModel;
 }): ReactElement {
@@ -27,6 +29,7 @@ export function SettingsPage({
           <SettingsRow key={row.key} row={row} />
         ))}
       </div>
+      {editor}
     </>
   );
 }

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::ptr::{self, NonNull};
 
 use objc2::rc::{Retained, autoreleasepool};
-use objc2_foundation::NSURL;
+use objc2_foundation::{NSString, NSURL, NSUserDefaults};
 
 /// `acl_type_t`'s `ACL_TYPE_EXTENDED` (`<sys/acl.h>`): the only ACL type macOS has.
 const ACL_TYPE_EXTENDED: c_int = 0x0000_0100;
@@ -153,4 +153,9 @@ pub(crate) fn url_path(url: &NSURL) -> Option<PathBuf> {
         let bytes = unsafe { CStr::from_ptr(representation.as_ptr()) }.to_bytes();
         Some(PathBuf::from(OsStr::from_bytes(bytes)))
     })
+}
+
+/// The boolean of the user's defaults at `key` (the app's domain, then the global one); false when absent.
+pub(crate) fn global_bool(key: &str) -> bool {
+    autoreleasepool(|_| NSUserDefaults::standardUserDefaults().boolForKey(&NSString::from_str(key)))
 }

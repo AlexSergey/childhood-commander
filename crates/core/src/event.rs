@@ -3,13 +3,18 @@
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::command::{ActionView, ButtonBarView};
 use crate::ids::{ActionId, ModuleId, OperationId, PanelId, QuestionId, ViewId};
+use crate::keymap::KeyBinding;
+use crate::keymaps::FunctionKeys;
 use crate::locale::Locale;
+use crate::menu::MenuBar;
 use crate::operation::{OperationKind, OperationOutcome, OperationProgress, OutcomeDisplay};
 use crate::panel::PanelView;
 use crate::question::QuestionView;
 use crate::settings::SettingValue;
 use crate::text::Text;
+use crate::user_command::UserCommandId;
 use crate::view::ModuleView;
 use crate::zone::ZoneView;
 
@@ -69,6 +74,14 @@ pub enum Event {
         /// Why, in the core's words.
         reason: Text,
     },
+    /// A user command could not run or failed; `reason` in the core's words.
+    #[serde(rename_all = "camelCase")]
+    ProgramFailed {
+        /// The command.
+        command: UserCommandId,
+        /// Why, in the core's words.
+        reason: Text,
+    },
     /// An operation was launched; its progress and its end follow.
     #[serde(rename_all = "camelCase")]
     OperationStarted {
@@ -119,6 +132,28 @@ pub enum Event {
         /// The new theme.
         theme: String,
     },
+    /// The keymap, the actions' keys or the commands changed (a preset, a change; plan 04: a user command).
+    #[serde(rename_all = "camelCase")]
+    KeymapChanged {
+        /// The bindings now.
+        keymap: Vec<KeyBinding>,
+        /// The actions, with their keys now.
+        actions: Vec<ActionView>,
+        /// The bar with the keys now.
+        menu: MenuBar,
+    },
+    /// What can run now changed: the bar with its items enabled anew.
+    #[serde(rename_all = "camelCase")]
+    MenuChanged {
+        /// The bar now.
+        menu: MenuBar,
+    },
+    /// The button bar changed: shown, its buttons or what they can run.
+    #[serde(rename_all = "camelCase")]
+    ButtonsChanged {
+        /// The bar now.
+        buttons: ButtonBarView,
+    },
     /// A question is shown; it stays until `QuestionClosed`.
     #[serde(rename_all = "camelCase")]
     QuestionAsked {
@@ -131,6 +166,20 @@ pub enum Event {
     QuestionClosed {
         /// The question.
         question: QuestionId,
+    },
+    /// The function-key preference changed (read on activation).
+    #[serde(rename_all = "camelCase")]
+    FunctionKeysChanged {
+        /// The preference now.
+        function_keys: FunctionKeys,
+    },
+    /// Quit was confirmed; the shell ends the app.
+    QuitConfirmed,
+    /// Sent by the shell only, never by the engine: a native menu item was chosen; `item` is the UI's id.
+    #[serde(rename_all = "camelCase")]
+    MenuActivated {
+        /// The id the UI gave the item.
+        item: String,
     },
 }
 
@@ -147,6 +196,7 @@ impl Event {
 mod tests {
     mod positive {
         use super::super::*;
+        use crate::menu::MenuItem;
 
         #[test]
         fn events_serialize_with_a_kebab_type_tag() {
@@ -159,6 +209,52 @@ mod tests {
             assert_eq!(json["reason"]["key"], "core.source.permission-denied");
             let json = serde_json::to_string(&Event::ThemeChanged { theme: "classic".to_owned() }).unwrap();
             assert_eq!(json, r#"{"type":"theme-changed","theme":"classic"}"#);
+        }
+
+        #[test]
+        fn function_keys_changed_is_tagged() {
+            let json =
+                serde_json::to_string(&Event::FunctionKeysChanged { function_keys: FunctionKeys::Media }).unwrap();
+            assert_eq!(json, r#"{"type":"function-keys-changed","functionKeys":"media"}"#);
+        }
+
+        #[test]
+        fn keymap_changed_is_tagged_with_its_fields() {
+            let event = Event::KeymapChanged { keymap: Vec::new(), actions: Vec::new(), menu: MenuBar::default() };
+            let json = serde_json::to_string(&event).unwrap();
+            assert_eq!(json, r#"{"type":"keymap-changed","keymap":[],"actions":[],"menu":{"menus":[],"user":[]}}"#);
+        }
+
+        #[test]
+        fn menu_activated_is_tagged() {
+            let json = serde_json::to_string(&Event::MenuActivated { item: "m12".to_owned() }).unwrap();
+            assert_eq!(json, r#"{"type":"menu-activated","item":"m12"}"#);
+        }
+
+        #[test]
+        fn quit_confirmed_is_tagged() {
+            assert_eq!(serde_json::to_string(&Event::QuitConfirmed).unwrap(), r#"{"type":"quit-confirmed"}"#);
+        }
+
+        #[test]
+        fn menu_changed_is_tagged() {
+            let json = serde_json::to_string(&Event::MenuChanged { menu: MenuBar::default() }).unwrap();
+            assert_eq!(json, r#"{"type":"menu-changed","menu":{"menus":[],"user":[]}}"#);
+        }
+
+        #[test]
+        fn buttons_changed_is_tagged_on_the_wire() {
+            let buttons = ButtonBarView::none();
+            let json = serde_json::to_string(&Event::ButtonsChanged { buttons }).unwrap();
+            assert_eq!(json, r#"{"type":"buttons-changed","buttons":{"shown":false,"setting":"","buttons":[]}}"#);
+        }
+
+        #[test]
+        fn keymap_changed_carries_the_menu() {
+            let menu = MenuBar { menus: Vec::new(), user: vec![MenuItem::Separator] };
+            let json =
+                serde_json::to_value(Event::KeymapChanged { keymap: Vec::new(), actions: Vec::new(), menu }).unwrap();
+            assert_eq!(json["menu"]["user"][0]["kind"], "separator");
         }
 
         #[test]
@@ -239,6 +335,16 @@ mod tests {
 
             let closed = Event::QuestionClosed { question: QuestionId::new(4) };
             assert_eq!(serde_json::to_string(&closed).unwrap(), r#"{"type":"question-closed","question":4}"#);
+        }
+
+        #[test]
+        fn program_failed_is_tagged_on_the_wire() {
+            let reason = crate::texts::core_text(crate::texts::PROGRAM_FAILED_NOT_FOUND);
+            let event = Event::ProgramFailed { command: UserCommandId::new(1), reason };
+            let json = serde_json::to_value(&event).unwrap();
+            assert_eq!(json["type"], "program-failed");
+            assert_eq!(json["command"], 1);
+            assert_eq!(json["reason"]["key"], "core.program.failed.not-found");
         }
     }
 }

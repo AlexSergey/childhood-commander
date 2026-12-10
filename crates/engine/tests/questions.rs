@@ -11,7 +11,7 @@ use commander_core::{
     OperationOutcome, OperationProgress, OperationReport, PanelId, Phase, Prefix, Question, QuestionId, QuestionView,
     Secret, Selection, SettingUpdate, SettingValue, StoredSettings, Text, TextKey, TextRule, Transfer, TransferFacts,
     Why, ZoneInfo, ZoneKey, ZoneKind, conflict_question, core_text, delete_question, form_question, protected_question,
-    transfer_question,
+    quit_question, transfer_question,
 };
 use std::path::Path;
 use std::sync::Arc;
@@ -29,6 +29,17 @@ mod helpers {
     use super::*;
 
     pub(crate) const TREE: &[Node<'_>] = &[Node::Folder("home/docs"), Node::File("home/a.txt", 5)];
+
+    /// Asks the quit question and returns it as shown.
+    pub(crate) fn quit_shown(setup: &Setup) -> QuestionView {
+        setup.engine.ask_quit().unwrap();
+        let Event::QuestionAsked { question } =
+            next_event(&setup.events, |event| matches!(event, Event::QuestionAsked { .. }))
+        else {
+            unreachable!("only asked questions are awaited")
+        };
+        *question
+    }
 
     pub(crate) const CANARY: &str = "canary-7f3a";
 
@@ -192,6 +203,7 @@ mod helpers {
     /// Every event up to the operation's end, and how it ended.
     pub(crate) fn until_finished(setup: &Setup) -> (Vec<Event>, OperationOutcome) {
         let seen = events_until(&setup.events, |event| matches!(event, Event::OperationFinished { .. }));
+        let seen: Vec<Event> = seen.into_iter().filter(|event| !matches!(event, Event::MenuChanged { .. })).collect();
         let Some(Event::OperationFinished { outcome, .. }) = seen.last() else { unreachable!("the operation ends") };
         let outcome = outcome.clone();
         (seen, outcome)
@@ -219,6 +231,38 @@ mod helpers {
 
 mod negative {
     use super::*;
+
+    #[test]
+    fn cancel_on_the_quit_question_sends_no_quit_confirmed() {
+        let setup = engine_on(TREE, Vec::new());
+        wait_both_ready(&setup);
+        let shown = quit_shown(&setup);
+        setup.engine.answer_question(shown.id, AnswerKey::Cancel, false, Vec::new()).unwrap();
+        let seen = events_until(&setup.events, |event| matches!(event, Event::QuestionClosed { .. }));
+        assert!(!seen.contains(&Event::QuitConfirmed), "{seen:?}");
+        assert_no_event_before_the_barrier(&setup);
+    }
+
+    #[test]
+    fn a_second_ask_quit_asks_nothing_more() {
+        let setup = engine_on(TREE, Vec::new());
+        wait_both_ready(&setup);
+        let shown = quit_shown(&setup);
+        setup.engine.ask_quit().unwrap();
+        assert_no_event_before_the_barrier(&setup);
+        setup.engine.answer_question(shown.id, AnswerKey::Cancel, false, Vec::new()).unwrap();
+        let seen = events_until(&setup.events, |event| matches!(event, Event::QuestionClosed { .. }));
+        assert!(!seen.iter().any(|event| matches!(event, Event::QuestionAsked { .. })), "{seen:?}");
+    }
+
+    #[test]
+    fn ask_quit_after_shutdown_asks_nothing() {
+        let setup = engine_on(TREE, Vec::new());
+        wait_both_ready(&setup);
+        setup.engine.shutdown();
+        setup.engine.ask_quit().unwrap();
+        assert_eq!(setup.engine.snapshot().unwrap().question, None);
+    }
 
     #[test]
     fn a_module_question_that_is_not_a_form_is_refused() {
@@ -475,6 +519,25 @@ mod negative {
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn ask_quit_shows_the_quit_question() {
+        let setup = engine_on(TREE, Vec::new());
+        wait_both_ready(&setup);
+        let question = quit_shown(&setup);
+        assert_eq!(question, quit_question().view(question.id));
+        assert_eq!(setup.engine.snapshot().unwrap().question, Some(question));
+    }
+
+    #[test]
+    fn quit_sends_quit_confirmed() {
+        let setup = engine_on(TREE, Vec::new());
+        wait_both_ready(&setup);
+        let question = quit_shown(&setup);
+        setup.engine.answer_question(question.id, AnswerKey::Confirm, false, Vec::new()).unwrap();
+        let seen = events_until(&setup.events, |event| matches!(event, Event::QuitConfirmed));
+        assert!(seen.contains(&Event::QuestionClosed { question: question.id }), "{seen:?}");
+    }
 
     #[test]
     fn a_module_asks_and_gets_its_values() {

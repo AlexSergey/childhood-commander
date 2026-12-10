@@ -75,6 +75,7 @@ const TITLES: Readonly<Record<SectionId, string>> = { demo: 'Demo', general: 'Ge
 
 const pageOf = (id: SectionId, readOnly: boolean): SettingsPageModel => ({
   description: `The ${TITLES[id]} settings`,
+  editor: null,
   id,
   rows: rowsOf(id, readOnly),
   title: plain(TITLES[id]),
@@ -127,7 +128,7 @@ function Harness({ draft, spies }: { readonly draft: Draft; readonly spies: Spie
 
   return (
     <I18nProvider core={dictionary} locale="en">
-      <SettingsScreen model={model} />
+      <SettingsScreen editor={null} model={model} />
     </I18nProvider>
   );
 }

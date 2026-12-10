@@ -2,18 +2,27 @@ import type { ComponentType, ReactNode } from 'react';
 
 import type {
   ActionModel,
+  ButtonBarModel,
   DividerModel,
   EntryModel,
+  KeyEditorModel,
   ModuleViewModel,
   OutcomeModel,
+  PaletteModel,
   PanelModel,
   QuestionModel,
   SettingsScreenModel,
+  UserCommandsModel,
   ZoneTabModel,
 } from '../logic/models';
+import type { MenuPoint } from '../logic/use-native-menu';
 import type { ThemeName } from './theme-name';
 
 export type ActionBarProps = { readonly actions: readonly ActionModel[] };
+
+export type ButtonBarProps = { readonly model: ButtonBarModel };
+
+export type CommandsEditorProps = { readonly model: UserCommandsModel };
 
 export type DialogProps = {
   /** `aria-busy` while an answer is in flight. */
@@ -32,6 +41,8 @@ export type DialogProps = {
 
 export type EntryRowProps = {
   readonly entry: EntryModel;
+  /** A right-click on the row, at the pointer (the page's coordinates). */
+  readonly onMenu: (point: MenuPoint) => void;
   readonly onOpen: () => void;
   readonly onPoint: () => void;
   readonly panelActive: boolean;
@@ -46,6 +57,8 @@ export type FrameProps = {
   readonly actionBar: ReactNode;
   /** The development build's banner, drawn by every kit under the window's strip; null in a release build. */
   readonly banner: null | string;
+  /** The button bar, drawn above the panels; `null` while it is hidden. */
+  readonly buttonBar: ReactNode;
   /** The divider between the panels; `null` until the settings are loaded, then the panels split in half. */
   readonly divider: DividerModel | null;
   readonly left: ReactNode;
@@ -53,7 +66,7 @@ export type FrameProps = {
   readonly notice: null | string;
   /** The progress while an operation runs, else the last outcome, else null. */
   readonly operation: ReactNode;
-  /** The shown question or an outcome's dialog, drawn over everything; `null` when none. */
+  /** The shown question, an outcome's dialog or the command palette, drawn over everything; `null` when none. */
   readonly question: ReactNode;
   readonly right: ReactNode;
   /** The settings screen while it is open, drawn in place of the panels and the action bar; `null` while closed. */
@@ -65,6 +78,8 @@ export type FrameProps = {
   readonly views: ReactNode;
 };
 
+export type KeyEditorProps = { readonly model: KeyEditorModel };
+
 /** A module view draws its own dialog: the screen mounts `ModuleView` alone, never inside `Dialog`. */
 export type ModuleViewProps = { readonly view: ModuleViewModel };
 
@@ -74,6 +89,12 @@ export type ModuleViewProps = { readonly view: ModuleViewModel };
  */
 export type OutcomeProps = { readonly outcome: OutcomeModel };
 
+export type PaletteProps = { readonly model: PaletteModel };
+
+/**
+ * The panel's root element carries `data-panel` (the panel's id, `left` or `right`): the logic finds where a menu pops
+ * up through it, never through a kit's class name.
+ */
 export type PanelProps = { readonly panel: PanelModel; readonly zoneTabs: ReactNode };
 
 export type ProgressProps = {
@@ -89,7 +110,11 @@ export type ProgressProps = {
 
 export type QuestionProps = { readonly question: QuestionModel };
 
-export type SettingsScreenProps = { readonly model: SettingsScreenModel };
+export type SettingsScreenProps = {
+  /** Drawn on the page after its rows: the section's editor; `null` for a section without one. */
+  readonly editor: ReactNode;
+  readonly model: SettingsScreenModel;
+};
 
 export type StatusBarProps = { readonly text: string };
 
@@ -99,13 +124,17 @@ export type StatusBarProps = { readonly text: string };
  */
 export type ThemeKit = {
   readonly ActionBar: ComponentType<ActionBarProps>;
+  readonly ButtonBar: ComponentType<ButtonBarProps>;
+  readonly CommandsEditor: ComponentType<CommandsEditorProps>;
   readonly Dialog: ComponentType<DialogProps>;
   readonly EntryRow: ComponentType<EntryRowProps>;
   readonly Frame: ComponentType<FrameProps>;
+  readonly KeyEditor: ComponentType<KeyEditorProps>;
   readonly ModuleView: ComponentType<ModuleViewProps>;
   readonly name: ThemeName;
   readonly Outcome: ComponentType<OutcomeProps>;
   readonly OutcomeDialog: ComponentType<OutcomeProps>;
+  readonly Palette: ComponentType<PaletteProps>;
   readonly Panel: ComponentType<PanelProps>;
   readonly Progress: ComponentType<ProgressProps>;
   readonly Question: ComponentType<QuestionProps>;

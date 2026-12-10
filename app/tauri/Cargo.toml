@@ -17,8 +17,10 @@ tauri-build = { version = "=2.7.4", features = [] }
 commander-core = { path = "../../crates/core" }
 commander-engine = { path = "../../crates/engine" }
 commander-macos = { path = "../../crates/macos" }
+commander-module-commands = { path = "../../modules/commands" }
 commander-module-demo = { path = "../../modules/demo" }
 commander-module-file-operations = { path = "../../modules/file-operations" }
+commander-module-hotkeys = { path = "../../modules/hotkeys" }
 commander-operations = { path = "../../crates/operations" }
 commander-store = { path = "../../crates/store" }
 commander-system = { path = "../../crates/system" }

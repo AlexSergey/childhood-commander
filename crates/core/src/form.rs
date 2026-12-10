@@ -36,6 +36,11 @@ impl FieldId {
         Self(id.to_owned())
     }
 
+    /// The id of the asked question's `n`-th field: `asked-<n>`.
+    pub(crate) fn asked(n: usize) -> Self {
+        Self(format!("asked-{n}"))
+    }
+
     /// The id as text.
     pub fn as_str(&self) -> &str {
         &self.0

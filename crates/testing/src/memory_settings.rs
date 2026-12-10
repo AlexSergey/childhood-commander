@@ -39,6 +39,13 @@ impl MemorySettingsStore {
         Self(Mutex::new(Held { save_error: Some(error), ..Held::default() }))
     }
 
+    /// This store, whose `save` from now on always fails with `error`; what it holds is kept.
+    #[must_use]
+    pub fn with_failing_save(self, error: StoreError) -> Self {
+        locked(&self.0).save_error = Some(error);
+        self
+    }
+
     /// Every successful save, in order.
     pub fn saved(&self) -> Vec<StoredSettings> {
         locked(&self.0).saved.clone()

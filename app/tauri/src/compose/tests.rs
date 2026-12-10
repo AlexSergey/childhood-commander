@@ -1,6 +1,5 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use commander_core::{
     AnswerKey, CancelToken, CopyOptions, DeleteMode, Destination, FieldAnswer, FieldValue, ListingState, Location,
@@ -11,6 +10,7 @@ use commander_testing::{FixtureTree, Node, ScriptedQuestions, ScriptedReply, tre
 
 use super::{Composition, Places, compose_choice, test_host};
 use crate::mode::Choice;
+use crate::test_support::GUARD;
 
 /// One fixture tree per test: a sandbox with its marker, a folder outside it, a disk and an empty volumes folder.
 struct Fixture {
@@ -125,7 +125,7 @@ fn ready_snapshot(composition: &Composition) -> Snapshot {
         if snapshot.left.listing == ListingState::Ready && snapshot.right.listing == ListingState::Ready {
             return snapshot;
         }
-        events.recv_timeout(Duration::from_secs(5)).unwrap();
+        events.recv_timeout(GUARD).unwrap();
     }
 }
 
@@ -259,6 +259,25 @@ mod negative {
         assert_eq!(questions.questions().len(), 1);
         assert_eq!(report(&fixture.path("sandbox")), before);
     }
+
+    #[test]
+    fn the_release_keymap_drops_no_binding() {
+        use commander_core::{KeyContext, merge_keymap};
+        use commander_engine::Registry;
+
+        let mut registry = Registry::new().unwrap();
+        registry.register(Box::new(commander_module_hotkeys::HotkeysModule::new().unwrap())).unwrap();
+        registry.register(Box::new(commander_module_file_operations::FileOperationsModule::new().unwrap())).unwrap();
+        let (_, keymaps) = registry.keymaps().unwrap();
+
+        for preset in &keymaps.presets {
+            let base = preset.bindings(KeyContext::Panels);
+            let merged = merge_keymap(base, &[], &registry.default_keys(), &|command| registry.knows(command));
+
+            assert_eq!(merged.dropped, [], "{}", preset.id);
+            assert_eq!(merged.bindings, base, "{} loses or gains a binding", preset.id);
+        }
+    }
 }
 
 mod positive {
@@ -346,14 +365,17 @@ mod positive {
     }
 
     #[test]
-    fn module_ids_list_file_operations() {
+    fn hotkeys_is_registered_first() {
         use commander_core::ModuleId;
 
         use crate::compose::module_ids;
 
         let id = |id: &str| ModuleId::new(id).unwrap();
-        let expected =
-            if cfg!(debug_assertions) { vec![id("file-operations"), id("demo")] } else { vec![id("file-operations")] };
+        let expected = if cfg!(debug_assertions) {
+            vec![id("hotkeys"), id("file-operations"), id("commands"), id("demo")]
+        } else {
+            vec![id("hotkeys"), id("file-operations"), id("commands")]
+        };
 
         assert_eq!(module_ids().unwrap(), expected);
     }

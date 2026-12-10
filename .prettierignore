@@ -12,3 +12,4 @@ test-results
 docs
 NO_COMMIT
 fixtures/sandboxes/golden
+fixtures/golden

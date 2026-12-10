@@ -5,21 +5,27 @@
 mod commands;
 mod compose;
 mod events;
+mod menu;
 mod mode;
+#[cfg(test)]
+mod test_support;
 
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use commander_core::Event;
 use commander_engine::Engine;
-use tauri::{Manager, RunEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
 
 pub use crate::compose::{ComposeError, Composition, Host, Mode, Paths, compose, module_ids};
 use crate::compose::{Places, compose_choice};
 use crate::events::EventForwarder;
+use crate::menu::MenuState;
 use crate::mode::{Build, check_identity, choose};
 
-/// Checks the identity, chooses the mode once, composes it and hands the build's mode, the engine and the event
-/// forwarder to Tauri as state. A refused start returns its error: Tauri stops and `main` tells it on stderr.
+/// Checks the identity, chooses the mode once, composes it and hands the build's mode, the engine, the event
+/// forwarder and the native bar's state to Tauri; a chosen menu item is forwarded as `MenuActivated`. A refused
+/// start returns its error: Tauri stops and `main` tells it on stderr.
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     check_identity(Build::CURRENT, &app.config().identifier)?;
     let choice = choose(Build::CURRENT, sandbox_variable());
@@ -27,10 +33,20 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let home = app.path().home_dir()?;
     let places = Places::macos(app.path().app_data_dir()?, home, dev_runs_folder());
     let composition = compose_choice(choice, places, Host::system())?;
-    let forwarder = EventForwarder::start(composition.engine.subscribe()).map_err(ComposeError::from)?;
+    // The run loop's `ExitRequested` shuts the engine down, as for any quit.
+    let handle = app.handle().clone();
+    let forwarder = EventForwarder::start(composition.engine.subscribe(), Box::new(move || handle.exit(0)))
+        .map_err(ComposeError::from)?;
     app.manage(composition.build);
     app.manage(composition.engine);
     app.manage(forwarder);
+    app.manage(MenuState::default());
+    // A chosen item of the native bar goes up the events' channel; a system item never reaches here.
+    app.on_menu_event(|handle, event| {
+        if let Some(forwarder) = handle.try_state::<EventForwarder>() {
+            forwarder.send(Event::MenuActivated { item: event.id().0.clone() });
+        }
+    });
     Ok(())
 }
 
@@ -75,6 +91,13 @@ fn dev_runs_folder() -> Option<PathBuf> {
 pub fn run() -> Result<(), tauri::Error> {
     let app = tauri::Builder::default()
         .setup(setup)
+        .on_window_event(|window, event| {
+            if let WindowEvent::Focused(true) = event
+                && let Some(engine) = window.try_state::<Engine>()
+            {
+                engine.app_activated();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::subscribe,
@@ -90,11 +113,21 @@ pub fn run() -> Result<(), tauri::Error> {
             commands::show_rows,
             commands::toggle_select,
             commands::select_by_mask,
+            commands::ask_quit,
             commands::activate_panel,
             commands::run_action,
             commands::close_view,
             commands::cancel_operation,
-            commands::answer_question
+            commands::answer_question,
+            commands::get_key_editor,
+            commands::edit_keymap,
+            menu::set_menu,
+            menu::popup_menu,
+            commands::context_menu,
+            commands::get_user_commands,
+            commands::edit_user_commands,
+            commands::run_user_command,
+            commands::find_commands
         ])
         .build(tauri::generate_context!())?;
     app.run(|handle, event| {

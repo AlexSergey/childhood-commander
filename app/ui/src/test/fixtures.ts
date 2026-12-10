@@ -72,9 +72,12 @@ export const rightPanel: PanelView = {
 export const snapshot: Snapshot = {
   actions: [],
   active: 'left',
+  buttons: { buttons: [], setting: 'commands.button-bar', shown: false },
+  functionKeys: 'standard',
   keymap: [{ chord: { key: ',', modifiers: ['command'] }, command: { kind: 'open-settings' } }],
   left: leftPanel,
   locale: 'en',
+  menu: { menus: [], user: [] },
   operation: null,
   question: null,
   right: rightPanel,
@@ -162,18 +165,21 @@ export const settingsView: SettingsView = {
   sections: [
     {
       description: text('core.setting.section.general.description'),
+      editor: null,
       id: 'general',
       kind: 'core',
       title: text('core.setting.section.general.title'),
     },
     {
       description: text('core.setting.section.confirmations.description'),
+      editor: null,
       id: 'confirmations',
       kind: 'core',
       title: text('core.setting.section.confirmations.title'),
     },
     {
       description: text('demo.module.description'),
+      editor: null,
       id: 'module.demo',
       kind: 'module',
       title: text('demo.module.name'),
@@ -302,7 +308,33 @@ export const operationTitle: Text = { args: { count: { kind: 'count', value: 4 }
 export const events = {
   actionFailed: { action: 'demo.peek', reason: text('demo.error.failed'), type: 'action-failed' },
   activePanelChanged: { panel: 'right', type: 'active-panel-changed' },
+  buttonsChanged: {
+    buttons: {
+      buttons: [
+        {
+          enabled: true,
+          id: 1,
+          label: '',
+          runs: { kind: 'user-menu' },
+          symbol: 'star',
+          title: text('core.command.user-menu.name'),
+        },
+      ],
+      setting: 'commands.button-bar',
+      shown: true,
+    },
+    type: 'buttons-changed',
+  },
+  functionKeysChanged: { functionKeys: 'media', type: 'function-keys-changed' },
+  keymapChanged: {
+    actions: [],
+    keymap: [{ chord: { key: 'F4', modifiers: [] }, command: { kind: 'open-settings' } }],
+    menu: { menus: [], user: [{ kind: 'separator' }] },
+    type: 'keymap-changed',
+  },
   localeChanged: { locale: 'ru', type: 'locale-changed' },
+  menuActivated: { item: 'm3', type: 'menu-activated' },
+  menuChanged: { menu: { menus: [], user: [{ kind: 'separator' }] }, type: 'menu-changed' },
   moduleShows: { content: moduleView, module: 'demo', type: 'module-shows', view: 7 },
   openFailed: { panel: 'left', reason: text('core.source.permission-denied'), type: 'open-failed' },
   operationFinished: {
@@ -329,8 +361,10 @@ export const events = {
     type: 'panel-changed',
     view: { ...leftPanel, cursor: { entry: FILE_ENTRIES[0]?.id ?? 0, index: 2 } },
   },
+  programFailed: { command: 1, reason: text('core.program.failed.not-found'), type: 'program-failed' },
   questionAsked: { question: formQuestion(5), type: 'question-asked' },
   questionClosed: { question: 5, type: 'question-closed' },
+  quitConfirmed: { type: 'quit-confirmed' },
   themeChanged: { theme: 'dark', type: 'theme-changed' },
   viewClosed: { type: 'view-closed', view: 7 },
   zonesChanged: { type: 'zones-changed', zones: [ZONE_STARTUP] },

@@ -1,6 +1,6 @@
 [package]
 name = "commander-macos"
-description = "The macOS calls the other crates cannot make safely: path limits, the ACL, the creation date, the flags, the Trash."
+description = "The macOS calls the other crates cannot make safely: path limits, the ACL, the creation date, the flags, the Trash, the function-key preference."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

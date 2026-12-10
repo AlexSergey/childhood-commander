@@ -11,13 +11,17 @@ const nothing = (): null => null;
 
 const kit = {
   ActionBar: nothing,
+  ButtonBar: nothing,
+  CommandsEditor: nothing,
   Dialog: nothing,
   EntryRow: nothing,
   Frame: nothing,
+  KeyEditor: nothing,
   ModuleView: nothing,
   name: 'modern',
   Outcome: nothing,
   OutcomeDialog: nothing,
+  Palette: nothing,
   Panel: nothing,
   Progress: nothing,
   Question: nothing,

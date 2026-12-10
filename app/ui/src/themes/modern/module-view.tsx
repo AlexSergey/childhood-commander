@@ -11,7 +11,7 @@ export function ModuleView({ view }: ModuleViewProps): ReactElement {
 
   return (
     <Dialog onClose={view.close} title={view.title}>
-      {body.kind === 'text' ? <p>{body.text}</p> : null}
+      {body.kind === 'text' ? <p className="mk-view-text">{body.text}</p> : null}
       {body.kind === 'list' ? (
         <ul>
           {body.items.map((item, index) => (

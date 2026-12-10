@@ -105,6 +105,8 @@
   --size-icon: 16px;
   --size-loading-bar: 2px;
   --size-dialog-min: 320px;
+  --size-palette: 560px;
+  --size-palette-list: 320px;
   --size-control: 28px;
   --size-control-small: 24px;
   --size-search-field: 32px;

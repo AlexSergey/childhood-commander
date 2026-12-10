@@ -20,6 +20,14 @@
   overflow: hidden;
 }
 
+/* A program's output keeps its lines, and a long one scrolls inside the dialog. */
+[data-theme='modern'] .mk-view-text {
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 [data-theme='modern'] .mk-dialog::backdrop {
   background: var(--surface-scrim);
 }
@@ -94,6 +102,20 @@
 [data-theme='modern'] .mk-question-names {
   margin: 0;
   padding-inline-start: var(--space-6);
+}
+
+[data-theme='modern'] .mk-question-args {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-inline-start: var(--space-6);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+[data-theme='modern'] .mk-question-args [data-empty] {
+  color: var(--text-secondary);
+  font-style: italic;
 }
 
 [data-theme='modern'] .mk-question-more,
@@ -326,4 +348,133 @@
 [data-theme='modern'] .mk-progress-bar::-moz-progress-bar {
   border-radius: inherit;
   background: var(--accent-fill);
+}
+
+/* The palette: a dialog at the top of the window; after the dialog's own rules so its own sizes win. */
+[data-theme='modern'] .mk-palette {
+  box-sizing: border-box;
+  width: min(var(--size-palette), calc(100vw - 2 * var(--space-8)));
+  min-width: 0;
+  margin-block: var(--space-12) auto;
+  padding: var(--space-2);
+}
+
+[data-theme='modern'] .mk-palette-input {
+  appearance: none;
+  box-sizing: border-box;
+  flex: none;
+  width: 100%;
+  height: var(--size-search-field);
+  padding-block: 0;
+  padding-inline: var(--space-2);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-4);
+  background-color: var(--surface-window);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--type-body-weight);
+  letter-spacing: var(--type-body-tracking);
+  transition: border-color var(--duration-2) var(--ease-standard);
+}
+
+[data-theme='modern'] .mk-palette-input::placeholder {
+  color: var(--text-tertiary);
+  opacity: 1;
+}
+
+[data-theme='modern'] .mk-palette-input:focus-visible {
+  border-color: var(--accent-text);
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
+[data-theme='modern'] .mk-palette-list {
+  max-height: var(--size-palette-list);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+[data-theme='modern'] .mk-palette-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--radius-3);
+  cursor: default;
+}
+
+[data-theme='modern'] .mk-palette-line[aria-selected='true'] {
+  background: var(--list-cursor-fill);
+  box-shadow: inset 0 0 0 1px var(--list-cursor-edge);
+}
+
+[data-theme='modern'] .mk-palette-line[aria-disabled='true'] {
+  color: var(--text-disabled);
+}
+
+[data-theme='modern'] .mk-palette-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-theme='modern'] .mk-palette-title mark {
+  background: none;
+  color: var(--accent-text);
+  font-weight: var(--type-body-strong-weight);
+}
+
+[data-theme='modern'] .mk-palette-line[aria-disabled='true'] .mk-palette-title mark {
+  color: inherit;
+  text-decoration: underline;
+}
+
+[data-theme='modern'] .mk-palette-place {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-tertiary);
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
+  font-weight: var(--type-footnote-weight);
+  letter-spacing: var(--type-footnote-tracking);
+}
+
+[data-theme='modern'] .mk-palette-chord {
+  flex: none;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--type-label-size);
+  line-height: var(--type-label-line);
+  font-weight: var(--type-label-weight);
+  letter-spacing: var(--type-label-tracking);
+}
+
+[data-theme='modern'] .mk-palette-line[aria-disabled='true'] .mk-palette-place,
+[data-theme='modern'] .mk-palette-line[aria-disabled='true'] .mk-palette-chord {
+  color: var(--text-disabled);
+}
+
+[data-theme='modern'] .mk-palette-none {
+  margin: var(--space-3) var(--space-2) var(--space-1);
+  color: var(--text-tertiary);
+}
+
+@media (prefers-contrast: more) {
+  [data-theme='modern'] .mk-palette-line[aria-selected='true'] {
+    outline: 1px solid var(--list-cursor-edge);
+  }
+
+  [data-theme='modern'] .mk-palette-line[aria-disabled='true'],
+  [data-theme='modern'] .mk-palette-line[aria-disabled='true'] .mk-palette-place,
+  [data-theme='modern'] .mk-palette-line[aria-disabled='true'] .mk-palette-chord {
+    color: var(--text-secondary);
+  }
 }

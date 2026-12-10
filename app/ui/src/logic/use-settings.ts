@@ -112,6 +112,7 @@ const pageOf = (
 
   return {
     description: tText(section.description),
+    editor: section.editor,
     id: section.id,
     rows: marked,
     title: match === undefined ? unmarked(title) : markParts(title, match.title),
@@ -119,11 +120,18 @@ const pageOf = (
 };
 
 /** Everything the settings screen draws, from the core's `SettingsView`; the query and the section are its own state. */
-export const useSettingsModel = ({ close }: { readonly close: () => void }): null | SettingsScreenModel => {
+export const useSettingsModel = ({
+  close,
+  initialSection,
+}: {
+  readonly close: () => void;
+  /** The section to open at; read once, on mounting. */
+  readonly initialSection: null | string;
+}): null | SettingsScreenModel => {
   const loaded = useRows();
   const { t, tText } = useI18n();
   const [query, setQuery] = useState('');
-  const [stored, setStored] = useState<null | string>(null);
+  const [stored, setStored] = useState<null | string>(initialSection);
 
   if (loaded === null) {
     return null;

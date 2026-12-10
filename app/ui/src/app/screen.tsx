@@ -1,21 +1,27 @@
-import type { ReactElement } from 'react';
+import { type ReactElement, useCallback, useEffect, useRef, useState } from 'react';
 
-import type { PanelId } from '../ipc/bindings.generated';
+import type { KeyCommand, PanelId, SectionEditor } from '../ipc/bindings.generated';
+import type { NativeMenuApi } from '../logic/use-native-menu';
 
 import { useI18n } from '../i18n';
 import { useKit } from '../kit';
 import {
   useActionBar,
   useBuildBanner,
+  useButtonBar,
   useDivider,
+  useKeyEditor,
   useKeymap,
   useModuleViews,
+  useNativeMenu,
   useNotice,
   useOperation,
   useOutcome,
+  usePalette,
   usePanel,
   useQuestion,
   useSettingsModel,
+  useUserCommands,
   useZoneTabs,
 } from '../logic';
 import { useCore } from '../state/store';
@@ -42,17 +48,62 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
   const outcomeDialog = outcome?.display === 'dialog' ? outcome : null;
   const outcomeStrip = outcome?.display === 'strip' ? outcome : null;
 
-  useKeymap({
+  const keysSection = useCore(
+    (state) => state.settings?.sections.find((section) => section.editor === 'keys')?.id ?? null,
+  );
+  const { showSection } = settings;
+  const showKeys = useCallback((): void => {
+    if (keysSection !== null) {
+      showSection(keysSection);
+    }
+  }, [keysSection, showSection]);
+
+  const menu = useNativeMenu();
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  // A question or an outcome's dialog that comes while the palette is open takes its place, and the palette is gone.
+  const covered = question !== null || outcomeDialog !== null;
+  if (paletteOpen && covered) {
+    setPaletteOpen(false);
+  }
+  const paletteShown = paletteOpen && !covered;
+  const chosenRef = useRef<KeyCommand | null>(null);
+  const choose = useCallback((command: KeyCommand): void => {
+    chosenRef.current = command;
+  }, []);
+  const openPalette = useCallback((): void => {
+    setPaletteOpen(true);
+  }, []);
+  const closePalette = useCallback((): void => {
+    setPaletteOpen(false);
+  }, []);
+  const { runCommand } = useKeymap({
+    menu,
+    onOpenPalette: openPalette,
     onOpenSettings: settings.show,
-    paused: settings.open || question !== null || outcomeDialog !== null,
+    onShowKeys: showKeys,
+    paused: settings.open || covered || paletteShown,
   });
+  const palette = usePalette({ choose, close: closePalette, open: paletteShown });
+
+  // A chosen command runs once the palette is closed and the keymap no longer paused: as its key would.
+  useEffect(() => {
+    if (chosenRef.current !== null && !paletteShown) {
+      const command = chosenRef.current;
+
+      chosenRef.current = null;
+      runCommand(command);
+    }
+  }, [paletteShown, runCommand]);
+
+  const bar = useButtonBar(runCommand);
 
   return (
     <kit.Frame
       actionBar={<kit.ActionBar actions={actions} />}
       banner={banner}
+      buttonBar={bar === null ? null : <kit.ButtonBar model={bar} />}
       divider={divider}
-      left={<PanelSlot id="left" />}
+      left={<PanelSlot id="left" popup={menu.popup} />}
       notice={notice}
       operation={
         operation === null ? (
@@ -72,15 +123,21 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
       }
       question={
         question === null ? (
-          outcomeDialog === null ? null : (
+          outcomeDialog === null ? (
+            palette === null ? null : (
+              <kit.Palette model={palette} />
+            )
+          ) : (
             <kit.OutcomeDialog outcome={outcomeDialog} />
           )
         ) : (
           <kit.Question question={question} />
         )
       }
-      right={<PanelSlot id="right" />}
-      settings={settings.open ? <SettingsSlot close={settings.close} /> : null}
+      right={<PanelSlot id="right" popup={menu.popup} />}
+      settings={
+        settings.open ? <SettingsSlot close={settings.close} key={settings.opening} section={settings.section} /> : null
+      }
       settingsButton={{ label: t('ui.kit.settings'), press: settings.toggle, pressed: settings.open }}
       title={
         info === null
@@ -97,9 +154,43 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
   );
 }
 
-function PanelSlot({ id }: { readonly id: PanelId }): null | ReactElement {
+function CommandsEditorSlot(): null | ReactElement {
   const kit = useKit();
-  const panel = usePanel(id);
+  const model = useUserCommands();
+
+  return model === null ? null : <kit.CommandsEditor model={model} />;
+}
+
+function editorFor(editor: null | SectionEditor): null | ReactElement {
+  switch (editor) {
+    case 'commands': {
+      return <CommandsEditorSlot />;
+    }
+    case 'keys': {
+      return <KeyEditorSlot />;
+    }
+    case null: {
+      return null;
+    }
+  }
+}
+
+function KeyEditorSlot(): null | ReactElement {
+  const kit = useKit();
+  const model = useKeyEditor();
+
+  return model === null ? null : <kit.KeyEditor model={model} />;
+}
+
+function PanelSlot({
+  id,
+  popup,
+}: {
+  readonly id: PanelId;
+  readonly popup: NativeMenuApi['popup'];
+}): null | ReactElement {
+  const kit = useKit();
+  const panel = usePanel(id, popup);
   const tabs = useZoneTabs(id);
 
   if (panel === null) {
@@ -110,9 +201,15 @@ function PanelSlot({ id }: { readonly id: PanelId }): null | ReactElement {
 }
 
 // Mounted on each opening, so the screen starts on the first section with an empty query.
-function SettingsSlot({ close }: { readonly close: () => void }): null | ReactElement {
+function SettingsSlot({
+  close,
+  section,
+}: {
+  readonly close: () => void;
+  readonly section: null | string;
+}): null | ReactElement {
   const kit = useKit();
-  const model = useSettingsModel({ close });
+  const model = useSettingsModel({ close, initialSection: section });
 
-  return model === null ? null : <kit.SettingsScreen model={model} />;
+  return model === null ? null : <kit.SettingsScreen editor={editorFor(model.page?.editor ?? null)} model={model} />;
 }

@@ -44,7 +44,7 @@ impl Module for FileOperationsModule {
         out: &mut dyn Outcomes,
     ) -> Result<(), ModuleError> {
         let name = action.name();
-        if !ACTIONS.iter().any(|(known, _, _)| *known == name) {
+        if !ACTIONS.iter().any(|action| action.name == name) {
             return Err(ModuleError::Failed { reason: core_text(ERROR_INTERNAL) });
         }
         let start = match name {

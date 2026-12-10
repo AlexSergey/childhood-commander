@@ -11,6 +11,7 @@ import {
   errorQuestion,
   formQuestion,
   permanentQuestion,
+  programQuestion,
   protectedQuestion,
   trashQuestion,
 } from '../test/questions';
@@ -32,6 +33,12 @@ describe('questionModel', () => {
 
       expect(secret).toMatchObject({ kind: 'secret', value: '' });
       expect(view.fields.find((field) => field.id === 'password')?.kind).toEqual({ kind: 'secret' });
+    });
+
+    it('an empty argument is marked and named by the dictionary, never a blank line', () => {
+      const body = modelOf(programQuestion()).body;
+
+      expect(body.kind === 'program' ? body.args[2] : null).toEqual({ empty: true, text: '(empty)' });
     });
 
     it('Cancel sends no value', () => {
@@ -258,6 +265,22 @@ describe('questionModel', () => {
         item: '/Users/me/notes.txt',
         kind: 'protected',
         why: 'read-only',
+      });
+    });
+
+    it('the program body lists the program, its arguments and the folder', () => {
+      expect(modelOf(programQuestion()).body).toEqual({
+        args: [
+          { empty: false, text: '-n' },
+          { empty: false, text: '/Users/me/a b "c"↵d.txt' },
+          { empty: true, text: '(empty)' },
+          { empty: false, text: 'Hello' },
+        ],
+        folder: '/Users/me',
+        kind: 'program',
+        name: 'Write args',
+        note: 'The app cannot see what the program changes. It asks again whenever the command changes.',
+        program: '/Users/me/bin/write-args.sh',
       });
     });
 

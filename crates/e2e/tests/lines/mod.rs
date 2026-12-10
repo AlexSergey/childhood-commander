@@ -10,6 +10,9 @@ use commander_core::{
 };
 use serde::Serialize;
 
+/// What stands for the sandbox's own path in a golden: a program question holds absolute paths.
+pub(crate) const SANDBOX_PATH: &str = "/sandbox";
+
 /// The names of the entries seen so far, by id.
 pub(crate) type Names = BTreeMap<EntryId, String>;
 
@@ -58,6 +61,9 @@ pub(crate) fn event_line(event: &Event, names: &Names, root: &Path) -> String {
             action.name(),
             text_line(reason, root)
         ),
+        Event::ProgramFailed { command, reason } => {
+            format!("program-failed command={} reason={}", command.get(), text_line(reason, root))
+        }
         Event::QuestionAsked { question } => question_line(question, root),
         Event::QuestionClosed { question } => format!("question-closed id={}", question.get()),
         Event::OperationStarted { operation, kind, title } => {
@@ -67,7 +73,10 @@ pub(crate) fn event_line(event: &Event, names: &Names, root: &Path) -> String {
         Event::OperationFinished { operation, outcome, summary, display } => {
             finished_line(operation.get(), outcome, summary, *display, root)
         }
-        other => format!("{other:?}"),
+        Event::KeymapChanged { keymap, actions, .. } => {
+            format!("keymap-changed bindings={} actions={}", keymap.len(), actions.len())
+        }
+        other => format!("{other:?}").replace(&*root.to_string_lossy(), SANDBOX_PATH),
     }
 }
 
@@ -80,8 +89,10 @@ fn question_line(question: &QuestionView, root: &Path) -> String {
         QuestionBody::Error { .. } => "error",
         QuestionBody::Conflict { .. } => "conflict",
         QuestionBody::Protected { .. } => "protected",
+        QuestionBody::Program { .. } => "program",
         QuestionBody::Form => "form",
     };
+    let body = program_line(&question.body, root);
     let fields: Vec<String> = question
         .fields
         .iter()
@@ -106,12 +117,21 @@ fn question_line(question: &QuestionView, root: &Path) -> String {
         })
         .collect();
     format!(
-        "question-asked id={} kind={kind} title={} fields=[{}] answers=[{}]",
+        "question-asked id={} kind={kind} title={}{body} fields=[{}] answers=[{}]",
         question.id.get(),
         text_line(&question.title, root),
         fields.join(" "),
         answers.join(" ")
     )
+}
+
+/// The program question's body: ` program="<program>" args=<a> | <b> folder="<folder>"`, the sandbox's root written
+/// `SANDBOX_PATH` and a line break in an argument `\n`; nothing for any other question.
+fn program_line(body: &QuestionBody, root: &Path) -> String {
+    let QuestionBody::Program { program, args, folder, .. } = body else { return String::new() };
+    let written = |text: &str| text.replace(&*root.to_string_lossy(), SANDBOX_PATH).replace('\n', "\\n");
+    let args: Vec<String> = args.iter().map(|arg| written(arg)).collect();
+    format!(" program=\"{}\" args={} folder=\"{}\"", written(program), args.join(" | "), written(folder))
 }
 
 /// An answer's kebab name, the case file's.

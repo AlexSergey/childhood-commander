@@ -1,4 +1,5 @@
-//! The dry run: every act of an operation checked, none made, each operation's would-be acts logged as a line.
+//! The dry run: every act of an operation checked, none made, each operation's would-be acts logged as a line; a user
+//! command's program checked the same way, never started, and logged as a line of its own.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -37,6 +38,15 @@ impl DryRun {
     /// Logs one operation's would-be acts; the first append that fails stops the log and goes to `log_stopped`. A
     /// log that cannot be written never stops the dry run.
     pub fn record(&self, record: &DryRunRecord) {
+        self.log(record);
+    }
+
+    /// Logs a program's line as `record` logs an operation's: the first failed append stops the log.
+    pub fn record_program(&self, record: &ProgramRecord) {
+        self.log(record);
+    }
+
+    fn log<T: Serialize>(&self, record: &T) {
         let Some(log) = &self.0.log else { return };
         if self.0.failed.load(Ordering::SeqCst) {
             return;
@@ -59,6 +69,25 @@ pub struct DryRunRecord {
     pub operation: OperationKind,
     /// Its would-be acts.
     pub acts: Vec<ActRecord>,
+}
+
+/// A user command's line of the dry run's log.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct ProgramRecord {
+    /// The record's number in the run, shared with the operations' records.
+    pub seq: u64,
+    /// The program's path.
+    pub program: String,
+    /// Every argument as text, in order.
+    pub args: Vec<String>,
+    /// The folder it would run in.
+    pub folder: String,
+    /// Whether the reach would let the program, its folder and every path argument through.
+    pub check: Check,
+    /// The first refusal's code (`ReachError::code`) when refused.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 /// One would-be act and whether the reach would let it through.

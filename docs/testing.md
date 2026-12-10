@@ -26,7 +26,8 @@ UI unit tests, 24 Playwright tests, 74 tests of the scripts.
 - **Deterministic**: no wall clock, no network, no real home folder. Every test that touches files runs on a fixture
   tree in its own temporary folder; dates in UI tests are formatted in UTC (`TZ=UTC`); a failing seed proptest records
   (`*.proptest-regressions`) is committed with its test. When a clock, the Trash or an external command is needed, it
-  is a port with a fake.
+  is a port with a fake; the one exception is the sandbox cases, which run the case file's own `#!/bin/sh` scripts
+  through `SystemPrograms`, inside the sandbox's `home` and behind `GuardedPrograms`.
 - **Nothing is ever written or deleted outside a temporary folder** in a test. `clippy.toml` disallows the file
   system's delete functions and the home folder lookups everywhere, tests included.
 
@@ -92,6 +93,12 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
     (`Flags`: `copy_flags` does nothing), `corrupting_byte(offset)` inverts a byte of the copied data,
     `failing_at(bytes, error)` writes the first bytes itself and answers the error, `no_clones()` refuses to clone,
     `owned_by(path, uid)` answers a foreign owner for that path.
+  - `FakePrograms` — a `Programs` that starts nothing: it records each invocation (`invocations()`) and answers
+    code 0, or the end or error given to `answering(end)`; `held()` makes each run wait on a `Gate`, `panicking()`
+    makes it panic after it is recorded (a broken adapter).
+  - `FixedKeyboard::new(keys)` — a `KeyboardSettings` that answers the function keys the test set (`set(keys)`).
+  - `MemorySelectionList` — a `SelectionList` in memory: it keeps the paths of each write (`writes()`, `current()`,
+    empty after a `clear`) and answers `MEMORY_SELECTION_LIST`; `failing(error)` refuses every write.
   - `MemorySettingsStore` — a `SettingsStore` in memory: `new()`, `with(settings)`, `failing_load(error)`,
     `failing_save(error)`, and `saved()` for every successful save.
   - `RecordingOperations` — an `Operations` that records what it runs and answers by script (a result, progress
@@ -139,6 +146,11 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
 - **`fixtures/golden/`** — the expected reports.
 - **`app/tauri/tests/bindings.rs`** — every type the IPC carries is rendered by ts-rs and compared byte for byte with
   `app/ui/src/ipc/bindings.generated.ts`.
+- **The shell's menu tests** (`app/tauri/src/menu/tests.rs`): the native bar planned without Tauri: the accelerator
+  of every preset chord holding ⌘ or ⌃ or on F1–F20, none for a plain, Shift-only or Option chord on a typing key or
+  for a key Tauri cannot name, every `SystemItem` planned as a predefined item, a toggle as a check item, Window and
+  Help marked, a popup planned as the bar without them, and a change of only `enabled` or `checked` keeping the
+  bar's shape.
 - **UI unit tests**: `*.test.ts(x)` next to the component (`src/app.test.tsx`), set up by `src/test/setup.ts`, which
   clears the DOM and the Tauri mocks after each test. The core is mocked with `mockCore` from `src/ipc/mock.ts`, by
   the command keys of `src/ipc/index.ts` (the only place the Rust command names are spelled, and the only module that
@@ -158,7 +170,8 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   screen: opened by the gear and `⌘,`, closed by Back and `Escape`, `Escape` clearing a query first, the focus given
   back, the panels as they were, the keys and `show_rows` held while it is open; the search, its marks and `Enter`; a
   read-only and a broken settings file; the 900 × 600 window) and `screens` (every screen in the new look: the main
-  window, its selection, its notice line, every question in each state (`question-*.png`) and a running operation,
+  window, its selection, its notice line, every question in each state (`question-*.png`, `question-program` among them)
+  and a running operation,
   empty, failed, loading, a folder of 100 000 entries the mock builds from the asked window, long names, the
   narrowest window; and, by computed styles, nothing glowing under increased contrast with the focus ring still
   visible and nothing moving under reduced motion);
@@ -168,7 +181,24 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   Escape);
   `questions` (the dialog by the keyboard alone, negative cases first: Enter on a permanent delete cancels, a letter in
   a field types, ⌘ with a letter answers nothing, a second Enter sends nothing, Tab stays inside, no panel key reaches
-  the core; then Enter, Escape, each letter, "for all" and a refused field); they share `e2e/open-browse.ts`, the
+  the core; then Enter, Escape, each letter, "for all" and a refused field);
+  `keys` (the key editor by the keyboard alone, negative cases first: a taken chord refused under its row, Escape
+  stops recording, a modifier alone keeps recording; then a recorded chord bound, remove, reset, the search, the
+  function-key notice and `show-keys`);
+  `palette` (negative cases first: ⇧⌘P under a question, Enter on a greyed line, Escape, a query that matches
+  nothing; then ⇧⌘P, typing that narrows and marks, ↓ and Enter, a core command, Commands › Find a command…);
+  `button-bar` (negative cases first: hidden, a greyed button, a button under a question; then View › Show the button
+  bar, a click, Enter, a user command's button, arranging with ⇧→);
+  `quit` (F10's question: Escape cancels, Quit is the default, Enter answers Quit);
+  `context-menu` (negative cases first: a right-click keeps the selection, a disabled item sent disabled, no choice
+  runs nothing; then a row's menu at the pointer, a chosen item, ⇧F10 under the cursor's row, the background's menu);
+  `user-commands` (the user menu and the commands' editor by the keyboard alone, negative cases first: Escape and
+  Enter at the program question run nothing, a command that cannot run here is said in the core's words; then a command
+  made on the commands' section, F2's popup, the first run's question and a second run that asks nothing);
+  `menu` (F9's popup, an activation of a popup item, the bar set after `hello`, an activation under a question that runs
+  nothing, the Mac preset that moves New folder's key in the bar and leaves F7 unbound) and `one-keymap` (F7, the menu
+  item, the button and the palette's line send the same `run_action`; a greyed button and a greyed line send nothing);
+  they share `e2e/open-browse.ts`, the
   settings fixtures of `e2e/fixtures/browse.ts` and the questions of `e2e/fixtures/questions.ts` (`holding()` in
   `e2e/core-mock.ts` is an answer that never comes, so a test sees a question in flight). The WebKit screenshots of
   `screens`, `settings` and `demo` are the release's mockups ([`mockups/`](./mockups/README.md)). Screenshots live in
@@ -228,6 +258,14 @@ Development only; the app never depends on it.
   expectation may also say `mode` (the permission bits, up to `0o777`, a link not followed) or `locked` (whether `uchg`
   is set); the runner's guard clears the locked flag of every file the case file locks before the folder modes are
   given back and the temporary folder goes.
+- **The `hotkeys` and `commands` cases**: `hotkeys.toml` proves the keys (a key that does nothing, a refused binding, an
+  unbound key, a reserved chord, the presets, `reset-keys`); `commands.toml` proves the user commands. A fixture script
+  of `commands.toml` is a `[[case.file]]` with `mode = 493` inside the case's `home`, given to `save-command` as
+  `{sandbox}/home/<id>/bin/<script>`; it writes only the last component of each path (`write-names.sh`,
+  `read-list.sh`), so no temporary path reaches a golden. The UI's replay plays only the `hotkeys` cases made of
+  `open`, `cursor`, `key` and `answer` steps; every other `hotkeys` case and every `commands` case is skipped as "a
+  step only the core's runner plays" (`save-command`, `run-command`, `bind`, `unbind`, `reset-keys` are core-only; the
+  flow on screen is `user-commands.spec.ts`).
 - **The `answer` step**: a step may answer the question the previous steps brought up: `do = "answer"`, `answer` (an
   `AnswerKey`'s kebab name, `confirm`, `cancel`, `replace`, ...; any other name is refused when the file is read),
   `for-all` (the "for all" check box) and `values` by field id. The runner types each value by the kind of the field
@@ -242,6 +280,33 @@ Development only; the app never depends on it.
   the case. In the UI the answer is played by the keyboard: each field found by its label, a text typed after its text
   was selected, a choice's option and a switch chosen with `Space`, then `Escape` for Cancel or `Enter` on the default
   answer's button; a refusal leaves the dialog with `aria-invalid` and the problem under each refused field.
+- **The key and setting steps**: `do = "key"` (`panel`, `key` as `KeyboardEvent.key` names it, `modifiers`) presses a
+  chord on a panel, made active first: the runner looks the chord up in the snapshot's keymap and calls what the UI
+  would (`move_cursor`, `open_entry`, `open_parent`, `activate_panel`, `toggle_select`, `select_by_mask`, `run_action`);
+  a command that is the UI's own calls nothing. The report line is `key left ⇧F6`, with ` unbound` when no binding has
+  the chord and ` ui-only` for a command the UI handles itself. `do = "setting"` (`key`, `value`) sets a setting as the
+  settings screen does (`update_setting`). The runner's before and after snapshots of the tree leave the app's data
+  folder out, so a setting a case writes is not a change of the tree. The UI does not replay a case holding a step only
+  the core's runner plays (`setting`, `bind`, `unbind`, `reset-keys`, `save-command` and `run-command`): its keymap or
+  its settings change under the replay's fixed snapshot, and `sandboxes.spec.ts` reports it skipped. `hotkeys.toml`
+  proves the presets by their keys.
+- **The key editor's steps**: `do = "bind"` (`chord` as `{ key = "F5", modifiers = [] }`, `command` a core command's id
+  such as `open` or an action's id such as `file-operations.make-folder`), `do = "unbind"` (`chord`) and
+  `do = "reset-keys"` (no field) call `edit_keymap` as the key editor does (context `panels`). A refusal is a line as
+  any step's (`refused key-taken`); after a bind that succeeded, a chord the module lists as reserved adds the line
+  `warning <the English of the warning>`. The changes land in the data folder, which the tree snapshots leave out, and
+  the UI does not replay these steps (core only). `hotkeys.toml` binds, frees and resets keys with them.
+- **The user command steps**: `do = "save-command"` (`name`, `program`, `args`, `folder`, `output`, `group`) saves a
+  user command through `Engine::edit_user_commands` (a second save of a name changes that command; a refusal is a line,
+  `refused invalid-fields program=...`) and `do = "run-command"` (`panel`, `name`) runs it through
+  `Engine::run_user_command`; it ends in the program question (the next `answer` step answers it) or, with none, in both
+  panels listed again, the `program-failed` and `module-shows` events written before them. `{sandbox}/` at the start of
+  `program` or a path `folder` stands for the sandbox's root; an argument written `{cursor-path}`, `{cursor-name}`,
+  `{selected-paths}`, `{selected-list-file}`, `{active-folder}`, `{other-folder}`, `{other-cursor-path}` or
+  `{asked:<prompt>}` is that placeholder, any other text a literal. The report writes the program question's body
+  (`program="..." args=<a> | <b> folder="..."`, the sandbox's root as `/sandbox`, a line break as `\n`). The UI does not
+  replay these steps (core only). `commands.toml` proves it with the fixture script `write-args.sh`, which writes each
+  argument and a `--` line to `args.txt` beside it and prints no path.
 - **The mask steps**: `do = "select-by-mask"` and `do = "unselect-by-mask"` (`panel`) ask for a mask. The runner calls
   `Engine::select_by_mask` (add or remove) and the UI presses `+` or `-`. The dialog's answer is an `answer` step that
   ends when its command returns (the selection is published before it does), a Cancel too; a refused answer keeps the
@@ -285,6 +350,10 @@ variable rewrites it, and the diff is reviewed before it is committed, like code
 | `fixtures/sandboxes/golden/` | `UPDATE_GOLDEN=1 npm run test:e2e:core`                                |
 | IPC bindings                 | `UPDATE_BINDINGS=1 cargo nextest run -p commander-app --test bindings` |
 | Screenshots                  | `npm run test:e2e:update --workspace app/ui`; look at every new image  |
+
+`fixtures/golden/menu-bar-classic.json` and `menu-bar-mac.json` are the menu bar of the release build's modules
+with each keymap preset (`crates/e2e/tests/menu.rs`), which also holds the one-keymap check: the keymap's chord, File's
+item, the button's command and the palette's line of one command agree, with a freed chord and a greyed entry action.
 
 Prettier and ESLint skip `*.generated.ts`, so the file stays exactly what ts-rs writes. CI runs the UI e2e with
 `--ignore-snapshots`: the runner's macOS draws text a few pixels differently from the Mac the baselines were taken on,

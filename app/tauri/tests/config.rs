@@ -33,12 +33,14 @@ mod support {
         text.split(quote).skip(1).step_by(2).map(str::to_owned).collect()
     }
 
-    /// The commands of `tauri::generate_handler!` in `src/lib.rs`: the `commands::<name>` paths.
+    /// The commands of `tauri::generate_handler!` in `src/lib.rs`: the last segment of each path
+    /// (`commands::<name>`, `menu::<name>`).
     pub(crate) fn handler() -> BTreeSet<String> {
         let list = between(&read("src/lib.rs"), "generate_handler![", "]").to_owned();
-        list.split("commands::")
-            .skip(1)
-            .map(|rest| rest.split([',', '\n']).next().unwrap_or_default().trim().to_owned())
+        list.split(',')
+            .map(str::trim)
+            .filter(|path| !path.is_empty())
+            .map(|path| path.rsplit("::").next().unwrap_or_default().to_owned())
             .collect()
     }
 
@@ -127,7 +129,7 @@ mod support {
     }
 
     /// Each `pub(crate) fn` of `rust` (its signature joined over lines until its parentheses close) with its
-    /// parameters but those whose type starts with `State<`, each turned into camelCase.
+    /// parameters but those Tauri injects (a type starting with `State<`, or `AppHandle`), each turned into camelCase.
     pub(crate) fn parameters_of(rust: &str) -> BTreeMap<String, BTreeSet<String>> {
         rust.split("pub(crate) fn ")
             .skip(1)
@@ -137,7 +139,7 @@ mod support {
                 let taken = top_level(&parameters)
                     .iter()
                     .filter_map(|parameter| parameter.split_once(':'))
-                    .filter(|(_, kind)| !kind.trim().starts_with("State<"))
+                    .filter(|(_, kind)| !kind.trim().starts_with("State<") && kind.trim() != "AppHandle")
                     .map(|(parameter, _)| camel_case(parameter.trim()))
                     .collect();
                 (name.trim().to_owned(), taken)
@@ -145,9 +147,13 @@ mod support {
             .collect()
     }
 
-    /// The parameters of every command in `src/commands.rs`, in camelCase.
+    /// The parameters of every command in `src/commands.rs` and of the handler's commands in `src/menu.rs`, in
+    /// camelCase.
     pub(crate) fn command_parameters() -> BTreeMap<String, BTreeSet<String>> {
-        parameters_of(&read("src/commands.rs"))
+        let handled = handler();
+        let mut parameters = parameters_of(&read("src/commands.rs"));
+        parameters.extend(parameters_of(&read("src/menu.rs")).into_iter().filter(|(name, _)| handled.contains(name)));
+        parameters
     }
 
     /// Each `call('<key>'` of `ts` with the keys of its `{ … }` (a `key: value` gives `key`, a shorthand gives
@@ -281,14 +287,16 @@ mod negative {
     }
 
     #[test]
-    fn a_state_parameter_is_never_an_argument() {
+    fn a_state_or_app_handle_parameter_is_never_an_argument() {
         let rust = parameters_of(
             "pub(crate) fn subscribe(forwarder: State<'_, EventForwarder>, channel: Channel<Event>) {}\n\
-             pub(crate) fn app_info(build: State<'_, BuildMode>) -> AppInfo {",
+             pub(crate) fn app_info(build: State<'_, BuildMode>) -> AppInfo {}\n\
+             pub(crate) fn set_menu(app: AppHandle, state: State<'_, MenuState>, menu: NativeMenuBar) {",
         );
 
         assert_eq!(rust["subscribe"], BTreeSet::from(["channel".to_owned()]));
         assert!(rust["app_info"].is_empty());
+        assert_eq!(rust["set_menu"], BTreeSet::from(["menu".to_owned()]));
     }
 
     #[test]
@@ -301,7 +309,7 @@ mod negative {
         ];
 
         assert_eq!(differences(&places), Vec::<String>::new());
-        assert_eq!(handler().len(), 19);
+        assert_eq!(handler().len(), 29);
     }
 
     #[test]
@@ -330,6 +338,7 @@ mod positive {
         assert_eq!(rust["answer_question"], names(&["answer", "forAll", "id", "values"]));
         assert_eq!(rust["subscribe"], names(&["channel"]));
         assert!(rust["app_info"].is_empty());
+        assert_eq!(rust["set_menu"], names(&["menu"]));
     }
 
     #[test]

@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { SettingView } from '../ipc/bindings.generated';
 import type { SettingRowModel, SettingsScreenModel, TextPart } from './models';
 
 import { calls, mockCore, refuse } from '../ipc/mock';
@@ -19,9 +20,12 @@ const loadedWith = (settings = settingsView): ReturnType<typeof createCoreStore>
 
 const screen = (
   settings = settingsView,
+  initialSection: null | string = null,
 ): { readonly model: () => SettingsScreenModel; readonly store: ReturnType<typeof createCoreStore> } => {
   const store = loadedWith(settings);
-  const { result } = renderHook(() => useSettingsModel({ close: vi.fn() }), { wrapper: coreWrapper(store) });
+  const { result } = renderHook(() => useSettingsModel({ close: vi.fn(), initialSection }), {
+    wrapper: coreWrapper(store),
+  });
 
   return {
     model: (): SettingsScreenModel => {
@@ -46,7 +50,7 @@ const ids = (model: SettingsScreenModel): readonly string[] => model.sections.ma
 describe('useSettingsModel', () => {
   describe('negative cases', () => {
     it('nothing until the settings are loaded', () => {
-      const { result } = renderHook(() => useSettingsModel({ close: vi.fn() }), {
+      const { result } = renderHook(() => useSettingsModel({ close: vi.fn(), initialSection: null }), {
         wrapper: coreWrapper(createCoreStore()),
       });
 
@@ -63,6 +67,23 @@ describe('useSettingsModel', () => {
       listed.push(keys(model()));
 
       expect(listed).toEqual([['core.ui.theme', 'core.ui.locale'], ['demo.flag']]);
+    });
+
+    it('a hidden structured setting draws no row', () => {
+      const structured: SettingView = {
+        description: { args: {}, key: 'core.keys.changes.description' },
+        key: 'core.keys.changes',
+        kind: { kind: 'structured', shape: 'key-changes' },
+        label: { args: {}, key: 'core.keys.changes.label' },
+        options: [],
+        problem: null,
+        section: 'general',
+        shown: false,
+        value: [],
+      };
+      const { model } = screen({ ...settingsView, settings: [...settingsView.settings, structured] });
+
+      expect(keys(model())).toEqual(['core.ui.theme', 'core.ui.locale']);
     });
 
     it('a read-only file disables every control', async () => {
@@ -441,6 +462,30 @@ describe('useSettingsModel', () => {
         title: 'The settings were saved by a newer version of the app',
       });
       expect(screen().model().notice).toBeNull();
+    });
+
+    it('a section with an editor gives it to its page', () => {
+      const { model } = screen({
+        ...settingsView,
+        sections: settingsView.sections.map((section) =>
+          section.id === 'module.demo' ? { ...section, editor: 'keys' } : section,
+        ),
+      });
+      const editors = [model().page?.editor];
+
+      act(() => {
+        model().sections[2]?.open();
+      });
+      editors.push(model().page?.editor);
+
+      expect(editors).toEqual([null, 'keys']);
+    });
+
+    it('the settings open at the asked section', () => {
+      const { model } = screen(settingsView, 'module.demo');
+
+      expect(model().page?.id).toBe('module.demo');
+      expect(model().sections.map((section) => section.current)).toEqual([false, false, true]);
     });
   });
 });

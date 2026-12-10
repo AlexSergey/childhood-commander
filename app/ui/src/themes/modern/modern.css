@@ -14,11 +14,12 @@
   grid-template-areas:
     'titlebar'
     'banner'
+    'buttons'
     'panels'
     'notice'
     'operation'
     'actions';
-  grid-template-rows: var(--size-titlebar) auto 1fr auto auto auto;
+  grid-template-rows: var(--size-titlebar) auto auto 1fr auto auto auto;
   height: 100vh;
 }
 

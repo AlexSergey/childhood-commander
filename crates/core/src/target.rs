@@ -3,6 +3,7 @@
 use crate::entry::EntryKind;
 use crate::ids::{EntryId, PanelId};
 use crate::location::Location;
+use crate::menu::Availability;
 use crate::module::Applies;
 use crate::size::ByteSize;
 
@@ -37,13 +38,15 @@ pub struct Target {
 }
 
 impl Target {
-    /// Whether an action with `applies` can run on this target.
+    /// Whether an action with `applies` can run on this target: `Availability::allows`'s rule.
     pub fn applies(&self, applies: Applies) -> bool {
-        match applies {
-            Applies::Anywhere => true,
-            Applies::Entry => self.cursor.is_some(),
-            Applies::Selection => self.cursor.is_some() || !self.selected.is_empty(),
-        }
+        Availability { cursor: self.cursor.is_some(), selection: !self.selected.is_empty() }.allows(applies)
+    }
+
+    /// What an action on the selection acts on: the selected entries, or the cursor's entry alone when nothing is
+    /// selected.
+    pub fn acted_on(&self) -> Vec<&EntryRef> {
+        if self.selected.is_empty() { self.cursor.iter().collect() } else { self.selected.iter().collect() }
     }
 }
 
@@ -82,6 +85,11 @@ mod tests {
         fn a_selection_action_does_not_apply_to_an_empty_folder() {
             assert!(!target(None, vec![]).applies(Applies::Selection));
         }
+
+        #[test]
+        fn nothing_is_acted_on_without_a_cursor_or_a_selection() {
+            assert_eq!(target(None, vec![]).acted_on(), Vec::<&EntryRef>::new());
+        }
     }
 
     mod positive {
@@ -95,6 +103,18 @@ mod tests {
         #[test]
         fn an_anywhere_action_applies_to_an_empty_folder() {
             assert!(target(None, vec![]).applies(Applies::Anywhere));
+        }
+
+        #[test]
+        fn the_cursor_alone_is_acted_on_when_nothing_is_selected() {
+            let target = target(Some(entry(1)), vec![]);
+            assert_eq!(target.acted_on(), [&entry(1)]);
+        }
+
+        #[test]
+        fn the_selection_is_acted_on_whatever_the_cursor() {
+            let target = target(Some(entry(1)), vec![entry(2), entry(3)]);
+            assert_eq!(target.acted_on(), [&entry(2), &entry(3)]);
         }
     }
 }

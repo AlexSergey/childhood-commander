@@ -6,12 +6,14 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-use commander_core::{Event, ListingState, PanelId, Snapshot};
+use commander_core::{Event, FunctionKeys, ListingState, PanelId, Snapshot};
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_module_demo::DemoModule;
 use commander_store::{DataFolder, FileSettingsStore};
 use commander_system::LocalFolderSource;
-use commander_testing::{FakeClock, FakeZones, RecordingOperations, startup_disk};
+use commander_testing::{
+    FakeClock, FakePrograms, FakeZones, FixedKeyboard, MemorySelectionList, RecordingOperations, startup_disk,
+};
 
 /// How long a wait for an event may take before the test fails: a guard, never a timing assumption.
 pub(crate) const GUARD: Duration = Duration::from_secs(10);
@@ -25,6 +27,9 @@ pub(crate) fn engine(home: &Path, data: &Path) -> Engine {
         clock: Arc::new(FakeClock::at(0)),
         operations: Arc::new(RecordingOperations::new()),
         settings: Arc::new(FileSettingsStore::new(DataFolder::open(data.to_path_buf()).expect("a data folder"))),
+        programs: Arc::new(FakePrograms::new()),
+        selection_list: Arc::new(MemorySelectionList::new()),
+        keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
     };
     let mut registry = Registry::new().expect("a registry");
     registry.register(Box::new(DemoModule::new().expect("the demo module"))).expect("the demo module registers");

@@ -8,22 +8,29 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use commander_core::{
-    ActionId, ActionView, AnswerKey, CancelToken, Clock, CommandError, CursorMove, Dictionary, EntryId, Event,
-    FieldAnswer, KeyBinding, Locale, Location, MaskMode, OperationId, Operations, PanelId, QuestionId, SettingUpdate,
-    SettingsSchema, SettingsStore, SettingsView, Snapshot, SourceError, ViewId, ZoneId, ZoneKey, Zones,
-    core_dictionary, shipped_locales,
+    ActionId, AnswerKey, CancelToken, Clock, CommandError, CursorMove, Dictionary, EntryId, Event, FieldAnswer,
+    KeyEditorView, KeyboardSettings, KeymapEdit, Locale, Location, MaskMode, MenuItem, OperationId, Operations,
+    PaletteEntry, PanelId, Programs, QuestionId, SelectionList, SettingUpdate, SettingValue, SettingsSchema,
+    SettingsStore, SettingsView, Snapshot, SourceError, Structured, UserCommandId, UserCommandsEdit, UserCommandsView,
+    ViewId, ZoneId, ZoneKey, Zones, core_dictionary, shipped_locales,
 };
 
 use crate::actions::start_action;
 use crate::bus::EventBus;
+use crate::buttons::{buttons_view, edit_buttons};
 use crate::dictionary::merged;
 use crate::error::EngineError;
 use crate::ids::IdCounter;
+use crate::keys::{self, Keys};
 use crate::listing::{Arrival, prepare_listing, spawn_listing, start_listing};
 use crate::masks::{apply_mask, ask_mask};
+use crate::menus::{availability, check_availability, context_menu_of, menu_bar_of};
 use crate::operations;
+use crate::palette;
 use crate::panels::{Panel, Panels};
+use crate::programs::{edit_user_commands, start_user_command, user_commands_view};
 use crate::questions::Asker;
+use crate::quit::{apply_quit, ask_quit};
 use crate::registry::Registry;
 use crate::settings::{self, SettingsState};
 use crate::state::{SharedState, State};
@@ -48,6 +55,12 @@ pub struct Ports {
     pub operations: Arc<dyn Operations>,
     /// The settings file.
     pub settings: Arc<dyn SettingsStore>,
+    /// The user's programs, behind the mode's reach.
+    pub programs: Arc<dyn Programs>,
+    /// The list file of `SelectedListFile`.
+    pub selection_list: Arc<dyn SelectionList>,
+    /// The system's keyboard preferences.
+    pub keyboard: Arc<dyn KeyboardSettings>,
 }
 
 impl fmt::Debug for Ports {
@@ -83,7 +96,11 @@ pub(crate) struct Inner {
 impl Inner {
     /// Sends the queued events in the order they were queued; when another thread is sending, it sends them.
     pub(crate) fn send_events(&self) {
-        let mut batch = self.state.lock_lenient().take_outbox();
+        let mut batch = {
+            let mut state = self.state.lock_lenient();
+            check_availability(&self.registry, &mut state);
+            state.take_outbox()
+        };
         while let Some(events) = batch {
             for event in &events {
                 self.bus.publish(event);
@@ -137,7 +154,10 @@ impl Engine {
         let (key, root) = (disk.key.clone(), disk.root.clone());
         let home = Location { zone: startup, path: config.home.clone() };
         let panels = Panels::new(Panel::loading(home.clone(), root.clone()), Panel::loading(home.clone(), root));
-        let mut state = State::new(zones, zone_ids, panels, config.home.clone(), loaded);
+        let keys = Keys { merged: keys::merged_keymap(&registry, &loaded) };
+        let function_keys = ports.keyboard.function_keys();
+        let mut state = State::new(zones, zone_ids, panels, config.home.clone(), loaded, keys, function_keys);
+        state.menus.at = availability(&state);
         let tokens: BTreeMap<PanelId, CancelToken> = PANELS.map(|panel| (panel, CancelToken::new())).into();
         state.listings.clone_from(&tokens);
 
@@ -170,36 +190,54 @@ impl Engine {
 
     /// The whole state the UI draws, with the locale and the theme in use.
     pub fn snapshot(&self) -> Result<Snapshot, CommandError> {
-        let (keymap, actions) = (self.inner.registry.keymap(), self.inner.registry.actions());
-        let state = self.inner.state.lock()?;
-        Ok(snapshot_of(&state, keymap, actions))
+        let mut state = self.inner.state.lock()?;
+        Ok(snapshot_of(&self.inner.registry, &mut state))
     }
 
     /// The UI's first call: takes the system's languages (`navigator.languages`), resolves the locale and returns
-    /// the snapshot. A later call replaces the languages and publishes `LocaleChanged` when the locale changes.
+    /// the snapshot. A later call replaces the languages and publishes `LocaleChanged` when the locale changes. When
+    /// F1–F12 control the Mac while the keymap binds one of them, the first call ever shows the keymap provider's
+    /// notice and sets its notice setting.
     pub fn hello(&self, system_languages: &[String]) -> Result<Snapshot, CommandError> {
-        let (keymap, actions) = (self.inner.registry.keymap(), self.inner.registry.actions());
         let mut state = self.inner.state.lock()?;
         if let Some(locale) = state.settings.set_languages(system_languages, &shipped_locales()) {
             state.queue(Event::LocaleChanged { locale });
         }
-        let snapshot = snapshot_of(&state, keymap, actions);
+        let snapshot = snapshot_of(&self.inner.registry, &mut state);
+        let notice = keys::function_keys_notice(&self.inner.registry, &mut state);
         drop(state);
+        if let Some(key) = notice {
+            // A failed save is ignored: the notice shows again at the next start.
+            let _ = settings::write(&self.inner, &key, SettingValue::Toggle(true));
+        }
         self.inner.send_events();
         Ok(snapshot)
+    }
+
+    /// The app became active: reads the function-key preference again; `FunctionKeysChanged` when it differs.
+    pub fn app_activated(&self) {
+        let function_keys = self.inner.ports.keyboard.function_keys();
+        let mut state = self.inner.state.lock_lenient();
+        if state.function_keys != function_keys {
+            state.function_keys = function_keys;
+            state.queue(Event::FunctionKeysChanged { function_keys });
+        }
+        drop(state);
+        self.inner.send_events();
     }
 
     /// The texts for `locale`: the core's and every module's, each key missing in the locale filled from English.
     /// `UnknownLocale` for a tag that does not parse or is not shipped.
     pub fn dictionary(&self, locale: &str) -> Result<Dictionary, CommandError> {
-        let unknown = || CommandError::UnknownLocale { locale: locale.to_owned() };
-        let parsed = Locale::parse(locale).map_err(|_| unknown())?;
-        let registry = &self.inner.registry;
-        if !registry.shipped().contains(&parsed) {
-            return Err(unknown());
-        }
-        let core = core_dictionary(&parsed).map_err(|_| CommandError::Internal)?;
-        merged(core, registry.translation(&parsed), registry.english()).map_err(|_| CommandError::Internal)
+        let parsed = Locale::parse(locale).map_err(|_| CommandError::UnknownLocale { locale: locale.to_owned() })?;
+        dictionary_of(&self.inner, &parsed)
+    }
+
+    /// The palette's lines for `query`, best first: every described command and every user command whose title the
+    /// query's letters match in order, titles in the current locale, ties broken by the recent runs, then menu order.
+    /// An empty query lists the recent runs first, then the rest in menu order.
+    pub fn find_commands(&self, query: &str) -> Result<Vec<PaletteEntry>, CommandError> {
+        palette::find_commands(&self.inner, query)
     }
 
     /// The settings page: every setting with its value, and what became of the file.
@@ -212,6 +250,32 @@ impl Engine {
     /// locale changed. A failed save keeps the old value and is `Internal`.
     pub fn update_setting(&self, update: SettingUpdate) -> Result<(), CommandError> {
         settings::update(&self.inner, update)
+    }
+
+    /// The key editor's page: `NotAProvider` without a keymap provider.
+    pub fn key_editor(&self) -> Result<KeyEditorView, CommandError> {
+        let state = self.inner.state.lock()?;
+        keys::key_editor_view(&self.inner.registry, &state)
+    }
+
+    /// Binds, unbinds or resets keys: `NotAProvider`; `SettingsReadOnly`; for a bind `UnknownAction` (an action no
+    /// module declares), `UnknownCommand` (a user command that is not defined) and `KeyTaken` (the chord runs another
+    /// command in the context, named by its title). A bind of a chord the command already has and an unbind of a free
+    /// chord write nothing; a write saves and sends `SettingChanged` and `KeymapChanged`. A stored changes value that
+    /// did not decode is never written over: every edit is refused with `Setting(problem)` until the value is fixed.
+    #[expect(clippy::needless_pass_by_value, reason = "the edit is the command's whole argument")]
+    pub fn edit_keymap(&self, edit: KeymapEdit) -> Result<(), CommandError> {
+        let (_, provision) = self.inner.registry.keymaps().ok_or(CommandError::NotAProvider)?;
+        settings::write_computed(&self.inner, provision.changes_setting.as_str(), |state| {
+            if let Some(problem) = state.settings.problem(provision.changes_setting.as_str()) {
+                return Err(CommandError::Setting(problem.clone()));
+            }
+            let Some(changes) = keys::edit(&self.inner.registry, state, &edit)? else {
+                return Ok(None);
+            };
+            let structured = Structured::of_key_changes(&changes).ok_or(CommandError::Internal)?;
+            Ok(Some(SettingValue::Structured(structured)))
+        })
     }
 
     /// Lists in `panel` a folder of `zone`: the other panel's folder (the one it shows, or the one it is going to)
@@ -297,6 +361,38 @@ impl Engine {
         start_action(&self.inner, action, panel)
     }
 
+    /// Runs the user command `command` on what `panel` shows; returns once the run has started. `UnknownCommand` for
+    /// an id the list does not hold (or without a provider), `CommandNotApplicable` when the cursor or the selection
+    /// it needs is missing, `ActionRunning` while an action or a program runs. Its asked texts and its first-run
+    /// confirmation come as questions; its failure as `ProgramFailed`; a shown output as a view.
+    pub fn run_user_command(&self, command: UserCommandId, panel: PanelId) -> Result<(), CommandError> {
+        start_user_command(&self.inner, command, panel)
+    }
+
+    /// The commands' page: the provider's commands and buttons as stored, `placeholder_views()` and what a button may
+    /// run. `NotAProvider` without a provider.
+    pub fn user_commands(&self) -> Result<UserCommandsView, CommandError> {
+        let state = self.inner.state.lock()?;
+        user_commands_view(&self.inner.registry, &state)
+    }
+
+    /// Changes the commands or the buttons through the settings, one write at a time: `NotAProvider` without a
+    /// provider; `SettingsReadOnly` for a read-only file; `UnknownCommand` for an id the list does not hold;
+    /// `InvalidFields` from `UserCommand::check` or `ButtonDraft::check` (nothing saved). A stored `commands.list`
+    /// (for a button edit, `commands.buttons`; for a removal also `hotkeys.changes` and `commands.buttons`) that did
+    /// not decode is never written over: the edit is refused `Setting(problem)` and nothing is saved. A new id is one
+    /// more than the highest stored (1 for the first). A removed command's key changes and buttons are dropped in the
+    /// same save. After a save: `SettingChanged`, then for a command the merged keymap again and `KeymapChanged` (its
+    /// menu holds the user menu anew), then `ButtonsChanged` when the bar differs.
+    pub fn edit_user_commands(&self, edit: UserCommandsEdit) -> Result<(), CommandError> {
+        match edit {
+            UserCommandsEdit::SaveButton { .. }
+            | UserCommandsEdit::RemoveButton { .. }
+            | UserCommandsEdit::MoveButton { .. } => edit_buttons(&self.inner, edit),
+            _ => edit_user_commands(&self.inner, edit),
+        }
+    }
+
     /// Closes a module view the UI shows and publishes `ViewClosed`; `UnknownView` for an id never shown or
     /// already closed.
     pub fn close_view(&self, view: ViewId) -> Result<(), CommandError> {
@@ -315,6 +411,22 @@ impl Engine {
     pub fn select_by_mask(&self, panel: PanelId, mode: MaskMode) -> Result<(), CommandError> {
         let mut state = self.inner.state.lock()?;
         ask_mask(&mut state, panel, mode)?;
+        drop(state);
+        self.inner.send_events();
+        Ok(())
+    }
+
+    /// The right-click menu of `entry` in `panel` (`None`: the panel's background). The cursor moves to the entry and
+    /// the panel becomes the active one, so a chosen item runs, as its key would, on what the menu was opened on; the
+    /// selection never changes. `UnknownEntry` for a stale entry.
+    pub fn context_menu(&self, panel: PanelId, entry: Option<EntryId>) -> Result<Vec<MenuItem>, CommandError> {
+        context_menu_of(&self.inner, panel, entry)
+    }
+
+    /// Asks whether to quit; returns once asked. Quit, through `answer_question`, publishes `QuitConfirmed`.
+    pub fn ask_quit(&self) -> Result<(), CommandError> {
+        let mut state = self.inner.state.lock()?;
+        ask_quit(&mut state)?;
         drop(state);
         self.inner.send_events();
         Ok(())
@@ -350,7 +462,7 @@ impl Engine {
                     operations::cancel_asker(&state, *id);
                 }
             }
-            Asker::Action(_) => {
+            Asker::Action(_) | Asker::Program(_) => {
                 if cancelled && let Some(action) = &state.action {
                     action.cancel();
                 }
@@ -358,6 +470,11 @@ impl Engine {
             Asker::Mask(ask) => {
                 if let Some(reply) = answered.reply() {
                     apply_mask(&mut state, ask, reply);
+                }
+            }
+            Asker::Quit => {
+                if let Some(reply) = answered.reply() {
+                    apply_quit(&mut state, reply);
                 }
             }
         }
@@ -420,18 +537,36 @@ impl Drop for Engine {
     }
 }
 
-fn snapshot_of(state: &State, keymap: Vec<KeyBinding>, actions: Vec<ActionView>) -> Snapshot {
+/// The merged dictionary of `locale`; `UnknownLocale` for one that is not shipped.
+pub(crate) fn dictionary_of(inner: &Inner, locale: &Locale) -> Result<Dictionary, CommandError> {
+    let registry = &inner.registry;
+    if !registry.shipped().contains(locale) {
+        return Err(CommandError::UnknownLocale { locale: String::from(locale.clone()) });
+    }
+    let core = core_dictionary(locale).map_err(|_| CommandError::Internal)?;
+    merged(core, registry.translation(locale), registry.english()).map_err(|_| CommandError::Internal)
+}
+
+/// The snapshot; the availability its bar is built with becomes the one last sent, so no older bar follows it.
+fn snapshot_of(registry: &Registry, state: &mut State) -> Snapshot {
+    state.menus.at = availability(state);
+    let buttons = buttons_view(registry, state);
+    state.menus.buttons = Some(buttons.clone());
+    let actions = registry.actions(&state.keys.merged.bindings);
     Snapshot {
         left: state.panel_view(PanelId::Left),
         right: state.panel_view(PanelId::Right),
         active: state.panels.active(),
         zones: state.zones.views(),
-        keymap,
+        keymap: state.keys.merged.bindings.clone(),
         actions,
         locale: state.settings.locale(&shipped_locales()),
         theme: state.settings.theme(),
         question: state.questions.view(),
         operation: state.operation.as_ref().map(operations::RunningOperation::view),
+        function_keys: state.function_keys,
+        menu: menu_bar_of(registry, state),
+        buttons,
     }
 }
 

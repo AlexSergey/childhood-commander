@@ -14,6 +14,7 @@ const names: readonly IconName[] = [
   'check',
   'chevron-down',
   'chevron-left',
+  'chevron-right',
   'close',
   'file',
   'folder',
@@ -121,6 +122,7 @@ describe('icons', () => {
             selected: false,
             size: '',
           }}
+          onMenu={vi.fn()}
           onOpen={vi.fn()}
           onPoint={vi.fn()}
           panelActive

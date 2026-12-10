@@ -29,9 +29,35 @@ describe('createCoreStore', () => {
 
       expect(listener).not.toHaveBeenCalled();
     });
+
+    it('an unsubscribed listener hears nothing', () => {
+      const store = createCoreStore();
+      const listener = vi.fn();
+
+      store.listen(listener)();
+      store.dispatch(events.menuActivated);
+
+      expect(listener).not.toHaveBeenCalled();
+    });
   });
 
   describe('positive cases', () => {
+    it('a menu-activated reaches the listeners and changes no state', () => {
+      const store = createCoreStore();
+      store.dispatch({ snapshot, type: 'snapshot-loaded' });
+      const before = store.getState();
+      const listener = vi.fn();
+      const changed = vi.fn();
+
+      store.listen(listener);
+      store.subscribe(changed);
+      store.dispatch(events.menuActivated);
+
+      expect(listener).toHaveBeenCalledExactlyOnceWith(events.menuActivated);
+      expect(changed).not.toHaveBeenCalled();
+      expect(store.getState()).toBe(before);
+    });
+
     it('tells the listeners about a change', () => {
       const store = createCoreStore();
       const listener = vi.fn();

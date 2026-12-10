@@ -1,8 +1,18 @@
 import type { EntryView, PanelId, PanelView, PathView, Space } from '../ipc/bindings.generated';
 import type { EntryModel, PanelModel, PathSegmentModel } from './models';
+import type { NativeMenuApi } from './use-native-menu';
 
 import { formatDateTime, formatSize, useI18n } from '../i18n';
-import { activatePanel, moveCursor, openAncestor, openEntry, openParent, showRows, toggleSelect } from '../ipc';
+import {
+  activatePanel,
+  contextMenu,
+  moveCursor,
+  openAncestor,
+  openEntry,
+  openParent,
+  showRows,
+  toggleSelect,
+} from '../ipc';
 import { useCore } from '../state/store';
 import { useSend } from './use-send';
 
@@ -38,7 +48,7 @@ const crumbsOf = (folder: PathView, zoneName: string): readonly Crumb[] => {
 };
 
 /** One panel as data and callbacks; `null` before the snapshot. */
-export const usePanel = (panel: PanelId): null | PanelModel => {
+export const usePanel = (panel: PanelId, popup: NativeMenuApi['popup']): null | PanelModel => {
   const snapshot = useCore((state) => state.snapshot);
   const { locale, t, tText } = useI18n();
   const send = useSend();
@@ -58,6 +68,11 @@ export const usePanel = (panel: PanelId): null | PanelModel => {
       send(() => activatePanel(panel));
     },
     active: snapshot.active === panel,
+    contextMenu: (entry, point): void => {
+      send(async () => {
+        popup(await contextMenu(panel, entry), point);
+      });
+    },
     cursorIndex: view.cursor?.index ?? null,
     empty: view.total === 0 || (view.total === 1 && rows.get(0)?.kind === 'parent'),
     failed: view.listing === 'failed',

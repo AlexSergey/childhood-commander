@@ -1,9 +1,10 @@
-import { Fragment, type ReactElement, useId } from 'react';
+import { Fragment, type ReactElement, useEffect, useId, useRef } from 'react';
 
 import type { ThemeKit } from '../../kit';
 import type {
   FieldModel,
   ItemModel,
+  PaletteModel,
   QuestionBodyModel,
   QuestionModel,
   SettingRowModel,
@@ -26,6 +27,170 @@ export const plainKit = {
             {action.name}
           </button>
         ))}
+      </div>
+    );
+  },
+  ButtonBar: ({ model }): ReactElement => {
+    return (
+      <div aria-label={model.label} role="toolbar">
+        {model.buttons.map((button) => (
+          <button
+            aria-disabled={button.enabled ? undefined : true}
+            key={button.id}
+            onClick={button.run}
+            title={button.title}
+            type="button"
+          >
+            {button.label}
+          </button>
+        ))}
+        {model.arranging ? <p>{model.arrangeHint}</p> : null}
+        <button onClick={model.arranging ? model.stopArranging : model.startArranging} type="button">
+          {model.arranging ? model.doneLabel : model.arrangeLabel}
+        </button>
+      </div>
+    );
+  },
+  CommandsEditor: ({ model }): ReactElement => {
+    const { t } = useI18n();
+    const { draft } = model;
+
+    return (
+      <div>
+        {model.problem === null ? null : <p role="alert">{model.problem}</p>}
+        {model.commands.length === 0 ? <p>{t('ui.commands.none')}</p> : null}
+        <ul>
+          {model.commands.map((command) => (
+            <li key={command.id}>
+              <span>{command.name}</span>
+              <span>{command.program}</span>
+              {command.group === null ? null : (
+                <span>{t('ui.commands.group.shown', { group: { kind: 'text', value: command.group } })}</span>
+              )}
+              <button onClick={command.edit} type="button">
+                {t('ui.commands.edit')}
+              </button>
+              <button disabled={command.moveUp === null} onClick={command.moveUp ?? undefined} type="button">
+                {t('ui.commands.up')}
+              </button>
+              <button disabled={command.moveDown === null} onClick={command.moveDown ?? undefined} type="button">
+                {t('ui.commands.down')}
+              </button>
+              <button onClick={command.remove} type="button">
+                {t('ui.commands.remove')}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <button onClick={model.create} type="button">
+          {t('ui.commands.new')}
+        </button>
+        {draft === null ? null : (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              draft.save();
+            }}
+          >
+            <label>
+              {t('ui.commands.name')}
+              <input
+                aria-invalid={draft.name.problem === null ? undefined : true}
+                onChange={(event) => {
+                  draft.name.change(event.target.value);
+                }}
+                value={draft.name.value}
+              />
+            </label>
+            {draft.name.problem === null ? null : <p>{draft.name.problem}</p>}
+            <label>
+              {t('ui.commands.program')}
+              <input
+                aria-invalid={draft.program.problem === null ? undefined : true}
+                onChange={(event) => {
+                  draft.program.change(event.target.value);
+                }}
+                value={draft.program.value}
+              />
+            </label>
+            {draft.program.problem === null ? null : <p>{draft.program.problem}</p>}
+            <p>{t('ui.commands.args-hint')}</p>
+            {draft.argsProblem === null ? null : <p role="alert">{draft.argsProblem}</p>}
+            <button onClick={draft.addText} type="button">
+              {t('ui.commands.add-text')}
+            </button>
+            <button type="submit">{t('ui.commands.save')}</button>
+            <button onClick={draft.cancel} type="button">
+              {t('ui.commands.cancel')}
+            </button>
+          </form>
+        )}
+        {model.buttons.map((button) => (
+          <form
+            key={button.id ?? 'new'}
+            onSubmit={(event) => {
+              event.preventDefault();
+              button.save();
+            }}
+          >
+            <label>
+              {t('ui.buttons.label')}
+              <input
+                onChange={(event) => {
+                  button.setLabel(event.target.value);
+                }}
+                value={button.label}
+              />
+            </label>
+            <label>
+              {t('ui.buttons.symbol')}
+              <select
+                onChange={(event) => {
+                  button.setSymbol(
+                    button.symbols.find((choice) => choice.symbol === event.target.value)?.symbol ?? null,
+                  );
+                }}
+                value={button.symbol ?? ''}
+              >
+                <option value="">{t('ui.buttons.symbol.none')}</option>
+                {button.symbols.map((choice) => (
+                  <option key={choice.symbol} value={choice.symbol}>
+                    {choice.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t('ui.buttons.runs')}
+              <select
+                onChange={(event) => {
+                  button.setRuns(event.target.value);
+                }}
+                value={button.runs}
+              >
+                {button.runnable.map((line) => (
+                  <option key={line.key} value={line.key}>
+                    {line.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {button.problems.runs === undefined ? null : <p role="alert">{button.problems.runs}</p>}
+            <button type="submit">{t('ui.commands.save')}</button>
+            <button disabled={button.id === null} onClick={button.remove} type="button">
+              {t('ui.commands.remove')}
+            </button>
+            <button disabled={button.id === null} onClick={button.up} type="button">
+              {t('ui.commands.up')}
+            </button>
+            <button disabled={button.id === null} onClick={button.down} type="button">
+              {t('ui.commands.down')}
+            </button>
+          </form>
+        ))}
+        <button onClick={model.newButton} type="button">
+          {t('ui.buttons.new')}
+        </button>
       </div>
     );
   },
@@ -53,7 +218,7 @@ export const plainKit = {
       </section>
     );
   },
-  EntryRow: ({ entry, onOpen, onPoint, position, setSize }): ReactElement => (
+  EntryRow: ({ entry, onMenu, onOpen, onPoint, position, setSize }): ReactElement => (
     // eslint-disable-next-line jsx-a11y-x/click-events-have-key-events -- the keys are the keymap's job
     <li
       aria-posinset={position}
@@ -61,6 +226,11 @@ export const plainKit = {
       aria-setsize={setSize}
       data-hidden={entry.hidden ? '' : undefined}
       onClick={onPoint}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onMenu({ x: event.clientX, y: event.clientY });
+      }}
       onDoubleClick={onOpen}
       role="option"
     >
@@ -71,6 +241,7 @@ export const plainKit = {
   Frame: ({
     actionBar,
     banner,
+    buttonBar,
     left,
     notice,
     operation,
@@ -87,6 +258,7 @@ export const plainKit = {
       <div data-testid="kit-plain">
         {banner === null ? null : <p role="note">{banner}</p>}
         <div hidden={covered}>{actionBar}</div>
+        <div hidden={covered}>{buttonBar}</div>
         <h1>{title}</h1>
         <button aria-pressed={settingsButton.pressed} onClick={settingsButton.press} type="button">
           {settingsButton.label}
@@ -98,6 +270,54 @@ export const plainKit = {
         <div hidden={covered}>{right}</div>
         {views}
         {question}
+      </div>
+    );
+  },
+  KeyEditor: ({ model }): ReactElement => {
+    const { t } = useI18n();
+
+    return (
+      <div>
+        {model.notice === null ? null : <p role="status">{model.notice}</p>}
+        <input
+          aria-label={t('ui.keys.search')}
+          onChange={(event) => {
+            model.search(event.target.value);
+          }}
+          type="search"
+          value={model.query}
+        />
+        <ul>
+          {model.rows.map((row) => (
+            <li key={row.id}>
+              <PlainMarked parts={row.title} />
+              <PlainMarked parts={row.description} />
+              {row.changed ? <span>{t('ui.keys.changed')}</span> : null}
+              {row.chords.length === 0 ? <span>{t('ui.keys.none')}</span> : null}
+              {row.chords.map((chord) => (
+                <span key={chord.label}>
+                  <kbd>{chord.label}</kbd>
+                  <button aria-label={chord.removeLabel} onClick={chord.remove} type="button" />
+                  {chord.warning === null ? null : <span>{chord.warning}</span>}
+                </span>
+              ))}
+              <button onClick={row.record} type="button">
+                {row.recording ? t('ui.keys.recording') : t('ui.keys.record')}
+              </button>
+              {row.problem === null ? null : <p role="alert">{row.problem}</p>}
+            </li>
+          ))}
+        </ul>
+        {model.dropped.length === 0 ? null : (
+          <ul>
+            {model.dropped.map((sentence) => (
+              <li key={sentence}>{sentence}</li>
+            ))}
+          </ul>
+        )}
+        <button onClick={model.reset} type="button">
+          {t('ui.keys.reset')}
+        </button>
       </div>
     );
   },
@@ -188,6 +408,7 @@ export const plainKit = {
       </plainKit.Dialog>
     );
   },
+  Palette: ({ model }): ReactElement => <PlainPalette model={model} />,
   Panel: ({ panel, zoneTabs }): ReactElement => {
     const { t } = useI18n();
 
@@ -195,7 +416,12 @@ export const plainKit = {
       // eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-noninteractive-element-interactions -- a click activates the panel; keys are the keymap's job
       <section
         aria-label={t(panel.id === 'left' ? 'ui.kit.panel-left' : 'ui.kit.panel-right')}
+        data-panel={panel.id}
         onClick={panel.activate}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          panel.contextMenu(null, { x: event.clientX, y: event.clientY });
+        }}
       >
         {zoneTabs}
         <p aria-label={t('ui.kit.path')}>
@@ -214,6 +440,9 @@ export const plainKit = {
               <plainKit.EntryRow
                 entry={entry}
                 key={entry.id}
+                onMenu={(point) => {
+                  panel.contextMenu(entry.id, point);
+                }}
                 onOpen={() => {
                   panel.open(entry.id);
                 }}
@@ -250,7 +479,7 @@ export const plainKit = {
     );
   },
   Question: ({ question }): ReactElement => <PlainQuestion question={question} />,
-  SettingsScreen: ({ model }): ReactElement => {
+  SettingsScreen: ({ editor, model }): ReactElement => {
     const { t } = useI18n();
     const { page, search } = model;
 
@@ -303,6 +532,7 @@ export const plainKit = {
             {page.rows.map((row) => (
               <PlainRow key={row.key} row={row} />
             ))}
+            {editor}
           </div>
         )}
       </section>
@@ -350,6 +580,19 @@ function PlainBody({ body }: { readonly body: QuestionBodyModel }): null | React
     }
     case 'form': {
       return null;
+    }
+    case 'program': {
+      return (
+        <>
+          <p>{t('ui.question.program')}</p>
+          <p>{body.program}</p>
+          <p>{t('ui.question.arguments')}</p>
+          <PlainNames more={null} names={body.args.map((arg) => arg.text)} />
+          <p>{t('ui.question.folder')}</p>
+          <p>{body.folder}</p>
+          <p>{body.note}</p>
+        </>
+      );
     }
     case 'protected': {
       return <PlainNames more={null} names={[body.item]} />;
@@ -475,6 +718,59 @@ function PlainNames({
       </ul>
       {more === null ? null : <p>{more}</p>}
     </>
+  );
+}
+
+function PlainPalette({ model }: { readonly model: PaletteModel }): ReactElement {
+  const listId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const active = model.lines.findIndex((line) => line.highlighted);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  return (
+    // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- the palette takes its own keys
+    <section
+      aria-label={model.placeholder}
+      onKeyDown={(event) => {
+        model.onKeyDown(event.nativeEvent);
+      }}
+      role="dialog"
+    >
+      <input
+        aria-activedescendant={active < 0 ? undefined : `${listId}-${active}`}
+        aria-controls={model.lines.length === 0 ? undefined : listId}
+        aria-expanded={model.lines.length > 0}
+        onChange={(event) => {
+          model.setQuery(event.target.value);
+        }}
+        placeholder={model.placeholder}
+        ref={inputRef}
+        role="combobox"
+        type="text"
+        value={model.query}
+      />
+      {model.lines.length === 0 ? null : (
+        <ul aria-label={model.placeholder} id={listId} role="listbox">
+          {model.lines.map((line, index) => (
+            // eslint-disable-next-line jsx-a11y-x/click-events-have-key-events -- the field has the keys
+            <li
+              aria-disabled={!line.enabled}
+              aria-selected={line.highlighted}
+              id={`${listId}-${index}`}
+              key={line.key}
+              onClick={line.choose}
+              role="option"
+            >
+              <PlainMarked parts={line.title} /> <span>{line.place.join(' › ')}</span> <kbd>{line.chord}</kbd>
+            </li>
+          ))}
+        </ul>
+      )}
+      {model.empty === null ? null : <p role="status">{model.empty}</p>}
+    </section>
   );
 }
 

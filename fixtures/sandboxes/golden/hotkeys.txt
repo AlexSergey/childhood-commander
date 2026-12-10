@@ -1,0 +1,159 @@
+feature hotkeys
+case 1 negative: in the Mac preset F7 does nothing
+  step 1 open left n1
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n1 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 2 setting hotkeys.preset mac
+    SettingChanged { key: "hotkeys.preset", value: Text("mac") }
+    keymap-changed bindings=29 actions=10
+  step 3 key left F7 unbound
+  tree unchanged
+case 2 negative: binding F5 to New folder is refused and F5 still asks to copy
+  step 1 open left n2
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n2 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 bind F5 file-operations.make-folder
+    refused key-taken
+  step 3 cursor left a.txt
+    panel-changed panel=Left folder=/home/n2 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 key left F5
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 5 answer cancel
+    question-closed id=1
+    operation-finished id=1 outcome=cancelled display=strip summary=core.outcome.copy.cancelled(count=0, failed=0) lines=[]
+  tree unchanged
+case 3 negative: F8 unbound then pressed trashes nothing
+  step 1 open left n3
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n3 total=2 rows=0..2 [.. .. keep.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 cursor left keep.txt
+    panel-changed panel=Left folder=/home/n3 total=2 rows=0..2 [.. .. keep.txt] cursor=keep.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 unbind F8
+    SettingChanged { key: "hotkeys.changes", value: Structured(Structured(Array [Object {"chord": Object {"key": String("F8"), "modifiers": Array []}, "command": Null, "context": String("panels")}])) }
+    keymap-changed bindings=41 actions=10
+  step 4 key left F8 unbound
+  tree unchanged
+  after home/n3/keep.txt text "keep": ok
+case 4 negative: a reserved chord is bound with its warning and changes nothing on disk
+  step 1 open left n4
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n4 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 2 bind ⌘Space file-operations.make-folder
+    SettingChanged { key: "hotkeys.changes", value: Structured(Structured(Array [Object {"chord": Object {"key": String("Space"), "modifiers": Array [String("command")]}, "command": Object {"action": String("file-operations.make-folder"), "kind": String("run-action")}, "context": String("panels")}])) }
+    keymap-changed bindings=43 actions=10
+    warning macOS uses ⌘Space itself; the app may never get it.
+  tree unchanged
+case 5 positive: F7 then a name makes a folder
+  step 1 open left p1
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p1 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 2 key left F7
+    operation-started id=1 kind=make-folder title=core.operation.title.make-folder(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/?
+    question-asked id=1 kind=form title=core.question.name.new-folder.title() fields=[name:text] answers=[confirm* cancel]
+  step 3 answer confirm name=Reports
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/?
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.make-folder.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p1 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p1 total=2 rows=0..2 [.. .. Reports] cursor=Reports@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p1
+    + home/p1/Reports
+  after home/p1/Reports folder: ok
+case 6 positive: shift F6 renames
+  step 1 open left p2
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p2 total=2 rows=0..2 [.. .. notes.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 cursor left notes.txt
+    panel-changed panel=Left folder=/home/p2 total=2 rows=0..2 [.. .. notes.txt] cursor=notes.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 key left ⇧F6
+    operation-started id=1 kind=rename title=core.operation.title.rename(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/?
+    question-asked id=1 kind=form title=core.question.name.rename.title() fields=[name:text] answers=[confirm* cancel]
+  step 4 answer confirm name=memo.txt
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/?
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.rename.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p2 total=2 rows=0..2 [.. .. notes.txt] cursor=notes.txt@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p2 total=2 rows=0..2 [.. .. memo.txt] cursor=memo.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p2
+    + home/p2/memo.txt
+    - home/p2/notes.txt
+  after home/p2/notes.txt absent: ok
+  after home/p2/memo.txt text "notes": ok
+case 7 positive: the Mac preset: shift command N makes a folder
+  step 1 open left p3
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p3 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 2 setting hotkeys.preset mac
+    SettingChanged { key: "hotkeys.preset", value: Text("mac") }
+    keymap-changed bindings=29 actions=10
+  step 3 key left ⇧⌘N
+    operation-started id=1 kind=make-folder title=core.operation.title.make-folder(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/?
+    question-asked id=1 kind=form title=core.question.name.new-folder.title() fields=[name:text] answers=[confirm* cancel]
+  step 4 answer confirm name=Reports
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/?
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.make-folder.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p3 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p3 total=2 rows=0..2 [.. .. Reports] cursor=Reports@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p3
+    + home/p3/Reports
+  after home/p3/Reports folder: ok
+case 8 positive: New folder bound to control command K makes a folder
+  step 1 open left p4
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p4 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 2 bind ⌃⌘K file-operations.make-folder
+    SettingChanged { key: "hotkeys.changes", value: Structured(Structured(Array [Object {"chord": Object {"key": String("k"), "modifiers": Array [String("control"), String("command")]}, "command": Object {"action": String("file-operations.make-folder"), "kind": String("run-action")}, "context": String("panels")}])) }
+    keymap-changed bindings=43 actions=10
+  step 3 key left ⌃⌘K
+    operation-started id=1 kind=make-folder title=core.operation.title.make-folder(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/?
+    question-asked id=1 kind=form title=core.question.name.new-folder.title() fields=[name:text] answers=[confirm* cancel]
+  step 4 answer confirm name=Reports
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/?
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.make-folder.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p4 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p4 total=2 rows=0..2 [.. .. Reports] cursor=Reports@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p4
+    + home/p4/Reports
+  after home/p4/Reports folder: ok
+case 9 positive: reset brings F7 back
+  step 1 open left p5
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p5 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 2 unbind F7
+    SettingChanged { key: "hotkeys.changes", value: Structured(Structured(Array [Object {"chord": Object {"key": String("F7"), "modifiers": Array []}, "command": Null, "context": String("panels")}])) }
+    keymap-changed bindings=41 actions=10
+  step 3 reset-keys
+    SettingChanged { key: "hotkeys.changes", value: Structured(Structured(Array [])) }
+    keymap-changed bindings=42 actions=10
+  step 4 key left F7
+    operation-started id=1 kind=make-folder title=core.operation.title.make-folder(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/?
+    question-asked id=1 kind=form title=core.question.name.new-folder.title() fields=[name:text] answers=[confirm* cancel]
+  step 5 answer confirm name=Reports
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/?
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.make-folder.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p5 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p5 total=2 rows=0..2 [.. .. Reports] cursor=Reports@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p5
+    + home/p5/Reports
+  after home/p5/Reports folder: ok

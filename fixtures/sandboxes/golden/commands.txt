@@ -1,0 +1,192 @@
+feature commands
+case 1 negative: a program that is not absolute is refused at save
+  step 1 save-command Write args
+    refused invalid-fields program=core.field.program.not-absolute()
+  tree unchanged
+  after home/n1/bin/write-args.sh text "#!/bin/sh\nfor a; do printf '%s\\n--\\n' \"$a\"; done > \"$(dirname \"$0\")/args.txt\"\n": ok
+case 2 negative: Cancel at the first run's question runs nothing
+  step 1 open left n2
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n2 total=3 rows=0..3 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 save-command Write args
+    SettingChanged { key: "commands.list", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("placeholder"), "placeholder": Object {"kind": String("cursor-name")}}], "folder": Object {"kind": String("active-folder")}, "group": Null, "id": Number(1), "name": String("Write args"), "output": String("hidden"), "program": String("/sandbox/home/n2/bin/write-args.sh")}])) }
+    keymap-changed bindings=42 actions=10
+  step 3 cursor left a.txt
+    panel-changed panel=Left folder=/home/n2 total=3 rows=0..3 [.. .. a.txt] cursor=a.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 run-command left Write args
+    question-asked id=1 kind=program title=core.question.program.title(name=Write args) program="/sandbox/home/n2/bin/write-args.sh" args=a.txt folder="/sandbox/home/n2" fields=[] answers=[confirm cancel*]
+  step 5 answer cancel
+    question-closed id=1
+  tree unchanged
+  after home/n2/bin/args.txt absent: ok
+case 3 negative: a program that is gone fails and writes nothing
+  step 1 open left n3
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n3 total=3 rows=0..3 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 save-command gone
+    SettingChanged { key: "commands.list", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("placeholder"), "placeholder": Object {"kind": String("cursor-name")}}], "folder": Object {"kind": String("active-folder")}, "group": Null, "id": Number(1), "name": String("gone"), "output": String("hidden"), "program": String("/sandbox/home/n3/bin/gone.sh")}])) }
+    keymap-changed bindings=42 actions=10
+  step 3 cursor left a.txt
+    panel-changed panel=Left folder=/home/n3 total=3 rows=0..3 [.. .. a.txt] cursor=a.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 run-command left gone
+    question-asked id=1 kind=program title=core.question.program.title(name=gone) program="/sandbox/home/n3/bin/gone.sh" args=a.txt folder="/sandbox/home/n3" fields=[] answers=[confirm cancel*]
+  step 5 answer confirm
+    question-closed id=1
+    SettingChanged { key: "commands.trusted", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("placeholder"), "placeholder": Object {"kind": String("cursor-name")}}], "folder": Object {"kind": String("active-folder")}, "program": String("/sandbox/home/n3/bin/gone.sh")}])) }
+    program-failed command=1 reason=core.operation.refused.missing(path=home/n3/bin/gone.sh)
+    panel-changed panel=Left folder=/home/n3 total=3 rows=0..3 [.. .. a.txt] cursor=a.txt@2 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n3 total=3 rows=0..3 [.. .. a.txt] cursor=a.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=10, selected=0)
+  tree unchanged
+  after home/n3/bin/args.txt absent: ok
+case 4 negative: a program outside home is refused by the sandbox
+  step 1 open left n4
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n4 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 save-command echo
+    SettingChanged { key: "commands.list", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("literal"), "text": String("hi")}], "folder": Object {"kind": String("active-folder")}, "group": Null, "id": Number(1), "name": String("echo"), "output": String("hidden"), "program": String("/bin/echo")}])) }
+    keymap-changed bindings=42 actions=10
+  step 3 run-command left echo
+    question-asked id=1 kind=program title=core.question.program.title(name=echo) program="/bin/echo" args=hi folder="/sandbox/home/n4" fields=[] answers=[confirm cancel*]
+  step 4 answer confirm
+    question-closed id=1
+    SettingChanged { key: "commands.trusted", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("literal"), "text": String("hi")}], "folder": Object {"kind": String("active-folder")}, "program": String("/bin/echo")}])) }
+    program-failed command=1 reason=core.operation.refused.outside-sandbox(path=/bin/echo)
+    panel-changed panel=Left folder=/home/n4 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n4 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=10, selected=0)
+  tree unchanged
+  after home/n4/a.txt text "a": ok
+case 5 positive: a name with spaces and quotes and a text with a line break each arrive as one argument
+  step 1 open left p1
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p1 total=3 rows=0..3 [.. .. a "b" c.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 save-command Write args
+    SettingChanged { key: "commands.list", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("placeholder"), "placeholder": Object {"kind": String("cursor-name")}}, Object {"kind": String("literal"), "text": String("line one\nline two")}], "folder": Object {"kind": String("active-folder")}, "group": Null, "id": Number(1), "name": String("Write args"), "output": String("hidden"), "program": String("/sandbox/home/p1/bin/write-args.sh")}])) }
+    keymap-changed bindings=42 actions=10
+  step 3 cursor left a "b" c.txt
+    panel-changed panel=Left folder=/home/p1 total=3 rows=0..3 [.. .. a "b" c.txt] cursor=a "b" c.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 run-command left Write args
+    question-asked id=1 kind=program title=core.question.program.title(name=Write args) program="/sandbox/home/p1/bin/write-args.sh" args=a "b" c.txt | line one\nline two folder="/sandbox/home/p1" fields=[] answers=[confirm cancel*]
+  step 5 answer confirm
+    question-closed id=1
+    SettingChanged { key: "commands.trusted", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("placeholder"), "placeholder": Object {"kind": String("cursor-name")}}, Object {"kind": String("literal"), "text": String("line one\nline two")}], "folder": Object {"kind": String("active-folder")}, "program": String("/sandbox/home/p1/bin/write-args.sh")}])) }
+    panel-changed panel=Left folder=/home/p1 total=3 rows=0..3 [.. .. a "b" c.txt] cursor=a "b" c.txt@2 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p1 total=3 rows=0..3 [.. .. a "b" c.txt] cursor=a "b" c.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=10, selected=0)
+  tree changed
+    ~ home/p1/bin
+    + home/p1/bin/args.txt
+  after home/p1/bin/args.txt text "a \"b\" c.txt\n--\nline one\nline two\n--\n": ok
+case 6 positive: the second run asks nothing
+  step 1 open left p2
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p2 total=3 rows=0..3 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 save-command Write args
+    SettingChanged { key: "commands.list", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("placeholder"), "placeholder": Object {"kind": String("cursor-name")}}], "folder": Object {"kind": String("active-folder")}, "group": Null, "id": Number(1), "name": String("Write args"), "output": String("hidden"), "program": String("/sandbox/home/p2/bin/write-args.sh")}])) }
+    keymap-changed bindings=42 actions=10
+  step 3 cursor left a.txt
+    panel-changed panel=Left folder=/home/p2 total=3 rows=0..3 [.. .. a.txt] cursor=a.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 run-command left Write args
+    question-asked id=1 kind=program title=core.question.program.title(name=Write args) program="/sandbox/home/p2/bin/write-args.sh" args=a.txt folder="/sandbox/home/p2" fields=[] answers=[confirm cancel*]
+  step 5 answer confirm
+    question-closed id=1
+    SettingChanged { key: "commands.trusted", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("placeholder"), "placeholder": Object {"kind": String("cursor-name")}}], "folder": Object {"kind": String("active-folder")}, "program": String("/sandbox/home/p2/bin/write-args.sh")}])) }
+    panel-changed panel=Left folder=/home/p2 total=3 rows=0..3 [.. .. a.txt] cursor=a.txt@2 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p2 total=3 rows=0..3 [.. .. a.txt] cursor=a.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=10, selected=0)
+  step 6 cursor left a.txt
+    panel-changed panel=Left folder=/home/p2 total=3 rows=0..3 [.. .. a.txt] cursor=a.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 7 run-command left Write args
+    panel-changed panel=Left folder=/home/p2 total=3 rows=0..3 [.. .. a.txt] cursor=a.txt@2 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p2 total=3 rows=0..3 [.. .. a.txt] cursor=a.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=10, selected=0)
+  tree changed
+    ~ home/p2/bin
+    + home/p2/bin/args.txt
+  after home/p2/bin/args.txt text "a.txt\n--\n": ok
+case 7 positive: a changed argument asks again
+  step 1 open left p3
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p3 total=3 rows=0..3 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 save-command args
+    SettingChanged { key: "commands.list", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("placeholder"), "placeholder": Object {"kind": String("cursor-name")}}], "folder": Object {"kind": String("active-folder")}, "group": Null, "id": Number(1), "name": String("args"), "output": String("hidden"), "program": String("/sandbox/home/p3/bin/write-args.sh")}])) }
+    keymap-changed bindings=42 actions=10
+  step 3 cursor left a.txt
+    panel-changed panel=Left folder=/home/p3 total=3 rows=0..3 [.. .. a.txt] cursor=a.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 run-command left args
+    question-asked id=1 kind=program title=core.question.program.title(name=args) program="/sandbox/home/p3/bin/write-args.sh" args=a.txt folder="/sandbox/home/p3" fields=[] answers=[confirm cancel*]
+  step 5 answer confirm
+    question-closed id=1
+    SettingChanged { key: "commands.trusted", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("placeholder"), "placeholder": Object {"kind": String("cursor-name")}}], "folder": Object {"kind": String("active-folder")}, "program": String("/sandbox/home/p3/bin/write-args.sh")}])) }
+    panel-changed panel=Left folder=/home/p3 total=3 rows=0..3 [.. .. a.txt] cursor=a.txt@2 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p3 total=3 rows=0..3 [.. .. a.txt] cursor=a.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=10, selected=0)
+  step 6 save-command args
+    SettingChanged { key: "commands.list", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("literal"), "text": String("x")}, Object {"kind": String("placeholder"), "placeholder": Object {"kind": String("cursor-name")}}], "folder": Object {"kind": String("active-folder")}, "group": Null, "id": Number(1), "name": String("args"), "output": String("hidden"), "program": String("/sandbox/home/p3/bin/write-args.sh")}])) }
+    keymap-changed bindings=42 actions=10
+  step 7 run-command left args
+    question-asked id=2 kind=program title=core.question.program.title(name=args) program="/sandbox/home/p3/bin/write-args.sh" args=x | a.txt folder="/sandbox/home/p3" fields=[] answers=[confirm cancel*]
+  step 8 answer confirm
+    question-closed id=2
+    SettingChanged { key: "commands.trusted", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("placeholder"), "placeholder": Object {"kind": String("cursor-name")}}], "folder": Object {"kind": String("active-folder")}, "program": String("/sandbox/home/p3/bin/write-args.sh")}, Object {"args": Array [Object {"kind": String("literal"), "text": String("x")}, Object {"kind": String("placeholder"), "placeholder": Object {"kind": String("cursor-name")}}], "folder": Object {"kind": String("active-folder")}, "program": String("/sandbox/home/p3/bin/write-args.sh")}])) }
+    panel-changed panel=Left folder=/home/p3 total=3 rows=0..3 [.. .. a.txt] cursor=a.txt@2 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p3 total=3 rows=0..3 [.. .. a.txt] cursor=a.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=10, selected=0)
+  tree changed
+    ~ home/p3/bin
+    + home/p3/bin/args.txt
+  after home/p3/bin/args.txt text "x\n--\na.txt\n--\n": ok
+case 8 positive: selected paths give one argument each
+  step 1 open left p4
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p4 total=5 rows=0..5 [.. .. c.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=4, selected=0)
+  step 2 save-command names
+    SettingChanged { key: "commands.list", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("placeholder"), "placeholder": Object {"kind": String("selected-paths")}}], "folder": Object {"kind": String("active-folder")}, "group": Null, "id": Number(1), "name": String("names"), "output": String("hidden"), "program": String("/sandbox/home/p4/bin/write-names.sh")}])) }
+    keymap-changed bindings=42 actions=10
+  step 3 select left a.txt, c.txt
+    panel-changed panel=Left folder=/home/p4 total=5 rows=0..5 [.. .. c.txt] cursor=..@0 selected=1 listing=Ready status=core.panel.summary(count=4, selected=1)
+    panel-changed panel=Left folder=/home/p4 total=5 rows=0..5 [.. .. c.txt] cursor=..@0 selected=2 listing=Ready status=core.panel.summary(count=4, selected=2)
+  step 4 run-command left names
+    question-asked id=1 kind=program title=core.question.program.title(name=names) program="/sandbox/home/p4/bin/write-names.sh" args=/sandbox/home/p4/a.txt | /sandbox/home/p4/c.txt folder="/sandbox/home/p4" fields=[] answers=[confirm cancel*]
+  step 5 answer confirm
+    question-closed id=1
+    SettingChanged { key: "commands.trusted", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("placeholder"), "placeholder": Object {"kind": String("selected-paths")}}], "folder": Object {"kind": String("active-folder")}, "program": String("/sandbox/home/p4/bin/write-names.sh")}])) }
+    panel-changed panel=Left folder=/home/p4 total=5 rows=0..5 [.. .. c.txt] cursor=..@0 selected=2 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p4 total=5 rows=0..5 [.. .. c.txt] cursor=..@0 selected=2 listing=Ready status=core.panel.summary(count=4, selected=2)
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=10, selected=0)
+  tree changed
+    ~ home/p4/bin
+    + home/p4/bin/args.txt
+  after home/p4/bin/args.txt text "a.txt\n--\nc.txt\n--\n": ok
+case 9 positive: the selection list file lists the selected paths
+  step 1 open left p5
+    panel-changed panel=Left folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p5 total=5 rows=0..5 [.. .. c.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=4, selected=0)
+  step 2 save-command list
+    SettingChanged { key: "commands.list", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("placeholder"), "placeholder": Object {"kind": String("selected-list-file")}}], "folder": Object {"kind": String("active-folder")}, "group": Null, "id": Number(1), "name": String("list"), "output": String("hidden"), "program": String("/sandbox/home/p5/bin/read-list.sh")}])) }
+    keymap-changed bindings=42 actions=10
+  step 3 select left a.txt, b.txt
+    panel-changed panel=Left folder=/home/p5 total=5 rows=0..5 [.. .. c.txt] cursor=..@0 selected=1 listing=Ready status=core.panel.summary(count=4, selected=1)
+    panel-changed panel=Left folder=/home/p5 total=5 rows=0..5 [.. .. c.txt] cursor=..@0 selected=2 listing=Ready status=core.panel.summary(count=4, selected=2)
+  step 4 run-command left list
+    question-asked id=1 kind=program title=core.question.program.title(name=list) program="/sandbox/home/p5/bin/read-list.sh" args=/sandbox/.commander-data/selection.txt folder="/sandbox/home/p5" fields=[] answers=[confirm cancel*]
+  step 5 answer confirm
+    question-closed id=1
+    SettingChanged { key: "commands.trusted", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("placeholder"), "placeholder": Object {"kind": String("selected-list-file")}}], "folder": Object {"kind": String("active-folder")}, "program": String("/sandbox/home/p5/bin/read-list.sh")}])) }
+    panel-changed panel=Left folder=/home/p5 total=5 rows=0..5 [.. .. c.txt] cursor=..@0 selected=2 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p5 total=5 rows=0..5 [.. .. c.txt] cursor=..@0 selected=2 listing=Ready status=core.panel.summary(count=4, selected=2)
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=11 rows=0..11 [.. .. p5] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=10, selected=0)
+  tree changed
+    ~ home/p5/bin
+    + home/p5/bin/args.txt
+  after home/p5/bin/args.txt text "a.txt\nb.txt\n": ok

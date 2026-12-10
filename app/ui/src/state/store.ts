@@ -1,20 +1,38 @@
 import { createContext, use, useSyncExternalStore } from 'react';
 
+import type { Event } from '../ipc/bindings.generated';
+
 import { type CoreState, initialState } from './core-state';
 import { type Action, reduce } from './reduce';
+
+/** An event that asks the UI to act and changes no state: handed to its hook, not stored. */
+export type CoreSignal = Extract<Event, { type: 'menu-activated' }>;
 
 export type CoreStore = {
   readonly dispatch: (action: Action) => void;
   readonly getState: () => CoreState;
+  /** Hands each signal event to `listener` as it is dispatched; signals change no state. */
+  readonly listen: (listener: (signal: CoreSignal) => void) => () => void;
   readonly subscribe: (listener: () => void) => () => void;
 };
+
+const isSignal = (action: Action): action is CoreSignal => action.type === 'menu-activated';
 
 export const createCoreStore = (): CoreStore => {
   let state = initialState;
   const listeners = new Set<() => void>();
+  const signalListeners = new Set<(signal: CoreSignal) => void>();
 
   return {
     dispatch: (action): void => {
+      if (isSignal(action)) {
+        signalListeners.forEach((listener) => {
+          listener(action);
+        });
+
+        return;
+      }
+
       const next = reduce(state, action);
 
       if (next === state) {
@@ -27,6 +45,13 @@ export const createCoreStore = (): CoreStore => {
       });
     },
     getState: () => state,
+    listen: (listener) => {
+      signalListeners.add(listener);
+
+      return () => {
+        signalListeners.delete(listener);
+      };
+    },
     subscribe: (listener) => {
       listeners.add(listener);
 

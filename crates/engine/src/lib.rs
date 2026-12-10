@@ -5,16 +5,22 @@
 
 mod actions;
 mod bus;
+mod buttons;
 mod dictionary;
 mod engine;
 mod error;
 mod ids;
+mod keys;
 mod listing;
 mod locale;
 mod masks;
+mod menus;
 mod operations;
+mod palette;
 mod panels;
+mod programs;
 mod questions;
+mod quit;
 mod registry;
 mod settings;
 mod state;

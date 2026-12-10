@@ -4,17 +4,24 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use commander_core::{CancelToken, CommandError, Event, Location, PanelId, PanelView, Space, ViewId};
+use commander_core::{
+    CancelToken, CommandError, Event, FunctionKeys, KeyCommand, Location, PanelId, PanelView, Space, ViewId,
+};
 
 use crate::ids::IdCounter;
+use crate::keys::Keys;
+use crate::menus::Menus;
 use crate::operations::RunningOperation;
 use crate::panels::Panels;
 use crate::questions::QuestionQueue;
 use crate::settings::SettingsState;
 use crate::zones::ZoneTable;
 
-/// The zones, the panels, the home folder, the settings, the session ids, the running listings, action and operation,
-/// the open views, the questions and the events not yet sent.
+/// How many commands the palette remembers.
+pub(crate) const RECENT_RUNS: usize = 20;
+
+/// The zones, the panels, the home folder, the settings, the keymap, the function-key preference, the session ids, the
+/// running listings, action and operation, the open views, the questions and the events not yet sent.
 #[derive(Debug)]
 pub(crate) struct State {
     pub(crate) zones: ZoneTable,
@@ -24,6 +31,12 @@ pub(crate) struct State {
     /// The user's home folder, on the startup disk.
     home: PathBuf,
     pub(crate) settings: SettingsState,
+    /// The keymap in use.
+    pub(crate) keys: Keys,
+    /// The system's function-key preference, as last read.
+    pub(crate) function_keys: FunctionKeys,
+    /// What the menu bar was last sent with.
+    pub(crate) menus: Menus,
     /// The cancel token of each panel's running listing.
     pub(crate) listings: BTreeMap<PanelId, CancelToken>,
     /// The cancel token of the running action, if one runs.
@@ -39,19 +52,25 @@ pub(crate) struct State {
     pub(crate) question_ids: IdCounter,
     /// Set by `shutdown`: no new work starts.
     pub(crate) shut_down: bool,
+    /// The commands run through `run_action` and `run_user_command`, newest first, at most `RECENT_RUNS`; in memory
+    /// only (read by the palette, plan 05).
+    pub(crate) recent: Vec<KeyCommand>,
     /// Events in the order the state changed; sent outside the lock by one sender at a time.
     outbox: Vec<Event>,
     sending: bool,
 }
 
 impl State {
-    /// A state with the given zones, panels, home folder and settings, nothing running.
+    /// A state with the given zones, panels, home folder, settings, keymap and function-key preference, nothing
+    /// running.
     pub(crate) fn new(
         zones: ZoneTable,
         zone_ids: IdCounter,
         panels: Panels,
         home: PathBuf,
         settings: SettingsState,
+        keys: Keys,
+        function_keys: FunctionKeys,
     ) -> Self {
         Self {
             zones,
@@ -60,6 +79,9 @@ impl State {
             panels,
             home,
             settings,
+            keys,
+            function_keys,
+            menus: Menus::default(),
             listings: BTreeMap::new(),
             action: None,
             view_ids: IdCounter::new(),
@@ -69,6 +91,7 @@ impl State {
             questions: QuestionQueue::default(),
             question_ids: IdCounter::new(),
             shut_down: false,
+            recent: Vec::new(),
             outbox: Vec::new(),
             sending: false,
         }
@@ -93,6 +116,13 @@ impl State {
     pub(crate) fn queue_panel(&mut self, panel: PanelId) {
         let view = self.panel_view(panel);
         self.queue(Event::PanelChanged { panel, view });
+    }
+
+    /// Puts `command` first, dropping an equal one further down and the oldest past `RECENT_RUNS`.
+    pub(crate) fn remember_run(&mut self, command: KeyCommand) {
+        self.recent.retain(|recent| *recent != command);
+        self.recent.insert(0, command);
+        self.recent.truncate(RECENT_RUNS);
     }
 
     /// Queues `event`; it is sent after the lock is released, in the order of queueing.
@@ -141,7 +171,7 @@ impl SharedState {
 mod tests {
     use super::*;
     use crate::panels::Panel;
-    use commander_core::{Location, ZoneId};
+    use commander_core::{KeyCommand, Location, ZoneId};
 
     fn shared() -> SharedState {
         let loading = || Panel::loading(Location { zone: ZoneId::new(1), path: "/".into() }, "/".into());
@@ -153,7 +183,13 @@ mod tests {
             Panels::new(loading(), loading()),
             "/Users/me".into(),
             settings,
+            Keys::default(),
+            FunctionKeys::Standard,
         ))
+    }
+
+    fn user_command(id: u32) -> KeyCommand {
+        KeyCommand::RunUserCommand { command: commander_core::UserCommandId::new(id) }
     }
 
     fn event() -> Event {
@@ -178,6 +214,18 @@ mod tests {
         }
 
         #[test]
+        fn the_recent_list_keeps_twenty() {
+            let state = shared();
+            let mut held = state.lock_lenient();
+            for id in 0..=u32::try_from(RECENT_RUNS).unwrap() {
+                held.remember_run(user_command(id));
+            }
+            assert_eq!(held.recent.len(), RECENT_RUNS);
+            assert_eq!(held.recent.first(), Some(&user_command(20)));
+            assert_eq!(held.recent.last(), Some(&user_command(1)));
+        }
+
+        #[test]
         fn a_second_sender_leaves_the_events_to_the_first() {
             let state = shared();
             let mut held = state.lock_lenient();
@@ -193,6 +241,16 @@ mod tests {
 
     mod positive {
         use super::*;
+
+        #[test]
+        fn a_command_run_again_moves_first() {
+            let state = shared();
+            let mut held = state.lock_lenient();
+            for id in [1, 2, 3, 2] {
+                held.remember_run(user_command(id));
+            }
+            assert_eq!(held.recent, [user_command(2), user_command(3), user_command(1)]);
+        }
 
         #[test]
         fn queued_events_come_out_in_order() {

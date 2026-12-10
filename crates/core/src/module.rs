@@ -10,14 +10,17 @@ use crate::clock::Clock;
 use crate::form::Reply;
 use crate::ids::{ActionId, ModuleId};
 use crate::keymap::KeyChord;
+use crate::keymaps::Keymaps;
 use crate::locale::Locale;
+use crate::menu::{ContextPlace, MenuPlace};
 use crate::question::Question;
 use crate::questions::{Questions, Unanswered};
-use crate::settings::{ModuleSettings, SettingDescriptor, SettingSection};
+use crate::settings::{ModuleSettings, SettingDescriptor, SettingKind, SettingSection, Shape};
 use crate::source::{FolderSource, SourceError};
 use crate::target::Target;
 use crate::text::{Text, TextKey};
 use crate::texts::{MODULE_FAILED, core_text};
+use crate::user_command::UserCommands;
 use crate::view::Outcomes;
 
 /// A feature the engine drives.
@@ -57,6 +60,10 @@ pub struct ActionDescriptor {
     pub applies: Applies,
     /// The keys bound to the action until the user rebinds them, in order; the action bar shows the first.
     pub default_keys: Vec<KeyChord>,
+    /// Its place in the menu bar; `None` keeps it out of the bar (the palette still lists it).
+    pub menu: Option<MenuPlace>,
+    /// The right-click menus it is in.
+    pub context: Vec<ContextPlace>,
 }
 
 impl ActionDescriptor {
@@ -142,6 +149,13 @@ pub enum DescriptorError {
         /// The offending key.
         key: String,
     },
+    /// A provision names a setting that is not the module's own of the right kind, or a preset id that is not an
+    /// option of the preset setting.
+    #[error("`{key}` does not fit the module's provision")]
+    Provision {
+        /// The offending key or id.
+        key: String,
+    },
 }
 
 /// What a module declares about itself.
@@ -152,6 +166,8 @@ pub struct ModuleDescriptor {
     settings: Vec<SettingDescriptor>,
     texts: Vec<TextKey>,
     locales: Locales,
+    keymaps: Option<Keymaps>,
+    user_commands: Option<UserCommands>,
 }
 
 impl ModuleDescriptor {
@@ -198,7 +214,7 @@ impl ModuleDescriptor {
             }
             parsed.push(key);
         }
-        let descriptor = Self { id, actions, settings, texts: parsed, locales };
+        let descriptor = Self { id, actions, settings, texts: parsed, locales, keymaps: None, user_commands: None };
         let mut seen = Vec::new();
         for key in descriptor.required_keys() {
             if seen.contains(&key) {
@@ -207,6 +223,87 @@ impl ModuleDescriptor {
             seen.push(key);
         }
         Ok(descriptor)
+    }
+
+    /// Declares that the module owns the keymap. Refused `Provision { key }` when: `presets` is empty; a preset has
+    /// two keymaps of one context; the preset setting is not one of the module's settings, not a shown `Choice`, or
+    /// its options are not exactly the presets' ids in order; the changes setting is not the module's hidden
+    /// `Structured { shape: KeyChanges }`; the notice setting is not the module's hidden `Toggle`.
+    pub fn with_keymaps(mut self, keymaps: Keymaps) -> Result<Self, DescriptorError> {
+        let refused = |key: &str| DescriptorError::Provision { key: key.to_owned() };
+        let own = |key: &crate::settings::SettingKey| self.settings.iter().find(|setting| setting.key() == key);
+        let preset_key = keymaps.preset_setting.as_str();
+        let ids: Vec<&str> = keymaps.presets.iter().map(|preset| preset.id).collect();
+        let options_fit = own(&keymaps.preset_setting).is_some_and(|setting| {
+            setting.shown()
+                && matches!(setting.kind(), SettingKind::Choice { options } if options.iter().map(String::as_str).eq(ids.iter().copied()))
+        });
+        if keymaps.presets.is_empty() || !options_fit {
+            return Err(refused(preset_key));
+        }
+        for preset in &keymaps.presets {
+            let twice = preset
+                .keymaps
+                .iter()
+                .enumerate()
+                .any(|(at, keymap)| preset.keymaps[..at].iter().any(|earlier| earlier.context == keymap.context));
+            if twice {
+                return Err(refused(preset.id));
+            }
+        }
+        let changes_key = keymaps.changes_setting.as_str();
+        let changes_fit = own(&keymaps.changes_setting).is_some_and(|setting| {
+            !setting.shown() && matches!(setting.kind(), SettingKind::Structured { shape: Shape::KeyChanges })
+        });
+        if !changes_fit {
+            return Err(refused(changes_key));
+        }
+        let notice_key = keymaps.notice_setting.as_str();
+        let notice_fit = own(&keymaps.notice_setting)
+            .is_some_and(|setting| !setting.shown() && matches!(setting.kind(), SettingKind::Toggle));
+        if !notice_fit {
+            return Err(refused(notice_key));
+        }
+        self.keymaps = Some(keymaps);
+        Ok(self)
+    }
+
+    /// Declares that the module owns the user commands. Refused `Provision { key }` (the failing key) when a setting it
+    /// names is not the module's own, `list_setting`, `buttons_setting` or `trusted_setting` is not a hidden
+    /// `Structured` of `Shape::UserCommands`, `Buttons`, `Trusted`, or `button_bar_setting` is not a shown `Toggle`.
+    pub fn with_user_commands(mut self, commands: UserCommands) -> Result<Self, DescriptorError> {
+        let own = |key: &crate::settings::SettingKey| self.settings.iter().find(|setting| setting.key() == key);
+        let structured = |key: &crate::settings::SettingKey, shape: Shape| {
+            own(key).is_some_and(|setting| {
+                !setting.shown()
+                    && matches!(setting.kind(), SettingKind::Structured { shape: found } if *found == shape)
+            })
+        };
+        let fits = [
+            (&commands.list_setting, structured(&commands.list_setting, Shape::UserCommands)),
+            (&commands.buttons_setting, structured(&commands.buttons_setting, Shape::Buttons)),
+            (&commands.trusted_setting, structured(&commands.trusted_setting, Shape::Trusted)),
+            (
+                &commands.button_bar_setting,
+                own(&commands.button_bar_setting)
+                    .is_some_and(|setting| setting.shown() && matches!(setting.kind(), SettingKind::Toggle)),
+            ),
+        ];
+        if let Some((key, _)) = fits.iter().find(|(_, fit)| !fit) {
+            return Err(DescriptorError::Provision { key: key.as_str().to_owned() });
+        }
+        self.user_commands = Some(commands);
+        Ok(self)
+    }
+
+    /// The user commands the module owns, when it does.
+    pub fn user_commands(&self) -> Option<&UserCommands> {
+        self.user_commands.as_ref()
+    }
+
+    /// The keymap the module owns, when it does.
+    pub fn keymaps(&self) -> Option<&Keymaps> {
+        self.keymaps.as_ref()
     }
 
     /// The module's id.
@@ -318,8 +415,9 @@ mod tests {
     use crate::clock::Clock;
     use crate::entry::EntryKind;
     use crate::ids::{EntryId, PanelId, ZoneId};
+    use crate::keymaps::{KeyContext, Keymap, Keymaps, Preset};
     use crate::location::Location;
-    use crate::settings::{CoreSection, SettingKey, SettingKind, SettingValue};
+    use crate::settings::{CoreSection, SettingKey, SettingKind, SettingValue, Structured};
     use crate::size::Timestamp;
     use crate::target::EntryRef;
     use crate::view::{ModuleView, Outcome, ViewBody};
@@ -329,7 +427,13 @@ mod tests {
     }
 
     fn action(id: &str, applies: Applies) -> ActionDescriptor {
-        ActionDescriptor { id: ActionId::parse(id).unwrap(), applies, default_keys: Vec::new() }
+        ActionDescriptor {
+            id: ActionId::parse(id).unwrap(),
+            applies,
+            default_keys: Vec::new(),
+            menu: None,
+            context: Vec::new(),
+        }
     }
 
     fn toggle(key: &str) -> SettingDescriptor {
@@ -367,8 +471,167 @@ mod tests {
         ModuleDescriptor::new(module_id("demo"), actions, settings, texts, Locales::new("{}"))
     }
 
+    fn choice(key: &str, options: &[&str]) -> SettingDescriptor {
+        let kind = SettingKind::Choice { options: options.iter().map(|option| (*option).to_owned()).collect() };
+        SettingDescriptor::new(SettingKey::new(key).unwrap(), kind, SettingValue::Text(options[0].to_owned())).unwrap()
+    }
+
+    fn changes(key: &str) -> SettingDescriptor {
+        SettingDescriptor::new(
+            SettingKey::new(key).unwrap(),
+            SettingKind::Structured { shape: Shape::KeyChanges },
+            SettingValue::Structured(Structured::empty()),
+        )
+        .unwrap()
+        .hidden()
+    }
+
+    fn preset(id: &'static str) -> Preset {
+        Preset { id, keymaps: vec![Keymap { context: KeyContext::Panels, bindings: Vec::new() }] }
+    }
+
+    fn provision(presets: Vec<Preset>) -> Keymaps {
+        let key = |key: &str| SettingKey::new(key).unwrap();
+        Keymaps {
+            presets,
+            reserved: Vec::new(),
+            preset_setting: key("demo.preset"),
+            changes_setting: key("demo.changes"),
+            notice_setting: key("demo.notice"),
+        }
+    }
+
+    /// A descriptor with the usual three settings; each argument replaces one of them.
+    fn keyed(settings: Vec<SettingDescriptor>, keymaps: Keymaps) -> Result<ModuleDescriptor, DescriptorError> {
+        demo(vec![], settings, &[])?.with_keymaps(keymaps)
+    }
+
+    fn usual() -> Vec<SettingDescriptor> {
+        vec![choice("demo.preset", &["one", "two"]), changes("demo.changes"), toggle("demo.notice").hidden()]
+    }
+
+    fn refused(key: &str) -> DescriptorError {
+        DescriptorError::Provision { key: key.to_owned() }
+    }
+
+    fn hidden_list(key: &str, shape: Shape) -> SettingDescriptor {
+        SettingDescriptor::new(
+            SettingKey::new(key).unwrap(),
+            SettingKind::Structured { shape },
+            SettingValue::Structured(Structured::empty()),
+        )
+        .unwrap()
+        .hidden()
+    }
+
+    fn commands_provision() -> UserCommands {
+        let key = |key: &str| SettingKey::new(key).unwrap();
+        UserCommands {
+            list_setting: key("demo.list"),
+            buttons_setting: key("demo.buttons"),
+            trusted_setting: key("demo.trusted"),
+            button_bar_setting: key("demo.bar"),
+        }
+    }
+
+    fn command_settings() -> Vec<SettingDescriptor> {
+        vec![
+            hidden_list("demo.list", Shape::UserCommands),
+            hidden_list("demo.buttons", Shape::Buttons),
+            hidden_list("demo.trusted", Shape::Trusted),
+            toggle("demo.bar"),
+        ]
+    }
+
+    fn with_commands(
+        settings: Vec<SettingDescriptor>,
+        provision: UserCommands,
+    ) -> Result<ModuleDescriptor, DescriptorError> {
+        demo(vec![], settings, &[])?.with_user_commands(provision)
+    }
+
     mod negative {
         use super::*;
+
+        #[test]
+        fn a_provision_naming_another_modules_setting_is_refused() {
+            let mut provision = commands_provision();
+            provision.trusted_setting = SettingKey::new("other.trusted").unwrap();
+            assert_eq!(with_commands(command_settings(), provision).unwrap_err(), refused("other.trusted"));
+        }
+
+        #[test]
+        fn a_list_setting_of_the_wrong_shape_is_refused() {
+            let mut settings = command_settings();
+            settings[0] = hidden_list("demo.list", Shape::Buttons);
+            assert_eq!(with_commands(settings, commands_provision()).unwrap_err(), refused("demo.list"));
+        }
+
+        #[test]
+        fn a_shown_list_setting_is_refused() {
+            let mut settings = command_settings();
+            settings[1] = SettingDescriptor::new(
+                SettingKey::new("demo.buttons").unwrap(),
+                SettingKind::Structured { shape: Shape::Buttons },
+                SettingValue::Structured(Structured::empty()),
+            )
+            .unwrap();
+            assert_eq!(with_commands(settings, commands_provision()).unwrap_err(), refused("demo.buttons"));
+        }
+
+        #[test]
+        fn a_hidden_button_bar_toggle_is_refused() {
+            let mut settings = command_settings();
+            settings[3] = toggle("demo.bar").hidden();
+            assert_eq!(with_commands(settings, commands_provision()).unwrap_err(), refused("demo.bar"));
+        }
+
+        #[test]
+        fn with_keymaps_refuses_a_preset_setting_of_another_module() {
+            let mut keymaps = provision(vec![preset("one"), preset("two")]);
+            keymaps.preset_setting = SettingKey::new("other.preset").unwrap();
+            assert_eq!(keyed(usual(), keymaps).unwrap_err(), refused("other.preset"));
+        }
+
+        #[test]
+        fn with_keymaps_refuses_options_that_are_not_the_presets() {
+            let keymaps = provision(vec![preset("one"), preset("three")]);
+            assert_eq!(keyed(usual(), keymaps).unwrap_err(), refused("demo.preset"));
+            let reordered = provision(vec![preset("two"), preset("one")]);
+            assert_eq!(keyed(usual(), reordered).unwrap_err(), refused("demo.preset"));
+        }
+
+        #[test]
+        fn with_keymaps_refuses_a_shown_changes_setting() {
+            let shown = SettingDescriptor::new(
+                SettingKey::new("demo.changes").unwrap(),
+                SettingKind::Structured { shape: Shape::KeyChanges },
+                SettingValue::Structured(Structured::empty()),
+            )
+            .unwrap();
+            let settings = vec![choice("demo.preset", &["one", "two"]), shown, toggle("demo.notice").hidden()];
+            let keymaps = provision(vec![preset("one"), preset("two")]);
+            assert_eq!(keyed(settings, keymaps).unwrap_err(), refused("demo.changes"));
+        }
+
+        #[test]
+        fn with_keymaps_refuses_a_changes_setting_of_another_shape() {
+            let other = SettingDescriptor::new(
+                SettingKey::new("demo.changes").unwrap(),
+                SettingKind::Structured { shape: Shape::Buttons },
+                SettingValue::Structured(Structured::empty()),
+            )
+            .unwrap()
+            .hidden();
+            let settings = vec![choice("demo.preset", &["one", "two"]), other, toggle("demo.notice").hidden()];
+            let keymaps = provision(vec![preset("one"), preset("two")]);
+            assert_eq!(keyed(settings, keymaps).unwrap_err(), refused("demo.changes"));
+        }
+
+        #[test]
+        fn with_keymaps_refuses_no_preset() {
+            assert_eq!(keyed(usual(), provision(Vec::new())).unwrap_err(), refused("demo.preset"));
+        }
 
         #[test]
         fn rejects_a_module_setting_in_a_core_section() {
@@ -432,6 +695,21 @@ mod tests {
 
     mod positive {
         use super::*;
+
+        #[test]
+        fn a_module_keeps_its_user_commands() {
+            let descriptor = with_commands(command_settings(), commands_provision()).unwrap();
+            assert_eq!(descriptor.user_commands(), Some(&commands_provision()));
+            assert_eq!(demo(vec![], vec![], &[]).unwrap().user_commands(), None);
+        }
+
+        #[test]
+        fn with_keymaps_keeps_the_provision() {
+            let keymaps = provision(vec![preset("one"), preset("two")]);
+            let descriptor = keyed(usual(), keymaps.clone()).unwrap();
+            assert_eq!(descriptor.keymaps(), Some(&keymaps));
+            assert_eq!(demo(vec![], vec![], &[]).unwrap().keymaps(), None);
+        }
 
         #[test]
         fn an_action_may_declare_several_keys() {

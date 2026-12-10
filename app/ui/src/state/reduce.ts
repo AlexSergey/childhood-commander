@@ -63,6 +63,8 @@ export const reduce = (state: CoreState, action: Action): CoreState => {
       return withSnapshot(state, (snapshot) => ({ ...snapshot, active: action.panel }));
     case 'app-info-loaded':
       return { ...state, appInfo: action.info };
+    case 'buttons-changed':
+      return withSnapshot(state, (snapshot) => ({ ...snapshot, buttons: action.buttons }));
     case 'command-done':
       return { ...state, notice: state.notice === action.before ? null : state.notice, refusal: null };
     case 'command-refused':
@@ -74,8 +76,22 @@ export const reduce = (state: CoreState, action: Action): CoreState => {
       };
     case 'dictionary-loaded':
       return { ...state, dictionary: action.dictionary };
+    case 'function-keys-changed':
+      return withSnapshot(state, (snapshot) => ({ ...snapshot, functionKeys: action.functionKeys }));
+    case 'keymap-changed':
+      return withSnapshot(state, (snapshot) => ({
+        ...snapshot,
+        actions: action.actions,
+        keymap: action.keymap,
+        menu: action.menu,
+      }));
     case 'locale-changed':
       return withSnapshot(state, (snapshot) => ({ ...snapshot, locale: action.locale }));
+    case 'menu-activated':
+      // A signal for the keymap (`CoreStore.listen`), not state.
+      return state;
+    case 'menu-changed':
+      return withSnapshot(state, (snapshot) => ({ ...snapshot, menu: action.menu }));
     case 'module-shows':
       return {
         ...state,
@@ -108,10 +124,15 @@ export const reduce = (state: CoreState, action: Action): CoreState => {
       };
     case 'panel-changed':
       return withSnapshot(state, (snapshot) => ({ ...snapshot, [action.panel]: action.view }));
+    case 'program-failed':
+      return { ...state, notice: action.reason };
     case 'question-asked':
       return state.snapshot === null ? state : { ...state, question: action.question };
     case 'question-closed':
       return state.question?.id === action.question ? { ...state, question: null } : state;
+    case 'quit-confirmed':
+      // The shell ends the app on it; nothing to show.
+      return state;
     case 'setting-changed':
       return withSetting(state, action.key, action.value);
     case 'settings-loaded':

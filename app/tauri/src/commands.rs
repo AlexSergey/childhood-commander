@@ -4,7 +4,8 @@
 
 use commander_core::{
     ActionId, AnswerKey, AppInfo, BuildMode, CommandError, CursorMove, Dictionary, EntryId, Event, FieldAnswer,
-    MaskMode, OperationId, PanelId, QuestionId, Refusal, SettingUpdate, SettingsView, Snapshot, ViewId, ZoneId,
+    KeyEditorView, KeymapEdit, MaskMode, MenuItem, OperationId, PaletteEntry, PanelId, QuestionId, Refusal,
+    SettingUpdate, SettingsView, Snapshot, UserCommandId, UserCommandsEdit, UserCommandsView, ViewId, ZoneId,
 };
 use commander_engine::Engine;
 use tauri::State;
@@ -93,10 +94,26 @@ pub(crate) fn toggle_select(engine: State<'_, Engine>, panel: PanelId, entry: En
     engine.toggle_select(panel, entry).map_err(|error| error.refusal())
 }
 
+/// Asks whether to quit (F10).
+#[tauri::command(async)]
+pub(crate) fn ask_quit(engine: State<'_, Engine>) -> Result<(), Refusal> {
+    engine.ask_quit().map_err(|error| error.refusal())
+}
+
 /// Asks for a mask and selects, or unselects, what it matches in `panel`.
 #[tauri::command(async)]
 pub(crate) fn select_by_mask(engine: State<'_, Engine>, panel: PanelId, mode: MaskMode) -> Result<(), Refusal> {
     engine.select_by_mask(panel, mode).map_err(|error| error.refusal())
+}
+
+/// The context menu of `entry` (`None`: the background) in `panel`; the cursor moves to it first.
+#[tauri::command(async)]
+pub(crate) fn context_menu(
+    engine: State<'_, Engine>,
+    panel: PanelId,
+    entry: Option<EntryId>,
+) -> Result<Vec<MenuItem>, Refusal> {
+    engine.context_menu(panel, entry).map_err(|error| error.refusal())
 }
 
 /// Gives the focus to `panel`.
@@ -136,10 +153,48 @@ pub(crate) fn answer_question(
     engine.answer_question(id, answer, for_all, values).map_err(|error| error.refusal())
 }
 
+/// The key editor's page.
+#[tauri::command(async)]
+pub(crate) fn get_key_editor(engine: State<'_, Engine>) -> Result<KeyEditorView, Refusal> {
+    engine.key_editor().map_err(|error| error.refusal())
+}
+
+/// Binds, unbinds or resets keys.
+#[tauri::command(async)]
+pub(crate) fn edit_keymap(engine: State<'_, Engine>, edit: KeymapEdit) -> Result<(), Refusal> {
+    engine.edit_keymap(edit).map_err(|error| error.refusal())
+}
+
+/// The commands' page.
+#[tauri::command(async)]
+pub(crate) fn get_user_commands(engine: State<'_, Engine>) -> Result<UserCommandsView, Refusal> {
+    engine.user_commands().map_err(|error| error.refusal())
+}
+
+/// A change of the user commands.
+#[tauri::command(async)]
+pub(crate) fn edit_user_commands(engine: State<'_, Engine>, edit: UserCommandsEdit) -> Result<(), Refusal> {
+    engine.edit_user_commands(edit).map_err(|error| error.refusal())
+}
+
+/// Runs a user command on `panel`; returns once it has started.
+#[tauri::command(async)]
+pub(crate) fn run_user_command(
+    engine: State<'_, Engine>,
+    command: UserCommandId,
+    panel: PanelId,
+) -> Result<(), Refusal> {
+    engine.run_user_command(command, panel).map_err(|error| error.refusal())
+}
+
+/// The command palette's lines for what the user typed.
+#[tauri::command(async)]
+pub(crate) fn find_commands(engine: State<'_, Engine>, query: String) -> Result<Vec<PaletteEntry>, Refusal> {
+    engine.find_commands(&query).map_err(|error| error.refusal())
+}
+
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use commander_core::{Event, ListingState, PanelView, Snapshot, TextArg};
     use commander_engine::Engine;
     use commander_store::DataFolder;
@@ -149,6 +204,7 @@ mod tests {
 
     use crate::commands::hello;
     use crate::compose::{Mode, Paths, compose, test_host};
+    use crate::test_support::GUARD;
 
     /// A mocked app that manages an engine over a temporary data folder and a fixture home.
     struct Setup {
@@ -177,6 +233,19 @@ mod tests {
         Setup { app, _data: data, _disk: disk }
     }
 
+    /// A command draft of the program at `program`.
+    fn draft(program: &str) -> commander_core::UserCommandDraft {
+        commander_core::UserCommandDraft {
+            id: None,
+            name: "Echo".to_owned(),
+            program: program.into(),
+            args: Vec::new(),
+            folder: commander_core::FolderArg::ActiveFolder,
+            output: commander_core::Output::Hidden,
+            group: None,
+        }
+    }
+
     fn english() -> Vec<String> {
         vec!["en".to_owned()]
     }
@@ -189,19 +258,20 @@ mod tests {
             if snapshot.left.listing == ListingState::Ready && snapshot.right.listing == ListingState::Ready {
                 return snapshot;
             }
-            events.recv_timeout(Duration::from_secs(5)).unwrap();
+            events.recv_timeout(GUARD).unwrap();
         }
     }
 
     mod negative {
         use commander_core::{
-            AnswerKey, CursorMove, EntryId, OperationId, PanelId, QuestionId, SettingUpdate, SettingValue, ViewId,
+            ActionId, AnswerKey, CursorMove, EntryId, KeyChord, KeyCommand, KeyContext, KeymapEdit, OperationId,
+            PanelId, QuestionId, SettingUpdate, SettingValue, UserCommandsEdit, ViewId,
         };
 
         use super::*;
         use crate::commands::{
-            answer_question, cancel_operation, close_view, get_dictionary, move_cursor, open_entry, run_action,
-            toggle_select, update_setting,
+            answer_question, cancel_operation, close_view, edit_keymap, edit_user_commands, get_dictionary,
+            move_cursor, open_entry, run_action, run_user_command, toggle_select, update_setting,
         };
 
         #[test]
@@ -239,6 +309,19 @@ mod tests {
         }
 
         #[test]
+        fn context_menu_refuses_a_stale_entry() {
+            use crate::commands::context_menu;
+
+            let setup = setup();
+            ready_snapshot(&setup);
+
+            let refusal =
+                context_menu(setup.app.state::<Engine>(), PanelId::Left, Some(EntryId::new(u32::MAX))).unwrap_err();
+
+            assert_eq!(refusal.code, "unknown-entry");
+        }
+
+        #[test]
         fn update_setting_with_a_wrong_type_is_refused() {
             let setup = setup();
             let update = SettingUpdate { key: "core.ui.theme".to_owned(), value: SettingValue::Toggle(true) };
@@ -246,6 +329,46 @@ mod tests {
             let refusal = update_setting(setup.app.state::<Engine>(), update).unwrap_err();
 
             assert_eq!(refusal.code, "setting");
+        }
+
+        #[test]
+        fn edit_keymap_refuses_a_taken_chord() {
+            let setup = setup();
+            let edit = KeymapEdit::Bind {
+                context: KeyContext::Panels,
+                chord: KeyChord::new("F5", &[]).unwrap(),
+                command: KeyCommand::RunAction { action: ActionId::parse("file-operations.make-folder").unwrap() },
+            };
+
+            let refusal = edit_keymap(setup.app.state::<Engine>(), edit).unwrap_err();
+
+            assert_eq!(refusal.code, "key-taken");
+            assert_eq!(refusal.text.key().as_str(), "core.error.key-taken");
+            assert_eq!(refusal.text.args().get("chord"), Some(&TextArg::Text("F5".to_owned())));
+        }
+
+        #[test]
+        fn run_user_command_refuses_an_unknown_command() {
+            use commander_core::UserCommandId;
+
+            let setup = setup();
+
+            let refusal =
+                run_user_command(setup.app.state::<Engine>(), UserCommandId::new(9), PanelId::Left).unwrap_err();
+
+            assert_eq!(refusal.code, "unknown-command");
+        }
+
+        #[test]
+        fn edit_user_commands_refuses_an_invalid_command_under_its_fields() {
+            let setup = setup();
+            let edit = UserCommandsEdit::SaveCommand { command: draft("not-absolute") };
+
+            let refusal = edit_user_commands(setup.app.state::<Engine>(), edit).unwrap_err();
+
+            assert_eq!(refusal.code, "invalid-fields");
+            let fields: Vec<&str> = refusal.fields.iter().map(|problem| problem.field.as_str()).collect();
+            assert_eq!(fields, ["program"]);
         }
 
         #[test]
@@ -292,14 +415,16 @@ mod tests {
 
     mod positive {
         use commander_core::{
-            AnswerKey, BuildMode, CursorMove, FieldAnswer, FieldValue, PanelId, QuestionId, SettingUpdate, SettingValue,
+            ActionId, AnswerKey, BuildMode, CursorMove, FieldAnswer, FieldValue, KeyChord, KeyCommand, KeyContext,
+            KeymapEdit, Modifier, PanelId, QuestionId, SettingUpdate, SettingValue, UserCommandId, UserCommandsEdit,
         };
         #[cfg(debug_assertions)]
         use commander_core::{FieldId, Secret};
 
         use super::*;
         use crate::commands::{
-            app_info, get_settings, move_cursor, open_entry, open_parent, show_rows, update_setting,
+            app_info, edit_keymap, edit_user_commands, get_key_editor, get_settings, get_user_commands, move_cursor,
+            open_entry, open_parent, show_rows, update_setting,
         };
 
         /// The four parameters of `answer_question`, read the way Tauri reads the arguments the UI sends.
@@ -310,6 +435,16 @@ mod tests {
             answer: AnswerKey,
             for_all: bool,
             values: Vec<FieldAnswer>,
+        }
+
+        #[test]
+        fn find_commands_lists_the_palette() {
+            let setup = setup();
+
+            let lines = crate::commands::find_commands(setup.app.state::<Engine>(), String::new()).unwrap();
+
+            assert_eq!(lines[0].command, KeyCommand::OpenSettings);
+            assert!(lines.len() > 10);
         }
 
         #[test]
@@ -329,6 +464,58 @@ mod tests {
             assert_eq!(name.value, FieldValue::Text("a".to_owned()));
             assert!(matches!(&password.value, FieldValue::Secret(secret) if secret.expose() == "x"));
             assert_eq!(open.value, FieldValue::Check(true));
+        }
+
+        #[test]
+        fn get_key_editor_lists_the_rows() {
+            let setup = setup();
+
+            let editor = get_key_editor(setup.app.state::<Engine>()).unwrap();
+
+            assert_eq!(editor.preset, "classic");
+            let copy = ActionId::parse("file-operations.copy").unwrap();
+            let row = editor.rows.iter().find(|row| row.command == KeyCommand::RunAction { action: copy.clone() });
+            let chords: Vec<&str> = row.unwrap().chords.iter().map(|view| view.chord.key()).collect();
+            assert!(chords.contains(&"F5"));
+        }
+
+        #[test]
+        fn edit_keymap_binds_a_chord() {
+            let setup = setup();
+            let chord = KeyChord::new("k", &[Modifier::Control, Modifier::Command]).unwrap();
+            let make_folder = KeyCommand::RunAction { action: ActionId::parse("file-operations.make-folder").unwrap() };
+            let edit =
+                KeymapEdit::Bind { context: KeyContext::Panels, chord: chord.clone(), command: make_folder.clone() };
+
+            edit_keymap(setup.app.state::<Engine>(), edit).unwrap();
+
+            let editor = get_key_editor(setup.app.state::<Engine>()).unwrap();
+            let row = editor.rows.iter().find(|row| row.command == make_folder).unwrap();
+            assert!(row.changed);
+            assert!(row.chords.iter().any(|view| view.chord == chord));
+        }
+
+        #[test]
+        fn get_user_commands_lists_the_placeholders() {
+            let setup = setup();
+
+            let page = get_user_commands(setup.app.state::<Engine>()).unwrap();
+
+            assert_eq!(page.commands, Vec::new());
+            assert_eq!(page.placeholders, commander_core::placeholder_views());
+        }
+
+        #[test]
+        fn edit_user_commands_saves_a_command() {
+            let setup = setup();
+            let edit = UserCommandsEdit::SaveCommand { command: draft("/bin/echo") };
+
+            edit_user_commands(setup.app.state::<Engine>(), edit).unwrap();
+
+            let page = get_user_commands(setup.app.state::<Engine>()).unwrap();
+            assert_eq!(page.commands.len(), 1);
+            assert_eq!(page.commands[0].id, UserCommandId::new(1));
+            assert_eq!(page.commands[0].name, "Echo");
         }
 
         #[test]
@@ -353,7 +540,7 @@ mod tests {
                 if snapshot.left.listing == ListingState::Ready && snapshot.right.listing == ListingState::Ready {
                     break snapshot;
                 }
-                events.recv_timeout(Duration::from_secs(5)).unwrap();
+                events.recv_timeout(GUARD).unwrap();
             };
 
             let names =
@@ -381,7 +568,7 @@ mod tests {
 
             move_cursor(setup.app.state::<Engine>(), PanelId::Left, CursorMove::Last).unwrap();
 
-            let event = events.recv_timeout(Duration::from_secs(5)).unwrap();
+            let event = events.recv_timeout(GUARD).unwrap();
             assert!(matches!(event, Event::PanelChanged { panel: PanelId::Left, .. }), "{event:?}");
         }
 
@@ -394,7 +581,7 @@ mod tests {
             open_entry(setup.app.state::<Engine>(), PanelId::Left, projects).unwrap();
             // A ready panel is sent again when its zone's free space changes: wait for the folder, not any ready view.
             let inside = loop {
-                let event = events.recv_timeout(Duration::from_secs(5)).unwrap();
+                let event = events.recv_timeout(GUARD).unwrap();
                 if let Event::PanelChanged { panel: PanelId::Left, view } = event
                     && view.listing == ListingState::Ready
                     && view.folder.segments.last().map(String::as_str) == Some("projects")
@@ -406,7 +593,7 @@ mod tests {
             open_parent(setup.app.state::<Engine>(), PanelId::Left).unwrap();
 
             let above = loop {
-                let event = events.recv_timeout(Duration::from_secs(5)).unwrap();
+                let event = events.recv_timeout(GUARD).unwrap();
                 if let Event::PanelChanged { panel: PanelId::Left, view } = event
                     && view.listing == ListingState::Ready
                     && view.folder.segments != inside.folder.segments
@@ -427,7 +614,7 @@ mod tests {
 
             // A panel event of an earlier change may still be on its way: wait for the one that shows the new window.
             let shown = loop {
-                let event = events.recv_timeout(Duration::from_secs(5)).unwrap();
+                let event = events.recv_timeout(GUARD).unwrap();
                 if let Event::PanelChanged { panel: PanelId::Left, view } = event
                     && view.rows.first == 1
                 {
@@ -452,6 +639,37 @@ mod tests {
             let question = snapshot.question.unwrap();
             let fields: Vec<&FieldId> = question.fields.iter().map(|field| &field.id).collect();
             assert_eq!(fields, [&FieldId::new(MASK_FIELD).unwrap()]);
+        }
+
+        #[test]
+        fn ask_quit_shows_the_quit_question() {
+            use commander_core::quit_question;
+
+            use crate::commands::ask_quit;
+
+            let setup = setup();
+            ready_snapshot(&setup);
+
+            ask_quit(setup.app.state::<Engine>()).unwrap();
+
+            let snapshot = hello(setup.app.state::<Engine>(), english()).unwrap();
+            let question = snapshot.question.unwrap();
+            assert_eq!(question, quit_question().view(question.id));
+        }
+
+        #[test]
+        fn context_menu_answers_the_items_of_the_cursor_entry() {
+            use commander_core::{EntryKind, KeyCommand, MenuItem};
+
+            use crate::commands::context_menu;
+
+            let setup = setup();
+            let snapshot = ready_snapshot(&setup);
+            let file = snapshot.left.rows.entries.iter().find(|entry| entry.kind == EntryKind::File).unwrap();
+
+            let items = context_menu(setup.app.state::<Engine>(), PanelId::Left, Some(file.id)).unwrap();
+
+            assert!(matches!(items.first(), Some(MenuItem::Command { command: KeyCommand::Open, .. })), "{items:?}");
         }
 
         #[test]
@@ -480,7 +698,7 @@ mod tests {
 
             let setup = setup();
             ready_snapshot(&setup);
-            let forwarder = EventForwarder::start(setup.app.state::<Engine>().subscribe()).unwrap();
+            let forwarder = EventForwarder::start(setup.app.state::<Engine>().subscribe(), Box::new(|| {})).unwrap();
             let (received, seen) = channel();
             forwarder.replace(Channel::new(move |body| {
                 if let InvokeResponseBody::Json(json) = body {
@@ -494,7 +712,7 @@ mod tests {
             run_action(setup.app.state::<Engine>(), "demo.peek".to_owned(), PanelId::Left).unwrap();
 
             let shown = loop {
-                let json = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+                let json = seen.recv_timeout(GUARD).unwrap();
                 if json.contains("module-shows") {
                     break json;
                 }
@@ -514,7 +732,7 @@ mod tests {
 
             let setup = setup();
             ready_snapshot(&setup);
-            let forwarder = EventForwarder::start(setup.app.state::<Engine>().subscribe()).unwrap();
+            let forwarder = EventForwarder::start(setup.app.state::<Engine>().subscribe(), Box::new(|| {})).unwrap();
             let (received, seen) = channel();
             forwarder.replace(Channel::new(move |body| {
                 if let InvokeResponseBody::Json(json) = body {
@@ -524,7 +742,7 @@ mod tests {
             }));
             let next_event = |kind: &str| -> serde_json::Value {
                 loop {
-                    let json = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+                    let json = seen.recv_timeout(GUARD).unwrap();
                     let event: serde_json::Value = serde_json::from_str(&json).unwrap();
                     if event["type"] == kind {
                         return event;

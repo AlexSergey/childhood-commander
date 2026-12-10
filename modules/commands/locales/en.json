@@ -1,0 +1,13 @@
+{
+  "commands.module.name": "Commands",
+  "commands.module.description": "Your own commands, the user menu and the button bar.",
+  "commands.button-bar.label": "Show the button bar",
+  "commands.button-bar.description": "A row of buttons above the panels.",
+  "commands.list.label": "User commands",
+  "commands.list.description": "The commands you added, in the user menu's order.",
+  "commands.buttons.label": "Buttons",
+  "commands.buttons.description": "The buttons of the button bar, in order.",
+  "commands.trusted.label": "Trusted commands",
+  "commands.trusted.description": "The commands whose program and arguments you allowed to run.",
+  "commands.module.failed": "The commands module does not run actions."
+}

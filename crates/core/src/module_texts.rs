@@ -134,7 +134,13 @@ mod tests {
 
     fn peek() -> Vec<ActionDescriptor> {
         let id = ActionId::parse("demo.peek").unwrap();
-        vec![ActionDescriptor { id, applies: Applies::Entry, default_keys: Vec::new() }]
+        vec![ActionDescriptor {
+            id,
+            applies: Applies::Entry,
+            default_keys: Vec::new(),
+            menu: None,
+            context: Vec::new(),
+        }]
     }
 
     fn demo(actions: Vec<ActionDescriptor>, locales: Locales) -> ModuleDescriptor {

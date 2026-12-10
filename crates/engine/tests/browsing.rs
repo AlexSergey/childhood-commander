@@ -510,7 +510,7 @@ mod negative {
                 Event::PanelChanged { panel: PanelId::Left, view } if view.listing == ListingState::Ready => {
                     break view;
                 }
-                Event::PanelChanged { panel: PanelId::Left, .. } => {}
+                Event::PanelChanged { panel: PanelId::Left, .. } | Event::MenuChanged { .. } => {}
                 other => unreachable!("only the zones and the left panel change: {other:?}"),
             }
         };

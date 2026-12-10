@@ -36,15 +36,34 @@ A file manager sees every folder the user opens. These rules keep what it sees o
 
 ## The dry run's log
 
-- **Rule:** a development build in a dry run writes one JSON line per operation it was asked for to
-  `NO_COMMIT/dev-runs/<run>.jsonl` at the repository's root: the operation, the real paths it named and the reach's
-  answer, never a file's contents. A release build writes no such log.
+- **Rule:** a development build in a dry run writes one JSON line per operation or user command it was asked for to
+  `NO_COMMIT/dev-runs/<run>.jsonl` at the repository's root: the operation (or the program, its arguments and its
+  folder), the real paths it named and the reach's answer, never a file's contents. A release build writes no such log.
 - **Why:** the log shows a developer what the build would have done; real paths are what it is for, so it stays on
   the developer's Mac.
 - **Enforced by:** the log folder is given only by a debug build (`dev_runs_folder` in `app/tauri/src/lib.rs` is
   `None` in a release build, so no build machine's path is compiled into the release binary); `NO_COMMIT/` is
-  git-ignored, so a log is never committed; the record (`DryRunRecord` in `commander-operations`) has no field for
-  contents.
+  git-ignored, so a log is never committed; the records (`DryRunRecord` and `ProgramRecord` in
+  `commander-operations`) have no field for contents.
+
+## Programs only the user set
+
+- **Rule:** the app starts no program of its own. A user command runs only the program the user set, by its absolute
+  path, with its arguments as a vector, never through a shell, so no argument is read as shell code and no program is
+  looked up in `PATH`. Its first run, and its first after any change of the program, the arguments or the folder, asks
+  first, naming the program, each argument and the folder (`program_question`). The list file of the selection
+  (`selection.txt`) lives in the app's own data folder and is emptied after the run, whatever its end.
+- **Why:** a file manager that starts programs on its own, or lets a file's name turn into a command, could send the
+  user's data anywhere or act on it unseen; a list of the user's paths left behind would keep them after the run.
+- **Enforced by:** in the app, only `SystemPrograms` (`crates/system/src/programs.rs`) starts a program: `Command::new`
+  of the absolute path it is handed, checked again before the start (the sandboxes' generator and the tests start fixed
+  system tools by their absolute paths, and the sandbox cases run the case file's own `#!/bin/sh` scripts, written
+  inside the sandbox's `home`, through `SystemPrograms` behind `GuardedPrograms`); the crate guard
+  (`scripts/check-crate-deps.ts`) refuses `std::process` in a module and a program started by its bare name; the
+  programs' port of every composition is `GuardedPrograms` (`commander-operations`), so a sandbox runs only a program
+  inside its `home` and a dry run starts nothing; the engine asks unless the command's definition is in the trusted
+  setting (`commands.trusted`), and empties the list through `SelectionList::clear` on every end of a run
+  (`crates/engine/src/programs.rs`); only `FileSelectionList` (`commander-store`) writes the list.
 
 ## Secrets typed in a dialog
 

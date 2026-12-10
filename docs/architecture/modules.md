@@ -95,6 +95,8 @@ impl <Module> {
             id: ActionId::new(&id, "<action>").map_err(|_| outside("<id>.<action>"))?,
             applies: Applies::Anywhere,
             default_keys: Vec::new(),
+            menu: None,
+            context: Vec::new(),
         };
         let locales = Locales::new(include_str!("../locales/en.json"));
         Ok(Self { descriptor: ModuleDescriptor::new(id, vec![action], Vec::new(), &TEXTS, locales)? })
@@ -222,13 +224,37 @@ Two lines, nothing else:
 
 An action declares its default keys in `default_keys`, in order: several keys may run one action (the Trash on `F8`
 and the forward `Delete` key), each becomes one binding of the keymap, and the action bar shows the first. The registry
-refuses a module whose id is taken, any of whose default keys is already bound (by the core's keymap, another module or
-an earlier key of the same module, the same action's included), or whose texts fail the check.
+refuses a module whose id is taken, whose texts fail the check, or that owns the keymap when another module already
+does (one module owns it). A default key already bound (by the core's keymap, another module or an earlier key) is not
+refused: the engine's merge does not use it.
+
+An action also declares where it sits: `menu`, a `MenuPlace` (a menu of the closed `MenuId`, a group, an order in the
+group), or `None` to stay out of the menu bar (the palette still lists it); and `context`, the right-click places it is
+in (`ContextPlace`: `Entry`, `Selection`, `Background`). The core lays out the bar and the context menus from these,
+the merged keymap and what the active panel allows. A right-click moves the cursor to its entry and makes that panel
+the active one first, so a chosen item acts on the active panel, as its key does.
+
+A module that owns the keymap (`hotkeys`, the only one) has no actions and declares `ModuleDescriptor::with_keymaps`
+beside them: its presets, the reserved chords and the three settings (the preset choice, the hidden changes and the
+hidden notice); `check_module` does not report `NoActions` for it. A provision is data only: the engine merges the
+keymap, edits the lists and runs the user commands; the module's `run` is never called. An action's default key is
+used only when the chosen preset and the user's changes leave it free. The options of a choice setting are texts of the
+module's own (`<key>.option.<value>`, listed in `texts`), and a value that is a plural category (`one`, `other`) cannot
+be an option, as the dictionary reads it as a plural form.
+
+A module that owns the user commands (`commands`, one per app, as `hotkeys` owns the keymap; declared with
+`ModuleDescriptor::with_user_commands`, `UserCommands`) has no actions and names four
+of its own settings: the hidden list of commands (`Shape::UserCommands`), the hidden buttons (`Shape::Buttons`), the
+hidden trusted definitions (`Shape::Trusted`) and the shown toggle of the button bar. Each is checked when the
+descriptor is built, and `Shape::check` decodes the stored list, so a list with one bad entry is refused whole;
+`check_module` does not report `NoActions` for it. The engine edits the list (`Engine::edit_user_commands`); the module
+runs nothing.
 
 A module for development only (such as `demo`) is registered under `#[cfg(debug_assertions)]`, so a release build does
-not carry it; a shipped module is registered unconditionally. Today `file-operations` is registered in every build,
-then `demo` in a debug build (`module_ids()`: `["file-operations", "demo"]` in a debug build, `["file-operations"]` in
-a release one). A registered module needs its case file and its goldens (`every_registered_module_has_a_case_file`):
+not carry it; a shipped module is registered unconditionally. Today `hotkeys`, `file-operations` and `commands` are
+registered in every build, then `demo` in a debug build (`module_ids()`:
+`["hotkeys", "file-operations", "commands", "demo"]` in a debug build, `["hotkeys", "file-operations", "commands"]` in a
+release one). A registered module needs its case file and its goldens (`every_registered_module_has_a_case_file`):
 `file-operations` was registered by the step that added `file-operations.toml`.
 
 ## The checklist
@@ -236,8 +262,8 @@ a release one). A registered module needs its case file and its goldens (`every_
 - [ ] the id is kebab-case and is not `core`; the crate is `commander-module-<id>` in `modules/<id>/`;
 - [ ] every key the module shows, fails with or declares lies in the namespace `<id>.*`; no `core.*` key;
 - [ ] `check_module(&module)` is empty, in a test;
-- [ ] no default key of an action is taken by the core, another module or another key of its own (the registry
-  refuses it);
+- [ ] no default key of an action is taken by the core, another module or another key of its own (the merge leaves
+  a taken key out, so the action has fewer keys than it declares);
 - [ ] the tests go through `ModuleHarness::run()`, the negative ones first, in separate blocks;
 - [ ] the module's case file, negatives first, with its golden report and its line in `sandboxes.rs`;
 - [ ] a failing port is passed through as `ModuleError::Source`, and `Cancelled` as `ModuleError::Cancelled`;

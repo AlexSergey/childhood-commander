@@ -69,7 +69,7 @@ operation outcome (done by 005/04/02). The other drafts are ordered when 023 is 
 | 018 | [Properties, permissions, tags and columns](./018-properties-and-columns/readme.md) | 📝 draft | 0.1.0 | core, engine, operations, macos, system, store, modules, testing, sandbox, app, ui, docs |
 | 019 | [Clipboard and macOS integration](./019-clipboard-and-macos-integration/readme.md) | 📝 draft | 0.1.0 | core, engine, operations, macos, system, modules, testing, sandbox, app, ui, docs |
 | 020 | [Background operations, queue and journal](./020-background-operations/readme.md) | 📝 draft | 0.1.0 | core, engine, operations, store, macos, testing, sandbox, e2e, app, ui, docs |
-| 021 | [Commands: hotkeys, menu bar, button bar, user commands](./021-commands/readme.md) | 📝 draft | 0.1.0 | core, engine, macos, system, store, modules, testing, sandbox, app, ui, docs |
+| 021 | [Commands: hotkeys, menu bar, button bar, user commands](./021-commands/readme.md) | 🔨 in progress | 0.1.0 | core, engine, macos, system, store, modules, testing, sandbox, app, ui, docs |
 | 022 | [Connections: volumes and servers](./022-connections/readme.md) | 📝 draft | 0.1.0 | core, engine, system, macos, remote, store, operations, testing, sandbox, e2e, app, ui, deny, scripts, docs |
 | 023 | [Android phones as folders](./023-android-devices/readme.md) | 📝 draft | 0.1.0 | core, engine, mtp, operations, testing, sandbox, e2e, app, ui, deny, scripts, docs |
 | 024 | [The terminal and the command line](./024-terminal/readme.md) | 📝 draft | 0.1.0 | core, engine, system, store, app, ui, testing, e2e, docs |

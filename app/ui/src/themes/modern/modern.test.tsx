@@ -78,6 +78,7 @@ describe('modern kit', () => {
         <Frame
           actionBar={null}
           banner={null}
+          buttonBar={null}
           divider={null}
           left={null}
           notice="N"
@@ -102,6 +103,7 @@ describe('modern kit', () => {
         <Frame
           actionBar={null}
           banner={null}
+          buttonBar={null}
           divider={null}
           left={null}
           notice={null}
@@ -118,11 +120,34 @@ describe('modern kit', () => {
       expect(screen.queryByRole('note')).toBeNull();
     });
 
+    it('the frame draws no button bar slot when the bar is hidden', () => {
+      show(
+        <Frame
+          actionBar={null}
+          banner={null}
+          buttonBar={null}
+          divider={null}
+          left={null}
+          notice={null}
+          operation={null}
+          question={null}
+          right={null}
+          settings={null}
+          settingsButton={settingsButton}
+          title="App"
+          views={null}
+        />,
+      );
+
+      expect(screen.queryByRole('toolbar')).toBeNull();
+    });
+
     it('the frame draws no notice when there is none', () => {
       show(
         <Frame
           actionBar={null}
           banner={null}
+          buttonBar={null}
           divider={null}
           left={null}
           notice={null}
@@ -144,6 +169,7 @@ describe('modern kit', () => {
         <Frame
           actionBar={null}
           banner={null}
+          buttonBar={null}
           divider={null}
           left={null}
           notice="Refused"
@@ -166,6 +192,7 @@ describe('modern kit', () => {
         <Frame
           actionBar={<p>actions</p>}
           banner={null}
+          buttonBar={null}
           divider={null}
           left={<p>left</p>}
           notice={null}
@@ -211,12 +238,42 @@ describe('modern kit', () => {
   });
 
   describe('positive cases', () => {
+    it('the frame draws the button bar above the panels and leaves it inert under the settings', () => {
+      show(
+        <Frame
+          actionBar={null}
+          banner={null}
+          buttonBar={<div role="toolbar">Bar</div>}
+          divider={null}
+          left={null}
+          notice={null}
+          operation={null}
+          question={null}
+          right={null}
+          settings={<p>Settings</p>}
+          settingsButton={settingsButton}
+          title="App"
+          views={null}
+        />,
+      );
+
+      const bar = screen.getByText('Bar', { selector: '[role="toolbar"]' });
+      // eslint-disable-next-line testing-library/no-node-access -- the bar's row has no role of its own
+      const frame = bar.closest('.mk-frame-buttons');
+
+      expect(frame).toHaveAttribute('data-covered');
+      expect(frame?.compareDocumentPosition(screen.getByRole('main', { hidden: true })) ?? 0).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    });
+
     it('the settings button is outside the drag region and presses the gear', () => {
       const press = vi.fn();
       show(
         <Frame
           actionBar={null}
           banner={null}
+          buttonBar={null}
           divider={null}
           left={null}
           notice={null}
@@ -247,6 +304,7 @@ describe('modern kit', () => {
           <Frame
             actionBar={null}
             banner={null}
+            buttonBar={null}
             divider={null}
             left={null}
             notice={null}
@@ -343,6 +401,7 @@ describe('modern kit', () => {
         <Frame
           actionBar={null}
           banner={null}
+          buttonBar={null}
           divider={null}
           left={null}
           notice={null}
@@ -464,6 +523,7 @@ describe('modern kit', () => {
         <Frame
           actionBar={<p>bar</p>}
           banner={null}
+          buttonBar={null}
           divider={null}
           left={null}
           notice={null}
@@ -488,6 +548,7 @@ describe('modern kit', () => {
         <Frame
           actionBar={null}
           banner="Sandbox · /Users/me/repo/sandbox/demo"
+          buttonBar={null}
           divider={null}
           left={null}
           notice={null}
@@ -518,6 +579,7 @@ describe('modern kit', () => {
         <Frame
           actionBar={null}
           banner={null}
+          buttonBar={null}
           divider={null}
           left={null}
           notice={null}
@@ -550,6 +612,7 @@ describe('modern kit', () => {
         <Frame
           actionBar={null}
           banner={null}
+          buttonBar={null}
           divider={divider}
           left={null}
           notice={null}
@@ -573,6 +636,7 @@ describe('modern kit', () => {
         <Frame
           actionBar={null}
           banner={null}
+          buttonBar={null}
           divider={null}
           left={null}
           notice="Refused"
@@ -598,6 +662,7 @@ describe('modern kit', () => {
         <Frame
           actionBar={null}
           banner={null}
+          buttonBar={null}
           divider={null}
           left={null}
           notice="Refused"

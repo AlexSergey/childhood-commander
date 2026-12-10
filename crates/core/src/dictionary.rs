@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde_json::Value;
 use ts_rs::TS;
 
-use crate::text::TextKey;
+use crate::text::{Text, TextArg, TextKey};
 
 /// The CLDR plural categories a key may end with: `key.one`, `key.few`, ... ; `key.other` is required with any of them.
 pub const PLURAL_FORMS: [&str; 6] = ["zero", "one", "two", "few", "many", "other"];
@@ -150,27 +150,77 @@ impl Dictionary {
         self.entries.contains_key(base) || self.entries.contains_key(&format!("{base}.{OTHER}"))
     }
 
-    /// The `{name}` placeholders of a string; a `{` without a closing `}` is plain text.
-    pub fn placeholders(value: &str) -> BTreeSet<String> {
-        let mut names = BTreeSet::new();
-        let mut name: Option<String> = None;
-        for character in value.chars() {
-            match (character, name.take()) {
-                ('{', _) => name = Some(String::new()),
-                ('}', Some(found)) => {
-                    if !found.is_empty() {
-                        names.insert(found);
+    /// The text in words: its key's value with each `{name}` filled from its arguments (`Text` and `Path` as they are,
+    /// `Count`, `Size` and `Date` as their digits, a `List`'s items in words joined by ", "); the key itself when the
+    /// dictionary lacks it. Plural forms and units are the UI's; the palette's titles have none.
+    pub fn words(&self, text: &Text) -> String {
+        let Some(template) = self.get(text.key().as_str()) else {
+            return text.key().as_str().to_owned();
+        };
+        let mut words = String::new();
+        for segment in segments(template) {
+            match segment {
+                Segment::Literal(literal) => words.push_str(literal),
+                Segment::Placeholder(name) => {
+                    if let Some(arg) = text.args().get(name) {
+                        words.push_str(&self.arg_words(arg));
+                    } else {
+                        words.push('{');
+                        words.push_str(name);
+                        words.push('}');
                     }
                 }
-                (other, Some(mut found)) => {
-                    found.push(other);
-                    name = Some(found);
-                }
-                (_, None) => {}
             }
         }
-        names
+        words
     }
+
+    fn arg_words(&self, arg: &TextArg) -> String {
+        match arg {
+            TextArg::Count(number) => number.to_string(),
+            TextArg::Size(size) => size.get().to_string(),
+            TextArg::Date(date) => date.secs().to_string(),
+            TextArg::Path(value) | TextArg::Text(value) => value.clone(),
+            TextArg::List(items) => items.iter().map(|item| self.words(item)).collect::<Vec<_>>().join(", "),
+        }
+    }
+
+    /// The `{name}` placeholders of a string; a `{` without a closing `}` is plain text.
+    pub fn placeholders(value: &str) -> BTreeSet<String> {
+        segments(value)
+            .into_iter()
+            .filter_map(|segment| match segment {
+                Segment::Placeholder(name) => Some(name.to_owned()),
+                Segment::Literal(_) => None,
+            })
+            .collect()
+    }
+}
+
+/// A piece of a dictionary string: plain text, or the name of a `{name}` placeholder.
+#[derive(Debug, PartialEq, Eq)]
+enum Segment<'a> {
+    Literal(&'a str),
+    Placeholder(&'a str),
+}
+
+/// Splits a dictionary string into its pieces: a placeholder is a `{`, a non-empty name with no brace, and a `}`;
+/// everything else (an unclosed `{`, `{}`, a lone `}`) is plain text.
+fn segments(template: &str) -> Vec<Segment<'_>> {
+    let mut segments = Vec::new();
+    let mut rest = template;
+    while let Some((before, after)) = rest.split_once('}') {
+        match before.rsplit_once('{') {
+            Some((literal, name)) if !name.is_empty() => {
+                segments.push(Segment::Literal(literal));
+                segments.push(Segment::Placeholder(name));
+            }
+            _ => segments.extend([Segment::Literal(before), Segment::Literal("}")]),
+        }
+        rest = after;
+    }
+    segments.push(Segment::Literal(rest));
+    segments
 }
 
 #[cfg(test)]
@@ -234,6 +284,12 @@ mod tests {
         }
 
         #[test]
+        fn a_missing_key_gives_the_key() {
+            let dictionary = Dictionary::parse("core", r#"{"core.a.b": "x"}"#).unwrap();
+            assert_eq!(dictionary.words(&Text::new(TextKey::new("core.a.missing").unwrap())), "core.a.missing");
+        }
+
+        #[test]
         fn an_unclosed_brace_is_not_a_placeholder() {
             assert!(Dictionary::placeholders("open {name").is_empty());
             assert!(Dictionary::placeholders("{{a").is_empty());
@@ -284,6 +340,40 @@ mod tests {
         #[test]
         fn is_a_string_record_in_typescript() {
             assert_eq!(<Dictionary as TS>::inline(&ts_rs::Config::default()), "Record<string, string>");
+        }
+
+        fn text(key: &str) -> Text {
+            Text::new(TextKey::new(key).unwrap())
+        }
+
+        #[test]
+        fn words_fill_text_path_and_count_arguments() {
+            let dictionary =
+                Dictionary::parse("core", r#"{"core.a.b": "{n} at {where} by {who} {gone} {open"}"#).unwrap();
+            let filled = text("core.a.b")
+                .with("n", TextArg::Count(3))
+                .with("where", TextArg::Path("/tmp".to_owned()))
+                .with("who", TextArg::Text("me".to_owned()));
+            assert_eq!(dictionary.words(&filled), "3 at /tmp by me {gone} {open");
+        }
+
+        #[test]
+        fn words_join_a_list() {
+            let dictionary = Dictionary::parse("core", r#"{"core.a.b": "<{items}>", "core.a.c": "{name}"}"#).unwrap();
+            let items = vec![
+                text("core.a.c").with("name", TextArg::Text("one".to_owned())),
+                text("core.a.c").with("name", TextArg::Text("two".to_owned())),
+            ];
+            assert_eq!(dictionary.words(&text("core.a.b").with("items", TextArg::List(items))), "<one, two>");
+        }
+
+        #[test]
+        fn words_fill_exactly_the_placeholders_found() {
+            let template = "{{a} {a{b} {} }";
+            let dictionary = Dictionary::parse("core", &format!(r#"{{"core.a.b": "{template}"}}"#)).unwrap();
+            let filled = text("core.a.b").with("a", TextArg::Count(1)).with("b", TextArg::Count(2));
+            assert_eq!(Dictionary::placeholders(template), BTreeSet::from(["a".to_owned(), "b".to_owned()]));
+            assert_eq!(dictionary.words(&filled), "{1 {a2 {} }");
         }
 
         #[test]
