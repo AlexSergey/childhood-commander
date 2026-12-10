@@ -1,6 +1,6 @@
 # 018 — Properties, permissions, tags and columns: design
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-07 · **Modules:** core, engine, operations, macos,
+**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-10 · **Modules:** core, engine, operations, macos,
 system, store, modules, testing, sandbox, app, ui, docs
 
 ## Intent
@@ -25,7 +25,11 @@ This plan takes the catalogue's links and system properties, its attributes (in 
    here, under a name asked for); follow a link to its target.
 4. **Columns per panel**: each panel shows the columns the user chose, in the user's order and widths, and sorts by
    any of them (plan [007](../007-sorting-tabs/00-design.md)'s sort, grown).
-5. **Safe**: every change is an `Operation`, planned, confirmed (plan [006](../006-dialogs/00-design.md)) and run by
+5. **Where an app comes from**: for an app, an installer, a disk image or any signed file, its signature (signed or
+   not, by whom, the team), whether Apple notarized it, whether it carries the quarantine of a download and from
+   where, and for an app its architectures (Apple silicon, Intel, universal); shown in the properties and available
+   as columns.
+6. **Safe**: every change is an `Operation`, planned, confirmed (plan [006](../006-dialogs/00-design.md)) and run by
    `commander-operations` (plan [005](../005-first-operations/00-design.md)); nothing elevates.
 
 ## Non-goals
@@ -141,6 +145,11 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 4. **Every column sorts**, extending plan 007's sort; each panel keeps its own columns, widths and sort.
 5. **Aliases too**, not only symbolic links, since Finder makes and follows them.
 
+The user's choices of 2026-12-10, from a look at the ideas of other file managers:
+
+6. **Signature, notarization, quarantine and architectures** are read and shown, never changed here (the quarantine's
+   removal stays decision 2's explicit choice).
+
 ## Agent's calls (to check)
 
 1. The default columns stay plan 007's: Name, Extension, Size, Modified.
@@ -150,3 +159,6 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 4. Group changes use a tri-state per permission bit and per flag (keep, set, clear).
 5. The macOS calls go through the `objc2` family of crates where an Objective-C API is needed (Launch Services kind
    names, aliases), added to [`../../dependencies.md`](../../dependencies.md) when built.
+6. The signature and notarization are read through the Security framework's static code calls in
+   `commander-macos`'s `ffi`, the architectures from the Mach-O header by the core; read lazily, for the cursor's
+   item and the columns shown.

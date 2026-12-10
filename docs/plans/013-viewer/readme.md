@@ -1,12 +1,12 @@
 # 013 — The viewer on F3 and quick view
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-07 · **Modules:** core, engine, content, system, macos,
+**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-10 · **Modules:** core, engine, content, system, macos,
 app, ui, testing, e2e, docs
 
 ## Goal
 
 F3 shows the file under the cursor: text in any common encoding, any file as hex, images browsed through the folder,
-Markdown and HTML rendered with no script and nothing remote, and the file's facts. The same viewer lives in the other
+CSV as a table, JSON and XML as trees, Markdown and HTML rendered with no script and nothing remote, and the file's facts. The same viewer lives in the other
 panel as a quick view that follows the cursor, and macOS's Quick Look shows what we do not draw. The design:
 [`00-design.md`](./00-design.md).
 
@@ -27,6 +27,7 @@ panel as a quick view that follows the cursor, and macOS's Quick Look shows what
 ## Acceptance
 
 - Every mode's cases pass in the sandbox, negatives first; the viewer writes nothing, anywhere.
+- A CSV opens as a table and a JSON or XML file as a folding tree; an invalid one falls back to text, saying why.
 - A 2 GB text file opens at once and scrolls to its end without reading it whole.
 - An HTML page with scripts runs none of them, and no request leaves the Mac until the user asks for images.
 - `npm run pre-push` passes; the docs describe what was built.

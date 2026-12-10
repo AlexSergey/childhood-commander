@@ -1,6 +1,6 @@
 # 013 — The viewer on F3 and quick view: design
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-07 · **Modules:** core, engine, content, system, macos,
+**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-10 · **Modules:** core, engine, content, system, macos,
 app, ui, testing, e2e, docs
 
 ## Intent
@@ -31,6 +31,9 @@ folder without closing the viewer, and zoom (the user, 2026-12-06); Markdown sho
    dimensions, a text's encoding, line endings and lines).
 7. **Quick view**: the other panel shows the file under the active panel's cursor and follows it.
 8. **Quick Look** shows the formats we do not draw (PDF, video, audio, office, fonts), so F3 never shows nothing.
+9. **Structured data**: CSV and TSV shown as a table (the separator and the header row detected, columns sized, sorted
+   by a click), JSON and XML as a tree whose branches fold, with search; the raw text one key away. A file too big
+   or not valid falls back to text, saying why.
 
 ## Non-goals
 
@@ -172,6 +175,11 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 9. **Quick Look is the fallback** for every format we do not draw, PDF included.
 10. **The minimum macOS stays 13**: nothing here needs a newer WebKit.
 
+The user's choices of 2026-12-10, from a look at the ideas of other file managers:
+
+11. **CSV, JSON and XML have views of their own**, parsed by the core (`commander-content`) into typed views; the UI
+    draws them, never parses.
+
 ## Agent's calls (to check)
 
 1. ⌃Q for the quick view and Space for Quick Look; the final keys are plan 021's keymap.
@@ -180,3 +188,4 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 4. Zoom is reset on the next picture by default; wrapping at the folder's ends is off by default.
 5. Remote images capped at 20 MB each; the step waits for plan 022's network guard.
 6. Detection by our own table of magic bytes rather than a dependency.
+7. The structured views take files up to 50 MB; a table is drawn as a virtual list, like the panel.

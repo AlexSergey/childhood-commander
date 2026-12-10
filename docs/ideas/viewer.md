@@ -33,6 +33,8 @@ is the media player and our own renderers of documents.
   at a time, or used as a source of ideas for our own renderers; decided by the plan. The user is open to raising the
   app's minimum macOS if that helps (2026-12-06); the plan checks which WebKit features the chosen formats really
   need, since a library's stated minimum may be only the oldest version it was tested on.
+- **Fonts** (the user, 2026-12-10): a font file shown with a sample text the user can edit, every style it holds
+  (regular, bold, italic…), its character set and its names, rather than only Quick Look's one sample.
 - **3D models**: their own idea, [3D viewer](./3d-viewer.md).
 - **Formats WebKit cannot play** (MKV, AVI, FLAC…): through the system's media frameworks or a bundled decoder under
   a permissive licence; decided by the plan, with rule 7 of [`../rules.md`](../rules.md) on licences.

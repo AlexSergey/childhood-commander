@@ -32,7 +32,7 @@ One file per idea, `<topic>.md`:
 | Idea | Since | From | What |
 | --- | --- | --- | --- |
 | [More languages](./more-languages.md) | 2026-12-04 | user | languages beyond English; the dictionaries are laid by plan 002 |
-| [The viewer on F3: video, audio and documents](./viewer.md) | 2026-12-04 | user | a player with every control and covers, office documents; the rest is plan 013 |
+| [The viewer on F3: video, audio and documents](./viewer.md) | 2026-12-04 | user | a player with every control and covers, office documents, fonts; the rest is plan 013 |
 | [Undo of file operations](./undo.md) | 2026-12-06 | user | undo checked against the disk, never overwriting; plan 020's journal is its base |
 | [Viewing 3D models: 3DS with its textures](./3d-viewer.md) | 2026-12-06 | user | a 3D view on F3, textures found beside the model, OBJ and glTF too |
 | [Modules by other authors](./third-party-modules.md) | 2026-12-07 | user | modules loaded at run time, isolated, their reach declared |
@@ -56,3 +56,4 @@ One file per idea, `<topic>.md`:
 | [Unreadable entries shown with their error](./unreadable-entries.md) | 2026-12-10 | user | an entry whose metadata fails stays listed, marked, with its reason |
 | [One search field from empty to content](./search-window-flow.md) | 2026-12-10 | user | recent files when empty, loose name matches, then content matches; for plan 012 |
 | [Groups in the list](./grouping-in-the-list.md) | 2026-12-10 | user | entries grouped by kind or date under collapsible headers; to think over |
+| [Copying from damaged media](./copy-from-damaged-media.md) | 2026-12-10 | user | a rescue copy that retries, skips unreadable blocks and reports what was lost |
