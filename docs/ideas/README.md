@@ -50,7 +50,7 @@ One file per idea, `<topic>.md`:
 | [Diagrams and formulas in Markdown](./markdown-diagrams-and-math.md) | 2026-12-07 | user | diagram blocks drawn and formulas typeset, offline |
 | [A notification when a long operation ends](./operation-notifications.md) | 2026-12-07 | user | a macOS notification when a background operation ends or waits |
 | [Benchmarks and performance budgets](./performance-budgets.md) | 2026-12-10 | user | measured times and memory with budgets; small files copied in parallel; quiet when idle |
-| [Git in the panels](./git-in-panels.md) | 2026-12-10 | user | branch and counts in the status line, marks on entries, a changed file viewed as its change |
+| [Git in the panels](./git-in-panels.md) | 2026-12-10 | user | a git client in a panel: status and marks, history with graph and filters, versions, blame, branch switch |
 | [Untrusted files decoded in a separate process](./decode-in-a-helper.md) | 2026-12-10 | user | images and documents decoded in a helper, so a crafted file cannot take the app down |
 | [The result of an operation shown before it runs](./operation-preview.md) | 2026-12-10 | user | the destination as it will be, walked as a virtual folder before anything is written |
 | [Unreadable entries shown with their error](./unreadable-entries.md) | 2026-12-10 | user | an entry whose metadata fails stays listed, marked, with its reason |
