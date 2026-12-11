@@ -2,7 +2,8 @@
 
 **Status:** ✅ approved · **Version:** 0.1.0 · **Date:** 2026-12-06 · **Modules:** core, engine, ui, store, docs
 
-**Updated:** 2026-12-07 — additions from the feature catalogue.
+**Updated:** 2026-12-07 — additions from the feature catalogue. 2026-12-11 — the keys, the first direction and the
+setting decided (decisions 6–8).
 
 ## Intent
 
@@ -56,8 +57,15 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 5. **A folder's computed size counts in the size sort** (plan 009); a folder not yet computed sorts after them by
    name.
 
+The user's answers of 2026-12-11 (the recommended ones):
+
+6. **Keys in both layouts**: the classic layout ⌃F3 name, ⌃F4 extension, ⌃F5 date, ⌃F6 size; the Mac layout, as
+   Finder, ⌃⌥⌘1 name, ⌃⌥⌘2 extension, ⌃⌥⌘5 date, ⌃⌥⌘6 size. The key of the active sort again reverses it.
+7. **The first click on Size or Date puts the largest or the newest first**; Name and Extension start ascending; a
+   second click reverses.
+8. **"Folders before files" is one setting for both panels**, on the settings screen of plan 008 and in the View menu;
+   each panel keeps its own sort.
+
 ## Agent's calls (to check)
 
 1. The default sort is by name, ascending, folders first.
-2. A sort by size puts the largest first on the first click.
-3. "Folders before files" is one setting for both panels, on the settings screen of plan 008.
