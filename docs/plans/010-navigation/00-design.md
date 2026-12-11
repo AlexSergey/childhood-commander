@@ -50,7 +50,7 @@ them are shown, unlike Finder (the user, 2026-12-06).
   [025](../025-appearance/readme.md). Selecting by mask: plan [009](../009-selection-and-folder-sizes/readme.md).
 - The final key table and the menu bar: plan [021](../021-commands/readme.md); this plan binds its defaults in the
   core's keymap. Copying a path to the clipboard: plan [019](../019-clipboard-and-macos-integration/readme.md).
-- Servers and `smb://` paths: plan [022](../022-connections/readme.md); phones: plan
+- Servers and `smb://` paths: plan [028](../028-servers/readme.md); phones: plan
   [023](../023-android-devices/readme.md). Their zones join the places list when they come.
 
 ## Design
@@ -99,7 +99,7 @@ pub struct PanelFilter { pub quick: Option<String>, pub mask: Option<NamePattern
   `clear_history`.
 - **`go_to` is the one command that takes a path from the UI**: the core expands it, finds its zone, refuses a path
   outside every zone or naming no folder (`not-a-folder`, `outside-zones`, `url-not-supported` for `smb://` and kin
-  until plan 022), and lands in the nearest folder when the path names a file, the cursor on it.
+  until plan 028), and lands in the nearest folder when the path names a file, the cursor on it.
 - **Events**: `PickerShows { picker }`, `PickerClosed`; `PanelView` gains `filter: PanelFilter`, `shown` and
   `hidden_count` (the status says "12 of 340 shown"), `can_go_back`, `can_go_forward`; `linked` goes with
   `ActivePanelChanged`.
@@ -206,7 +206,7 @@ The user's answers of 2026-12-09, **built now on `main`**, before this plan; it 
 1. `NamePattern` lives in `commander-core` and is shared with plans 009 and 012; the first built adds it.
 2. The mask filter always shows folders; the quick filter filters folders too.
 3. The quick filter clears when the panel leaves the folder; the mask filter stays until cleared.
-4. `go_to` on a file opens its folder with the cursor on it; an `smb://` text is refused until plan 022.
+4. `go_to` on a file opens its folder with the cursor on it; an `smb://` text is refused until plan 028.
 5. Recent folders hold 100, back and forward 64 each.
 6. Favourites and the session are two files, so a broken session never costs the user's favourites.
 7. A favourite's letter is the user's, or the first free letter of its name.

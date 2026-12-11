@@ -918,7 +918,7 @@ Taken while writing "Implementation" (2026-12-11):
 12. **Load replaces the selection**, reads on a worker, and says every problem in the status (not a file, over 1
     MiB, not UTF-8, unreadable) rather than refusing the command.
 13. **`ContentSource` is one adapter of the local disk** in the engine's ports, not one per zone: every zone is a
-    local volume today; plans 022 and 023 give theirs through their zones.
+    local volume today; plans 023 and 028 give theirs through their zones.
 14. **The remembered masks** are a `RecentStore` port and `recent.json`, saved after each applied mask; a failed save
     keeps them in memory without a word; they are the mask field's `suggestions`, a field property every text field
     has (empty elsewhere). The folders box is not remembered.

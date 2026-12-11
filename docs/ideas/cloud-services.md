@@ -10,7 +10,7 @@ service's own web interface.
 
 ## Direction
 
-- One more `FolderSource` and zone, like the servers of plan [022](../plans/022-connections/00-design.md): sign-in
+- One more `FolderSource` and zone, like the servers of plan [028](../plans/028-servers/00-design.md): sign-in
   by the service's own sign-in page in the browser, the token in the Keychain, listings streamed, writes through
   `commander-operations`.
 - Only a connection the user sets up talks to the network

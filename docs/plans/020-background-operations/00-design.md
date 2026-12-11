@@ -39,7 +39,7 @@ secondary things go to the ideas." (the user, 2026-12-07). Then: "take the recom
   [005](../005-first-operations/00-design.md). The dialogs and their answers: plan 006.
 - Undo and Redo: the idea [Undo](../../ideas/undo.md), which this plan's journal prepares.
 - Checking the results of a synchronisation: plan [017](../017-compare-sync-and-file-tools/00-design.md).
-- Operations on remote places: plan [022](../022-connections/00-design.md), which uses this queue.
+- Operations on remote places: plan [028](../028-servers/00-design.md), which uses this queue.
 - System notifications when a long operation ends: a later idea.
 
 ## Design

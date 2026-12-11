@@ -48,7 +48,7 @@ from the survey of the menus, now plan [021](../021-commands/00-design.md)).
   [020](../020-background-operations/readme.md); here an archive operation is one operation of plan
   [005](../005-first-operations/00-design.md), with progress and cancel.
 - Searching inside archives: plan 012. Synchronising with an archive: idea [`sync-with-archive.md`](../../ideas/sync-with-archive.md). Saving an archive's password in
-  the Keychain: plan [022](../022-connections/readme.md)'s secure storage. The context menu and the final keys: plan
+  the Keychain: plan [028](../028-servers/readme.md)'s secure storage. The context menu and the final keys: plan
   [021](../021-commands/readme.md).
 - Creating RAR (it needs RAR's own proprietary tool); BZ2, XZ, ZSTD, CAB, LZH and older formats: later, one at a
   time, each with a dependency under an allowed licence. Self-extracting archives have no Mac meaning; archivers as
@@ -131,7 +131,7 @@ from the survey of the menus, now plan [021](../021-commands/00-design.md)).
 - AES-256 for ZIP (the common AES extension) and 7Z, with 7Z's encrypted names as an option; ZIP's legacy cipher read
   always, written only when the user picks "Compatible (weak)", which says it is weak.
 - The password is asked by a question with a secret field when an encrypted archive is entered, extracted or tested;
-  held in memory for the session, for that archive only; "Remember in the Keychain" appears with plan 022.
+  held in memory for the session, for that archive only; "Remember in the Keychain" appears with plan 028.
 - Volumes: `.7z.001, .002, …` written by splitting the stream; ZIP volumes (`.z01 … .zip`) by our own spanning layer
   over the ZIP writer. A volume set is read from its first part, the others found beside it; a missing part is named.
 
@@ -171,7 +171,7 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 6. **Writing inside** rewrites to a temporary archive, tests it and swaps it in; delete inside is permanent and says
    so.
 7. **The context menu** comes with plan 021; until then the actions live in the keys and the menu bar.
-8. **Passwords** live in memory for the session; the Keychain with plan 022.
+8. **Passwords** live in memory for the session; the Keychain with plan 028.
 9. **Copy out is extract** (the user, 2026-12-08): inside an archive, the copy to the other panel takes the
    selection or the entry under the cursor and extracts it there; it is the same operation as Extract… with the other
    panel as the target, so the safety checks of "Extracting, safely" apply to it unchanged.

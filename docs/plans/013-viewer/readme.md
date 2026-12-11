@@ -22,7 +22,7 @@ panel as a quick view that follows the cursor, and macOS's Quick Look shows what
 7. **Quick view** in the other panel, following the cursor.
 8. **Quick Look** as the fallback for formats we do not draw.
 9. **Remote images on request** for Markdown and HTML, after the network guard of plan
-   [022](../022-connections/readme.md).
+   [028](../028-servers/readme.md).
 
 ## Acceptance
 

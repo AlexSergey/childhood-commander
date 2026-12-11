@@ -35,7 +35,7 @@ rest — with search, hotkeys, fast moving around the file and syntax highlighti
 - Comparing binary files and folders: plan [017](../017-compare-sync-and-file-tools/readme.md). Viewing: plan
   [013](../013-viewer/00-design.md), which shares the highlighter.
 - Editing files of a phone or a server: with plans [023](../023-android-devices/readme.md) and
-  [022](../022-connections/readme.md), once their zones write; the session reads and saves through the zone unchanged.
+  [028](../028-servers/readme.md), once their zones write; the session reads and saves through the zone unchanged.
 - Writing to protected folders with administrator rights: idea [`administrator-rights.md`](../../ideas/administrator-rights.md). Final keys: plan
   [021](../021-commands/readme.md); the colours of code: plan [025](../025-appearance/readme.md)'s file list schemes.
 

@@ -54,7 +54,7 @@ Added on 2026-12-08 (the user, asking whether copying to an NTFS drive with a th
   question.
 - Queues of operations, background operations while browsing other folders, resuming an interrupted operation, the
   journal: plan [020](../020-background-operations/00-design.md).
-- Copying to a remote place: plan [022](../022-connections/00-design.md); archives: plan
+- Copying to a remote place: plan [028](../028-servers/00-design.md); archives: plan
   [016](../016-archives/00-design.md).
 - Creating symbolic links and Finder aliases: plan [018](../018-properties-and-columns/00-design.md).
 - Choosing and saving the selection: plan [009](../009-selection-and-folder-sizes/00-design.md).

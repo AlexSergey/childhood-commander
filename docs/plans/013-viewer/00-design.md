@@ -122,7 +122,7 @@ folder without closing the viewer, and zoom (the user, 2026-12-06); Markdown sho
 - **Remote images on request** (the user's decision, 2026-12-06): nothing remote is loaded when the file opens; the
   viewer says how many remote images there are and offers **Load images**, whose hint says a loaded image tells its
   server the user's address. Only images: no scripts, styles or fonts. The core fetches them through the network
-  crate of plan 022 (`image/*` checked, 20 MB each, no cookies, no referrer, `http`/`https` only) and serves them by
+  crate of plan 028 (`image/*` checked, 20 MB each, no cookies, no referrer, `http`/`https` only) and serves them by
   the view channel, so the web view's CSP stays closed to every remote origin. Asked each time, never remembered.
   [`../../restrictions/privacy.md`](../../restrictions/privacy.md) gets the exception (an explicit action of the user,
   for the file shown) in that plan.
@@ -186,6 +186,6 @@ The user's choices of 2026-12-10, from a look at the ideas of other file manager
 2. Highlighting in the viewer only for text up to 2 MB; bigger text is plain.
 3. A line start kept every 1 024 lines in the index; hex rows of 16 bytes.
 4. Zoom is reset on the next picture by default; wrapping at the folder's ends is off by default.
-5. Remote images capped at 20 MB each; the step waits for plan 022's network guard.
+5. Remote images capped at 20 MB each; the step waits for plan 028's network guard.
 6. Detection by our own table of magic bytes rather than a dependency.
 7. The structured views take files up to 50 MB; a table is drawn as a virtual list, like the panel.

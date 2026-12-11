@@ -41,7 +41,7 @@ expression over the content (the user, 2026-12-06).
   [010](../010-navigation/00-design.md). It uses this plan's pattern language.
 - Selection by mask: plan [009](../009-selection-and-folder-sizes/00-design.md), same pattern language.
 - Opening archives as folders: plan [016](../016-archives/readme.md); search descends into them through its sources.
-- Searching servers and phones: they become searchable when plans [022](../022-connections/readme.md) and
+- Searching servers and phones: they become searchable when plans [028](../028-servers/readme.md) and
   [023](../023-android-devices/readme.md) give them a `FolderSource`; nothing of this plan is local-only but the index.
 - Search by metadata (photo, audio tags, document properties): the idea [metadata columns](../../ideas/metadata-columns.md).
 - The viewer itself (plan [013](../013-viewer/readme.md)); the results as a folder tab (plan

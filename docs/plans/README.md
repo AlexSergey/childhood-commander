@@ -45,7 +45,9 @@ plan 021 (commands and the menu) before 009, as its decision 6 of 2026-12-06 ask
 023. Plan 006 also does the deferred
 test of the command arguments (its `answer_question` takes `for_all`);
 plan 005 does the exact names (its step 01/02) and the deferred
-operation outcome (done by 005/04/02). The other drafts are ordered when 023 is reached.
+operation outcome (done by 005/04/02). On 2026-12-11, plans 026, 021 and 009 built, the user moved 027 out of the
+order (not a priority now) and put the volumes after 023, splitting plan 022: its volumes stay 022, its servers
+became the draft 028: 007 → 023 → 022. The other drafts are ordered when 022 is reached.
 
 | #   | Global plan                                                                              | Status         | Version | Modules                                                                    |
 | --- | ---------------------------------------------------------------------------------------- | -------------- | ------- | -------------------------------------------------------------------------- |
@@ -57,6 +59,8 @@ operation outcome (done by 005/04/02). The other drafts are ordered when 023 is 
 | 006 | [Dialogs: confirmations and conflicts](./006-dialogs/readme.md) | ✔️ done | 0.1.0 | core, engine, operations, modules, testing, sandbox, e2e, app, ui, docs |
 | 005 | [The first operations: new folder, copy, move, delete](./005-first-operations/readme.md) | ✔️ done        | 0.1.0   | operations, core, engine, system, modules, testing, sandbox, app, ui, docs |
 | 007 | [Sorting by the column tabs](./007-sorting-tabs/readme.md)                               | ✅ approved    | 0.1.0   | core, engine, ui, store, docs                                              |
+| 023 | [Android phones as folders](./023-android-devices/readme.md) | 📝 draft | 0.1.0 | core, engine, mtp, operations, testing, sandbox, e2e, app, ui, deny, scripts, docs |
+| 022 | [Volumes: disks, memory cards and disk images](./022-volumes/readme.md) | 📝 draft | 0.1.0 | core, engine, system, macos, operations, testing, sandbox, e2e, app, ui, docs |
 | 009 | [Selection and folder sizes](./009-selection-and-folder-sizes/readme.md) | 🔨 in progress | 0.1.0 | core, engine, store, operations, system, testing, sandbox, e2e, app, ui, docs |
 | 010 | [Navigation: favourites, history, go to folder, quick filter](./010-navigation/readme.md) | 📝 draft | 0.1.0 | core, engine, store, system, app, ui, testing, sandbox, docs |
 | 011 | [Folder tabs in the panels](./011-folder-tabs/readme.md) | 📝 draft | 0.1.0 | core, engine, store, app, ui, testing, sandbox, docs |
@@ -70,9 +74,8 @@ operation outcome (done by 005/04/02). The other drafts are ordered when 023 is 
 | 019 | [Clipboard and macOS integration](./019-clipboard-and-macos-integration/readme.md) | 📝 draft | 0.1.0 | core, engine, operations, macos, system, modules, testing, sandbox, app, ui, docs |
 | 020 | [Background operations, queue and journal](./020-background-operations/readme.md) | 📝 draft | 0.1.0 | core, engine, operations, store, macos, testing, sandbox, e2e, app, ui, docs |
 | 021 | [Commands: hotkeys, menu bar, button bar, user commands](./021-commands/readme.md) | 🔨 in progress | 0.1.0 | core, engine, macos, system, store, modules, testing, sandbox, app, ui, docs |
-| 022 | [Connections: volumes and servers](./022-connections/readme.md) | 📝 draft | 0.1.0 | core, engine, system, macos, remote, store, operations, testing, sandbox, e2e, app, ui, deny, scripts, docs |
-| 023 | [Android phones as folders](./023-android-devices/readme.md) | 📝 draft | 0.1.0 | core, engine, mtp, operations, testing, sandbox, e2e, app, ui, deny, scripts, docs |
 | 024 | [The terminal and the command line](./024-terminal/readme.md) | 📝 draft | 0.1.0 | core, engine, system, store, app, ui, testing, e2e, docs |
 | 025 | [Appearance: themes, colour schemes, file colours, view modes](./025-appearance/readme.md) | 📝 draft | 0.1.0 | core, engine, store, macos, system, app, ui, testing, sandbox, docs |
 | 026 | [Select by mask](./026-select-by-mask/readme.md) | 🔨 in progress | 0.1.0 | core, engine, operations, modules, testing, sandbox, e2e, app, ui, docs |
 | 027 | [Copy and move in the background](./027-background-copy/readme.md) | 📝 draft | 0.1.0 | core, engine, operations, testing, sandbox, e2e, app, ui, docs |
+| 028 | [Servers: FTP, SFTP, SMB and WebDAV](./028-servers/readme.md) | 📝 draft | 0.1.0 | core, engine, system, macos, remote, store, operations, testing, sandbox, e2e, app, ui, deny, scripts, docs |

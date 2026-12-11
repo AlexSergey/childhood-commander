@@ -45,7 +45,7 @@ It takes up two ideas (removed with this plan):
 - Marking the differences in the two panels by selection ("compare the panels" in one folder): plan
   [009](../009-selection-and-folder-sizes/00-design.md).
 - Synchronising with an archive (the idea [sync with an archive](../../ideas/sync-with-archive.md); archives are plan [016](../016-archives/readme.md)) and remote
-  folders (plan [022](../022-connections/readme.md)): they come when those zones give a `FolderSource` and a writer.
+  folders (plan [028](../028-servers/readme.md)): they come when those zones give a `FolderSource` and a writer.
 - Scheduled or automatic synchronisation: never ([`../../rules.md`](../../rules.md), rule 8).
 
 ## Design

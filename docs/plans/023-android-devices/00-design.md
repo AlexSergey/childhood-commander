@@ -30,7 +30,7 @@ the panels (the user, 2026-12-04).
 ## Non-goals
 
 - Over Wi-Fi: a network connection, allowed only as a connection the user sets up
-  ([privacy](../../restrictions/privacy.md)); a later idea, by plan [022](../022-connections/readme.md)'s rules.
+  ([privacy](../../restrictions/privacy.md)); a later idea, by plan [028](../028-servers/readme.md)'s rules.
 - iPhones by the same seam, ADB access (developer options, the whole file system), a special view for photos
   (thumbnails are plan [025](../025-appearance/readme.md)'s view modes): later ideas.
 - What the catalogue's phone app does beyond the phone as a place (its own editor, archives, cloud): other plans.
@@ -56,9 +56,9 @@ later idea for those who want more than the shared storage.
 - **`commander-mtp`** (`crates/mtp`, new, may depend on core; a row in the crate table and the crate guard): the
   protocol over a `UsbLink` trait (bulk in, bulk out, interrupt in, with time limits), so the same code runs on `nusb`
   and on the fake device. It holds `PhoneZones` (a `Zones` for the phones) and, per storage, a `FolderSource` and the
-  `ZoneFiles` write port of plan [022](../022-connections/00-design.md) — whichever of the two plans is built first adds
-  that port. No `unsafe` of our own: `nusb` holds it.
-- **The engine** joins `LocalZones`, plan 022's remote zones and `PhoneZones` in one composite `Zones`; a phone's zone
+  `ZoneFiles` write port, which this plan adds (built before plan [028](../028-servers/00-design.md), whose servers
+  implement it too). No `unsafe` of our own: `nusb` holds it.
+- **The engine** joins `LocalZones` and `PhoneZones` in one composite `Zones` (plan 028's remote zones join it later); a phone's zone
   is `ZoneKind::Phone`, its `ZoneKey` the phone's serial number and the storage's id, its name "<phone> — <storage>"
   from the device's own strings, its space from the storage's info.
 - **The operations** drive `ZoneFiles` as for a server; the single deletion point calls its `remove`, so nothing else

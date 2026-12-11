@@ -1,7 +1,10 @@
-# 022 — Connections: volumes and servers: design
+# 028 — Servers: FTP, SFTP, SMB and WebDAV: design
 
-**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-10 · **Modules:** core, engine, system, macos, remote,
+**Status:** 📝 draft · **Version:** 0.1.0 · **Date:** 2026-12-11 · **Modules:** core, engine, system, macos, remote,
 store, operations, testing, sandbox, e2e, app, ui, deny, scripts, docs
+
+Split from plan [022](../022-volumes/00-design.md) on 2026-12-11 (the user's decision): the volumes stay there, the
+servers, the secrets and the network are here. Its decisions below are those of plan 022, dated as they were taken.
 
 ## Intent
 
@@ -9,36 +12,31 @@ The user's task (translated): "Look at the catalogue of the classic two-panel fi
 draft plans that exist (for example the operations) and draft plans for all these things, merging what fits; secondary
 things go to the ideas." (the user, 2026-12-07). Then: "take the recommended decisions" (the user, 2026-12-07).
 
-It takes up two ideas of 2026-12-04, carried here whole and deleted: **connecting places** — every place files live in
-becomes a zone when it is connected, "a USB flash drive, a memory card, an external disk, an FTP server, and more of
-the kind", each a tab at the top of the panels with its free space, working like a folder (the user, 2026-12-04); and
-**secure storage** — connections need secrets, and the user wants a protected storage for them, so a password is never
-kept in plain text (the user, 2026-12-04).
+It takes up two ideas of 2026-12-04, carried here whole: **connecting places** — every place files live in becomes a
+zone when it is connected, "a USB flash drive, a memory card, an external disk, an FTP server, and more of the kind"
+(the user, 2026-12-04; the disks are plan 022's); and **secure storage** — connections need secrets, and the user
+wants a protected storage for them, so a password is never kept in plain text (the user, 2026-12-04).
 
 ## Goals
 
-1. **Volumes as first-class zones**: the label, the kind (external, removable — a USB drive, a memory card —, network,
-   disk image), read only when macOS mounts it so (a drive formatted for another system), the space macOS calls
-   available, refreshed while a copy runs; eject from the zone's tab and from its right-click menu, saying what
-   blocks it; a partition of a connected disk that is not mounted is shown and mounted on request (the user,
-   2026-12-08).
-2. **Servers as zones**: FTP and FTPS first, then SFTP; SMB shares and WebDAV through macOS's own mount. A connection is
+1. **Servers as zones**: FTP and FTPS first, then SFTP; SMB shares and WebDAV through macOS's own mount. A connection is
    set up once (kind, host, port, user name, the folder to open, its options), kept in a list of saved connections, and
    becomes a zone while it is connected.
-3. **Passwords only in the macOS Keychain**, never in plain text anywhere ([privacy](../../restrictions/privacy.md)).
-4. **Transfers through the operations**: upload, download, rename, new folder and delete on a server are plan
+2. **Passwords only in the macOS Keychain**, never in plain text anywhere ([privacy](../../restrictions/privacy.md)).
+3. **Transfers through the operations**: upload, download, rename, new folder and delete on a server are plan
    [005](../005-first-operations/readme.md)'s operations with plan [006](../006-dialogs/readme.md)'s dialogs, with
    progress, resume and plan [020](../020-background-operations/readme.md)'s queue.
-5. **Slow and unreliable places handled**: listings streamed and cancellable, a lost connection ends its operations in
-   a defined state and offers to reconnect, what a server cannot do follows the source's capabilities. A server or a
-   network volume that does not answer is reported within seconds, never freezes the panel or the window, and its
-   last listing is still shown, marked as not current, until it answers again.
-6. **The network only for a connection the user saved and opened**: the bans of `deny.toml` become a guard that allows
+4. **Slow and unreliable places handled**: listings streamed and cancellable, a lost connection ends its operations in
+   a defined state and offers to reconnect, what a server cannot do follows the source's capabilities. A server that
+   does not answer is reported within seconds, never freezes the panel or the window, and its last listing is still
+   shown, marked as not current (plan 022's mark), until it answers again.
+5. **The network only for a connection the user saved and opened**: the bans of `deny.toml` become a guard that allows
    the network crates in one crate.
 
 ## Non-goals
 
-- Android phones: plan [023](../023-android-devices/readme.md), by the same seam.
+- Volumes, eject and the available space: plan [022](../022-volumes/readme.md). Android phones: plan
+  [023](../023-android-devices/readme.md), by the same seam.
 - The queue and background work themselves (plan [020](../020-background-operations/readme.md)), the comparison and
   synchronisation logic (plan [017](../017-compare-sync-and-file-tools/readme.md)), the properties dialog (plan
   [018](../018-properties-and-columns/readme.md)), archives on a server (plan [016](../016-archives/readme.md)).
@@ -47,28 +45,6 @@ kept in plain text (the user, 2026-12-04).
   [cloud storage](../../ideas/cloud-services.md)).
 
 ## Design
-
-### Volumes (`commander-system`, `commander-macos`)
-
-- `ZoneKind::Volume` carries `VolumeKind { External, Removable, Network, DiskImage }` and `read_only: bool`, read from
-  the mount's flags and the disk's description (DiskArbitration, through the `ffi` of `commander-macos`). A read-only
-  volume's source lacks the new `Capability::Write`, so the operations refuse a write before planning it.
-- **Space**: the zone shows the capacity macOS calls available ("available for important usage", through
-  `commander-macos`), `statfs` when that call fails; a copy's plan checks the same figure. This closes the known issue
-  [purgeable space](../../known-issues/system-free-space-purgeable.md). During an operation the engine reads the
-  destination's space again at most once a second.
-- **A slow volume delays nothing**: a finished listing is sent before the zones are read again, and each volume's space
-  is read on a worker with a time limit (2 s); a volume that does not answer keeps its last space. This closes the known
-  issue [a slow volume delays listings](../../known-issues/engine-zones-list-delays-listings.md), which network mounts
-  make real.
-- **Eject** (`eject_zone { zone }`, ⌘E, a button on the tab, the zone tab's right-click menu of plan
-  [021](../021-commands/00-design.md)): refused while an operation uses the zone (its text names
-  it); otherwise DiskArbitration unmounts then ejects, and a dissent (a file open by another app) is shown in the
-  system's words. Eject is not destructive and asks nothing; the panels on the zone move home as today.
-- **Unmount and mount** (the user, 2026-12-08): the zone tab's right-click menu also offers Unmount (the volume
-  unmounted, the disk left attached, so its other partitions stay) and, for a partition DiskArbitration lists as not
-  mounted, Mount; such a partition is shown greyed in the zones until it is mounted. Both go through DiskArbitration,
-  refused while an operation uses the volume, and ask nothing.
 
 ### Secrets (`commander-core`, `commander-system`)
 
@@ -98,8 +74,8 @@ kept in plain text (the user, 2026-12-04).
   `settings.json`). Commands: `list_connections`, `save_connection`, `remove_connection` (asks, as it is a deletion of a
   saved entry, never of a file), `connect`, `disconnect`, `forget_password`.
 - **A connected server is a zone** of `ZoneKind::Remote`, its `ZoneKey` the connection's id, its root `/`, no space
-  unless the server reports it. A composite `Zones` in the engine joins `LocalZones`, the remote zones and plan 023's
-  phones.
+  unless the server reports it. The composite `Zones` of the engine (plan 023's, which joins `LocalZones` and the
+  phones) gains the remote zones.
 - **Never in the background**: a connection opens on the user's `connect` and closes on `disconnect`, on quit, or when
   no panel shows the zone and no operation uses it. No keep-alive; a dropped connection is reopened once, on the user's
   next action, with the saved password or by asking.
@@ -107,10 +83,10 @@ kept in plain text (the user, 2026-12-04).
   `rustls-platform-verifier`); a certificate that fails, or an SFTP host key never seen, is a question of plan 006 with
   its fingerprint (trust once, always, or cancel); a trusted fingerprint is kept in the connection; a changed one is
   refused with a warning and only a new explicit trust accepts it.
-- **Sources and writers**: each connection gives a `FolderSource` (listings streamed in pages, cancellable) and a
-  `ZoneFiles` port (`read`, `write_new`, `rename`, `make_folder`, `remove`, `set_permissions`) that
-  `commander-operations` drives; plan 023's phones implement the same port, and whichever plan is built first adds it.
-  The single deletion point calls `ZoneFiles::remove`, so nothing else deletes on a server either.
+- **Sources and writers**: each connection gives a `FolderSource` (listings streamed in pages, cancellable) and
+  implements the `ZoneFiles` port (`read`, `write_new`, `rename`, `make_folder`, `remove`, `set_permissions`) that plan
+  023 adds for the phones and `commander-operations` drives. The single deletion point calls `ZoneFiles::remove`, so
+  nothing else deletes on a server either.
 
 ### FTP and FTPS
 
@@ -142,7 +118,7 @@ kept in plain text (the user, 2026-12-04).
   first, then a key file the user picks, its passphrase in the Keychain; host keys from the user's `known_hosts` read
   only, plus the app's own trusted keys.
 - **SMB and WebDAV** are mounted by macOS (NetFS, through `commander-macos`) with the Keychain password: the share
-  becomes a volume zone of kind `Network`, unmounted on disconnect. No SMB or WebDAV protocol of our own.
+  becomes a volume zone of plan 022's kind `Network`, unmounted on disconnect. No SMB or WebDAV protocol of our own.
 
 ### Compare and sync, permissions
 
@@ -153,13 +129,13 @@ writes through `ZoneFiles::set_permissions` when the source has the capability.
 ### Testing
 
 - Negatives first: a refused password, a certificate that fails, a changed host key, a connection dropped mid-listing
-  and mid-transfer, a server without `REST`, a full disk, a read-only volume, an eject while copying, a secret searched
-  for in every file, log and IPC message a test produced.
+  and mid-transfer, a server without `REST`, a full disk, a secret searched for in every file, log and IPC message a
+  test produced.
 - The test servers: a scripted FTP/FTPS server of our own in `commander-testing` and an in-process SFTP server on
   `russh`, both on loopback, both able to fail on cue. A debug build's reach admits a remote write only to a connection
   on loopback, so the sandbox's case file `fixtures/sandboxes/connections.toml` runs against them.
-- e2e: the connection form, the trust question, the lock mark, eject, keyboard only. A run by hand against a real FTPS
-  and SFTP server and a USB drive before the plan is done.
+- e2e: the connection form, the trust question, the lock mark, keyboard only. A run by hand against a real FTPS and
+  SFTP server before the plan is done.
 
 ## Open questions
 
@@ -175,24 +151,23 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 3. **The macOS Keychain** holds every secret; no master password of the app's own.
 4. **SFTP keys**: the user's SSH agent first, then a key file the user picks, its passphrase in the Keychain.
 5. **No background connection**: no keep-alive; a connection closes when nothing shows or uses it.
-6. **The space shown is macOS's available capacity**, `statfs` as the fallback; both known issues on space close here.
-7. **A server has no Trash**: a delete there is the permanent one, chosen and confirmed as such.
-8. **Cloud storage** comes later by the same seam, as an idea of its own.
+6. **A server has no Trash**: a delete there is the permanent one, chosen and confirmed as such.
+7. **Cloud storage** comes later by the same seam, as an idea of its own.
 
 The user's choices of 2026-12-10, from a look at the ideas of other file managers:
 
-9. **An unreachable place fails fast** and shows its last known listing, marked, rather than waiting on the network.
+8. **An unreachable place fails fast** and shows its last known listing, marked, rather than waiting on the network.
+
+The user's decisions of 2026-12-11:
+
+9. **Split from plan 022**: the servers are this plan, a draft not yet ordered.
 
 ## Agent's calls (to check)
 
 1. One new crate `commander-remote` for every protocol, rather than a crate per protocol.
 2. `rustls` with `ring` and the macOS trust store, not the system's deprecated TLS calls.
 3. Our own FTP client (a small, well-specified protocol) rather than an FTP crate, for control of errors and resume.
-4. `ZoneFiles` as the one write port for servers and phones, added by whichever of 022 and 023 comes first.
+4. `ZoneFiles` as the one write port for servers and phones, added by plan 023, built first.
 5. Test servers on loopback count as no network for the testing rules: nothing leaves the Mac.
-6. Eject asks nothing; ⌘E as in Finder.
-7. The space during an operation is read at most once a second; the slow-volume limit is 2 s.
-8. Unmount and Mount sit beside Eject in the zone tab's right-click menu; an unmounted partition is shown greyed, not
-   hidden.
-9. The last listing of an unreachable place is kept in memory for the session only, never written to disk, and is
-   read only while it is marked.
+6. The last listing of an unreachable server is kept in memory for the session only, never written to disk, and is
+   read only while it is marked (plan 022's mark).

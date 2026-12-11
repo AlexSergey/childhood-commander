@@ -111,13 +111,13 @@ It takes up two ideas:
     Load selection from a file…
   - **Commands**: Find files… [012]; Find duplicates [012]; Synchronise folders… [017]; Multi-rename… [015]; Open in
     terminal, Show the terminal [024]; User menu (F2) [this plan]; Swap the panels; The other panel to this folder;
-    Connect to a server…, Disconnect [022]; Eject.
+    Connect to a server…, Disconnect [028]; Eject [022].
   - **View**: As list, tree, tiles [025]; Quick view in the other panel [013]; Sort by name, extension, size, date,
     Reverse [007]; Columns… [018]; Folders before files [007]; Show hidden files (⌘⇧.) [010]; Filter… [010]; Refresh; Show the path bar, the action bar, the
     button bar, the status line; Theme, Colour scheme [025]; Enter full screen.
   - **Go**: Back, Forward; Up (enclosing folder); Into; Home, Desktop, Documents, Downloads, Applications; Go to
     folder… (⇧⌘G); Recent folders; Favourites: add the folder, edit, the list [010]; Zones (disks, phones, servers)
-    [022, 023]; Switch to the other panel (Tab).
+    [022, 023, 028]; Switch to the other panel (Tab).
   - **Window**: Minimise, Zoom; tabs: Next tab, Previous tab, Move the tab to the other panel [011]; Bring all to
     front.
   - **Help**: the system's search field; the app's help; Keyboard shortcuts [this plan]; Report an issue.
@@ -131,7 +131,7 @@ It takes up two ideas:
   the items' file URLs to the services system), plus Open with…, Quick Look and Share of plan 019 and Tags of plan 018
   when they are built.
 - On a zone tab the menu offers Eject, Unmount and, for a partition not mounted, Mount (plan
-  [022](../022-connections/00-design.md)).
+  [022](../022-volumes/00-design.md)).
 - The right-click moves the cursor to the row first and never changes the selection, so the menu acts on what is
   shown.
 
@@ -1267,7 +1267,7 @@ Taken while writing "Implementation" (2026-12-10):
 3. **The core's own commands are described like actions** (`core_commands`: names, applies, places), so the key
    editor, the menu and the palette list them; a menu item carries a `KeyCommand`, not only an action id.
 4. **Only the contexts and places that have commands now**: `KeyContext::Panels`, `ContextPlace::{Entry, Selection,
-   Background}`; plans 007, 010, 013, 014 and 022 add theirs. A dialog keeps its own keys (letters per answer).
+   Background}`; plans 007, 010, 013, 014, 022 and 028 add theirs. A dialog keeps its own keys (letters per answer).
 5. **The UI words the menus**: it resolves `MenuBar` with `t()` and sends `NativeMenuBar` to the shell
    (`set_menu`, `popup_menu`); a chosen item comes back as `MenuActivated` on the one channel and runs through the
    keymap's own path, dropped while the keymap is paused.
