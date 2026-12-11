@@ -5,7 +5,7 @@ avoid-breaking-exported-api = false
 
 # Nothing removes, replaces or renames an entry but the single deletion point of the file operations,
 # crates/operations/src/deletion.rs (docs/restrictions/deletion-safety.md). The home folder is looked up once, in the
-# app's setup.
+# app's setup. Nothing sleeps: a test or a worker waits on what it needs, never on the clock.
 disallowed-methods = [
   { path = "std::fs::remove_file", reason = "only the single deletion point deletes (docs/restrictions/deletion-safety.md)" },
   { path = "std::fs::remove_dir", reason = "only the single deletion point deletes (docs/restrictions/deletion-safety.md)" },
@@ -36,4 +36,5 @@ disallowed-methods = [
   { path = "libc::fcopyfile", reason = "only the single deletion point removes, replaces or renames (docs/restrictions/deletion-safety.md)" },
   { path = "std::env::home_dir", reason = "the home folder is looked up once, in the app's setup; everything else gets its roots injected" },
   { path = "tauri::path::PathResolver::home_dir", reason = "the home folder is looked up once, in the app's setup; everything else gets its roots injected" },
+  { path = "std::thread::sleep", reason = "nothing waits on the clock: wait on a channel, a barrier or an event (docs/testing.md, deterministic tests)" },
 ]

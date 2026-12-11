@@ -326,9 +326,41 @@ const scriptTestOverrides: Linter.Config = {
   },
 };
 
-const e2eOverrides: Linter.Config = {
-  ...playwright.configs['flat/recommended'],
-  files: e2eFiles,
+// The recommended preset only warns on these; a test without an assertion, or one that waits on a clock or asserts
+// conditionally, passes while proving nothing.
+const e2eOverrides: Linter.Config[] = [
+  {
+    ...playwright.configs['flat/recommended'],
+    files: e2eFiles,
+  },
+  {
+    files: e2eFiles,
+    rules: {
+      'playwright/expect-expect': 'error',
+      'playwright/no-conditional-expect': 'error',
+      'playwright/no-conditional-in-test': 'error',
+      'playwright/no-force-option': 'error',
+      'playwright/no-useless-not': 'error',
+      'playwright/no-wait-for-timeout': 'error',
+    },
+  },
+];
+
+// Every text the UI shows comes from the dictionary (`t()`): no words written into JSX or into the attributes a
+// person reads or hears.
+const uiTextConfig: Linter.Config = {
+  files: ['app/ui/src/**/*.tsx'],
+  ignores: ['app/ui/src/**/*.test.tsx', 'app/ui/src/test/**'],
+  rules: {
+    'no-restricted-syntax': [
+      'error',
+      { message: 'UI text comes from the dictionary: use t().', selector: 'JSXText[value=/\\p{L}/u]' },
+      {
+        message: 'UI text comes from the dictionary: use t().',
+        selector: 'JSXAttribute[name.name=/^(alt|aria-description|aria-label|placeholder|title)$/] > Literal',
+      },
+    ],
+  },
 };
 
 export default [
@@ -341,6 +373,7 @@ export default [
   typescriptConfig,
   ...uiConfigs,
   ...boundaries,
+  uiTextConfig,
   nodeConfig,
   jsonCustomConfig,
   jsoncConfig,
@@ -351,5 +384,5 @@ export default [
   defaultExportAllowed,
   ...unitTestOverrides,
   scriptTestOverrides,
-  e2eOverrides,
+  ...e2eOverrides,
 ] satisfies Linter.Config[];

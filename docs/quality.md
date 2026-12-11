@@ -59,6 +59,9 @@ Every crate opts in with `[lints] workspace = true`. What the Rust lints enforce
 - **The home folder is looked up once**: `std::env::home_dir` and Tauri's `PathResolver::home_dir` are disallowed by
   `clippy.toml`; the app's setup will carry the one `#[expect]`, and everything else gets its roots injected, so a test
   or a module cannot reach the real home.
+- **Nothing sleeps**: `std::thread::sleep` is disallowed by `clippy.toml`, in tests too: a test waits on a channel, a
+  barrier or an event, never on the clock, so it is neither slow nor flaky (the reviews of plans 003 and 006 kept
+  finding it).
 - **Release profile**: thin LTO, one codegen unit, stripped symbols. Debug builds keep line tables only and optimize
   the dependencies (`opt-level = 2`), not the workspace's own code.
 
@@ -76,7 +79,10 @@ Every crate opts in with `[lints] workspace = true`. What the Rust lints enforce
 - `eslint-plugin-regexp` — regular expressions
 - `eslint-plugin-check-file` — kebab-case file and folder names
 - `eslint-plugin-no-only-tests`, `@vitest/eslint-plugin`, `eslint-plugin-testing-library`, `eslint-plugin-playwright`
-  — test files
+  — test files; the e2e rules the preset only warns on are errors: a test without an assertion, a conditional or a
+  conditional assertion, a wait on a timeout, a forced click, a useless `not`
+- `no-restricted-syntax` — no UI text outside the dictionary: a letter in JSX text, or a literal `alt`, `aria-label`,
+  `aria-description`, `placeholder` or `title`, in a component of `app/ui/src/` (tests and `src/test/` excepted)
 - the CSS guard (`app/ui/src/test/css-guard.test.ts`, run with the UI's unit tests) — every CSS file of `src/` stays on
   the Safari 16 baseline of macOS 13 and moves only `transform`, `opacity` and colours
 - `eslint-plugin-package-json`, `@eslint/json` — `package.json` and JSON files
