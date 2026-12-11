@@ -12,11 +12,11 @@ use std::sync::mpsc::Receiver;
 
 use commander_app::{Host, Mode, Paths, compose};
 use commander_core::{
-    ActionId, ActionView, AnswerKey, Arg, ByteSize, CaseRule, CommandError, CursorMove, DestinationLimits, Dictionary,
-    EntryId, EntryKind, EntryView, Event, FolderArg, FunctionKeys, KeyBinding, KeyChord, KeyCommand, KeyContext,
-    KeymapEdit, ListingState, MaskMode, Modifier, OperationKind, OperationOutcome, Output, PanelId, PanelView, Phase,
-    Placeholder, QuestionView, Refusal, SettingUpdate, Text, TextArg, Timestamp, UserCommandDraft, UserCommandsEdit,
-    VolumeFacts, Volumes, core_commands,
+    ActionId, ActionView, AnswerKey, Arg, CaseRule, CommandError, CursorMove, DestinationLimits, Dictionary, EntryId,
+    EntryKind, EntryView, Event, FolderArg, FunctionKeys, KeyBinding, KeyChord, KeyCommand, KeyContext, KeymapEdit,
+    ListingState, MaskMode, Modifier, OperationKind, OperationOutcome, Output, PANEL_COUNTING, PANEL_SAVE_UNLISTABLE,
+    PanelId, PanelView, Phase, Placeholder, QuestionView, Refusal, SelectHow, SelectRequest, SettingUpdate, SizeScope,
+    SizeView, Text, TextArg, Timestamp, UserCommandDraft, UserCommandsEdit, VolumeFacts, Volumes, core_commands,
 };
 use commander_engine::Engine;
 use commander_macos::{is_locked, set_flags};
@@ -129,7 +129,7 @@ pub(crate) struct UiCase {
 struct UiEntry {
     name: String,
     kind: EntryKind,
-    size: Option<ByteSize>,
+    size: SizeView,
     modified: Option<Timestamp>,
     hidden: bool,
     extension: Option<String>,
@@ -357,23 +357,7 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
     let engine = &composition.engine;
     let events = engine.subscribe();
     let snapshot = settle(engine, &events);
-    let mut player = Player {
-        engine,
-        events: &events,
-        names: Names::new(),
-        root: &sandbox,
-        lines: Vec::new(),
-        folders: BTreeMap::new(),
-        step_events: Vec::new(),
-        refusal: None,
-        listed: BTreeMap::new(),
-        acting: None,
-        running: None,
-        ended: None,
-        acted: false,
-        masking: false,
-        programming: false,
-    };
+    let mut player = Player::new(engine, &events, &sandbox);
     remember(&mut player.names, &snapshot.left);
     remember(&mut player.names, &snapshot.right);
     player.keep_folder(&snapshot.left);
@@ -437,7 +421,8 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
 }
 
 /// A step as its report line writes it: `open left photos`, `select left a, b`, `run left demo.peek`, `key left ⇧F6`
-/// (then ` unbound` or ` ui-only`), `setting hotkeys.preset mac`, `save-command <name>`, `run-command left <name>`.
+/// (then ` unbound` or ` ui-only`), `setting hotkeys.preset mac`, `save-command <name>`, `run-command left <name>`,
+/// `command left compare-panels`.
 fn step_words(step: &Step, question: Option<&QuestionView>, keymap: &[KeyBinding]) -> String {
     match step {
         Step::Open { panel, name } => format!("open {} {name}", side_word(*panel)),
@@ -455,6 +440,7 @@ fn step_words(step: &Step, question: Option<&QuestionView>, keymap: &[KeyBinding
         Step::ResetKeys {} => "reset-keys".to_owned(),
         Step::SaveCommand { name, .. } => format!("save-command {name}"),
         Step::RunCommand { panel, name } => format!("run-command {} {name}", side_word(*panel)),
+        Step::Command { panel, command } => format!("command {} {command}", side_word(*panel)),
         Step::Answer { answer, for_all, values } => answer_words(answer, *for_all, values, question),
     }
 }
@@ -471,14 +457,22 @@ fn key_words(panel: Side, key: &str, modifiers: &[Modifier], keymap: &[KeyBindin
 }
 
 /// What the runner calls on the core for a key's command, as the UI would.
+#[derive(Clone, Copy)]
 enum CoreCall<'a> {
     MoveCursor(&'a CursorMove),
     Open,
     OpenParent,
     SwitchPanel,
     ToggleSelect,
+    Select(&'a SelectHow),
     SelectByMask(MaskMode),
     RunAction(&'a ActionId),
+    SizeFolders(SizeScope),
+    CancelSizing,
+    CountEntries,
+    ComparePanels,
+    LoadSelection,
+    SaveSelection,
 }
 
 /// The core call of a key's command; `None` for a command that is the UI's own, for which the runner calls nothing.
@@ -489,8 +483,15 @@ fn core_call(command: &KeyCommand) -> Option<CoreCall<'_>> {
         KeyCommand::OpenParent => CoreCall::OpenParent,
         KeyCommand::SwitchPanel => CoreCall::SwitchPanel,
         KeyCommand::ToggleSelect => CoreCall::ToggleSelect,
+        KeyCommand::Select { how } => CoreCall::Select(how),
         KeyCommand::SelectByMask { mode } => CoreCall::SelectByMask(*mode),
         KeyCommand::RunAction { action } => CoreCall::RunAction(action),
+        KeyCommand::SizeFolders { which } => CoreCall::SizeFolders(*which),
+        KeyCommand::CancelSizing => CoreCall::CancelSizing,
+        KeyCommand::CountEntries => CoreCall::CountEntries,
+        KeyCommand::ComparePanels => CoreCall::ComparePanels,
+        KeyCommand::LoadSelection => CoreCall::LoadSelection,
+        KeyCommand::SaveSelection => CoreCall::SaveSelection,
         _ => return None,
     })
 }
@@ -507,7 +508,8 @@ fn step_side(step: &Step) -> Option<Side> {
         | Step::Key { panel, .. }
         | Step::SelectByMask { panel }
         | Step::UnselectByMask { panel }
-        | Step::RunCommand { panel, .. } => Some(*panel),
+        | Step::RunCommand { panel, .. }
+        | Step::Command { panel, .. } => Some(*panel),
         Step::Setting { .. }
         | Step::Bind { .. }
         | Step::Unbind { .. }
@@ -549,6 +551,14 @@ enum End {
     /// An operation's end: its `operation-finished`, then a `Ready` `panel-changed` of each panel whose folder the
     /// operation touched (read from the snapshot taken when the operation started), when it changed anything.
     Operation,
+    /// A sizing's or a count's end: a `Ready` `panel-changed` of `panel` whose rows hold no `counting` size and whose
+    /// status is not `core.panel.counting`.
+    Settled { panel: PanelId },
+    /// A saved list's end: the operation's question (the list file exists), its `operation-finished`, or the
+    /// `panel-changed` of `panel` that says the list cannot be written. The answer's own events are all sent before
+    /// it returns: when none of them is an end and no operation was started, nothing more comes (the panel left the
+    /// folder, nothing was left to save, or the operation ids ran out) and the step ends there.
+    Saved { panel: PanelId },
 }
 
 impl End {
@@ -582,8 +592,26 @@ impl End {
             }
             End::Operation => matches!(event, Event::OperationFinished { .. }),
             End::Program => matches!(event, Event::QuestionAsked { .. }),
+            End::Settled { panel } => match event {
+                Event::PanelChanged { panel: changed, view } => changed == panel && settled(view),
+                _ => false,
+            },
+            End::Saved { panel } => match event {
+                Event::QuestionAsked { .. } | Event::OperationFinished { .. } => true,
+                Event::PanelChanged { panel: changed, view } => {
+                    changed == panel && view.status.key().as_str() == PANEL_SAVE_UNLISTABLE.as_str()
+                }
+                _ => false,
+            },
         }
     }
+}
+
+/// Whether a panel's view shows no sizing or counting under way.
+fn settled(view: &PanelView) -> bool {
+    view.listing == ListingState::Ready
+        && view.status.key().as_str() != PANEL_COUNTING.as_str()
+        && view.rows.entries.iter().all(|entry| entry.size != SizeView::Counting)
 }
 
 /// Plays the steps of one case on the engine and writes the events they bring, one line each.
@@ -610,10 +638,41 @@ struct Player<'a> {
     ended: Option<Vec<PanelId>>,
     /// The running operation told its acting phase.
     acted: bool,
-    /// The mask dialog is shown: its answer ends when its command returns, and a refused answer keeps the dialog.
-    masking: bool,
+    /// The mask dialog or the compare form is shown: its answer ends when its command returns, and a refused answer
+    /// keeps the dialog.
+    own_question: bool,
+    /// The panel whose save form is shown: its answer ends in the operation's question or end, or in the status
+    /// line's refusal.
+    saving: Option<PanelId>,
     /// A user command's run is asking or running: an answer to its question ends in the next question or the run's end.
     programming: bool,
+    /// The panel whose sizing or count the step waits for, and whether its first unsettled `panel-changed` was
+    /// written: the later unsettled ones are not (their number follows the machine's speed).
+    settling: Option<(PanelId, bool)>,
+}
+
+impl<'a> Player<'a> {
+    fn new(engine: &'a Engine, events: &'a Receiver<Event>, root: &'a Path) -> Self {
+        Self {
+            engine,
+            events,
+            names: Names::new(),
+            root,
+            lines: Vec::new(),
+            folders: BTreeMap::new(),
+            step_events: Vec::new(),
+            refusal: None,
+            listed: BTreeMap::new(),
+            acting: None,
+            running: None,
+            ended: None,
+            acted: false,
+            own_question: false,
+            saving: None,
+            programming: false,
+            settling: None,
+        }
+    }
 }
 
 impl Player<'_> {
@@ -680,6 +739,7 @@ impl Player<'_> {
                 self.save_command(&draft)
             }
             Step::RunCommand { panel, name } => self.run_command(panel_of(*panel), name),
+            Step::Command { panel, command } => self.command(*panel, command),
             Step::Answer { answer, for_all, values } => {
                 let question = question.ok_or("no question is shown")?;
                 let answer = key(answer)?;
@@ -687,14 +747,19 @@ impl Player<'_> {
                 let result = self.engine.answer_question(question.id, answer, *for_all, values);
                 // A Cancel on an operation's question ends the operation too.
                 let end = match &self.running {
-                    _ if self.masking => End::Nothing,
+                    _ if self.own_question => End::Nothing,
+                    _ if self.saving.is_some() => match self.saving {
+                        Some(panel) if answer != AnswerKey::Cancel => End::Saved { panel },
+                        _ => End::Answered { cancel: answer == AnswerKey::Cancel },
+                    },
                     Some(_) if answer == AnswerKey::Cancel => End::Operation,
                     _ if self.programming && answer != AnswerKey::Cancel => End::Program,
                     _ => End::Answered { cancel: answer == AnswerKey::Cancel },
                 };
-                // A refused answer keeps the mask dialog; an accepted one or a Cancel closes it.
+                // A refused answer keeps the dialog; an accepted one or a Cancel closes it.
                 if result.is_ok() {
-                    self.masking = false;
+                    self.own_question = false;
+                    self.saving = None;
                     self.programming &= answer != AnswerKey::Cancel;
                 }
                 self.finish(result, &end)
@@ -716,8 +781,13 @@ impl Player<'_> {
         self.finish(result, &end)
     }
 
+    /// A click's toggle: the cursor does not move.
     fn toggle(&mut self, panel: PanelId, entry: EntryId) -> Result<(), String> {
-        let result = self.engine.toggle_select(panel, entry);
+        self.select(panel, SelectRequest::Toggle { entry })
+    }
+
+    fn select(&mut self, panel: PanelId, request: SelectRequest) -> Result<(), String> {
+        let result = self.engine.select(panel, request);
         self.finish(result, &End::Nothing)
     }
 
@@ -727,18 +797,45 @@ impl Player<'_> {
         self.finish(result, &End::ActionDone)
     }
 
-    /// Presses a chord on `side`'s panel, made active first: finds its binding in the snapshot's keymap and calls
-    /// what the UI would; a chord nothing binds, and a command that is the UI's own, call nothing.
-    fn press(&mut self, side: Side, key: &str, modifiers: &[Modifier]) -> Result<(), String> {
-        let chord = KeyChord::new(key, modifiers).map_err(|error| format!("`{key}` is not a key: {error}"))?;
+    /// Makes `side`'s panel the active one.
+    fn make_active(&mut self, side: Side) -> Result<(), String> {
         let panel = panel_of(side);
         let snapshot = self.engine.snapshot().map_err(|error| error.to_string())?;
         if snapshot.active != panel {
             let result = self.engine.activate_panel(panel);
             self.finish(result, &End::Activated { panel })?;
         }
+        Ok(())
+    }
+
+    /// Presses a chord on `side`'s panel, made active first: finds its binding in the snapshot's keymap and calls
+    /// what the UI would; a chord nothing binds, and a command that is the UI's own, call nothing.
+    fn press(&mut self, side: Side, key: &str, modifiers: &[Modifier]) -> Result<(), String> {
+        let chord = KeyChord::new(key, modifiers).map_err(|error| format!("`{key}` is not a key: {error}"))?;
+        self.make_active(side)?;
+        let snapshot = self.engine.snapshot().map_err(|error| error.to_string())?;
         let Some(binding) = snapshot.keymap.iter().find(|binding| binding.chord == chord) else { return Ok(()) };
         let Some(call) = core_call(&binding.command) else { return Ok(()) };
+        self.call(side, call)
+    }
+
+    /// Plays a core command as the menu would on `side`'s panel, made active first: `command_named` gives its
+    /// `KeyCommand`, `core_call` what to call; a command with no core call calls nothing.
+    fn command(&mut self, side: Side, command: &str) -> Result<(), String> {
+        if command.contains('.') {
+            return Err(format!("`{command}` is an action: use a `run` step"));
+        }
+        let command = command_named(command)?;
+        self.make_active(side)?;
+        match core_call(&command) {
+            Some(call) => self.call(side, call),
+            None => Ok(()),
+        }
+    }
+
+    /// Calls the core as the UI would for `call` on `side`'s panel.
+    fn call(&mut self, side: Side, call: CoreCall<'_>) -> Result<(), String> {
+        let panel = panel_of(side);
         match call {
             CoreCall::MoveCursor(to) => {
                 let result = self.engine.move_cursor(panel, to.clone());
@@ -755,12 +852,52 @@ impl Player<'_> {
                 self.finish(result, &End::Activated { panel: other })
             }
             CoreCall::ToggleSelect => match self.cursor_entry(panel)? {
-                Some(entry) => self.toggle(panel, entry),
+                Some(entry) => {
+                    self.settled_by(panel, |engine| engine.select(panel, SelectRequest::ToggleByKey { entry }))
+                }
                 None => Ok(()),
             },
+            CoreCall::Select(how) => self.select(panel, how.clone().into()),
             CoreCall::SelectByMask(mode) => self.ask_mask(side, mode),
             CoreCall::RunAction(action) => self.run_action(panel, action),
+            CoreCall::SizeFolders(which) => self.settled_by(panel, |engine| engine.size_folders(panel, which)),
+            CoreCall::CountEntries => self.settled_by(panel, |engine| engine.count_entries(panel)),
+            CoreCall::CancelSizing => {
+                let result = self.engine.cancel_sizing(panel);
+                self.finish(result, &End::Nothing)
+            }
+            CoreCall::LoadSelection => match self.cursor_entry(panel)? {
+                Some(entry) => self.settled_by(panel, |engine| engine.load_selection(panel, entry)),
+                None => Ok(()),
+            },
+            CoreCall::SaveSelection => {
+                self.acting = Some(panel);
+                let result = self.engine.save_selection(panel);
+                // With nothing to save no form is asked, and no answer is waited for.
+                let asked = result.is_ok() && self.engine.snapshot().is_ok_and(|shown| shown.question.is_some());
+                self.saving = asked.then_some(panel);
+                self.finish(result, &End::Nothing)
+            }
+            CoreCall::ComparePanels => {
+                let result = self.engine.compare_panels();
+                self.own_question = result.is_ok();
+                self.finish(result, &End::Nothing)
+            }
         }
+    }
+
+    /// Calls the core and waits for `panel`'s sizing or count to settle; its unsettled `panel-changed` lines, but
+    /// the first, are left out.
+    fn settled_by(
+        &mut self,
+        panel: PanelId,
+        call: impl FnOnce(&Engine) -> Result<(), CommandError>,
+    ) -> Result<(), String> {
+        self.settling = Some((panel, false));
+        let result = call(self.engine);
+        let finished = self.finish(result, &End::Settled { panel });
+        self.settling = None;
+        finished
     }
 
     /// The entry under `panel`'s cursor, if any.
@@ -787,7 +924,7 @@ impl Player<'_> {
     /// Asks for a mask; the command returns once the dialog is asked.
     fn ask_mask(&mut self, panel: Side, mode: MaskMode) -> Result<(), String> {
         let result = self.engine.select_by_mask(panel_of(panel), mode);
-        self.masking = result.is_ok();
+        self.own_question = result.is_ok();
         self.finish(result, &End::Nothing)
     }
 
@@ -843,6 +980,12 @@ impl Player<'_> {
                 self.refusal = Some(refusal);
             }
             Ok(()) if matches!(end, End::Program) => self.program_ends()?,
+            Ok(()) if matches!(end, End::Saved { .. }) => {
+                self.saved_ends(end)?;
+                if let Some(panels) = self.ended.take() {
+                    self.listed_again(panels)?;
+                }
+            }
             Ok(()) if !matches!(end, End::Nothing) => {
                 while !end.reached(&self.record()?) {}
                 // A step whose operation ended waits for its panels to be listed again.
@@ -853,6 +996,20 @@ impl Player<'_> {
             Ok(()) => {}
         }
         self.barrier()
+    }
+
+    /// A saved list's end: the events the answer sent before it returned are written; the step is over when one of
+    /// them is `end`, or when they started no operation (nothing more comes); else the end is awaited.
+    fn saved_ends(&mut self, end: &End) -> Result<(), String> {
+        let mut reached = false;
+        while let Ok(event) = self.events.try_recv() {
+            self.write(&event);
+            reached |= end.reached(&event);
+        }
+        while !reached && self.running.is_some() {
+            reached = end.reached(&self.record()?);
+        }
+        Ok(())
     }
 
     /// Saves the command a `save-command` step writes; a second save of a name changes that command.
@@ -1000,9 +1157,18 @@ impl Player<'_> {
             }
             _ => {}
         }
-        if let Event::PanelChanged { view, .. } = event {
+        if let Event::PanelChanged { panel, view } = event {
             remember(&mut self.names, view);
             self.keep_folder(view);
+            if let Some((settling, written)) = &mut self.settling
+                && panel == settling
+                && !settled(view)
+            {
+                if *written {
+                    return;
+                }
+                *written = true;
+            }
         } else {
             self.step_events.push(event.clone());
         }

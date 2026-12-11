@@ -63,6 +63,14 @@ const ask = async (page: Page, key: string): Promise<Locator> => {
 };
 
 test.describe('negative cases', () => {
+  test('without remembered masks no list is shown', async ({ page }) => {
+    await openOnNotes(page);
+    const dialog = await ask(page, 'Shift+Equal');
+
+    await expect(dialog.getByRole('textbox', { name: 'Mask' })).toBeVisible();
+    await expect(dialog.getByRole('list', { name: 'Recent' })).toHaveCount(0);
+  });
+
   test('an invalid mask keeps the dialog with the problem under the field', async ({ page }) => {
     await openOnNotes(page, { answerQuestion: refusing(twoBars) });
     const dialog = await ask(page, 'Shift+Equal');
@@ -106,11 +114,61 @@ test.describe('positive cases', () => {
 
     await expect(dialog).toHaveCount(0);
     expect(await argsOf(page, 'answer_question')).toMatchObject([
-      { answer: 'confirm', values: [{ field: 'mask', value: { kind: 'text', value: '*.txt' } }] },
+      {
+        answer: 'confirm',
+        values: [
+          { field: 'mask', value: { kind: 'text', value: '*.txt' } },
+          { field: 'folders', value: { kind: 'check', value: false } },
+        ],
+      },
     ]);
     await expect(left(page).locator('[data-selected]')).toHaveCount(1);
     await expect(left(page).locator('[data-selected]')).toContainText('notes');
     await expect(left(page).locator('.mk-status')).toHaveText('“*.txt” matches 1 entry, 1 selected');
+  });
+
+  test('Folders too is answered with the mask', async ({ page }) => {
+    await openOnNotes(page, { answerQuestion: answering(null, [closed(1), maskApplied]) });
+    const dialog = await ask(page, 'Shift+Equal');
+
+    await dialog.getByRole('switch', { name: 'Folders too' }).focus();
+    await page.keyboard.press('Space');
+    // Enter on the switch would toggle it back: the answer is Enter in the field.
+    await dialog.getByRole('textbox', { name: 'Mask' }).focus();
+    await page.keyboard.press('Enter');
+
+    await expect(dialog).toHaveCount(0);
+    expect(await argsOf(page, 'answer_question')).toMatchObject([
+      {
+        answer: 'confirm',
+        values: [
+          { field: 'mask', value: { kind: 'text', value: '*.txt' } },
+          { field: 'folders', value: { kind: 'check', value: true } },
+        ],
+      },
+    ]);
+  });
+
+  test('a remembered mask is picked with ArrowDown and Enter', async ({ page }) => {
+    await openOnNotes(page, {
+      answerQuestion: answering(null, [closed(1), maskApplied]),
+      selectByMask: answering(null, [asked(questions.selectByMaskRecent)]),
+    });
+    const dialog = await ask(page, 'Shift+Equal');
+    const mask = dialog.getByRole('textbox', { name: 'Mask' });
+
+    await expect(dialog.getByRole('list', { name: 'Recent' }).getByRole('button')).toHaveText(['*.md', '*.jpg']);
+    await page.keyboard.press('ArrowDown');
+    await expect(dialog.getByRole('button', { name: '*.md' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(mask).toHaveValue('*.md');
+    await expect(mask).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expect(dialog).toHaveCount(0);
+    expect(await argsOf(page, 'answer_question')).toMatchObject([
+      { answer: 'confirm', values: [{ field: 'mask', value: { kind: 'text', value: '*.md' } }, { field: 'folders' }] },
+    ]);
   });
 
   test('keypad + asks the same', async ({ page }) => {

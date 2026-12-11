@@ -7,7 +7,7 @@ mod support;
 
 use commander_core::{
     ActionId, CommandError, CursorMove, EntryId, EntryKind, Event, KeyChord, KeyCommand, ListingState, MaskMode,
-    MenuItem, PanelId, PanelView,
+    MenuItem, PanelId, PanelView, SelectHow, SelectRequest,
 };
 use commander_testing::Node;
 use helpers::*;
@@ -84,6 +84,10 @@ mod helpers {
             .unwrap()
     }
 
+    pub(crate) fn selection_menu() -> Vec<Option<KeyCommand>> {
+        vec![Some(run("demo.peek")), None, Some(KeyCommand::CountEntries)]
+    }
+
     pub(crate) fn background() -> Vec<Option<KeyCommand>> {
         vec![
             Some(run("demo.make")),
@@ -91,6 +95,10 @@ mod helpers {
             None,
             Some(KeyCommand::SelectByMask { mode: MaskMode::Add }),
             Some(KeyCommand::SelectByMask { mode: MaskMode::Remove }),
+            None,
+            Some(KeyCommand::Select { how: SelectHow::All }),
+            Some(KeyCommand::Select { how: SelectHow::None }),
+            Some(KeyCommand::Select { how: SelectHow::Invert }),
         ]
     }
 }
@@ -113,9 +121,9 @@ mod negative {
     fn an_unselected_row_beside_a_selection_gets_the_selections_menu() {
         let setup = listed();
         let (a, b) = (row(&setup, PanelId::Left, "a.txt"), row(&setup, PanelId::Left, "b.txt"));
-        setup.engine.toggle_select(PanelId::Left, a).unwrap();
+        setup.engine.select(PanelId::Left, SelectRequest::Toggle { entry: a }).unwrap();
         let items = setup.engine.context_menu(PanelId::Left, Some(b)).unwrap();
-        assert_eq!(commands(&items), [Some(run("demo.peek"))]);
+        assert_eq!(commands(&items), selection_menu());
         assert_eq!(view(&setup, PanelId::Left).selected, 1);
         assert_eq!(view(&setup, PanelId::Left).cursor.map(|at| at.entry), Some(b));
     }
@@ -124,8 +132,8 @@ mod negative {
     fn the_selection_never_changes() {
         let setup = listed();
         let (a, b) = (row(&setup, PanelId::Left, "a.txt"), row(&setup, PanelId::Left, "b.txt"));
-        setup.engine.toggle_select(PanelId::Left, a).unwrap();
-        setup.engine.toggle_select(PanelId::Left, b).unwrap();
+        setup.engine.select(PanelId::Left, SelectRequest::Toggle { entry: a }).unwrap();
+        setup.engine.select(PanelId::Left, SelectRequest::Toggle { entry: b }).unwrap();
         setup.engine.activate_panel(PanelId::Left).unwrap();
         events_until(&setup.events, |event| matches!(event, Event::ActivePanelChanged { .. }));
         setup.engine.context_menu(PanelId::Left, Some(b)).unwrap();
@@ -164,7 +172,17 @@ mod positive {
         let setup = listed();
         let a = row(&setup, PanelId::Left, "a.txt");
         let items = setup.engine.context_menu(PanelId::Left, Some(a)).unwrap();
-        assert_eq!(commands(&items), [Some(KeyCommand::Open), None, Some(run("demo.peek"))]);
+        assert_eq!(
+            commands(&items),
+            [
+                Some(KeyCommand::Open),
+                None,
+                Some(run("demo.peek")),
+                None,
+                Some(KeyCommand::CountEntries),
+                Some(KeyCommand::ShowBreakdown),
+            ]
+        );
         let (enabled, chord) = item_of(&items, "demo.peek");
         assert!(enabled);
         assert_eq!(chord, Some(KeyChord::new("F3", &[]).unwrap()));
@@ -175,9 +193,9 @@ mod positive {
     fn the_menu_of_a_selected_entry_is_the_selections() {
         let setup = listed();
         let a = row(&setup, PanelId::Left, "a.txt");
-        setup.engine.toggle_select(PanelId::Left, a).unwrap();
+        setup.engine.select(PanelId::Left, SelectRequest::Toggle { entry: a }).unwrap();
         let items = setup.engine.context_menu(PanelId::Left, Some(a)).unwrap();
-        assert_eq!(commands(&items), [Some(run("demo.peek"))]);
+        assert_eq!(commands(&items), selection_menu());
     }
 
     #[test]

@@ -14,20 +14,25 @@ const NAME_LIMIT: usize = 255;
 /// The last number `free_name` tries.
 const LAST_NUMBER: u32 = 9999;
 
-/// The names already in a folder, compared with case ignored as the startup disk does (`str::to_lowercase`, no
-/// Unicode normalization).
+/// A name or a mask with its case ignored, as the startup disk does (`str::to_lowercase`, no Unicode normalization);
+/// the one rule every comparison of names uses.
+pub fn fold_name(name: &str) -> String {
+    name.to_lowercase()
+}
+
+/// The names already in a folder, compared with case ignored (`fold_name`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NameSet(BTreeSet<String>);
 
 impl NameSet {
     /// A set of the given names.
     pub fn new(names: impl IntoIterator<Item = String>) -> Self {
-        Self(names.into_iter().map(|name| name.to_lowercase()).collect())
+        Self(names.into_iter().map(|name| fold_name(&name)).collect())
     }
 
     /// Whether the name is in the set, case ignored.
     pub fn contains(&self, name: &str) -> bool {
-        self.0.contains(&name.to_lowercase())
+        self.0.contains(&fold_name(name))
     }
 }
 

@@ -59,6 +59,12 @@ pub enum CommandError {
         /// The command's name.
         name: String,
     },
+    /// The breakdown shows no such line.
+    #[error("unknown line {line}")]
+    UnknownLine {
+        /// The line.
+        line: u32,
+    },
     /// The entry is not a folder.
     #[error("the entry is not a folder")]
     NotAFolder,
@@ -163,6 +169,7 @@ impl CommandError {
         "unknown-command",
         "no-provider",
         "command-not-applicable",
+        "unknown-line",
     ];
 
     /// The kebab-case code of the refusal.
@@ -190,6 +197,7 @@ impl CommandError {
             Self::UnknownCommand { .. } => "unknown-command",
             Self::NotAProvider => "no-provider",
             Self::CommandNotApplicable { .. } => "command-not-applicable",
+            Self::UnknownLine { .. } => "unknown-line",
         }
     }
 
@@ -234,6 +242,7 @@ impl CommandError {
             Self::CommandNotApplicable { name } => {
                 texts::core_text(texts::ERROR_COMMAND_NOT_APPLICABLE).with("name", TextArg::Text(name.clone()))
             }
+            Self::UnknownLine { line } => texts::core_text(texts::ERROR_UNKNOWN_LINE).with("line", count(*line)),
         }
     }
 
@@ -289,6 +298,7 @@ mod tests {
             CommandError::UnknownCommand { command: 7 },
             CommandError::NotAProvider,
             CommandError::CommandNotApplicable { name: "Write args".to_owned() },
+            CommandError::UnknownLine { line: 8 },
         ]
     }
 

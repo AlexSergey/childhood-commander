@@ -6,8 +6,8 @@ use crate::form::{Field, FieldId, FieldKind, Selection, TextRule};
 use crate::panel::EntryView;
 use crate::question::{CancelShown, Question, QuestionBody, QuestionParts};
 use crate::texts::{
-    ANSWER_SELECT_LABEL, ANSWER_UNSELECT_LABEL, FIELD_MASK_HINT, FIELD_MASK_LABEL, QUESTION_SELECT_BY_MASK_TITLE,
-    QUESTION_UNSELECT_BY_MASK_TITLE, core_text,
+    ANSWER_SELECT_LABEL, ANSWER_UNSELECT_LABEL, FIELD_MASK_FOLDERS_LABEL, FIELD_MASK_HINT, FIELD_MASK_LABEL,
+    QUESTION_SELECT_BY_MASK_TITLE, QUESTION_UNSELECT_BY_MASK_TITLE, core_text,
 };
 use crate::view::Tone;
 use serde::{Deserialize, Serialize};
@@ -23,8 +23,11 @@ pub enum MaskMode {
     Remove,
 }
 
-/// The id of the mask question's one field.
+/// The id of the mask question's text field.
 pub const MASK_FIELD: &str = "mask";
+
+/// The id of the mask dialog's check box.
+pub const MASK_FOLDERS_FIELD: &str = "folders";
 
 /// The mask the dialog starts with: `*.ext` for a file under the cursor whose extension holds no mask character
 /// and no surrounding whitespace, else `*.txt`.
@@ -39,9 +42,10 @@ pub fn mask_proposal(cursor: Option<&EntryView>) -> String {
     }
 }
 
-/// A form with one text field `mask` showing `proposal`, selected whole and checked as a name pattern; Confirm
-/// (`Select` or `Unselect` by `mode`) and Cancel, the default Confirm. It is no confirmation, so no setting skips it.
-pub fn mask_question(mode: MaskMode, proposal: &str) -> Question {
+/// A form with a text field `mask` showing `proposal`, selected whole, checked as a name pattern and suggesting
+/// `recent` (newest first), then a check box `folders` (off); Confirm (`Select` or `Unselect` by `mode`) and Cancel,
+/// the default Confirm. It is no confirmation, so no setting skips it.
+pub fn mask_question(mode: MaskMode, proposal: &str, recent: &[String]) -> Question {
     let (title, label) = match mode {
         MaskMode::Add => (QUESTION_SELECT_BY_MASK_TITLE, ANSWER_SELECT_LABEL),
         MaskMode::Remove => (QUESTION_UNSELECT_BY_MASK_TITLE, ANSWER_UNSELECT_LABEL),
@@ -56,7 +60,14 @@ pub fn mask_question(mode: MaskMode, proposal: &str) -> Question {
             placeholder: None,
             select: Selection::All,
             rule: TextRule::Pattern,
+            suggestions: recent.to_vec(),
         },
+    };
+    let folders = Field {
+        id: FieldId::core(MASK_FOLDERS_FIELD),
+        label: core_text(FIELD_MASK_FOLDERS_LABEL),
+        hint: None,
+        kind: FieldKind::Check { on: false },
     };
     Question::built(QuestionParts {
         body: QuestionBody::Form,
@@ -67,7 +78,7 @@ pub fn mask_question(mode: MaskMode, proposal: &str) -> Question {
         cancel: CancelShown::Button,
         default: AnswerKey::Confirm,
         for_all: None,
-        fields: vec![field],
+        fields: vec![field, folders],
     })
 }
 
@@ -85,7 +96,7 @@ mod tests {
             id: EntryId::new(1),
             name: name.to_owned(),
             kind,
-            size: None,
+            size: crate::SizeView::Unknown,
             extension,
             modified: None,
             hidden: false,
@@ -102,11 +113,25 @@ mod tests {
     }
 
     fn view(mode: MaskMode) -> QuestionView {
-        mask_question(mode, "*.jpg").view(QuestionId::new(1))
+        mask_question(mode, "*.jpg", &[]).view(QuestionId::new(1))
     }
 
     mod negative {
         use super::*;
+
+        #[test]
+        fn the_folders_box_is_off() {
+            let view = view(MaskMode::Add);
+            assert_eq!(view.fields[1].kind, FieldViewKind::Check { on: false });
+        }
+
+        #[test]
+        fn no_recent_mask_gives_no_suggestion() {
+            let FieldViewKind::Text { suggestions, .. } = &view(MaskMode::Add).fields[0].kind else {
+                unreachable!("the mask is a text field");
+            };
+            assert_eq!(suggestions, &Vec::<String>::new());
+        }
 
         #[test]
         fn proposes_txt_for_a_folder_a_link_the_parent_row_and_no_cursor() {
@@ -142,7 +167,7 @@ mod tests {
 
         #[test]
         fn a_bad_mask_is_refused_under_the_field() {
-            let refused = mask_question(MaskMode::Add, "*.txt").check(AnswerKey::Confirm, false, sent("*|a|b"));
+            let refused = mask_question(MaskMode::Add, "*.txt", &[]).check(AnswerKey::Confirm, false, sent("*|a|b"));
             let problem = FieldProblem {
                 field: FieldId::new(MASK_FIELD).unwrap(),
                 text: core_text(FIELD_PROBLEM_PATTERN_TWO_BARS),
@@ -152,7 +177,7 @@ mod tests {
 
         #[test]
         fn an_empty_mask_is_refused() {
-            let refused = mask_question(MaskMode::Add, "*.txt").check(AnswerKey::Confirm, false, sent("  "));
+            let refused = mask_question(MaskMode::Add, "*.txt", &[]).check(AnswerKey::Confirm, false, sent("  "));
             let problem =
                 FieldProblem { field: FieldId::new(MASK_FIELD).unwrap(), text: core_text(FIELD_PROBLEM_PATTERN_EMPTY) };
             assert_eq!(refused, Err(AnswerError::Fields { problems: vec![problem] }));
@@ -177,7 +202,7 @@ mod tests {
         fn the_question_holds_the_proposal_all_selected() {
             let view = view(MaskMode::Add);
             assert_eq!(view.body, QuestionBody::Form);
-            assert_eq!(view.fields.len(), 1);
+            assert_eq!(view.fields.len(), 2);
             let field = &view.fields[0];
             assert_eq!(field.id.as_str(), MASK_FIELD);
             assert_eq!(field.label, core_text(FIELD_MASK_LABEL));
@@ -187,12 +212,40 @@ mod tests {
                 FieldViewKind::Text {
                     value: "*.jpg".to_owned(),
                     placeholder: None,
-                    selection: TextRange { start: 0, end: 5 }
+                    selection: TextRange { start: 0, end: 5 },
+                    suggestions: Vec::new()
                 }
             );
             let keys: Vec<AnswerKey> = view.answers.iter().map(|answer| answer.key).collect();
             assert_eq!(keys, [AnswerKey::Confirm, AnswerKey::Cancel]);
             assert_eq!(view.default, AnswerKey::Confirm);
+        }
+
+        #[test]
+        fn the_recent_masks_are_the_fields_suggestions_newest_first() {
+            let recent = ["*.md".to_owned(), "*.jpg".to_owned()];
+            let view = mask_question(MaskMode::Add, "*.txt", &recent).view(QuestionId::new(1));
+            let FieldViewKind::Text { suggestions, .. } = &view.fields[0].kind else {
+                unreachable!("the mask is a text field");
+            };
+            assert_eq!(suggestions, &recent);
+        }
+
+        #[test]
+        fn the_question_holds_the_mask_then_the_folders_box() {
+            let view = view(MaskMode::Add);
+            let ids: Vec<&str> = view.fields.iter().map(|field| field.id.as_str()).collect();
+            assert_eq!(ids, [MASK_FIELD, MASK_FOLDERS_FIELD]);
+            assert_eq!(view.fields[1].label.key().as_str(), "core.field.mask-folders.label");
+        }
+
+        #[test]
+        fn a_checked_box_is_answered_true() {
+            let mut answers = sent("*.txt");
+            answers
+                .push(FieldAnswer { field: FieldId::new(MASK_FOLDERS_FIELD).unwrap(), value: FieldValue::Check(true) });
+            let reply = mask_question(MaskMode::Add, "*.txt", &[]).check(AnswerKey::Confirm, false, answers).unwrap();
+            assert_eq!(reply.values.check(MASK_FOLDERS_FIELD), Some(true));
         }
 
         #[test]
@@ -207,8 +260,9 @@ mod tests {
 
         #[test]
         fn a_good_mask_is_answered_as_typed() {
-            let reply =
-                mask_question(MaskMode::Add, "*.txt").check(AnswerKey::Confirm, false, sent("*.txt;*.md")).unwrap();
+            let reply = mask_question(MaskMode::Add, "*.txt", &[])
+                .check(AnswerKey::Confirm, false, sent("*.txt;*.md"))
+                .unwrap();
             assert_eq!(reply.values.text(MASK_FIELD), Some("*.txt;*.md"));
         }
 

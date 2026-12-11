@@ -3,6 +3,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import type {
   AnswerKey,
   AppInfo,
+  BreakdownRequest,
   CursorMove,
   Dictionary,
   EntryId,
@@ -19,8 +20,10 @@ import type {
   PaletteEntry,
   PanelId,
   QuestionId,
+  SelectRequest,
   SettingsView,
   SettingUpdate,
+  SizeScope,
   Snapshot,
   UserCommandId,
   UserCommandsEdit,
@@ -94,9 +97,24 @@ export const moveCursor = (panel: PanelId, to: CursorMove): Promise<void> => cal
 export const showRows = (panel: PanelId, first: number, count: number): Promise<void> =>
   call('showRows', { count, first, panel });
 
-export const toggleSelect = (panel: PanelId, entry: EntryId): Promise<void> => call('toggleSelect', { entry, panel });
+export const select = (panel: PanelId, request: SelectRequest): Promise<void> => call('select', { panel, request });
 
 export const selectByMask = (panel: PanelId, mode: MaskMode): Promise<void> => call('selectByMask', { mode, panel });
+
+export const sizeFolders = (panel: PanelId, which: SizeScope): Promise<void> => call('sizeFolders', { panel, which });
+
+export const cancelSizing = (panel: PanelId): Promise<void> => call('cancelSizing', { panel });
+
+export const countEntries = (panel: PanelId): Promise<void> => call('countEntries', { panel });
+
+/** Asks the compare form; the answer selects, in both panels, what the other one lacks or what differs. */
+export const comparePanels = (): Promise<void> => call('comparePanels');
+
+/** Reads the list file `entry` and selects in `panel` the entries it names. */
+export const loadSelection = (panel: PanelId, entry: EntryId): Promise<void> => call('loadSelection', { entry, panel });
+
+/** Asks the save form; the answer writes the selection of `panel` to a list file. */
+export const saveSelection = (panel: PanelId): Promise<void> => call('saveSelection', { panel });
 
 export const askQuit = (): Promise<void> => call('askQuit');
 
@@ -111,6 +129,9 @@ export const runAction = (action: string, panel: PanelId): Promise<void> => call
 /** Runs a user command on what `panel` shows; returns once it has started. */
 export const runUserCommand = (command: UserCommandId, panel: PanelId): Promise<void> =>
   call('runUserCommand', { command, panel });
+
+/** Opens, enters, leaves or closes the breakdown; the view comes by `breakdown-changed`. */
+export const breakdown = (request: BreakdownRequest): Promise<void> => call('breakdown', { request });
 
 /** The command palette's lines for `query`, best first (the core ranks and marks them). */
 export const findCommands = (query: string): Promise<readonly PaletteEntry[]> => call('findCommands', { query });

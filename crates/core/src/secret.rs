@@ -55,6 +55,7 @@ mod tests {
             placeholder: None,
             select: Selection::End,
             rule: TextRule::Required,
+            suggestions: Vec::new(),
         };
         field(id, kind)
     }

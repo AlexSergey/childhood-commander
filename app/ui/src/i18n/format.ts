@@ -30,6 +30,19 @@ const numberFormat = (locale: Locale, unit: null | SizeUnit): Intl.NumberFormat 
   return format;
 };
 
+const shareFormats = new Map<string, Intl.NumberFormat>();
+
+const shareFormat = (locale: Locale): Intl.NumberFormat => {
+  const cached = shareFormats.get(locale);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, style: 'percent' });
+  shareFormats.set(locale, format);
+
+  return format;
+};
+
 const dateFormat = (locale: Locale, withTime: boolean): Intl.DateTimeFormat => {
   const key = `${locale}|${withTime ? 'time' : 'date'}`;
   const cached = dateFormats.get(key);
@@ -47,6 +60,9 @@ const dateFormat = (locale: Locale, withTime: boolean): Intl.DateTimeFormat => {
 
 /** A number grouped and separated as the locale writes it. */
 export const formatCount = (count: number, locale: Locale): string => numberFormat(locale, null).format(count);
+
+/** A share given in per mille as a percentage of the locale, at most one decimal: 600 → "60%", 4 → "0.4%". */
+export const formatShare = (perMille: number, locale: Locale): string => shareFormat(locale).format(perMille / 1000);
 
 /** A size in decimal units, as Finder shows it: `120 bytes`, `59.87 GB`. */
 export const formatSize = (bytes: number, locale: Locale): string => {

@@ -23,9 +23,9 @@ use std::sync::mpsc::Receiver;
 use commander_core::{CursorMove, EntryId, Event, FunctionKeys, ListingState, PanelId, PanelView};
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_store::{DataFolder, FileSettingsStore};
-use commander_system::LocalZones;
+use commander_system::{LocalContent, LocalZones};
 use commander_testing::{
-    FakeClock, FakePrograms, FixedKeyboard, FixtureTree, MemorySelectionList, Node, RecordingOperations,
+    FakeClock, FakePrograms, FixedKeyboard, FixtureTree, MemoryRecent, MemorySelectionList, Node, RecordingOperations,
 };
 use lines::{Names, event_line, remember};
 use probe::Probe;
@@ -43,6 +43,8 @@ fn browse_engine(disk: &Path, home: &Path, volumes: &Path, data: &Path) -> Engin
         programs: Arc::new(FakePrograms::new()),
         selection_list: Arc::new(MemorySelectionList::new()),
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
+        recent: Arc::new(MemoryRecent::new()),
+        content: Arc::new(LocalContent),
     };
     let registry = Registry::new().expect("a registry");
     Engine::new(registry, ports, EngineConfig { home: home.to_path_buf() }).expect("an engine")

@@ -508,6 +508,7 @@ pub fn transfer_fields(destination: &str) -> Vec<Field> {
                 placeholder: None,
                 select: Selection::End,
                 rule: TextRule::Required,
+                suggestions: Vec::new(),
             },
         },
         Field {

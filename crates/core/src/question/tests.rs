@@ -60,7 +60,16 @@ fn field(id: &str, kind: FieldKind) -> Field {
 }
 
 fn text_field(id: &str, value: &str, rule: TextRule) -> Field {
-    field(id, FieldKind::Text { value: value.to_owned(), placeholder: None, select: Selection::All, rule })
+    field(
+        id,
+        FieldKind::Text {
+            value: value.to_owned(),
+            placeholder: None,
+            select: Selection::All,
+            rule,
+            suggestions: Vec::new(),
+        },
+    )
 }
 
 fn choice_field(id: &str, selected: &str) -> Field {
@@ -486,7 +495,12 @@ mod positive {
         let end = TextRange { start: 12, end: 12 };
         assert_eq!(
             fields[0].kind,
-            FieldViewKind::Text { value: "/Users/me/to".to_owned(), placeholder: None, selection: end }
+            FieldViewKind::Text {
+                value: "/Users/me/to".to_owned(),
+                placeholder: None,
+                selection: end,
+                suggestions: Vec::new()
+            }
         );
         assert_eq!(fields[1].kind, FieldViewKind::Check { on: false });
         let reply = copy(transfer_fields("/to"), TransferFacts::default()).check(AnswerKey::Confirm, false, Vec::new());

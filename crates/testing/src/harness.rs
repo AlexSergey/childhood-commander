@@ -528,6 +528,7 @@ mod tests {
             placeholder: None,
             select: Selection::End,
             rule: TextRule::Required,
+            suggestions: Vec::new(),
         };
         let name = Field { id: FieldId::new("name").unwrap(), label: text("demo.view.body"), hint: None, kind };
         form_question(text("demo.view.title"), None, vec![name], text("demo.view.title")).unwrap()

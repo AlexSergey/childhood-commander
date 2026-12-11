@@ -201,6 +201,20 @@
           "checked": null
         },
         {
+          "kind": "command",
+          "command": {
+            "kind": "run-action",
+            "action": "file-operations.move-to-new-folder"
+          },
+          "title": {
+            "key": "file-operations.action.move-to-new-folder.name",
+            "args": {}
+          },
+          "chord": null,
+          "enabled": true,
+          "checked": null
+        },
+        {
           "kind": "separator"
         },
         {
@@ -314,8 +328,10 @@
             "args": {}
           },
           "chord": {
-            "key": "+",
-            "modifiers": []
+            "key": "=",
+            "modifiers": [
+              "command"
+            ]
           },
           "enabled": true,
           "checked": null
@@ -332,8 +348,167 @@
           },
           "chord": {
             "key": "-",
-            "modifiers": []
+            "modifiers": [
+              "command"
+            ]
           },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "select",
+            "how": {
+              "kind": "all"
+            }
+          },
+          "title": {
+            "key": "core.command.select-all.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "a",
+            "modifiers": [
+              "command"
+            ]
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "select",
+            "how": {
+              "kind": "none"
+            }
+          },
+          "title": {
+            "key": "core.command.unselect-all.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "a",
+            "modifiers": [
+              "shift",
+              "command"
+            ]
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "select",
+            "how": {
+              "kind": "invert"
+            }
+          },
+          "title": {
+            "key": "core.command.invert-selection.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "i",
+            "modifiers": [
+              "shift",
+              "command"
+            ]
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "select",
+            "how": {
+              "kind": "same-extension"
+            }
+          },
+          "title": {
+            "key": "core.command.select-same-extension.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "=",
+            "modifiers": [
+              "control",
+              "command"
+            ]
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "select",
+            "how": {
+              "kind": "restore"
+            }
+          },
+          "title": {
+            "key": "core.command.restore-selection.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "r",
+            "modifiers": [
+              "control",
+              "command"
+            ]
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "compare-panels"
+          },
+          "title": {
+            "key": "core.command.compare-panels.name",
+            "args": {}
+          },
+          "chord": null,
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "save-selection"
+          },
+          "title": {
+            "key": "core.command.save-selection.name",
+            "args": {}
+          },
+          "chord": null,
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "load-selection"
+          },
+          "title": {
+            "key": "core.command.load-selection.name",
+            "args": {}
+          },
+          "chord": null,
           "enabled": true,
           "checked": null
         }
@@ -402,6 +577,69 @@
           "chord": null,
           "enabled": true,
           "checked": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "size-folders",
+            "which": "selection"
+          },
+          "title": {
+            "key": "core.command.size-selected-folders.name",
+            "args": {}
+          },
+          "chord": null,
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "size-folders",
+            "which": "all"
+          },
+          "title": {
+            "key": "core.command.size-all-folders.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "Enter",
+            "modifiers": [
+              "option",
+              "shift"
+            ]
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "count-entries"
+          },
+          "title": {
+            "key": "core.command.count-entries.name",
+            "args": {}
+          },
+          "chord": null,
+          "enabled": true,
+          "checked": null
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "show-breakdown"
+          },
+          "title": {
+            "key": "core.command.show-breakdown.name",
+            "args": {}
+          },
+          "chord": null,
+          "enabled": true,
+          "checked": null
         },
         {
           "kind": "separator"

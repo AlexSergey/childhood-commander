@@ -90,7 +90,7 @@ test.describe('negative cases', () => {
     await readme.click({ button: 'right' });
 
     await expect.poll(async () => (await popups(page)).length).toBe(1);
-    expect(await argsOf(page, 'toggle_select')).toEqual([]);
+    expect(await argsOf(page, 'select')).toEqual([]);
     expect(await argsOf(page, 'move_cursor')).toEqual([]);
     await expect(readme).toHaveAttribute('data-selected', '');
   });

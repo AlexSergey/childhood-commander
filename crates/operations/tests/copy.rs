@@ -53,6 +53,17 @@ mod negative {
     use super::*;
 
     #[test]
+    fn an_item_skipped_is_not_done() {
+        let sandbox = sandbox(&[Node::File("src/a.txt", 1), Node::File("src/b.txt", 2), Node::File("dst/a.txt", 3)]);
+        let (ports, _) = ports(&sandbox, "dst", disk(), false);
+        let questions = ScriptedQuestions::new(vec![confirm(&[]), key(AnswerKey::Skip)]);
+
+        let ran = run(&sandbox.executor(ports), &copy(&sandbox, &["src/a.txt", "src/b.txt"], "dst"), &questions);
+
+        assert_eq!(ran.result.unwrap().done, [sandbox.home("src/b.txt")]);
+    }
+
+    #[test]
     fn a_cancelled_copy_leaves_no_half_file() {
         let sandbox = sandbox(&[Node::File("big.bin", 3 << 20), Node::Folder("dst")]);
         let (ports, _) = ports(&sandbox, "dst", disk(), false);
@@ -306,6 +317,20 @@ mod negative {
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn the_report_names_the_items_copied_whole() {
+        let sandbox =
+            sandbox(&[Node::File("a.txt", 1), Node::File("b.txt", 2), Node::File("d/x.txt", 3), Node::Folder("dst")]);
+        let (ports, _) = ports(&sandbox, "dst", disk(), false);
+        let questions = ScriptedQuestions::new(vec![confirm(&[])]);
+
+        let ran = run(&sandbox.executor(ports), &copy(&sandbox, &["a.txt", "b.txt", "d"], "dst"), &questions);
+
+        let report = ran.result.unwrap();
+        assert_eq!(report.done, [sandbox.home("a.txt"), sandbox.home("b.txt"), sandbox.home("d")]);
+        assert_eq!(report.items_done, 3);
+    }
 
     #[test]
     fn copies_a_tree_keeping_metadata() {

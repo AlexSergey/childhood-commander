@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatCount, formatDate, formatDateTime, formatDuration, formatSize } from './format';
+import { formatCount, formatDate, formatDateTime, formatDuration, formatShare, formatSize } from './format';
 
 describe('format', () => {
   describe('negative cases', () => {
@@ -80,6 +80,22 @@ describe('formatDuration', () => {
 
     it('whole hours read without minutes', () => {
       expect(formatDuration(7200, 'en')).toBe('2 hours');
+    });
+  });
+});
+
+describe('formatShare', () => {
+  describe('negative cases', () => {
+    it('a share of nothing is 0%', () => {
+      expect(formatShare(0, 'en')).toBe('0%');
+    });
+  });
+
+  describe('positive cases', () => {
+    it('a share is a percentage with at most one decimal', () => {
+      expect(formatShare(600, 'en')).toBe('60%');
+      expect(formatShare(4, 'en')).toBe('0.4%');
+      expect(formatShare(1000, 'en')).toBe('100%');
     });
   });
 });

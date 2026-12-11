@@ -10,6 +10,7 @@ use commander_core::{CancelToken, CommandError, Entry, Event, Location, PanelId,
 
 use crate::engine::{Inner, refresh_zones};
 use crate::panels::{Panel, Pending};
+use crate::sizes::cancel_sizings;
 use crate::state::State;
 
 /// The name of every listing thread.
@@ -27,12 +28,21 @@ pub(crate) enum Arrival {
     },
     /// The panel's zone is gone and the panel is moved home.
     ZoneGone,
-    /// An operation's end lists the folder again: the cursor stays on its entry's name (unless the operation names one
-    /// to land on), and the selection is kept by name when `keep_selection` (a run that did not complete).
+    /// An operation's or a program's end lists the folder again: the cursor stays on its entry's name (unless the
+    /// operation names one to land on); the selection as `keep` says.
     Refreshed {
-        /// Keep the selected entries that are still there.
-        keep_selection: bool,
+        /// What stays selected.
+        keep: Keep,
     },
+}
+
+/// What a folder listed again after a run keeps selected.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Keep {
+    /// Nothing: the run completed cleanly.
+    None,
+    /// Every selected name still listed but these (the items the run finished).
+    AllBut(Vec<OsString>),
 }
 
 /// Cancels the panel's running listing, shows the panel `Loading` and lists `location` on a thread; the result is
@@ -53,8 +63,9 @@ pub(crate) fn start_listing(
     spawn_listing(inner, panel, location.path, &key, &cancel).map_err(|_| CommandError::Internal)
 }
 
-/// Under the state lock: cancels the panel's running listing, registers a new one and shows the panel `Loading`
-/// (`PanelChanged` queued): over its old listing when it has one and the open is the user's, else at `location`.
+/// Under the state lock: once the zone is known (`UnknownZone` changes nothing), cancels the panel's sizings (their
+/// sizes go with the rows) and its running listing, registers a new one and shows the panel `Loading` (`PanelChanged`
+/// queued): over its old listing when it has one and the open is the user's, else at `location`.
 /// Returns the zone's key and the new listing's token, for `spawn_listing`.
 pub(crate) fn prepare_listing(
     state: &mut State,
@@ -64,6 +75,7 @@ pub(crate) fn prepare_listing(
 ) -> Result<(ZoneKey, CancelToken), CommandError> {
     let info = state.zones.info(location.zone).ok_or(CommandError::UnknownZone { zone: location.zone })?;
     let (key, root) = (info.key.clone(), info.root.clone());
+    cancel_sizings(state, panel);
     let cancel = CancelToken::new();
     if let Some(running) = state.listings.insert(panel, cancel.clone()) {
         running.cancel();

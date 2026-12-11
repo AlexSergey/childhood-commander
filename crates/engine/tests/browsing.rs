@@ -10,8 +10,8 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 
 use commander_core::{
     CancelToken, Capabilities, CommandError, CursorMove, DEFAULT_THEME, EntryId, EntryKind, Event, FolderSource,
-    LOCALE_SETTING, ListingSink, ListingState, Locale, PanelId, PanelView, PathStart, SettingUpdate, SettingValue,
-    SourceError, Text, ZoneId, ZoneInfo, ZoneKey, ZoneKind, default_keymap,
+    LOCALE_SETTING, ListingSink, ListingState, Locale, PanelId, PanelView, PathStart, SelectRequest, SettingUpdate,
+    SettingValue, SourceError, Text, ZoneId, ZoneInfo, ZoneKey, ZoneKind, default_keymap,
 };
 use commander_engine::{Engine, EngineConfig, EngineError, Registry};
 use commander_testing::{FakeFolderSource, FakeZones, Gate, Node};
@@ -337,7 +337,7 @@ mod negative {
         assert_eq!((loading.listing, loading.total), (ListingState::Loading, 0));
         let entry = EntryId::new(1);
         let unknown = Err(CommandError::UnknownEntry { entry });
-        assert_eq!(setup.engine.toggle_select(PanelId::Left, entry), unknown);
+        assert_eq!(setup.engine.select(PanelId::Left, SelectRequest::Toggle { entry }), unknown);
         assert_eq!(setup.engine.move_cursor(PanelId::Left, CursorMove::To { entry }), unknown);
         assert_eq!(setup.engine.open_entry(PanelId::Left, entry), unknown);
     }
@@ -614,7 +614,7 @@ mod positive {
         panel_event(&setup.events, PanelId::Left, |view| view.listing == ListingState::Loading);
 
         let entry = id_of(&left, "a.txt");
-        assert_eq!(setup.engine.toggle_select(PanelId::Left, entry), Ok(()));
+        assert_eq!(setup.engine.select(PanelId::Left, SelectRequest::Toggle { entry }), Ok(()));
         let selected = panel_event(&setup.events, PanelId::Left, |_| true);
         assert_eq!((selected.listing, selected.selected), (ListingState::Loading, 1));
         assert_eq!(setup.engine.move_cursor(PanelId::Left, CursorMove::To { entry }), Ok(()));
@@ -795,7 +795,7 @@ mod positive {
         let setup = engine_on(TREE, Vec::new());
         let (_, right) = both_ready(&setup);
         let file = id_of(&right, "a.txt");
-        setup.engine.toggle_select(PanelId::Right, file).unwrap();
+        setup.engine.select(PanelId::Right, SelectRequest::Toggle { entry: file }).unwrap();
         let toggled = panel_event(&setup.events, PanelId::Right, |_| true);
         assert_eq!(toggled.selected, 1);
         assert!(toggled.rows.entries.iter().any(|row| row.id == file && row.selected));

@@ -14,8 +14,8 @@ use crate::target::Target;
 /// location of a selected entry of `target`, or, when nothing is selected, the cursor's entry alone; the one item of a
 /// destination `As` (a rename, a copy under a new name) must be the cursor's entry, whatever is selected; a destination
 /// or a parent must be the target's folder or `other_folder`, the other panel's folder; a new item's name, or the new
-/// name of a destination `As`, must be one plain name (and an `As` takes exactly one item); an operation with no source
-/// is refused.
+/// name of a destination `As`, must be one plain name (and an `As` takes exactly one item); the items of a move to a
+/// new folder must all be in its parent; an operation with no source is refused.
 pub fn check_listed(operation: &Operation, target: &Target, other_folder: &Location) -> Result<(), CommandError> {
     let at_cursor = |item: &Location| target.cursor.as_ref().is_some_and(|entry| entry.location == *item);
     let acted_on = target.acted_on();
@@ -33,6 +33,16 @@ pub fn check_listed(operation: &Operation, target: &Target, other_folder: &Locat
             !items.is_empty() && sources && shown(to.folder()) && name_fits
         }
         Operation::Delete { items, .. } => !items.is_empty() && items.iter().all(listed),
+        Operation::WriteText { parent, name, .. } => shown(parent) && is_plain_name(OsStr::new(name)),
+        Operation::MoveToNewFolder { items, parent, name } => {
+            !items.is_empty()
+                && items.iter().all(listed)
+                && items
+                    .iter()
+                    .all(|item| item.zone == parent.zone && item.path.parent() == Some(parent.path.as_path()))
+                && shown(parent)
+                && is_plain_name(OsStr::new(name))
+        }
     };
     if allowed { Ok(()) } else { Err(CommandError::NotListed) }
 }
@@ -90,8 +100,61 @@ mod tests {
         Operation::Delete { items, mode: DeleteMode::Trash }
     }
 
+    fn write_text(parent: &str, name: &str) -> Operation {
+        Operation::WriteText { parent: at(parent), name: name.to_owned(), lines: vec!["a".to_owned()] }
+    }
+
+    fn move_to_new_folder(items: Vec<Location>, parent: &str, name: &str) -> Operation {
+        Operation::MoveToNewFolder { items, parent: at(parent), name: name.to_owned() }
+    }
+
     mod negative {
         use super::*;
+
+        #[test]
+        fn a_move_to_a_new_folder_without_items_is_refused() {
+            assert_eq!(check(&move_to_new_folder(Vec::new(), "/home", "batch")), Err(CommandError::NotListed));
+        }
+
+        #[test]
+        fn a_move_to_a_new_folder_of_an_item_outside_its_parent_is_refused() {
+            let elsewhere = move_to_new_folder(vec![at("/home/b")], "/other", "batch");
+            assert_eq!(check(&elsewhere), Err(CommandError::NotListed));
+            let other_zone = Operation::MoveToNewFolder {
+                items: vec![at("/home/b")],
+                parent: Location { zone: ZoneId::new(2), path: "/home".into() },
+                name: "batch".to_owned(),
+            };
+            let mut shown_there = target();
+            shown_there.folder = Location { zone: ZoneId::new(2), path: "/home".into() };
+            assert_eq!(check_listed(&other_zone, &shown_there, &at("/other")), Err(CommandError::NotListed));
+        }
+
+        #[test]
+        fn a_move_to_a_new_folder_of_an_unlisted_item_is_refused() {
+            let ghost = move_to_new_folder(vec![at("/home/b"), at("/home/ghost")], "/home", "batch");
+            assert_eq!(check(&ghost), Err(CommandError::NotListed));
+        }
+
+        #[test]
+        fn a_move_to_a_new_folder_named_with_a_separator_is_refused() {
+            for name in ["a/b", "..", ""] {
+                let named = move_to_new_folder(vec![at("/home/b")], "/home", name);
+                assert_eq!(check(&named), Err(CommandError::NotListed), "{name:?}");
+            }
+        }
+
+        #[test]
+        fn write_text_into_a_folder_not_shown_is_refused() {
+            assert_eq!(check(&write_text("/elsewhere", "selection.txt")), Err(CommandError::NotListed));
+        }
+
+        #[test]
+        fn write_text_with_a_name_that_is_not_plain_is_refused() {
+            for name in ["a/b", "..", ""] {
+                assert_eq!(check(&write_text("/home", name)), Err(CommandError::NotListed), "{name:?}");
+            }
+        }
 
         #[test]
         fn a_source_that_is_not_listed_is_refused() {
@@ -195,6 +258,23 @@ mod tests {
 
     mod positive {
         use super::*;
+
+        #[test]
+        fn a_move_to_a_new_folder_of_the_selection_in_the_shown_folder_is_accepted() {
+            let mut two = target();
+            two.selected.push(entry(3, "/home/c"));
+            let operation = move_to_new_folder(vec![at("/home/b"), at("/home/c")], "/home", "batch");
+            assert_eq!(check_listed(&operation, &two, &at("/other")), Ok(()));
+        }
+
+        #[test]
+        fn write_text_into_the_shown_folder_is_accepted() {
+            let mut bare = target();
+            bare.selected.clear();
+            bare.cursor = None;
+            assert_eq!(check_listed(&write_text("/home", "selection.txt"), &bare, &at("/other")), Ok(()));
+            assert_eq!(check_listed(&write_text("/other", "selection.txt"), &bare, &at("/other")), Ok(()));
+        }
 
         #[test]
         fn the_selected_entries_are_listed() {

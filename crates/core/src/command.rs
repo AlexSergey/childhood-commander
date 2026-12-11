@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::breakdown::BreakdownView;
 use crate::commands::Described;
 use crate::confirmations::AlwaysAskedView;
 use crate::ids::{ActionId, OperationId, PanelId};
@@ -53,6 +54,8 @@ pub struct Snapshot {
     pub menu: MenuBar,
     /// The button bar: shown or not, its buttons and what they can run now.
     pub buttons: ButtonBarView,
+    /// The breakdown open now, if any.
+    pub breakdown: Option<BreakdownView>,
 }
 
 /// The button bar as the UI draws it.
@@ -590,6 +593,7 @@ mod tests {
                 function_keys: FunctionKeys::Standard,
                 menu: MenuBar::default(),
                 buttons: ButtonBarView::none(),
+                breakdown: None,
             };
             let json = serde_json::to_value(&snapshot).unwrap();
             assert_eq!(json["functionKeys"], "standard");

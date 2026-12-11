@@ -1,0 +1,3729 @@
+{
+  "feature": "selection",
+  "now": 1700000000,
+  "actions": [
+    {
+      "id": "file-operations.copy",
+      "applies": "selection",
+      "keys": [
+        {
+          "key": "F5",
+          "modifiers": []
+        },
+        {
+          "key": "c",
+          "modifiers": [
+            "shift",
+            "command"
+          ]
+        }
+      ],
+      "name": {
+        "key": "file-operations.action.copy.name",
+        "args": {}
+      },
+      "description": {
+        "key": "file-operations.action.copy.description",
+        "args": {}
+      }
+    },
+    {
+      "id": "file-operations.copy-as",
+      "applies": "entry",
+      "keys": [
+        {
+          "key": "F5",
+          "modifiers": [
+            "shift"
+          ]
+        },
+        {
+          "key": "d",
+          "modifiers": [
+            "command"
+          ]
+        }
+      ],
+      "name": {
+        "key": "file-operations.action.copy-as.name",
+        "args": {}
+      },
+      "description": {
+        "key": "file-operations.action.copy-as.description",
+        "args": {}
+      }
+    },
+    {
+      "id": "file-operations.move",
+      "applies": "selection",
+      "keys": [
+        {
+          "key": "F6",
+          "modifiers": []
+        },
+        {
+          "key": "m",
+          "modifiers": [
+            "shift",
+            "command"
+          ]
+        }
+      ],
+      "name": {
+        "key": "file-operations.action.move.name",
+        "args": {}
+      },
+      "description": {
+        "key": "file-operations.action.move.description",
+        "args": {}
+      }
+    },
+    {
+      "id": "file-operations.rename",
+      "applies": "entry",
+      "keys": [
+        {
+          "key": "F6",
+          "modifiers": [
+            "shift"
+          ]
+        },
+        {
+          "key": "r",
+          "modifiers": [
+            "command"
+          ]
+        }
+      ],
+      "name": {
+        "key": "file-operations.action.rename.name",
+        "args": {}
+      },
+      "description": {
+        "key": "file-operations.action.rename.description",
+        "args": {}
+      }
+    },
+    {
+      "id": "file-operations.make-folder",
+      "applies": "anywhere",
+      "keys": [
+        {
+          "key": "F7",
+          "modifiers": []
+        },
+        {
+          "key": "n",
+          "modifiers": [
+            "shift",
+            "command"
+          ]
+        }
+      ],
+      "name": {
+        "key": "file-operations.action.make-folder.name",
+        "args": {}
+      },
+      "description": {
+        "key": "file-operations.action.make-folder.description",
+        "args": {}
+      }
+    },
+    {
+      "id": "file-operations.make-file",
+      "applies": "anywhere",
+      "keys": [
+        {
+          "key": "F4",
+          "modifiers": [
+            "shift"
+          ]
+        },
+        {
+          "key": "n",
+          "modifiers": [
+            "control",
+            "command"
+          ]
+        }
+      ],
+      "name": {
+        "key": "file-operations.action.make-file.name",
+        "args": {}
+      },
+      "description": {
+        "key": "file-operations.action.make-file.description",
+        "args": {}
+      }
+    },
+    {
+      "id": "file-operations.trash",
+      "applies": "selection",
+      "keys": [
+        {
+          "key": "F8",
+          "modifiers": []
+        },
+        {
+          "key": "Delete",
+          "modifiers": []
+        },
+        {
+          "key": "Backspace",
+          "modifiers": [
+            "command"
+          ]
+        }
+      ],
+      "name": {
+        "key": "file-operations.action.trash.name",
+        "args": {}
+      },
+      "description": {
+        "key": "file-operations.action.trash.description",
+        "args": {}
+      }
+    },
+    {
+      "id": "file-operations.delete",
+      "applies": "selection",
+      "keys": [
+        {
+          "key": "F8",
+          "modifiers": [
+            "shift"
+          ]
+        },
+        {
+          "key": "Delete",
+          "modifiers": [
+            "shift"
+          ]
+        },
+        {
+          "key": "Backspace",
+          "modifiers": [
+            "option",
+            "command"
+          ]
+        }
+      ],
+      "name": {
+        "key": "file-operations.action.delete.name",
+        "args": {}
+      },
+      "description": {
+        "key": "file-operations.action.delete.description",
+        "args": {}
+      }
+    },
+    {
+      "id": "file-operations.move-to-new-folder",
+      "applies": "selection",
+      "keys": [],
+      "name": {
+        "key": "file-operations.action.move-to-new-folder.name",
+        "args": {}
+      },
+      "description": {
+        "key": "file-operations.action.move-to-new-folder.description",
+        "args": {}
+      }
+    },
+    {
+      "id": "demo.peek",
+      "applies": "entry",
+      "keys": [],
+      "name": {
+        "key": "demo.action.peek.name",
+        "args": {}
+      },
+      "description": {
+        "key": "demo.action.peek.description",
+        "args": {}
+      }
+    },
+    {
+      "id": "demo.ask",
+      "applies": "anywhere",
+      "keys": [],
+      "name": {
+        "key": "demo.action.ask.name",
+        "args": {}
+      },
+      "description": {
+        "key": "demo.action.ask.description",
+        "args": {}
+      }
+    }
+  ],
+  "keymap": [
+    {
+      "chord": {
+        "key": "ArrowUp",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "move-cursor",
+        "to": {
+          "kind": "previous"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowDown",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "move-cursor",
+        "to": {
+          "kind": "next"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "Home",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "move-cursor",
+        "to": {
+          "kind": "first"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "End",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "move-cursor",
+        "to": {
+          "kind": "last"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "PageUp",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "move-cursor",
+        "to": {
+          "kind": "page-up"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "PageDown",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "move-cursor",
+        "to": {
+          "kind": "page-down"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "Enter",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "open"
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowDown",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "open"
+      }
+    },
+    {
+      "chord": {
+        "key": "Backspace",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "open-parent"
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowUp",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "open-parent"
+      }
+    },
+    {
+      "chord": {
+        "key": "Tab",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "switch-panel"
+      }
+    },
+    {
+      "chord": {
+        "key": "Space",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "toggle-select"
+      }
+    },
+    {
+      "chord": {
+        "key": "Insert",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "toggle-select"
+      }
+    },
+    {
+      "chord": {
+        "key": "=",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "add"
+      }
+    },
+    {
+      "chord": {
+        "key": "+",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "add"
+      }
+    },
+    {
+      "chord": {
+        "key": "+",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "add"
+      }
+    },
+    {
+      "chord": {
+        "key": "-",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "remove"
+      }
+    },
+    {
+      "chord": {
+        "key": "-",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "remove"
+      }
+    },
+    {
+      "chord": {
+        "key": "-",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "remove"
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowUp",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "sweep",
+          "to": {
+            "kind": "previous"
+          }
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowDown",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "sweep",
+          "to": {
+            "kind": "next"
+          }
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "a",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "all"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "a",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "none"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "i",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "invert"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "*",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "invert"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "=",
+        "modifiers": [
+          "control",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "same-extension"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "r",
+        "modifiers": [
+          "control",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "restore"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "Enter",
+        "modifiers": [
+          "option",
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "size-folders",
+        "which": "all"
+      }
+    },
+    {
+      "chord": {
+        "key": "Escape",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "cancel-sizing"
+      }
+    },
+    {
+      "chord": {
+        "key": ",",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "open-settings"
+      }
+    },
+    {
+      "chord": {
+        "key": "F2",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "user-menu"
+      }
+    },
+    {
+      "chord": {
+        "key": "u",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "user-menu"
+      }
+    },
+    {
+      "chord": {
+        "key": "F4",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.make-file"
+      }
+    },
+    {
+      "chord": {
+        "key": "n",
+        "modifiers": [
+          "control",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.make-file"
+      }
+    },
+    {
+      "chord": {
+        "key": "F5",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.copy"
+      }
+    },
+    {
+      "chord": {
+        "key": "c",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.copy"
+      }
+    },
+    {
+      "chord": {
+        "key": "F5",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.copy-as"
+      }
+    },
+    {
+      "chord": {
+        "key": "d",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.copy-as"
+      }
+    },
+    {
+      "chord": {
+        "key": "F6",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.move"
+      }
+    },
+    {
+      "chord": {
+        "key": "m",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.move"
+      }
+    },
+    {
+      "chord": {
+        "key": "F6",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.rename"
+      }
+    },
+    {
+      "chord": {
+        "key": "r",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.rename"
+      }
+    },
+    {
+      "chord": {
+        "key": "F7",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.make-folder"
+      }
+    },
+    {
+      "chord": {
+        "key": "n",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.make-folder"
+      }
+    },
+    {
+      "chord": {
+        "key": "F8",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.trash"
+      }
+    },
+    {
+      "chord": {
+        "key": "Delete",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.trash"
+      }
+    },
+    {
+      "chord": {
+        "key": "Backspace",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.trash"
+      }
+    },
+    {
+      "chord": {
+        "key": "F8",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.delete"
+      }
+    },
+    {
+      "chord": {
+        "key": "Delete",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.delete"
+      }
+    },
+    {
+      "chord": {
+        "key": "Backspace",
+        "modifiers": [
+          "option",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "run-action",
+        "action": "file-operations.delete"
+      }
+    },
+    {
+      "chord": {
+        "key": "F9",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "show-menu"
+      }
+    },
+    {
+      "chord": {
+        "key": "F10",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "quit"
+      }
+    },
+    {
+      "chord": {
+        "key": "F10",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "context-menu"
+      }
+    },
+    {
+      "chord": {
+        "key": "p",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "open-palette"
+      }
+    }
+  ],
+  "folders": {
+    "home": [
+      {
+        "name": "..",
+        "kind": "parent",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": null,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": ".Trash",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": true,
+        "extension": null
+      },
+      {
+        "name": "n1",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "n2",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "n3",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "n4",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "n5",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "n6",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "n7",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "p1",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "p2",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "p3",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "p4",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "p5",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "p6",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "p7",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "the parent row is never selected by Space, ⌘A or *",
+      "kind": "negative",
+      "folders": {
+        "home/n1": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "a.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "n1",
+          "folder": "home/n1",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "cursor",
+          "panel": "left",
+          "name": "..",
+          "folder": "home/n1",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "key",
+          "panel": "left",
+          "key": "Space",
+          "modifiers": [],
+          "folder": "home/n1",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "key",
+          "panel": "left",
+          "key": "a",
+          "modifiers": [
+            "command"
+          ],
+          "folder": "home/n1",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "key",
+          "panel": "left",
+          "key": "*",
+          "modifiers": [],
+          "folder": "home/n1",
+          "events": [],
+          "refusal": null
+        }
+      ]
+    },
+    {
+      "name": "a link to a folder is counted as itself, never followed",
+      "kind": "negative",
+      "folders": {
+        "home/n2": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "box",
+            "kind": "folder",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "elsewhere",
+            "kind": "folder",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "n2",
+          "folder": "home/n2",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "cursor",
+          "panel": "left",
+          "name": "box",
+          "folder": "home/n2",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "command",
+          "panel": "left",
+          "command": "count-entries",
+          "folder": "home/n2",
+          "events": [],
+          "refusal": null
+        }
+      ]
+    },
+    {
+      "name": "a folder that cannot be read makes the count partial",
+      "kind": "negative",
+      "folders": {
+        "home/n3": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "box",
+            "kind": "folder",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "n3",
+          "folder": "home/n3",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "cursor",
+          "panel": "left",
+          "name": "box",
+          "folder": "home/n3",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "command",
+          "panel": "left",
+          "command": "count-entries",
+          "folder": "home/n3",
+          "events": [],
+          "refusal": null
+        }
+      ]
+    },
+    {
+      "name": "loading a folder says only a file holds a list",
+      "kind": "negative",
+      "folders": {
+        "home/n4": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "docs",
+            "kind": "folder",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "a.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "n4",
+          "folder": "home/n4",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "cursor",
+          "panel": "left",
+          "name": "docs",
+          "folder": "home/n4",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "command",
+          "panel": "left",
+          "command": "load-selection",
+          "folder": "home/n4",
+          "events": [],
+          "refusal": null
+        }
+      ]
+    },
+    {
+      "name": "a list over 1 MiB is refused",
+      "kind": "negative",
+      "folders": {
+        "home/n5": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "a.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "big.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 1048577
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "n5",
+          "folder": "home/n5",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "cursor",
+          "panel": "left",
+          "name": "big.txt",
+          "folder": "home/n5",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "command",
+          "panel": "left",
+          "command": "load-selection",
+          "folder": "home/n5",
+          "events": [],
+          "refusal": null
+        }
+      ]
+    },
+    {
+      "name": "a list that is not UTF-8 is refused",
+      "kind": "negative",
+      "folders": {
+        "home/n6": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "a.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "list.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 4
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "n6",
+          "folder": "home/n6",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "cursor",
+          "panel": "left",
+          "name": "list.txt",
+          "folder": "home/n6",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "command",
+          "panel": "left",
+          "command": "load-selection",
+          "folder": "home/n6",
+          "events": [],
+          "refusal": null
+        }
+      ]
+    },
+    {
+      "name": "saving onto an existing selection.txt asks and Skip keeps it",
+      "kind": "negative",
+      "folders": {
+        "home/n7": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "a.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "selection.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 3
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "n7",
+          "folder": "home/n7",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "select",
+          "panel": "left",
+          "names": [
+            "a.txt"
+          ],
+          "folder": "home/n7",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "command",
+          "panel": "left",
+          "command": "save-selection",
+          "folder": "home/n7",
+          "events": [
+            {
+              "type": "question-asked",
+              "question": {
+                "id": 1,
+                "body": {
+                  "kind": "form"
+                },
+                "title": {
+                  "key": "core.question.save-selection.title",
+                  "args": {}
+                },
+                "message": null,
+                "danger": null,
+                "answers": [
+                  {
+                    "key": "confirm",
+                    "label": {
+                      "key": "core.answer.save.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  },
+                  {
+                    "key": "cancel",
+                    "label": {
+                      "key": "core.answer.cancel.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  }
+                ],
+                "cancel": "button",
+                "default": "confirm",
+                "forAll": null,
+                "fields": [
+                  {
+                    "id": "file",
+                    "label": {
+                      "key": "core.field.file.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "text",
+                      "value": "selection.txt",
+                      "placeholder": null,
+                      "selection": {
+                        "start": 0,
+                        "end": 9
+                      },
+                      "suggestions": []
+                    }
+                  },
+                  {
+                    "id": "form",
+                    "label": {
+                      "key": "core.field.list-form.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "choice",
+                      "options": [
+                        {
+                          "value": "names",
+                          "label": {
+                            "key": "core.field.list-form.option.names",
+                            "args": {}
+                          }
+                        },
+                        {
+                          "value": "paths",
+                          "label": {
+                            "key": "core.field.list-form.option.paths",
+                            "args": {}
+                          }
+                        }
+                      ],
+                      "selected": "names"
+                    }
+                  }
+                ],
+                "problems": []
+              }
+            }
+          ],
+          "refusal": null
+        },
+        {
+          "do": "answer",
+          "answer": "cancel",
+          "for-all": false,
+          "values": {},
+          "folder": "home/n7",
+          "events": [
+            {
+              "type": "question-closed",
+              "question": 1
+            }
+          ],
+          "refusal": null
+        },
+        {
+          "do": "command",
+          "panel": "left",
+          "command": "save-selection",
+          "folder": "home/n7",
+          "events": [
+            {
+              "type": "question-asked",
+              "question": {
+                "id": 2,
+                "body": {
+                  "kind": "form"
+                },
+                "title": {
+                  "key": "core.question.save-selection.title",
+                  "args": {}
+                },
+                "message": null,
+                "danger": null,
+                "answers": [
+                  {
+                    "key": "confirm",
+                    "label": {
+                      "key": "core.answer.save.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  },
+                  {
+                    "key": "cancel",
+                    "label": {
+                      "key": "core.answer.cancel.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  }
+                ],
+                "cancel": "button",
+                "default": "confirm",
+                "forAll": null,
+                "fields": [
+                  {
+                    "id": "file",
+                    "label": {
+                      "key": "core.field.file.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "text",
+                      "value": "selection.txt",
+                      "placeholder": null,
+                      "selection": {
+                        "start": 0,
+                        "end": 9
+                      },
+                      "suggestions": []
+                    }
+                  },
+                  {
+                    "id": "form",
+                    "label": {
+                      "key": "core.field.list-form.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "choice",
+                      "options": [
+                        {
+                          "value": "names",
+                          "label": {
+                            "key": "core.field.list-form.option.names",
+                            "args": {}
+                          }
+                        },
+                        {
+                          "value": "paths",
+                          "label": {
+                            "key": "core.field.list-form.option.paths",
+                            "args": {}
+                          }
+                        }
+                      ],
+                      "selected": "names"
+                    }
+                  }
+                ],
+                "problems": []
+              }
+            }
+          ],
+          "refusal": null
+        },
+        {
+          "do": "answer",
+          "answer": "confirm",
+          "for-all": false,
+          "values": {},
+          "folder": "home/n7",
+          "events": [
+            {
+              "type": "question-closed",
+              "question": 2
+            },
+            {
+              "type": "operation-started",
+              "operation": 1,
+              "kind": "write-text",
+              "title": {
+                "key": "core.operation.title.write-text",
+                "args": {
+                  "count": {
+                    "kind": "count",
+                    "value": 1
+                  }
+                }
+              }
+            },
+            {
+              "type": "operation-progress",
+              "operation": 1,
+              "progress": {
+                "phase": "planning",
+                "itemsDone": 0,
+                "itemsTotal": null,
+                "bytesDone": 0,
+                "bytesTotal": null,
+                "current": null,
+                "secondsLeft": null
+              }
+            },
+            {
+              "type": "operation-progress",
+              "operation": 1,
+              "progress": {
+                "phase": "confirming",
+                "itemsDone": 0,
+                "itemsTotal": null,
+                "bytesDone": 0,
+                "bytesTotal": null,
+                "current": null,
+                "secondsLeft": null
+              }
+            },
+            {
+              "type": "question-asked",
+              "question": {
+                "id": 3,
+                "body": {
+                  "kind": "conflict",
+                  "existing": {
+                    "name": "selection.txt",
+                    "kind": "file",
+                    "size": 3,
+                    "modified": 1700000000
+                  },
+                  "incoming": {
+                    "name": "selection.txt",
+                    "kind": "file",
+                    "size": 6,
+                    "modified": null
+                  },
+                  "newer": null
+                },
+                "title": {
+                  "key": "core.question.conflict.title",
+                  "args": {
+                    "name": {
+                      "kind": "text",
+                      "value": "selection.txt"
+                    }
+                  }
+                },
+                "message": null,
+                "danger": null,
+                "answers": [
+                  {
+                    "key": "replace",
+                    "label": {
+                      "key": "core.answer.replace.label",
+                      "args": {}
+                    },
+                    "letter": {
+                      "key": "core.answer.replace.key",
+                      "args": {}
+                    },
+                    "tone": "danger"
+                  },
+                  {
+                    "key": "keep-both",
+                    "label": {
+                      "key": "core.answer.keep-both.label",
+                      "args": {}
+                    },
+                    "letter": {
+                      "key": "core.answer.keep-both.key",
+                      "args": {}
+                    },
+                    "tone": "normal"
+                  },
+                  {
+                    "key": "rename-existing",
+                    "label": {
+                      "key": "core.answer.rename-existing.label",
+                      "args": {}
+                    },
+                    "letter": {
+                      "key": "core.answer.rename-existing.key",
+                      "args": {}
+                    },
+                    "tone": "normal"
+                  },
+                  {
+                    "key": "replace-if-size-differs",
+                    "label": {
+                      "key": "core.answer.replace-if-size-differs.label",
+                      "args": {}
+                    },
+                    "letter": {
+                      "key": "core.answer.replace-if-size-differs.key",
+                      "args": {}
+                    },
+                    "tone": "danger"
+                  },
+                  {
+                    "key": "skip",
+                    "label": {
+                      "key": "core.answer.skip.label",
+                      "args": {}
+                    },
+                    "letter": {
+                      "key": "core.answer.skip.key",
+                      "args": {}
+                    },
+                    "tone": "normal"
+                  },
+                  {
+                    "key": "cancel",
+                    "label": {
+                      "key": "core.answer.cancel.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  }
+                ],
+                "cancel": "button",
+                "default": "skip",
+                "forAll": null,
+                "fields": [],
+                "problems": []
+              }
+            }
+          ],
+          "refusal": null
+        },
+        {
+          "do": "answer",
+          "answer": "skip",
+          "for-all": false,
+          "values": {},
+          "folder": "home/n7",
+          "events": [
+            {
+              "type": "question-closed",
+              "question": 3
+            },
+            {
+              "type": "operation-finished",
+              "operation": 1,
+              "outcome": {
+                "kind": "done",
+                "report": {
+                  "itemsDone": 0,
+                  "bytesDone": 0,
+                  "lines": [
+                    {
+                      "kind": "skipped",
+                      "text": {
+                        "key": "core.report.skipped.answered",
+                        "args": {
+                          "name": {
+                            "kind": "text",
+                            "value": "selection.txt"
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "dryRun": false
+                }
+              },
+              "summary": {
+                "key": "core.outcome.write-text.done",
+                "args": {
+                  "count": {
+                    "kind": "count",
+                    "value": 0
+                  },
+                  "failed": {
+                    "kind": "count",
+                    "value": 0
+                  }
+                }
+              },
+              "display": "strip"
+            }
+          ],
+          "refusal": null,
+          "listed": {
+            "left": {
+              "folder": "home/n7",
+              "rows": [
+                {
+                  "name": "..",
+                  "kind": "parent",
+                  "size": {
+                    "kind": "unknown"
+                  },
+                  "modified": null,
+                  "hidden": false,
+                  "extension": null
+                },
+                {
+                  "name": "a.txt",
+                  "kind": "file",
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
+                  "modified": 1700000000,
+                  "hidden": false,
+                  "extension": "txt"
+                },
+                {
+                  "name": "selection.txt",
+                  "kind": "file",
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 3
+                  },
+                  "modified": 1700000000,
+                  "hidden": false,
+                  "extension": "txt"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Space selects a folder, moves on and sizes it",
+      "kind": "positive",
+      "folders": {
+        "home/p1": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "docs",
+            "kind": "folder",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "z.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "p1",
+          "folder": "home/p1",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "cursor",
+          "panel": "left",
+          "name": "docs",
+          "folder": "home/p1",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "key",
+          "panel": "left",
+          "key": "Space",
+          "modifiers": [],
+          "folder": "home/p1",
+          "events": [],
+          "refusal": null
+        }
+      ]
+    },
+    {
+      "name": "⌘A selects all, ⇧⌘A none, ⇧⌘I inverts",
+      "kind": "positive",
+      "folders": {
+        "home/p2": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "a.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 5
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "b.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 5
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "c.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 5
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "p2",
+          "folder": "home/p2",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "key",
+          "panel": "left",
+          "key": "a",
+          "modifiers": [
+            "command"
+          ],
+          "folder": "home/p2",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "key",
+          "panel": "left",
+          "key": "a",
+          "modifiers": [
+            "shift",
+            "command"
+          ],
+          "folder": "home/p2",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "cursor",
+          "panel": "left",
+          "name": "a.txt",
+          "folder": "home/p2",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "key",
+          "panel": "left",
+          "key": "Space",
+          "modifiers": [],
+          "folder": "home/p2",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "key",
+          "panel": "left",
+          "key": "i",
+          "modifiers": [
+            "shift",
+            "command"
+          ],
+          "folder": "home/p2",
+          "events": [],
+          "refusal": null
+        }
+      ]
+    },
+    {
+      "name": "the same extension selects every .jpg, the case ignored",
+      "kind": "positive",
+      "folders": {
+        "home/p3": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "d.jpg",
+            "kind": "folder",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "a.jpg",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "jpg"
+          },
+          {
+            "name": "B.JPG",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "JPG"
+          },
+          {
+            "name": "c.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "p3",
+          "folder": "home/p3",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "cursor",
+          "panel": "left",
+          "name": "a.jpg",
+          "folder": "home/p3",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "key",
+          "panel": "left",
+          "key": "=",
+          "modifiers": [
+            "control",
+            "command"
+          ],
+          "folder": "home/p3",
+          "events": [],
+          "refusal": null
+        }
+      ]
+    },
+    {
+      "name": "a copy that skips one item keeps it selected and Restore brings back the rest",
+      "kind": "positive",
+      "folders": {
+        "home/p4": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "dst",
+            "kind": "folder",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "src",
+            "kind": "folder",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          }
+        ],
+        "home/p4/dst": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "a.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 5
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ],
+        "home/p4/src": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "a.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 5
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "b.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "p4",
+          "folder": "home/p4",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "src",
+          "folder": "home/p4/src",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "open",
+          "panel": "right",
+          "name": "p4",
+          "folder": "home/p4",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "open",
+          "panel": "right",
+          "name": "dst",
+          "folder": "home/p4/dst",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "select",
+          "panel": "left",
+          "names": [
+            "a.txt",
+            "b.txt"
+          ],
+          "folder": "home/p4/src",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "run",
+          "panel": "left",
+          "action": "file-operations.copy",
+          "folder": "home/p4/src",
+          "events": [
+            {
+              "type": "operation-started",
+              "operation": 1,
+              "kind": "copy",
+              "title": {
+                "key": "core.operation.title.copy",
+                "args": {
+                  "count": {
+                    "kind": "count",
+                    "value": 2
+                  }
+                }
+              }
+            },
+            {
+              "type": "operation-progress",
+              "operation": 1,
+              "progress": {
+                "phase": "planning",
+                "itemsDone": 0,
+                "itemsTotal": null,
+                "bytesDone": 0,
+                "bytesTotal": null,
+                "current": null,
+                "secondsLeft": null
+              }
+            },
+            {
+              "type": "operation-progress",
+              "operation": 1,
+              "progress": {
+                "phase": "confirming",
+                "itemsDone": 0,
+                "itemsTotal": 2,
+                "bytesDone": 0,
+                "bytesTotal": 6,
+                "current": null,
+                "secondsLeft": null
+              }
+            },
+            {
+              "type": "question-asked",
+              "question": {
+                "id": 1,
+                "body": {
+                  "kind": "transfer",
+                  "transfer": "copy",
+                  "count": 2,
+                  "size": 6,
+                  "names": [
+                    "a.txt",
+                    "b.txt"
+                  ],
+                  "more": null,
+                  "refused": [],
+                  "moreRefused": null,
+                  "notes": [
+                    {
+                      "key": "core.question.transfer.conflicts",
+                      "args": {
+                        "count": {
+                          "kind": "count",
+                          "value": 1
+                        }
+                      }
+                    }
+                  ]
+                },
+                "title": {
+                  "key": "core.question.copy.title",
+                  "args": {
+                    "count": {
+                      "kind": "count",
+                      "value": 2
+                    }
+                  }
+                },
+                "message": {
+                  "key": "core.question.size",
+                  "args": {
+                    "size": {
+                      "kind": "size",
+                      "value": 6
+                    }
+                  }
+                },
+                "danger": null,
+                "answers": [
+                  {
+                    "key": "confirm",
+                    "label": {
+                      "key": "core.answer.copy.label",
+                      "args": {}
+                    },
+                    "letter": {
+                      "key": "core.answer.copy.key",
+                      "args": {}
+                    },
+                    "tone": "normal"
+                  },
+                  {
+                    "key": "cancel",
+                    "label": {
+                      "key": "core.answer.cancel.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  }
+                ],
+                "cancel": "button",
+                "default": "confirm",
+                "forAll": null,
+                "fields": [
+                  {
+                    "id": "destination",
+                    "label": {
+                      "key": "core.field.destination.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "text",
+                      "value": "/sandbox/home/p4/dst",
+                      "placeholder": null,
+                      "selection": {
+                        "start": 87,
+                        "end": 87
+                      },
+                      "suggestions": []
+                    }
+                  },
+                  {
+                    "id": "verify",
+                    "label": {
+                      "key": "core.field.verify.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "check",
+                      "on": false
+                    }
+                  }
+                ],
+                "problems": []
+              }
+            }
+          ],
+          "refusal": null
+        },
+        {
+          "do": "answer",
+          "answer": "confirm",
+          "for-all": false,
+          "values": {},
+          "folder": "home/p4/src",
+          "events": [
+            {
+              "type": "question-closed",
+              "question": 1
+            },
+            {
+              "type": "operation-progress",
+              "operation": 1,
+              "progress": {
+                "phase": "acting",
+                "itemsDone": 0,
+                "itemsTotal": 2,
+                "bytesDone": 0,
+                "bytesTotal": 6,
+                "current": "a.txt",
+                "secondsLeft": null
+              }
+            },
+            {
+              "type": "question-asked",
+              "question": {
+                "id": 2,
+                "body": {
+                  "kind": "conflict",
+                  "existing": {
+                    "name": "a.txt",
+                    "kind": "file",
+                    "size": 5,
+                    "modified": 1700000000
+                  },
+                  "incoming": {
+                    "name": "a.txt",
+                    "kind": "file",
+                    "size": 5,
+                    "modified": 1700000000
+                  },
+                  "newer": "same"
+                },
+                "title": {
+                  "key": "core.question.conflict.title",
+                  "args": {
+                    "name": {
+                      "kind": "text",
+                      "value": "a.txt"
+                    }
+                  }
+                },
+                "message": null,
+                "danger": null,
+                "answers": [
+                  {
+                    "key": "replace",
+                    "label": {
+                      "key": "core.answer.replace.label",
+                      "args": {}
+                    },
+                    "letter": {
+                      "key": "core.answer.replace.key",
+                      "args": {}
+                    },
+                    "tone": "danger"
+                  },
+                  {
+                    "key": "keep-both",
+                    "label": {
+                      "key": "core.answer.keep-both.label",
+                      "args": {}
+                    },
+                    "letter": {
+                      "key": "core.answer.keep-both.key",
+                      "args": {}
+                    },
+                    "tone": "normal"
+                  },
+                  {
+                    "key": "rename-existing",
+                    "label": {
+                      "key": "core.answer.rename-existing.label",
+                      "args": {}
+                    },
+                    "letter": {
+                      "key": "core.answer.rename-existing.key",
+                      "args": {}
+                    },
+                    "tone": "normal"
+                  },
+                  {
+                    "key": "replace-if-older",
+                    "label": {
+                      "key": "core.answer.replace-if-older.label",
+                      "args": {}
+                    },
+                    "letter": {
+                      "key": "core.answer.replace-if-older.key",
+                      "args": {}
+                    },
+                    "tone": "danger"
+                  },
+                  {
+                    "key": "replace-if-size-differs",
+                    "label": {
+                      "key": "core.answer.replace-if-size-differs.label",
+                      "args": {}
+                    },
+                    "letter": {
+                      "key": "core.answer.replace-if-size-differs.key",
+                      "args": {}
+                    },
+                    "tone": "danger"
+                  },
+                  {
+                    "key": "skip",
+                    "label": {
+                      "key": "core.answer.skip.label",
+                      "args": {}
+                    },
+                    "letter": {
+                      "key": "core.answer.skip.key",
+                      "args": {}
+                    },
+                    "tone": "normal"
+                  },
+                  {
+                    "key": "cancel",
+                    "label": {
+                      "key": "core.answer.cancel.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  }
+                ],
+                "cancel": "button",
+                "default": "skip",
+                "forAll": {
+                  "label": {
+                    "key": "core.question.for-all.label",
+                    "args": {}
+                  },
+                  "letter": {
+                    "key": "core.question.for-all.key",
+                    "args": {}
+                  }
+                },
+                "fields": [],
+                "problems": []
+              }
+            }
+          ],
+          "refusal": null
+        },
+        {
+          "do": "answer",
+          "answer": "skip",
+          "for-all": false,
+          "values": {},
+          "folder": "home/p4/src",
+          "events": [
+            {
+              "type": "question-closed",
+              "question": 2
+            },
+            {
+              "type": "operation-progress",
+              "operation": 1,
+              "progress": {
+                "phase": "acting",
+                "itemsDone": 1,
+                "itemsTotal": 2,
+                "bytesDone": 1,
+                "bytesTotal": 6,
+                "current": null,
+                "secondsLeft": null
+              }
+            },
+            {
+              "type": "operation-finished",
+              "operation": 1,
+              "outcome": {
+                "kind": "done",
+                "report": {
+                  "itemsDone": 1,
+                  "bytesDone": 1,
+                  "lines": [
+                    {
+                      "kind": "skipped",
+                      "text": {
+                        "key": "core.report.skipped.answered",
+                        "args": {
+                          "name": {
+                            "kind": "text",
+                            "value": "a.txt"
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "dryRun": false
+                }
+              },
+              "summary": {
+                "key": "core.outcome.copy.done",
+                "args": {
+                  "count": {
+                    "kind": "count",
+                    "value": 1
+                  },
+                  "failed": {
+                    "kind": "count",
+                    "value": 0
+                  }
+                }
+              },
+              "display": "strip"
+            }
+          ],
+          "refusal": null,
+          "listed": {
+            "left": {
+              "folder": "home/p4/src",
+              "rows": [
+                {
+                  "name": "..",
+                  "kind": "parent",
+                  "size": {
+                    "kind": "unknown"
+                  },
+                  "modified": null,
+                  "hidden": false,
+                  "extension": null
+                },
+                {
+                  "name": "a.txt",
+                  "kind": "file",
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 5
+                  },
+                  "modified": 1700000000,
+                  "hidden": false,
+                  "extension": "txt"
+                },
+                {
+                  "name": "b.txt",
+                  "kind": "file",
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
+                  "modified": 1700000000,
+                  "hidden": false,
+                  "extension": "txt"
+                }
+              ]
+            },
+            "right": {
+              "folder": "home/p4/dst",
+              "rows": [
+                {
+                  "name": "..",
+                  "kind": "parent",
+                  "size": {
+                    "kind": "unknown"
+                  },
+                  "modified": null,
+                  "hidden": false,
+                  "extension": null
+                },
+                {
+                  "name": "a.txt",
+                  "kind": "file",
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 5
+                  },
+                  "modified": 1700000000,
+                  "hidden": false,
+                  "extension": "txt"
+                },
+                {
+                  "name": "b.txt",
+                  "kind": "file",
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
+                  "modified": 1700000000,
+                  "hidden": false,
+                  "extension": "txt"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "do": "key",
+          "panel": "left",
+          "key": "r",
+          "modifiers": [
+            "control",
+            "command"
+          ],
+          "folder": "home/p4/src",
+          "events": [],
+          "refusal": null
+        }
+      ]
+    },
+    {
+      "name": "of ten common files the eleventh, only in the right panel, is selected",
+      "kind": "positive",
+      "folders": {
+        "home/p5": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "left",
+            "kind": "folder",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "right",
+            "kind": "folder",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          }
+        ],
+        "home/p5/left": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "f01.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "f02.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "f03.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "f04.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "f05.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "f06.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "f07.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "f08.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "f09.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "f10.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ],
+        "home/p5/right": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "f01.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "f02.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "f03.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "f04.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "f05.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "f06.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "f07.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "f08.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "f09.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "f10.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "f11.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 7
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "p5",
+          "folder": "home/p5",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "left",
+          "folder": "home/p5/left",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "open",
+          "panel": "right",
+          "name": "p5",
+          "folder": "home/p5",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "open",
+          "panel": "right",
+          "name": "right",
+          "folder": "home/p5/right",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "command",
+          "panel": "left",
+          "command": "compare-panels",
+          "folder": "home/p5/left",
+          "events": [
+            {
+              "type": "question-asked",
+              "question": {
+                "id": 1,
+                "body": {
+                  "kind": "form"
+                },
+                "title": {
+                  "key": "core.question.compare.title",
+                  "args": {}
+                },
+                "message": null,
+                "danger": null,
+                "answers": [
+                  {
+                    "key": "confirm",
+                    "label": {
+                      "key": "core.answer.compare.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  },
+                  {
+                    "key": "cancel",
+                    "label": {
+                      "key": "core.answer.cancel.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  }
+                ],
+                "cancel": "button",
+                "default": "confirm",
+                "forAll": null,
+                "fields": [
+                  {
+                    "id": "differ",
+                    "label": {
+                      "key": "core.field.differ.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "choice",
+                      "options": [
+                        {
+                          "value": "none",
+                          "label": {
+                            "key": "core.field.differ.option.none",
+                            "args": {}
+                          }
+                        },
+                        {
+                          "value": "size",
+                          "label": {
+                            "key": "core.field.differ.option.size",
+                            "args": {}
+                          }
+                        },
+                        {
+                          "value": "date",
+                          "label": {
+                            "key": "core.field.differ.option.date",
+                            "args": {}
+                          }
+                        },
+                        {
+                          "value": "newer",
+                          "label": {
+                            "key": "core.field.differ.option.newer",
+                            "args": {}
+                          }
+                        }
+                      ],
+                      "selected": "newer"
+                    }
+                  },
+                  {
+                    "id": "folders",
+                    "label": {
+                      "key": "core.field.folders-too.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "check",
+                      "on": false
+                    }
+                  },
+                  {
+                    "id": "ignore-case",
+                    "label": {
+                      "key": "core.field.ignore-case.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "check",
+                      "on": true
+                    }
+                  }
+                ],
+                "problems": []
+              }
+            }
+          ],
+          "refusal": null
+        },
+        {
+          "do": "answer",
+          "answer": "confirm",
+          "for-all": false,
+          "values": {},
+          "folder": "home/p5/left",
+          "events": [
+            {
+              "type": "question-closed",
+              "question": 1
+            }
+          ],
+          "refusal": null
+        }
+      ]
+    },
+    {
+      "name": "a saved selection loads back to the same entries",
+      "kind": "positive",
+      "folders": {
+        "home/p6": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "a.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 5
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "b.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 5
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "c.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 5
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "p6",
+          "folder": "home/p6",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "select",
+          "panel": "left",
+          "names": [
+            "a.txt",
+            "c.txt"
+          ],
+          "folder": "home/p6",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "command",
+          "panel": "left",
+          "command": "save-selection",
+          "folder": "home/p6",
+          "events": [
+            {
+              "type": "question-asked",
+              "question": {
+                "id": 1,
+                "body": {
+                  "kind": "form"
+                },
+                "title": {
+                  "key": "core.question.save-selection.title",
+                  "args": {}
+                },
+                "message": null,
+                "danger": null,
+                "answers": [
+                  {
+                    "key": "confirm",
+                    "label": {
+                      "key": "core.answer.save.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  },
+                  {
+                    "key": "cancel",
+                    "label": {
+                      "key": "core.answer.cancel.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  }
+                ],
+                "cancel": "button",
+                "default": "confirm",
+                "forAll": null,
+                "fields": [
+                  {
+                    "id": "file",
+                    "label": {
+                      "key": "core.field.file.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "text",
+                      "value": "selection.txt",
+                      "placeholder": null,
+                      "selection": {
+                        "start": 0,
+                        "end": 9
+                      },
+                      "suggestions": []
+                    }
+                  },
+                  {
+                    "id": "form",
+                    "label": {
+                      "key": "core.field.list-form.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "choice",
+                      "options": [
+                        {
+                          "value": "names",
+                          "label": {
+                            "key": "core.field.list-form.option.names",
+                            "args": {}
+                          }
+                        },
+                        {
+                          "value": "paths",
+                          "label": {
+                            "key": "core.field.list-form.option.paths",
+                            "args": {}
+                          }
+                        }
+                      ],
+                      "selected": "names"
+                    }
+                  }
+                ],
+                "problems": []
+              }
+            }
+          ],
+          "refusal": null
+        },
+        {
+          "do": "answer",
+          "answer": "confirm",
+          "for-all": false,
+          "values": {},
+          "folder": "home/p6",
+          "events": [
+            {
+              "type": "question-closed",
+              "question": 1
+            },
+            {
+              "type": "operation-started",
+              "operation": 1,
+              "kind": "write-text",
+              "title": {
+                "key": "core.operation.title.write-text",
+                "args": {
+                  "count": {
+                    "kind": "count",
+                    "value": 1
+                  }
+                }
+              }
+            },
+            {
+              "type": "operation-progress",
+              "operation": 1,
+              "progress": {
+                "phase": "planning",
+                "itemsDone": 0,
+                "itemsTotal": null,
+                "bytesDone": 0,
+                "bytesTotal": null,
+                "current": null,
+                "secondsLeft": null
+              }
+            },
+            {
+              "type": "operation-progress",
+              "operation": 1,
+              "progress": {
+                "phase": "acting",
+                "itemsDone": 0,
+                "itemsTotal": null,
+                "bytesDone": 0,
+                "bytesTotal": null,
+                "current": "selection.txt",
+                "secondsLeft": null
+              }
+            },
+            {
+              "type": "operation-finished",
+              "operation": 1,
+              "outcome": {
+                "kind": "done",
+                "report": {
+                  "itemsDone": 1,
+                  "bytesDone": 12,
+                  "lines": [],
+                  "dryRun": false
+                }
+              },
+              "summary": {
+                "key": "core.outcome.write-text.done",
+                "args": {
+                  "count": {
+                    "kind": "count",
+                    "value": 1
+                  },
+                  "failed": {
+                    "kind": "count",
+                    "value": 0
+                  }
+                }
+              },
+              "display": "strip"
+            }
+          ],
+          "refusal": null,
+          "listed": {
+            "left": {
+              "folder": "home/p6",
+              "rows": [
+                {
+                  "name": "..",
+                  "kind": "parent",
+                  "size": {
+                    "kind": "unknown"
+                  },
+                  "modified": null,
+                  "hidden": false,
+                  "extension": null
+                },
+                {
+                  "name": "a.txt",
+                  "kind": "file",
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 5
+                  },
+                  "modified": 1700000000,
+                  "hidden": false,
+                  "extension": "txt"
+                },
+                {
+                  "name": "b.txt",
+                  "kind": "file",
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 5
+                  },
+                  "modified": 1700000000,
+                  "hidden": false,
+                  "extension": "txt"
+                },
+                {
+                  "name": "c.txt",
+                  "kind": "file",
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 5
+                  },
+                  "modified": 1700000000,
+                  "hidden": false,
+                  "extension": "txt"
+                },
+                {
+                  "name": "selection.txt",
+                  "kind": "file",
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 12
+                  },
+                  "modified": 1700000000,
+                  "hidden": false,
+                  "extension": "txt"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "do": "key",
+          "panel": "left",
+          "key": "a",
+          "modifiers": [
+            "shift",
+            "command"
+          ],
+          "folder": "home/p6",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "command",
+          "panel": "left",
+          "command": "load-selection",
+          "folder": "home/p6",
+          "events": [],
+          "refusal": null
+        }
+      ]
+    },
+    {
+      "name": "the status line says the selected size, at least while a folder is not sized",
+      "kind": "positive",
+      "folders": {
+        "home/p7": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "docs",
+            "kind": "folder",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "a.bin",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 1000
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "bin"
+          },
+          {
+            "name": "b.bin",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 24
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "bin"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "p7",
+          "folder": "home/p7",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "select",
+          "panel": "left",
+          "names": [
+            "a.bin",
+            "b.bin"
+          ],
+          "folder": "home/p7",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "select",
+          "panel": "left",
+          "names": [
+            "docs"
+          ],
+          "folder": "home/p7",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "command",
+          "panel": "left",
+          "command": "size-selected-folders",
+          "folder": "home/p7",
+          "events": [],
+          "refusal": null
+        }
+      ]
+    }
+  ]
+}

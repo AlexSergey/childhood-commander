@@ -102,6 +102,7 @@ mod tests {
                 placeholder: None,
                 select: Selection::All,
                 rule: TextRule::Required,
+                suggestions: Vec::new(),
             },
         };
         form_question(text("demo.form.title"), None, vec![field], text("demo.form.confirm")).unwrap()

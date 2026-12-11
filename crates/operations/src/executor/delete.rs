@@ -59,6 +59,7 @@ fn to_the_trash(run: &mut Run<'_>, items: &[Location]) -> Result<OperationReport
             match deletion::trash(&item, run.ports.trash.as_ref()) {
                 Ok(_) => {
                     run.report.items_done += 1;
+                    run.report.done.push(found.path.clone());
                     add_bytes(run, found.size);
                 }
                 Err(TrashError::Unavailable { detail }) => return no_trash(run, &plan[index..], &detail),
@@ -162,6 +163,7 @@ fn remove_tree(run: &mut Run<'_>, entries: &[Found], more_items: bool) -> Result
         if removed {
             if position == 0 {
                 run.report.items_done += 1;
+                run.report.done.push(found.path.clone());
                 root_removed = true;
             }
         } else if position > 0

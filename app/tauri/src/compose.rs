@@ -11,8 +11,8 @@ use commander_operations::{
     DiskCopier, DiskPorts, DryRun, Executor, GuardedOperations, GuardedPrograms, JsonlRunLog, Reach, RunId,
     RunLogError, SandboxError, SandboxRoot,
 };
-use commander_store::{DataFolder, DataFolderError, FileSelectionList, FileSettingsStore};
-use commander_system::{LocalVolumes, LocalZones, SystemClock, SystemProbe, SystemPrograms, VolumeProbe};
+use commander_store::{DataFolder, DataFolderError, FileRecentStore, FileSelectionList, FileSettingsStore};
+use commander_system::{LocalContent, LocalVolumes, LocalZones, SystemClock, SystemProbe, SystemPrograms, VolumeProbe};
 
 use crate::compose::trash::trash_for;
 use crate::mode::Choice;
@@ -131,14 +131,13 @@ impl fmt::Debug for Composition {
 }
 
 /// The engine over `paths` and `host`: the registry (`hotkeys`, `file-operations`, `commands`, and the demo module in a
-/// debug build only),
-/// `LocalZones` over `paths.volumes` and `paths.startup_root` with `host.probe`, `host.clock`, the settings file in
-/// the data folder, and `GuardedOperations` with the reach made from `mode` in front of the `Executor` on the same
-/// reach as the operations port; the executor's ports are the Trash of `mode` (`trash_for`), `DiskCopier` and
-/// `host.volumes`. The programs' port is `GuardedPrograms` with the same reach in front of `host.programs`, and the
-/// selection's list file is `FileSelectionList` in the data folder. A volumes folder that cannot be watched is told on
-/// stderr: the zones are listed, without live updates. The composition's build names `mode`: a sandbox by its canonical
-/// folder.
+/// debug build only), `LocalZones` over `paths.volumes` and `paths.startup_root` with `host.probe`, `host.clock`, the
+/// settings file in the data folder, and `GuardedOperations` with the reach made from `mode` in front of the `Executor`
+/// on the same reach as the operations port; the executor's ports are the Trash of `mode` (`trash_for`), `DiskCopier`
+/// and `host.volumes`. The programs' port is `GuardedPrograms` with the same reach in front of `host.programs`, and the
+/// selection's list file is `FileSelectionList` in the data folder, and the remembered masks are `FileRecentStore`
+/// (`recent.json`) in it. A volumes folder that cannot be watched is told on stderr: the zones are listed, without live
+/// updates. The composition's build names `mode`: a sandbox by its canonical folder.
 pub fn compose(paths: Paths, host: Host, mode: Mode) -> Result<Composition, ComposeError> {
     let trash = trash_for(&mode, &host.volumes);
     let (reach, build) = match mode {
@@ -160,10 +159,12 @@ pub fn compose(paths: Paths, host: Host, mode: Mode) -> Result<Composition, Comp
         zones: Arc::clone(&zones) as _,
         clock: host.clock,
         operations: Arc::clone(&operations),
-        settings: Arc::new(FileSettingsStore::new(paths.data_folder)),
+        settings: Arc::new(FileSettingsStore::new(paths.data_folder.clone())),
         programs,
         selection_list,
         keyboard: host.keyboard,
+        recent: Arc::new(FileRecentStore::new(paths.data_folder)),
+        content: Arc::new(LocalContent),
     };
     let engine = Engine::new(registry()?, ports, EngineConfig { home: paths.home })?;
     if !zones.live() {

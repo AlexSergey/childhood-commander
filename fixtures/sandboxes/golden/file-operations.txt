@@ -1,10 +1,10 @@
 feature file-operations
 case 1 negative: a delete cancelled changes nothing
   step 1 open left n1
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n1 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 2 open right n1
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/n1 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 cursor left a.txt
     panel-changed panel=Left folder=/home/n1 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
@@ -20,10 +20,10 @@ case 1 negative: a delete cancelled changes nothing
   after home/n1/a.txt text "a": ok
 case 2 negative: a permanent delete answered with its default changes nothing
   step 1 open left n2
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n2 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 2 open right n2
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/n2 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 cursor left a.txt
     panel-changed panel=Left folder=/home/n2 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
@@ -39,10 +39,10 @@ case 2 negative: a permanent delete answered with its default changes nothing
   after home/n2/a.txt text "a": ok
 case 3 negative: a Trash that cannot take the item deletes nothing on Cancel
   step 1 open left n3
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n3 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 2 open right n3
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/n3 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 cursor left a.txt
     panel-changed panel=Left folder=/home/n3 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
@@ -67,13 +67,13 @@ case 3 negative: a Trash that cannot take the item deletes nothing on Cancel
   after home/n3/a.txt text "a": ok
 case 4 negative: a copy onto an existing file answered Skip keeps it
   step 1 open left n4
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/n4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n4/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 open right n4
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/n4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/n4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -101,20 +101,20 @@ case 4 negative: a copy onto an existing file answered Skip keeps it
   after home/n4/dst/a.txt text "old": ok
 case 5 negative: "replace if older" for all skips a newer item
   step 1 open left n5
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/n5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n5/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 3 open right n5
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/n5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/n5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/n5/dst total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 5 select left a.txt, b.txt
-    panel-changed panel=Left folder=/home/n5/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=1 listing=Ready status=core.panel.summary(count=2, selected=1)
-    panel-changed panel=Left folder=/home/n5/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=2 listing=Ready status=core.panel.summary(count=2, selected=2)
+    panel-changed panel=Left folder=/home/n5/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=1 listing=Ready status=core.panel.summary.sized(count=2, selected=1, size=5B)
+    panel-changed panel=Left folder=/home/n5/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=2 listing=Ready status=core.panel.summary.sized(count=2, selected=2, size=10B)
   step 6 run left file-operations.copy
     operation-started id=1 kind=copy title=core.operation.title.copy(count=2)
     operation-progress id=1 phase=planning items=0/?
@@ -129,7 +129,7 @@ case 5 negative: "replace if older" for all skips a newer item
     operation-progress id=1 phase=acting items=0/2
     operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.not-older(name=a.txt) skipped:core.report.skipped.not-older(name=b.txt)]
     panel-changed panel=Left folder=/home/n5/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=2 listing=Loading status=core.panel.loading()
-    panel-changed panel=Left folder=/home/n5/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+    panel-changed panel=Left folder=/home/n5/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=2 listing=Ready status=core.panel.summary.sized(count=2, selected=2, size=10B)
     panel-changed panel=Right folder=/home/n5/dst total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/n5/dst total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   tree unchanged
@@ -137,13 +137,13 @@ case 5 negative: "replace if older" for all skips a newer item
   after home/n5/dst/b.txt text "old b": ok
 case 6 negative: Resume is refused on a file that is not a prefix
   step 1 open left n6
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n6 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/n6 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n6/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 open right n6
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/n6 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/n6 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -173,13 +173,13 @@ case 6 negative: Resume is refused on a file that is not a prefix
   after home/n6/dst/a.txt text "xy": ok
 case 7 negative: a locked item is never replaced without its own answer
   step 1 open left n7
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n7 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/n7 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n7/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 open right n7
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/n7 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/n7 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -208,10 +208,10 @@ case 7 negative: a locked item is never replaced without its own answer
   after home/n7/dst/a.txt locked: ok
 case 8 negative: a copy into its own child is refused
   step 1 open left n8
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n8 total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 2 open right n8
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/n8 total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 open right tree
     panel-changed panel=Right folder=/home/n8 total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -229,13 +229,13 @@ case 8 negative: a copy into its own child is refused
   after home/n8/tree/sub/tree absent: ok
 case 9 negative: a read-only volume is refused
   step 1 open left n9
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n9 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/n9 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n9/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 open right n9
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/n9 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/n9 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -250,13 +250,13 @@ case 9 negative: a read-only volume is refused
   after home/n9/dst/a.txt absent: ok
 case 10 negative: Cancel on a conflict question leaves no half file
   step 1 open left n10
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n10 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/n10 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n10/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 open right n10
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/n10 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/n10 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -283,13 +283,13 @@ case 10 negative: Cancel on a conflict question leaves no half file
   after home/n10/dst/a.txt text "old": ok
 case 11 negative: a name the destination refuses is listed and not written
   step 1 open left n11
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n11 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/n11 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n11/src total=2 rows=0..2 [.. .. a:b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 open right n11
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/n11 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/n11 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -309,13 +309,13 @@ case 11 negative: a name the destination refuses is listed and not written
   after home/n11/dst/a:b.txt absent: ok
 case 12 negative: a name that differs only in case from an existing one is a conflict on a case-insensitive disk, kept on Skip
   step 1 open left n12
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n12 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/n12 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n12/src total=2 rows=0..2 [.. .. photo] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 open right n12
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/n12 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/n12 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -343,13 +343,13 @@ case 12 negative: a name that differs only in case from an existing one is a con
   after home/n12/dst/PHOTO text "old": ok
 case 13 negative: a 5 GB file is refused by a volume of 32-bit file sizes
   step 1 open left n13
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n13 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/n13 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n13/src total=2 rows=0..2 [.. .. big.bin] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 open right n13
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/n13 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/n13 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -369,13 +369,13 @@ case 13 negative: a 5 GB file is refused by a volume of 32-bit file sizes
   after home/n13/dst/big.bin absent: ok
 case 14 negative: a FIFO is refused
   step 1 open left n14
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n14 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/n14 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n14/src total=2 rows=0..2 [.. .. pipe] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 open right n14
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/n14 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/n14 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -395,10 +395,10 @@ case 14 negative: a FIFO is refused
   after home/n14/dst/pipe absent: ok
 case 15 negative: a new folder with a taken name is asked again
   step 1 open left n15
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n15 total=2 rows=0..2 [.. .. taken] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 2 open right n15
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/n15 total=2 rows=0..2 [.. .. taken] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 run left file-operations.make-folder
     operation-started id=1 kind=make-folder title=core.operation.title.make-folder(count=1)
@@ -414,10 +414,10 @@ case 15 negative: a new folder with a taken name is asked again
   after home/n15/taken folder: ok
 case 16 negative: a new file never replaces
   step 1 open left n16
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n16 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 2 open right n16
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/n16 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 run left file-operations.make-file
     operation-started id=1 kind=make-file title=core.operation.title.make-file(count=1)
@@ -431,12 +431,34 @@ case 16 negative: a new file never replaces
     operation-finished id=1 outcome=cancelled display=strip summary=core.outcome.make-file.cancelled(count=0, failed=0) lines=[]
   tree unchanged
   after home/n16/a.txt text "a": ok
-case 17 positive: a new folder is made and the cursor lands on it
+case 17 negative: a move to a new folder cancelled at its name makes nothing
+  step 1 open left n17
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n17 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open right n17
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n17 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 3 select left a.txt, b.txt
+    panel-changed panel=Left folder=/home/n17 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=1 listing=Ready status=core.panel.summary.sized(count=2, selected=1, size=1B)
+    panel-changed panel=Left folder=/home/n17 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=2 listing=Ready status=core.panel.summary.sized(count=2, selected=2, size=2B)
+  step 4 run left file-operations.move-to-new-folder
+    operation-started id=1 kind=move-to-new-folder title=core.operation.title.move-to-new-folder(count=2)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/?
+    question-asked id=1 kind=form title=core.question.name.move-to-new-folder.title() fields=[name:text] answers=[confirm* cancel]
+  step 5 answer cancel
+    question-closed id=1
+    operation-finished id=1 outcome=cancelled display=strip summary=core.outcome.move-to-new-folder.cancelled(count=0, failed=0) lines=[]
+  tree unchanged
+  after home/n17/a.txt text "a": ok
+  after home/n17/b.txt text "b": ok
+  after home/n17/New folder absent: ok
+case 18 positive: a new folder is made and the cursor lands on it
   step 1 open left p1
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p1 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
   step 2 open right p1
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p1 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
   step 3 run left file-operations.make-folder
     operation-started id=1 kind=make-folder title=core.operation.title.make-folder(count=1)
@@ -455,12 +477,12 @@ case 17 positive: a new folder is made and the cursor lands on it
     ~ home/p1
     + home/p1/albums
   after home/p1/albums folder: ok
-case 18 positive: a new file is made empty and the cursor lands on it
+case 19 positive: a new file is made empty and the cursor lands on it
   step 1 open left p2
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p2 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
   step 2 open right p2
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p2 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
   step 3 run left file-operations.make-file
     operation-started id=1 kind=make-file title=core.operation.title.make-file(count=1)
@@ -479,15 +501,15 @@ case 18 positive: a new file is made empty and the cursor lands on it
     ~ home/p2
     + home/p2/notes.txt
   after home/p2/notes.txt size 0: ok
-case 19 positive: a tree is copied
+case 20 positive: a tree is copied
   step 1 open left p3
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p3 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/p3 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p3/src total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 open right p3
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p3 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/p3 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -517,15 +539,15 @@ case 19 positive: a tree is copied
   after home/p3/dst/tree/a.txt text "a": ok
   after home/p3/dst/tree/sub/b.txt text "b": ok
   after home/p3/src/tree/a.txt text "a": ok
-case 20 positive: a tree is moved
+case 21 positive: a tree is moved
   step 1 open left p4
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/p4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p4/src total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 open right p4
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/p4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -560,15 +582,15 @@ case 20 positive: a tree is moved
   after home/p4/dst/tree/a.txt text "a": ok
   after home/p4/dst/tree/sub/b.txt text "b": ok
   after home/p4/src/tree absent: ok
-case 21 positive: a selection by mask, then a copy, takes only the selected
+case 22 positive: a selection by mask, then a copy, takes only the selected
   step 1 open left p5
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/p5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p5/src total=4 rows=0..4 [.. .. c.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
   step 3 open right p5
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/p5 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -576,7 +598,7 @@ case 21 positive: a selection by mask, then a copy, takes only the selected
   step 5 cursor left a.txt
     panel-changed panel=Left folder=/home/p5/src total=4 rows=0..4 [.. .. c.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
   step 6 select-by-mask left
-    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text] answers=[confirm* cancel]
+    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text folders:check] answers=[confirm* cancel]
   step 7 answer confirm
     question-closed id=1
     panel-changed panel=Left folder=/home/p5/src total=4 rows=0..4 [.. .. c.txt] cursor=a.txt@1 selected=2 listing=Ready status=core.panel.mask.matched(count=2, mask=*.txt, selected=2)
@@ -602,12 +624,12 @@ case 21 positive: a selection by mask, then a copy, takes only the selected
   after home/p5/dst/c.txt text "c": ok
   after home/p5/dst/b.jpg absent: ok
   after home/p5/src/b.jpg text "b": ok
-case 22 positive: a copy under a new name stays in its folder
+case 23 positive: a copy under a new name stays in its folder
   step 1 open left p6
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p6 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 2 open right p6
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p6 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 cursor left a.txt
     panel-changed panel=Left folder=/home/p6 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
@@ -631,12 +653,12 @@ case 22 positive: a copy under a new name stays in its folder
     + home/p6/b.txt
   after home/p6/a.txt text "a": ok
   after home/p6/b.txt text "a": ok
-case 23 positive: a file is renamed
+case 24 positive: a file is renamed
   step 1 open left p7
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p7 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 2 open right p7
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p7 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 cursor left a.txt
     panel-changed panel=Left folder=/home/p7 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
@@ -659,15 +681,15 @@ case 23 positive: a file is renamed
     + home/p7/b.txt
   after home/p7/a.txt absent: ok
   after home/p7/b.txt text "a": ok
-case 24 positive: Replace writes the new file
+case 25 positive: Replace writes the new file
   step 1 open left p8
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p8 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/p8 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p8/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 open right p8
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p8 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/p8 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -695,15 +717,15 @@ case 24 positive: Replace writes the new file
     ~ home/p8/dst
     ~ home/p8/dst/a.txt
   after home/p8/dst/a.txt text "new": ok
-case 25 positive: Keep both numbers the new file
+case 26 positive: Keep both numbers the new file
   step 1 open left p9
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p9 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/p9 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p9/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 open right p9
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p9 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/p9 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -732,15 +754,15 @@ case 25 positive: Keep both numbers the new file
     + home/p9/dst/a (2).txt
   after home/p9/dst/a.txt text "old": ok
   after home/p9/dst/a (2).txt text "new": ok
-case 26 positive: Rename the existing keeps both
+case 27 positive: Rename the existing keeps both
   step 1 open left p10
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p10 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/p10 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p10/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 open right p10
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p10 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/p10 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -770,15 +792,15 @@ case 26 positive: Rename the existing keeps both
     ~ home/p10/dst/a.txt
   after home/p10/dst/a.txt text "new": ok
   after home/p10/dst/a (2).txt text "old": ok
-case 27 positive: Resume completes a checked prefix
+case 28 positive: Resume completes a checked prefix
   step 1 open left p11
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p11 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/p11 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p11/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 open right p11
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p11 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/p11 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -805,15 +827,15 @@ case 27 positive: Resume completes a checked prefix
   tree changed
     ~ home/p11/dst/a.txt
   after home/p11/dst/a.txt text "abcdef": ok
-case 28 positive: a move within the volume moves the file
+case 29 positive: a move within the volume moves the file
   step 1 open left p12
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p12 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/p12 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p12/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 open right p12
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p12 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/p12 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -841,12 +863,12 @@ case 28 positive: a move within the volume moves the file
     - home/p12/src/a.txt
   after home/p12/src/a.txt absent: ok
   after home/p12/dst/a.txt text "a": ok
-case 29 positive: a delete goes to the sandbox's Trash
+case 30 positive: a delete goes to the sandbox's Trash
   step 1 open left p13
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p13 total=2 rows=0..2 [.. .. trashed.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 2 open right p13
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p13 total=2 rows=0..2 [.. .. trashed.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 cursor left trashed.txt
     panel-changed panel=Left folder=/home/p13 total=2 rows=0..2 [.. .. trashed.txt] cursor=trashed.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
@@ -870,12 +892,12 @@ case 29 positive: a delete goes to the sandbox's Trash
     - home/p13/trashed.txt
   after home/p13/trashed.txt absent: ok
   after home/.Trash/trashed.txt text "t": ok
-case 30 positive: the permanent delete after the no-Trash question removes exactly the listed item
+case 31 positive: the permanent delete after the no-Trash question removes exactly the listed item
   step 1 open left p14
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p14 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open right p14
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p14 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 3 cursor left a.txt
     panel-changed panel=Left folder=/home/p14 total=3 rows=0..3 [.. .. b.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
@@ -902,15 +924,15 @@ case 30 positive: the permanent delete after the no-Trash question removes exact
     - home/p14/a.txt
   after home/p14/a.txt absent: ok
   after home/p14/b.txt text "b": ok
-case 31 positive: a copy of a link copies the link, never its target
+case 32 positive: a copy of a link copies the link, never its target
   step 1 open left p15
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p15 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/p15 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p15/src total=3 rows=0..3 [.. .. link] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 3 open right p15
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p15 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/p15 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -936,15 +958,15 @@ case 31 positive: a copy of a link copies the link, never its target
     + home/p15/dst/link
   after home/p15/dst/link link a.txt: ok
   after home/p15/dst/a.txt absent: ok
-case 32 positive: a copy with verify on writes the file
+case 33 positive: a copy with verify on writes the file
   step 1 open left p16
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p16 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/p16 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p16/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 open right p16
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p16 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/p16 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -970,15 +992,15 @@ case 32 positive: a copy with verify on writes the file
     ~ home/p16/dst
     + home/p16/dst/a.txt
   after home/p16/dst/a.txt text "verified": ok
-case 33 positive: a locked item is replaced after its own answer
+case 34 positive: a locked item is replaced after its own answer
   step 1 open left p17
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p17 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open left src
     panel-changed panel=Left folder=/home/p17 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p17/src total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 open right p17
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p17 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 4 open right dst
     panel-changed panel=Right folder=/home/p17 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
@@ -1010,12 +1032,12 @@ case 33 positive: a locked item is replaced after its own answer
     ~ home/p17/dst/a.txt
   after home/p17/dst/a.txt text "new": ok
   after home/p17/dst/a.txt unlocked: ok
-case 34 positive: a permanent delete removes a tree
+case 35 positive: a permanent delete removes a tree
   step 1 open left p18
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p18 total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 2 open right p18
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p18 total=2 rows=0..2 [.. .. tree] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 cursor left tree
     panel-changed panel=Left folder=/home/p18 total=2 rows=0..2 [.. .. tree] cursor=tree@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
@@ -1039,17 +1061,17 @@ case 34 positive: a permanent delete removes a tree
     - home/p18/tree/sub
     - home/p18/tree/sub/b.txt
   after home/p18/tree absent: ok
-case 35 positive: a rename takes the cursor's entry while another entry is selected
+case 36 positive: a rename takes the cursor's entry while another entry is selected
   step 1 open left p19
-    panel-changed panel=Left folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p19 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 open right p19
-    panel-changed panel=Right folder=/home total=37 rows=0..37 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home/p19 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 3 select left b.txt
-    panel-changed panel=Left folder=/home/p19 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=1 listing=Ready status=core.panel.summary(count=2, selected=1)
+    panel-changed panel=Left folder=/home/p19 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=1 listing=Ready status=core.panel.summary.sized(count=2, selected=1, size=1B)
   step 4 cursor left a.txt
-    panel-changed panel=Left folder=/home/p19 total=3 rows=0..3 [.. .. b.txt] cursor=a.txt@1 selected=1 listing=Ready status=core.panel.summary(count=2, selected=1)
+    panel-changed panel=Left folder=/home/p19 total=3 rows=0..3 [.. .. b.txt] cursor=a.txt@1 selected=1 listing=Ready status=core.panel.summary.sized(count=2, selected=1, size=1B)
   step 5 run left file-operations.rename
     operation-started id=1 kind=rename title=core.operation.title.rename(count=1)
     operation-progress id=1 phase=planning items=0/?
@@ -1070,3 +1092,41 @@ case 35 positive: a rename takes the cursor's entry while another entry is selec
   after home/p19/a.txt absent: ok
   after home/p19/b.txt text "b": ok
   after home/p19/c.txt text "a": ok
+case 37 positive: a move to a new folder moves exactly the selection
+  step 1 open left p20
+    panel-changed panel=Left folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p20 total=4 rows=0..4 [.. .. c.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 2 open right p20
+    panel-changed panel=Right folder=/home total=39 rows=0..39 [.. .. p9] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p20 total=4 rows=0..4 [.. .. c.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 3 select left a.txt, b.txt
+    panel-changed panel=Left folder=/home/p20 total=4 rows=0..4 [.. .. c.txt] cursor=..@0 selected=1 listing=Ready status=core.panel.summary.sized(count=3, selected=1, size=1B)
+    panel-changed panel=Left folder=/home/p20 total=4 rows=0..4 [.. .. c.txt] cursor=..@0 selected=2 listing=Ready status=core.panel.summary.sized(count=3, selected=2, size=2B)
+  step 4 run left file-operations.move-to-new-folder
+    operation-started id=1 kind=move-to-new-folder title=core.operation.title.move-to-new-folder(count=2)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/?
+    question-asked id=1 kind=form title=core.question.name.move-to-new-folder.title() fields=[name:text] answers=[confirm* cancel]
+  step 5 answer confirm name=batch
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/?
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=acting items=0/2
+    operation-progress id=1 phase=acting items=2/2
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.move-to-new-folder.done(count=2, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p20 total=4 rows=0..4 [.. .. c.txt] cursor=..@0 selected=2 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p20 total=3 rows=0..3 [.. .. c.txt] cursor=batch@1 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+    panel-changed panel=Right folder=/home/p20 total=4 rows=0..4 [.. .. c.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p20 total=3 rows=0..3 [.. .. c.txt] cursor=batch@1 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  tree changed
+    ~ home/p20
+    - home/p20/a.txt
+    - home/p20/b.txt
+    + home/p20/batch
+    + home/p20/batch/a.txt
+    + home/p20/batch/b.txt
+  after home/p20/batch/a.txt text "a": ok
+  after home/p20/batch/b.txt text "b": ok
+  after home/p20/c.txt text "c": ok
+  after home/p20/a.txt absent: ok
+  after home/p20/b.txt absent: ok

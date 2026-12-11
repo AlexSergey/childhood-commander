@@ -57,7 +57,7 @@ operation outcome (done by 005/04/02). The other drafts are ordered when 023 is 
 | 006 | [Dialogs: confirmations and conflicts](./006-dialogs/readme.md) | ✔️ done | 0.1.0 | core, engine, operations, modules, testing, sandbox, e2e, app, ui, docs |
 | 005 | [The first operations: new folder, copy, move, delete](./005-first-operations/readme.md) | ✔️ done        | 0.1.0   | operations, core, engine, system, modules, testing, sandbox, app, ui, docs |
 | 007 | [Sorting by the column tabs](./007-sorting-tabs/readme.md)                               | ✅ approved    | 0.1.0   | core, engine, ui, store, docs                                              |
-| 009 | [Selection and folder sizes](./009-selection-and-folder-sizes/readme.md) | 📝 draft | 0.1.0 | core, engine, store, operations, system, testing, sandbox, e2e, app, ui, docs |
+| 009 | [Selection and folder sizes](./009-selection-and-folder-sizes/readme.md) | 🔨 in progress | 0.1.0 | core, engine, store, operations, system, testing, sandbox, e2e, app, ui, docs |
 | 010 | [Navigation: favourites, history, go to folder, quick filter](./010-navigation/readme.md) | 📝 draft | 0.1.0 | core, engine, store, system, app, ui, testing, sandbox, docs |
 | 011 | [Folder tabs in the panels](./011-folder-tabs/readme.md) | 📝 draft | 0.1.0 | core, engine, store, app, ui, testing, sandbox, docs |
 | 012 | [Search](./012-search/readme.md) | 📝 draft | 0.1.0 | core, search, engine, system, macos, store, operations, app, ui, testing, sandbox, e2e, docs |

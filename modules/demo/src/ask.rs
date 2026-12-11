@@ -59,6 +59,7 @@ fn form(taken: NameSet) -> Result<Question, ModuleError> {
         placeholder: None,
         select: Selection::All,
         rule: TextRule::NewName { taken },
+        suggestions: Vec::new(),
     };
     let kind = FieldKind::Choice {
         options: vec![option(FOLDER, "demo.ask.kind.folder")?, option(FILE, "demo.ask.kind.file")?],

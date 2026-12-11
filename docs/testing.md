@@ -130,6 +130,8 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   `cargo nextest run -p commander-app --release`.
 - **`crates/e2e`** (`commander-e2e`) — the core's end-to-end and golden tests, a crate with tests only.
   `tests/smoke.rs` proves the harness: a fixture tree is built and its report matches `fixtures/golden/smoke.txt`.
+  `tests/selection.rs` sizes folders and opens the breakdown on real trees: a hard link counted twice, a link never
+  followed, an unreadable folder making the size partial, the breakdown's lines largest first, in and back.
   `tests/demo.rs` runs the engine with the demo module on the real local folder source over a fixture tree: the events
   from the user's first command on (the cursor, `demo.peek`, `close_view`) are written one per line, entries by name,
   and compared with `fixtures/golden/demo-peek.txt` and `demo-peek-file.txt`. `tests/settings.rs` runs the real
@@ -198,9 +200,11 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   `menu` (F9's popup, an activation of a popup item, the bar set after `hello`, an activation under a question that runs
   nothing, the Mac preset that moves New folder's key in the bar and leaves F7 unbound) and `one-keymap` (F7, the menu
   item, the button and the palette's line send the same `run_action`; a greyed button and a greyed line send nothing);
-  they share `e2e/open-browse.ts`, the
-  settings fixtures of `e2e/fixtures/browse.ts` and the questions of `e2e/fixtures/questions.ts` (`holding()` in
-  `e2e/core-mock.ts` is an answer that never comes, so a test sees a question in flight). The WebKit screenshots of
+  `selection.spec.ts` (the selection's keys, ⌘A in the mask field and outside it, the status line's size, the compare
+  form) and `breakdown.spec.ts` (the breakdown's keys wherever the focus is, its clicks, a menu's command that closes it
+  first, and the focus it gives back); they share `e2e/open-browse.ts`, the settings fixtures of
+  `e2e/fixtures/browse.ts` and the questions of `e2e/fixtures/questions.ts` (`holding()` in `e2e/core-mock.ts` is an
+  answer that never comes, so a test sees a question in flight). The WebKit screenshots of
   `screens`, `settings` and `demo` are the release's mockups ([`mockups/`](./mockups/README.md)). Screenshots live in
   `e2e/screenshots/<spec>/<theme>/<name>-<project>.png` (`demo.spec.ts/modern/`); the smoke spec, which draws no theme
   of its own, omits the theme's folder. At most 50 pixels may differ, which absorbs anti-aliasing, not a changed word.
@@ -213,7 +217,9 @@ Development only; the app never depends on it.
 - **Case files**: `fixtures/sandboxes/<feature>.toml`, one per feature. Negative cases come first, then positive ones.
   Every path is under `home/`. A case file is read and checked before anything is written: no unknown key, no path that
   climbs out, no link that points out of the sandbox, no feature name that is not kebab-case. The test
-  `every_case_file_of_the_repository_is_valid` reads each of them.
+  `every_case_file_of_the_repository_is_valid` reads each of them. A file's content is `text`, `size` (written
+  sparse) or `hex` (byte pairs such as `ff fe 61 0a`, for bytes that need not be text), one of them at most; with none,
+  the file is empty.
 - **The sandbox folder**: `sandbox/<feature>/` at the repository's root (git-ignored) holds the marker
   `.commander-sandbox`, `home/` (the folder the app is pointed at), `home/.Trash/`, `EXPECTED.md` (the checklist made
   from the case file) and `.commander-data/`.
@@ -282,20 +288,30 @@ Development only; the app never depends on it.
   answer's button; a refusal leaves the dialog with `aria-invalid` and the problem under each refused field.
 - **The key and setting steps**: `do = "key"` (`panel`, `key` as `KeyboardEvent.key` names it, `modifiers`) presses a
   chord on a panel, made active first: the runner looks the chord up in the snapshot's keymap and calls what the UI
-  would (`move_cursor`, `open_entry`, `open_parent`, `activate_panel`, `toggle_select`, `select_by_mask`, `run_action`);
-  a command that is the UI's own calls nothing. The report line is `key left ⇧F6`, with ` unbound` when no binding has
-  the chord and ` ui-only` for a command the UI handles itself. `do = "setting"` (`key`, `value`) sets a setting as the
-  settings screen does (`update_setting`). The runner's before and after snapshots of the tree leave the app's data
-  folder out, so a setting a case writes is not a change of the tree. The UI does not replay a case holding a step only
-  the core's runner plays (`setting`, `bind`, `unbind`, `reset-keys`, `save-command` and `run-command`): its keymap or
-  its settings change under the replay's fixed snapshot, and `sandboxes.spec.ts` reports it skipped. `hotkeys.toml`
-  proves the presets by their keys.
+  would (`move_cursor`, `open_entry`, `open_parent`, `activate_panel`, `select`, `select_by_mask`, `size_folders`,
+  `cancel_sizing`, `count_entries`, `compare_panels`, `save_selection`, `load_selection`, `run_action`); a command
+  that is the UI's own calls nothing. A sizing's or a count's step (Space included) ends at `End::Settled`: a `Ready`
+  `panel-changed` with no `counting` row and a status that is not `core.panel.counting`; its throttled
+  `panel-changed` lines, but the first, are left out of the report. The report line is `key left ⇧F6`, with
+  ` unbound` when no binding has the chord and ` ui-only` for a command the UI handles itself. `do = "setting"`
+  (`key`, `value`) sets a setting as the settings screen does (`update_setting`). The runner's before and after
+  snapshots of the tree leave the app's data folder out, so a setting a case writes is not a change of the tree. The UI
+  does not replay a case holding a step only the core's runner plays (`setting`, `bind`, `unbind`, `reset-keys`,
+  `save-command` and `run-command`, whose keymap or settings change under the replay's fixed snapshot, and `command`,
+  which has no key to press), and `sandboxes.spec.ts` reports it skipped. `hotkeys.toml` proves the presets by their
+  keys.
 - **The key editor's steps**: `do = "bind"` (`chord` as `{ key = "F5", modifiers = [] }`, `command` a core command's id
   such as `open` or an action's id such as `file-operations.make-folder`), `do = "unbind"` (`chord`) and
   `do = "reset-keys"` (no field) call `edit_keymap` as the key editor does (context `panels`). A refusal is a line as
   any step's (`refused key-taken`); after a bind that succeeded, a chord the module lists as reserved adds the line
   `warning <the English of the warning>`. The changes land in the data folder, which the tree snapshots leave out, and
   the UI does not replay these steps (core only). `hotkeys.toml` binds, frees and resets keys with them.
+- **The command step**: `do = "command"` (`panel`, `command`: a core command's id such as `compare-panels`) plays what
+  the menu would on that panel, made active first: the runner maps the id through `command_named` and `core_call` and
+  calls the core as a key does (an id with a dot is an action: use `run`; an id that is no core command is refused
+  when the file is read). The report line is `command left compare-panels`, the checklist says
+  `In the left panel, choose “Compare the panels…” from the menu.`, and the UI's replay skips a case that holds one,
+  as for `bind` or `setting`: the menu is native.
 - **The user command steps**: `do = "save-command"` (`name`, `program`, `args`, `folder`, `output`, `group`) saves a
   user command through `Engine::edit_user_commands` (a second save of a name changes that command; a refusal is a line,
   `refused invalid-fields program=...`) and `do = "run-command"` (`panel`, `name`) runs it through
@@ -310,12 +326,20 @@ Development only; the app never depends on it.
 - **The mask steps**: `do = "select-by-mask"` and `do = "unselect-by-mask"` (`panel`) ask for a mask. The runner calls
   `Engine::select_by_mask` (add or remove) and the UI presses `+` or `-`. The dialog's answer is an `answer` step that
   ends when its command returns (the selection is published before it does), a Cancel too; a refused answer keeps the
-  dialog, so the next `answer` is still the mask dialog's. `select-by-mask.toml`, 5 negative and 5 positive cases,
+  dialog, so the next `answer` is still the mask dialog's. `select-by-mask.toml`, 5 negative and 6 positive cases,
   each in its own folder and leaving the tree unchanged, proves the selection by the `panel-changed` after the answer
   (`selected=<n>`, `core.panel.mask.matched` or `core.panel.mask.none`); `file-operations.toml`'s case p5 selects by
   mask, then copies: the copy takes only the selected.
-- **The operations**: `file-operations.toml` proves every operation of the module `file-operations` on real files, 16
-  negative and 19 positive cases, each in its own folder (`home/n<k>/`, `home/p<k>/`), the right panel being the
+- **The selection**: `selection.toml`, 7 negative and 7 positive cases, each in its own folder and proving the keys
+  (Space, ⌘A, ⇧⌘A, ⇧⌘I, `*`, ⌃⌘=, ⌃⌘R), the count, the sizing, the compare form and the saved list by the
+  `panel-changed` lines (`selected=<n>`, the `core.panel.summary.*`, `core.panel.counted*`, `core.panel.compared*` and
+  `core.panel.list.*` statuses). A `command` step on `save-selection` ends, once its form is answered with Save, in the
+  operation's question or end, or, when the answer starts no operation (the panel left the folder, nothing is left to
+  save, no operation id is left), as soon as the events the answer sent are written; a Cancel ends in the question's
+  close (n7 cancels once, then saves). n3 lays out a folder of mode `0o000` and is skipped, as the panels' cases are,
+  where root reads it. The UI replays n1, p1, p2, p3 and p4; the others hold a `command` step and are skipped.
+- **The operations**: `file-operations.toml` proves every operation of the module `file-operations` on real files, 17
+  negative and 20 positive cases, each in its own folder (`home/n<k>/`, `home/p<k>/`), the right panel being the
   destination. A `run` step whose events bring an `operation-started`, and an `answer` step while an operation runs,
   wait for the operation's `operation-finished` (a Cancel on its question ends it too) and then, unless the operation
   changed nothing (refused, or cancelled before its acting phase, as the engine lists nothing again then), for a `Ready`
@@ -335,9 +359,10 @@ Development only; the app never depends on it.
   offer (Resume on a file that is not a prefix) has no button and is not played, the core's refusal being the golden's.
   The spec's viewport is tall enough for every row of `home`.
 - **The rule**: every module the app registers (`commander_app::module_ids()`) and every feature of the core with
-  behaviour a person can try (`CORE_FEATURES` in `sandboxes.rs`, now `panels` and `select-by-mask`) has its case file.
-  `missing_case_files` lists the registered modules without one, `unknown_case_files` the case files of a feature that
-  is neither a module nor in `CORE_FEATURES`; the test `every_registered_module_has_a_case_file` fails for either.
+  behaviour a person can try (`CORE_FEATURES` in `sandboxes.rs`, now `panels`, `select-by-mask` and `selection`) has
+  its case file. `missing_case_files` lists the registered modules without one, `unknown_case_files` the case files of
+  a feature that is neither a module nor in `CORE_FEATURES`; the test `every_registered_module_has_a_case_file` fails
+  for either.
 
 ## Golden files and generated bindings
 

@@ -1,5 +1,6 @@
 import type {
   AppInfo,
+  BreakdownView,
   Dictionary,
   EntryView,
   Event,
@@ -7,8 +8,10 @@ import type {
   OperationProgress,
   PanelView,
   SettingsView,
+  SizeView,
   Snapshot,
   Text,
+  TextArg,
   ZoneView,
 } from '../ipc/bindings.generated';
 import type { OpenView, RunningOperation } from '../state/core-state';
@@ -17,7 +20,7 @@ import { formQuestion } from './questions';
 
 // What the core would send in a test: a two-panel snapshot and the events that follow it.
 
-export const text = (key: string): Text => ({ args: {}, key });
+export const text = (key: string, args: Readonly<Record<string, TextArg>> = {}): Text => ({ args: { ...args }, key });
 
 export const ZONE_STARTUP: ZoneView = {
   id: 1,
@@ -26,24 +29,42 @@ export const ZONE_STARTUP: ZoneView = {
   space: { free: 400_000, total: 1_000_000 },
 };
 
+/** The breakdown of `docs`: two lines, a folder counted and a file. */
+export const breakdownView: BreakdownView = {
+  lines: [
+    { kind: 'folder', line: 1, name: 'inner', share: 600, size: { bytes: 600, kind: 'counted', partial: false } },
+    { kind: 'file', line: 0, name: 'big.bin', share: 400, size: { bytes: 400, kind: 'bytes' } },
+  ],
+  note: null,
+  others: null,
+  panel: 'left',
+  segments: ['docs'],
+  title: text('core.breakdown.title', { name: { kind: 'text', value: 'docs' } }),
+  total: { bytes: 1000, kind: 'counted', partial: false },
+};
+
 export const ZONES: readonly ZoneView[] = [ZONE_STARTUP, { id: 2, kind: 'volume', name: 'Backup', space: null }];
+
+export const bytes = (value: number): SizeView => ({ bytes: value, kind: 'bytes' });
+
+export const UNKNOWN_SIZE: SizeView = { kind: 'unknown' };
 
 const entryView = (
   id: number,
   kind: EntryView['kind'],
   name: string,
-  size: null | number,
+  size: SizeView,
   over: Partial<EntryView> = {},
 ): EntryView => ({ extension: null, hidden: false, id, kind, modified: null, name, selected: false, size, ...over });
 
 /** The row `..` of a folder below its zone's root. */
-export const PARENT_ENTRY: EntryView = entryView(9, 'parent', '..', null);
+export const PARENT_ENTRY: EntryView = entryView(9, 'parent', '..', UNKNOWN_SIZE);
 
-export const FOLDER_ENTRY: EntryView = entryView(10, 'folder', 'Documents', null);
+export const FOLDER_ENTRY: EntryView = entryView(10, 'folder', 'Documents', UNKNOWN_SIZE);
 
 export const FILE_ENTRIES: readonly EntryView[] = [
-  entryView(11, 'file', 'notes.txt', 120, { extension: 'txt', modified: 86_400 + 13 * 3600 + 300 }),
-  entryView(12, 'file', 'photo.png', 4096, { extension: 'png', hidden: true }),
+  entryView(11, 'file', 'notes.txt', bytes(120), { extension: 'txt', modified: 86_400 + 13 * 3600 + 300 }),
+  entryView(12, 'file', 'photo.png', bytes(4096), { extension: 'png', hidden: true }),
 ];
 
 export const leftPanel: PanelView = {
@@ -72,6 +93,7 @@ export const rightPanel: PanelView = {
 export const snapshot: Snapshot = {
   actions: [],
   active: 'left',
+  breakdown: null,
   buttons: { buttons: [], setting: 'commands.button-bar', shown: false },
   functionKeys: 'standard',
   keymap: [{ chord: { key: ',', modifiers: ['command'] }, command: { kind: 'open-settings' } }],
@@ -86,6 +108,10 @@ export const snapshot: Snapshot = {
 };
 
 export const dictionary: Dictionary = {
+  'core.breakdown.others.one': '{count} smaller item',
+  'core.breakdown.others.other': '{count} smaller items',
+  'core.breakdown.title': 'Where the space goes in “{name}”',
+  'core.breakdown.unreadable': 'This folder could not be read.',
   'core.confirm.always.conflict.label': 'When an item already exists',
   'core.confirm.always.conflict.reason': 'Writing over an item is never assumed.',
   'core.confirm.always.permanent-delete.label': 'Before deleting permanently',
@@ -308,6 +334,7 @@ export const operationTitle: Text = { args: { count: { kind: 'count', value: 4 }
 export const events = {
   actionFailed: { action: 'demo.peek', reason: text('demo.error.failed'), type: 'action-failed' },
   activePanelChanged: { panel: 'right', type: 'active-panel-changed' },
+  breakdownChanged: { breakdown: breakdownView, type: 'breakdown-changed' },
   buttonsChanged: {
     buttons: {
       buttons: [

@@ -48,12 +48,18 @@ pub(crate) fn run_move(
     if confirmed.plan.acts.is_empty() {
         return Ok(run.report.clone());
     }
-    if confirmed.plan.same_volume {
-        move_within(run, &confirmed.plan)?;
-    } else {
-        copy::act(run, &confirmed.plan, &confirmed.options, Acts::Move)?;
-    }
+    move_planned(run, &confirmed.plan, &confirmed.options)?;
     Ok(run.report.clone())
+}
+
+/// The confirmed plan acted as a move: renames within one volume (`move_within`), else the copy's acts with
+/// `Acts::Move`.
+pub(super) fn move_planned(
+    run: &mut Run<'_>,
+    plan: &TransferPlan,
+    options: &CopyOptions,
+) -> Result<(), OperationError> {
+    if plan.same_volume { move_within(run, plan) } else { copy::act(run, plan, options, Acts::Move).map(drop) }
 }
 
 /// Each top item moved by the exclusive rename in the plan's order; `items_done` counts those moved whole.
@@ -63,7 +69,10 @@ fn move_within(run: &mut Run<'_>, plan: &TransferPlan) -> Result<(), OperationEr
         run.tell(Phase::Acting, act.source.path.file_name());
         let more = index + 1 < plan.acts.len();
         match move_item(run, &mut placed, act, more) {
-            Ok(true) => run.report.items_done += 1,
+            Ok(true) => {
+                run.report.items_done += 1;
+                run.report.done.push(act.source.path.clone());
+            }
             Ok(false) => {}
             Err(failure) => noted(run, failure).map_err(|failure| ended(run, failure))?,
         }
@@ -370,6 +379,7 @@ fn rename(run: &mut Run<'_>, found: &Found, target: &Path) -> Result<Named, Oper
     match renamed {
         Ok(()) => {
             run.report.items_done = 1;
+            run.report.done = vec![found.path.clone()];
             Ok(Named::Done)
         }
         Err(RenameError::Exists) => Ok(Named::Taken),

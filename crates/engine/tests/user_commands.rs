@@ -11,9 +11,9 @@ use commander_core::{
     ActionId, AnswerKey, Arg, CommandError, CursorMove, Definition, EntryId, Event, FieldAnswer, FieldId, FieldValue,
     FolderArg, InvocationArg, KeyBinding, KeyChange, KeyChord, KeyCommand, KeyContext, KeymapEdit, ListingState,
     MenuId, MenuItem, Modifier, ModuleId, ModuleView, Output, PanelId, Placeholder, ProgramEnd, ProgramError,
-    QuestionBody, QuestionView, SectionEditor, SettingProblem, SettingUpdate, SettingValue, StoreError, StoredSettings,
-    Structured, THEME_SETTING, Text, TextArg, UserCommand, UserCommandDraft, UserCommandId, UserCommandsEdit, ViewBody,
-    decode_commands, decode_trusted,
+    QuestionBody, QuestionView, SectionEditor, SelectRequest, SettingProblem, SettingUpdate, SettingValue, StoreError,
+    StoredSettings, Structured, THEME_SETTING, Text, TextArg, UserCommand, UserCommandDraft, UserCommandId,
+    UserCommandsEdit, ViewBody, decode_commands, decode_trusted,
 };
 use commander_testing::{FakePrograms, MEMORY_SELECTION_LIST, MemorySelectionList, MemorySettingsStore, Node};
 use helpers::*;
@@ -603,7 +603,10 @@ mod positive {
     fn the_list_is_written_then_emptied() {
         let setup = running(&[definition(3)]);
         for name in ["a.txt", "b.txt"] {
-            setup.engine.toggle_select(PanelId::Left, entry(&setup, PanelId::Left, name)).unwrap();
+            setup
+                .engine
+                .select(PanelId::Left, SelectRequest::Toggle { entry: entry(&setup, PanelId::Left, name) })
+                .unwrap();
         }
         setup.engine.run_user_command(id(3), PanelId::Left).unwrap();
         until_listed_again(&setup);
@@ -685,7 +688,10 @@ mod positive {
     fn both_panels_are_listed_again_with_the_selection_kept() {
         let setup = running(&[definition(4)]);
         for name in ["a.txt", "b.txt"] {
-            setup.engine.toggle_select(PanelId::Left, entry(&setup, PanelId::Left, name)).unwrap();
+            setup
+                .engine
+                .select(PanelId::Left, SelectRequest::Toggle { entry: entry(&setup, PanelId::Left, name) })
+                .unwrap();
         }
         setup.engine.run_user_command(id(4), PanelId::Left).unwrap();
         until_listed_again(&setup);

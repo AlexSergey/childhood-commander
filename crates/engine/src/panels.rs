@@ -7,13 +7,14 @@ use std::path::{Component, Path, PathBuf};
 use commander_core::{
     Availability, ByteSize, CommandError, ContextPlace, CursorAt, CursorMove, Entry, EntryId, EntryKind, EntryRef,
     EntryView, ListingState, Location, MaskMode, NamePattern, PANEL_LOADING, PANEL_MASK_MATCHED, PANEL_MASK_NONE,
-    PANEL_SUMMARY, PANEL_ZONE_GONE, PanelId, PanelView, PathStart, PathView, RowWindow, Sort, SourceError, Space,
-    Target, Text, TextArg, ZoneId, core_text, extension_of, sort_for_panel,
+    PANEL_SUMMARY, PANEL_SUMMARY_AT_LEAST, PANEL_SUMMARY_SIZED, PANEL_ZONE_GONE, PanelId, PanelView, PathStart,
+    PathView, RowWindow, SelectRequest, SizeScope, SizeView, Sort, SourceError, Space, Target, Text, TextArg, ZoneId,
+    core_text, extension_of, fold_name, sort_for_panel,
 };
 
 use crate::engine::MAX_WINDOW;
 use crate::ids::IdCounter;
-use crate::listing::Arrival;
+use crate::listing::{Arrival, Keep};
 
 fn count(len: usize) -> u64 {
     u64::try_from(len).unwrap_or(u64::MAX)
@@ -118,6 +119,11 @@ impl Panel {
         self.pending.take().is_some()
     }
 
+    /// Whether an open waits for its listing: its rows will replace these, so nothing is sized or counted meanwhile.
+    pub(crate) fn is_opening(&self) -> bool {
+        self.pending.is_some()
+    }
+
     /// The zone of the open that waits for its listing, if one does.
     pub(crate) fn pending_zone(&self) -> Option<ZoneId> {
         self.pending.as_ref().map(|pending| pending.location.zone)
@@ -125,7 +131,7 @@ impl Panel {
 
     /// The pending open's listing is in: the panel moves to its folder; the rows are replaced by `listed`. A folder
     /// listed again keeps the cursor on its entry's name (a name to land on already asked for wins) and, when asked,
-    /// the selected entries' names.
+    /// the selected entries' names but the finished ones.
     pub(crate) fn arrive(&mut self) {
         if let Some(Pending { location, root, arrival }) = self.pending.take() {
             self.location = location;
@@ -133,12 +139,14 @@ impl Panel {
             self.zone_gone = false;
             match arrival {
                 Arrival::Up { left } => self.land_on = Some(left),
-                Arrival::Refreshed { keep_selection } => {
+                Arrival::Refreshed { keep } => {
                     if self.land_on.is_none() {
                         self.land_on = self.names_of(|id| self.cursor == Some(id)).pop();
                     }
-                    if keep_selection {
-                        self.reselect = self.names_of(|id| self.selected.contains(&id));
+                    if let Keep::AllBut(finished) = keep {
+                        let mut names = self.names_of(|id| self.selected.contains(&id));
+                        names.retain(|name| !finished.contains(name));
+                        self.reselect = names;
                     }
                 }
                 Arrival::Opened | Arrival::ZoneGone => {}
@@ -199,7 +207,7 @@ impl Panel {
                 id: EntryId::new(ids.next()?),
                 name: "..".to_owned(),
                 kind: EntryKind::Parent,
-                size: None,
+                size: SizeView::Unknown,
                 extension: None,
                 modified: None,
                 hidden: false,
@@ -212,7 +220,11 @@ impl Panel {
             let view = EntryView {
                 id: EntryId::new(ids.next()?),
                 kind: entry.kind,
-                size: (entry.kind != EntryKind::Folder).then(|| ByteSize::new(entry.size)),
+                size: if entry.kind == EntryKind::Folder {
+                    SizeView::Unknown
+                } else {
+                    SizeView::Bytes { bytes: ByteSize::new(entry.size) }
+                },
                 extension: extension_of(&entry.name, entry.kind).map(str::to_owned),
                 modified: entry.modified,
                 hidden: entry.hidden,
@@ -309,13 +321,100 @@ impl Panel {
         Ok(())
     }
 
-    /// Selects (`Add`) or unselects (`Remove`) every row `pattern` selects; the status says how many matched `mask`
-    /// and how many are selected now. The cursor and the window do not move.
-    pub(crate) fn select_by_mask(&mut self, pattern: &NamePattern, mode: MaskMode, mask: &str) {
+    /// Applies `request` to the selection (the parent row never selected), then refreshes the status. `ToggleByKey`
+    /// toggles as `Toggle` does (the engine moves the cursor); `Restore` adds the listed entries named in `kept`.
+    pub(crate) fn select(&mut self, request: &SelectRequest, kept: &[OsString]) -> Result<(), CommandError> {
+        match request {
+            SelectRequest::Toggle { entry } | SelectRequest::ToggleByKey { entry } => {
+                return self.toggle_select(*entry);
+            }
+            SelectRequest::Sweep { to } => self.sweep(to)?,
+            SelectRequest::All => self.select_rows(|_| true),
+            SelectRequest::None => self.selected.clear(),
+            SelectRequest::Invert => {
+                let flipped = self.rows_where(|view| !self.selected.contains(&view.id));
+                self.selected = flipped;
+            }
+            SelectRequest::SameExtension => {
+                let wanted = self
+                    .cursor_entry()
+                    .filter(|view| view.kind == EntryKind::File)
+                    .and_then(|view| view.extension.as_deref())
+                    .map(fold_name);
+                if let Some(wanted) = wanted {
+                    self.select_rows(|(view, _)| {
+                        view.kind == EntryKind::File
+                            && view.extension.as_deref().map(fold_name).as_deref() == Some(wanted.as_str())
+                    });
+                }
+            }
+            SelectRequest::Restore => {
+                self.select_rows(|(_, path)| path.file_name().is_some_and(|name| kept.iter().any(|kept| kept == name)));
+            }
+        }
+        self.refresh_status();
+        Ok(())
+    }
+
+    /// The names of the selected entries, in listing order.
+    pub(crate) fn selected_names(&self) -> Vec<OsString> {
+        self.names_of(|id| self.selected.contains(&id))
+    }
+
+    /// Adds every row but the parent row that `pick` takes.
+    fn select_rows(&mut self, pick: impl Fn(&(EntryView, PathBuf)) -> bool) {
+        let picked: Vec<EntryId> = self
+            .entries
+            .iter()
+            .filter(|row| row.0.kind != EntryKind::Parent && pick(row))
+            .map(|(view, _)| view.id)
+            .collect();
+        self.selected.extend(picked);
+    }
+
+    /// The ids of the rows but the parent row whose view `pick` takes.
+    fn rows_where(&self, pick: impl Fn(&EntryView) -> bool) -> BTreeSet<EntryId> {
+        self.entries
+            .iter()
+            .map(|(view, _)| view)
+            .filter(|view| view.kind != EntryKind::Parent && pick(view))
+            .map(|view| view.id)
+            .collect()
+    }
+
+    /// Moves the cursor as `to` says; the rows it leaves take the state the first of them did not have.
+    fn sweep(&mut self, to: &CursorMove) -> Result<(), CommandError> {
+        let Some(from) = self.cursor_position() else {
+            return Ok(());
+        };
+        self.move_cursor(to)?;
+        let landed = self.cursor_position().unwrap_or(from);
+        let rows = match landed.cmp(&from) {
+            std::cmp::Ordering::Greater => from..landed,
+            std::cmp::Ordering::Less => landed + 1..from + 1,
+            std::cmp::Ordering::Equal => from..from + 1,
+        };
+        let select = !self.selected.contains(&self.entries[from].0.id);
+        for (view, _) in &self.entries[rows] {
+            if view.kind == EntryKind::Parent {
+                continue;
+            }
+            if select {
+                self.selected.insert(view.id);
+            } else {
+                self.selected.remove(&view.id);
+            }
+        }
+        Ok(())
+    }
+
+    /// Selects (`Add`) or unselects (`Remove`) every row `pattern` selects (folders too with `folders`); the status
+    /// says how many matched `mask` and how many are selected now. The cursor and the window do not move.
+    pub(crate) fn select_by_mask(&mut self, pattern: &NamePattern, mode: MaskMode, mask: &str, folders: bool) {
         let matches: Vec<EntryId> = self
             .entries
             .iter()
-            .filter(|(view, _)| pattern.selects(&view.name, view.kind))
+            .filter(|(view, _)| pattern.selects_with(&view.name, view.kind, folders))
             .map(|(view, _)| view.id)
             .collect();
         for id in &matches {
@@ -335,6 +434,89 @@ impl Panel {
                 .with("mask", mask)
                 .with("selected", selected)
         };
+    }
+
+    /// The rows as listed, the parent row included, each with its path.
+    pub(crate) fn listed_rows(&self) -> &[(EntryView, PathBuf)] {
+        &self.entries
+    }
+
+    /// Replaces the selection with the rows of `ids` (an id not listed, and the parent row, left out) and sets
+    /// `status`; the cursor and the window do not move; clears `zone_gone`.
+    pub(crate) fn select_only(&mut self, ids: &[EntryId], status: Text) {
+        self.selected = self
+            .entries
+            .iter()
+            .filter(|(view, _)| view.kind != EntryKind::Parent && ids.contains(&view.id))
+            .map(|(view, _)| view.id)
+            .collect();
+        self.zone_gone = false;
+        self.status = status;
+    }
+
+    /// Sets the size of the folder `entry`; `false` (nothing changed) for an id the panel does not list or a row that
+    /// is not a folder. Refreshes the status line when `entry` is selected.
+    pub(crate) fn set_size(&mut self, entry: EntryId, size: SizeView) -> bool {
+        let Some((view, _)) =
+            self.entries.iter_mut().find(|(view, _)| view.id == entry && view.kind == EntryKind::Folder)
+        else {
+            return false;
+        };
+        view.size = size;
+        if self.selected.contains(&entry) {
+            self.refresh_status();
+        }
+        true
+    }
+
+    /// Whether `entry` is selected.
+    pub(crate) fn is_selected(&self, entry: EntryId) -> bool {
+        self.selected.contains(&entry)
+    }
+
+    /// The folder `entry` with its path when its size is `Unknown`; `None` for anything else, and while an open is
+    /// pending (its listing replaces the rows, so a sizing of them would go on unseen).
+    pub(crate) fn folder_to_size(&self, entry: EntryId) -> Option<(EntryId, PathBuf)> {
+        if self.is_opening() {
+            return None;
+        }
+        self.row(entry).ok().filter(|row| Self::to_size(row)).map(|(view, path)| (view.id, path.clone()))
+    }
+
+    /// The folders `which` names whose size is `Unknown`, in listing order: `Selection` the selected folders, or the
+    /// cursor's folder when nothing is selected; `All` every folder. Never the parent row; none while an open is
+    /// pending.
+    pub(crate) fn folders_to_size(&self, which: SizeScope) -> Vec<(EntryId, PathBuf)> {
+        if self.is_opening() {
+            return Vec::new();
+        }
+        let named = |id: EntryId| match which {
+            SizeScope::All => true,
+            SizeScope::Selection if self.selected.is_empty() => self.cursor == Some(id),
+            SizeScope::Selection => self.selected.contains(&id),
+        };
+        self.entries
+            .iter()
+            .filter(|row| named(row.0.id) && Self::to_size(row))
+            .map(|(view, path)| (view.id, path.clone()))
+            .collect()
+    }
+
+    /// Sets every `Counting` row `Unknown`; whether one changed.
+    pub(crate) fn forget_counting(&mut self) -> bool {
+        let mut changed = false;
+        for (view, _) in &mut self.entries {
+            if view.size == SizeView::Counting {
+                view.size = SizeView::Unknown;
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// A folder whose size is not known yet: one a sizing may take.
+    fn to_size((view, _): &(EntryView, PathBuf)) -> bool {
+        view.kind == EntryKind::Folder && view.size == SizeView::Unknown
     }
 
     /// The row under the cursor, if any.
@@ -465,7 +647,7 @@ impl Panel {
             location: Location { zone: self.location.zone, path: path.clone() },
             name: view.name.clone(),
             kind: view.kind,
-            size: view.size,
+            size: view.size.known(),
         })
     }
 
@@ -489,11 +671,43 @@ impl Panel {
         usize::from(self.entries.first().is_some_and(|(view, _)| view.kind == EntryKind::Parent))
     }
 
-    fn refresh_status(&mut self) {
+    /// What a command on the selection acts on, with paths, in listing order: the selected rows, or the cursor's row
+    /// when nothing is selected; never the parent row.
+    pub(crate) fn acted_on(&self) -> Vec<(EntryView, PathBuf)> {
+        let acted = |view: &EntryView| {
+            if self.selected.is_empty() { self.cursor == Some(view.id) } else { self.selected.contains(&view.id) }
+        };
+        self.entries.iter().filter(|(view, _)| view.kind != EntryKind::Parent && acted(view)).cloned().collect()
+    }
+
+    /// Shows `text` in the status line until the next command refreshes it (the zone-gone notice ends too).
+    pub(crate) fn say(&mut self, text: Text) {
         self.zone_gone = false;
-        self.status = core_text(PANEL_SUMMARY)
-            .with("count", TextArg::Count(count(self.entries.len().saturating_sub(self.parent_rows()))))
-            .with("selected", TextArg::Count(count(self.selected.len())));
+        self.status = text;
+    }
+
+    /// The summary: the items and, with a selection, its size ("at least" while a selected folder's size is not
+    /// whole).
+    pub(crate) fn refresh_status(&mut self) {
+        self.zone_gone = false;
+        let items = TextArg::Count(count(self.entries.len().saturating_sub(self.parent_rows())));
+        let selected = TextArg::Count(count(self.selected.len()));
+        if self.selected.is_empty() {
+            self.status = core_text(PANEL_SUMMARY).with("count", items).with("selected", selected);
+            return;
+        }
+        let (mut bytes, mut whole) = (0_u64, true);
+        for (view, _) in self.entries.iter().filter(|(view, _)| self.selected.contains(&view.id)) {
+            match view.size.known() {
+                Some(size) => bytes = bytes.saturating_add(size.get()),
+                None => whole = false,
+            }
+        }
+        let key = if whole { PANEL_SUMMARY_SIZED } else { PANEL_SUMMARY_AT_LEAST };
+        self.status = core_text(key)
+            .with("count", items)
+            .with("selected", selected)
+            .with("size", TextArg::Size(ByteSize::new(bytes)));
     }
 }
 
@@ -544,7 +758,9 @@ mod tests {
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
 
     use super::*;
-    use commander_core::{ContextPlace, MaskMode, NamePattern, PANEL_MASK_MATCHED, PANEL_MASK_NONE, ZoneId};
+    use commander_core::{
+        ContextPlace, MaskMode, NamePattern, PANEL_COMPARED_NONE, PANEL_MASK_MATCHED, PANEL_MASK_NONE, ZoneId,
+    };
 
     fn zone() -> ZoneId {
         ZoneId::new(1)
@@ -593,8 +809,65 @@ mod tests {
         panel
     }
 
+    /// Below the root, as listed: `..`, the folder `c.jpg`, `a.jpg`, `B.JPG`, `README`.
+    fn extensions() -> Panel {
+        let mut panel = panel_at("/root/a");
+        let entries = vec![
+            Entry::new("a.jpg", EntryKind::File, 1),
+            Entry::new("B.JPG", EntryKind::File, 1),
+            Entry::new("c.jpg", EntryKind::Folder, 0),
+            Entry::new("README", EntryKind::File, 1),
+        ];
+        panel.listed(entries, &mut IdCounter::new(), None).unwrap();
+        panel
+    }
+
+    fn request(panel: &mut Panel, request: &SelectRequest) {
+        panel.select(request, &[]).unwrap();
+    }
+
+    fn cursor_at(panel: &mut Panel, at: usize) {
+        let entry = id_of_at(panel, at);
+        panel.move_cursor(&CursorMove::To { entry }).unwrap();
+    }
+
+    fn summary(count: u64, selected: u64) -> Text {
+        core_text(PANEL_SUMMARY).with("count", TextArg::Count(count)).with("selected", TextArg::Count(selected))
+    }
+
+    fn sized(count: u64, selected: u64, bytes: u64) -> Text {
+        core_text(PANEL_SUMMARY_SIZED)
+            .with("count", TextArg::Count(count))
+            .with("selected", TextArg::Count(selected))
+            .with("size", TextArg::Size(ByteSize::new(bytes)))
+    }
+
+    fn at_least(count: u64, selected: u64, bytes: u64) -> Text {
+        core_text(PANEL_SUMMARY_AT_LEAST)
+            .with("count", TextArg::Count(count))
+            .with("selected", TextArg::Count(selected))
+            .with("size", TextArg::Size(ByteSize::new(bytes)))
+    }
+
+    /// Below the root: `..` and the folders `c`, `d` and `e`, none sized.
+    fn three_folders() -> Panel {
+        let mut panel = panel_at("/root/a");
+        let entries = ["c", "d", "e"].map(|name| Entry::new(name, EntryKind::Folder, 0)).to_vec();
+        panel.listed(entries, &mut IdCounter::new(), None).unwrap();
+        panel
+    }
+
+    fn size_of(panel: &Panel, name: &str) -> SizeView {
+        panel.view(None, None).rows.entries.into_iter().find(|entry| entry.name == name).unwrap().size
+    }
+
+    fn to_size_names(panel: &Panel, which: SizeScope) -> Vec<String> {
+        let paths = panel.folders_to_size(which).into_iter().map(|(_, path)| path);
+        paths.map(|path| path.file_name().unwrap().to_string_lossy().into_owned()).collect()
+    }
+
     fn by_mask(panel: &mut Panel, mode: MaskMode, mask: &str) {
-        panel.select_by_mask(&NamePattern::parse(mask).unwrap(), mode, mask);
+        panel.select_by_mask(&NamePattern::parse(mask).unwrap(), mode, mask, false);
     }
 
     fn selected_names(panel: &Panel) -> Vec<String> {
@@ -655,6 +928,86 @@ mod tests {
         use super::*;
 
         #[test]
+        fn select_only_leaves_out_the_parent_row_and_ids_not_listed() {
+            let mut panel = pictures();
+            let parent = id_of(&panel, "..");
+            let a = id_of(&panel, "a.jpg");
+            panel.select_only(&[parent, EntryId::new(9_999), a], core_text(PANEL_COMPARED_NONE));
+            assert_eq!(panel.selected, BTreeSet::from([a]));
+        }
+
+        #[test]
+        fn set_size_refuses_a_file_and_an_unknown_id() {
+            let mut panel = sample();
+            let counted = SizeView::Counted { bytes: ByteSize::new(1), partial: false };
+            assert!(!panel.set_size(id_of(&panel, "b.txt"), counted));
+            assert!(!panel.set_size(id_of(&panel, "a.link"), counted));
+            assert!(!panel.set_size(EntryId::new(9999), counted));
+            assert_eq!(size_of(&panel, "b.txt"), SizeView::Bytes { bytes: ByteSize::new(7) });
+        }
+
+        #[test]
+        fn folders_to_size_never_takes_the_parent_row_or_a_sized_folder() {
+            let mut panel = three_folders();
+            panel.set_size(id_of(&panel, "d"), SizeView::Counted { bytes: ByteSize::new(5), partial: false });
+            panel.set_size(id_of(&panel, "e"), SizeView::Counting);
+            assert_eq!(to_size_names(&panel, SizeScope::All), ["c"]);
+            assert_eq!(cursor_name(&panel).as_deref(), Some(".."));
+            assert_eq!(to_size_names(&panel, SizeScope::Selection), Vec::<String>::new());
+            assert_eq!(panel.folder_to_size(id_of(&panel, "..")), None);
+            assert_eq!(panel.folder_to_size(id_of(&panel, "d")), None);
+        }
+
+        #[test]
+        fn with_a_selected_folder_of_unknown_size_the_status_says_at_least() {
+            let mut panel = sample();
+            panel.toggle_select(id_of(&panel, "b.txt")).unwrap();
+            panel.toggle_select(id_of(&panel, "docs")).unwrap();
+            assert_eq!(panel.view(None, None).status, at_least(3, 2, 7));
+        }
+
+        #[test]
+        fn forget_counting_leaves_counted_rows() {
+            let mut panel = three_folders();
+            let counted = SizeView::Counted { bytes: ByteSize::new(5), partial: true };
+            panel.set_size(id_of(&panel, "d"), counted);
+            panel.set_size(id_of(&panel, "e"), SizeView::Counting);
+            assert!(panel.forget_counting());
+            assert_eq!(
+                (size_of(&panel, "c"), size_of(&panel, "d"), size_of(&panel, "e")),
+                (SizeView::Unknown, counted, SizeView::Unknown)
+            );
+            assert!(!panel.forget_counting());
+        }
+
+        #[test]
+        fn nothing_is_sized_while_an_open_is_pending() {
+            let mut panel = three_folders();
+            let c = id_of(&panel, "c");
+            panel.begin(pending_at("/root/a/c", Arrival::Opened));
+            assert_eq!(to_size_names(&panel, SizeScope::All), Vec::<String>::new());
+            assert_eq!(panel.folder_to_size(c), None);
+        }
+
+        #[test]
+        fn a_folder_lists_with_an_unknown_size_and_no_known_size_in_the_target() {
+            let panel = sample();
+            let docs = panel.view(None, None).rows.entries.into_iter().find(|row| row.name == "docs").unwrap();
+            assert_eq!(docs.size, SizeView::Unknown);
+            let target = panel.target(PanelId::Right, &panel.location().clone());
+            assert_eq!(target.cursor.unwrap().size, None);
+        }
+
+        #[test]
+        fn a_clean_refresh_selects_nothing() {
+            let mut panel = pictures();
+            request(&mut panel, &SelectRequest::All);
+            panel.begin(pending_at("/root/a", Arrival::Refreshed { keep: Keep::None }));
+            panel.arrive();
+            assert_eq!(panel.reselect, Vec::<OsString>::new());
+        }
+
+        #[test]
         fn a_stale_entry_has_no_context_place() {
             let panel = below_the_root();
             let stale = EntryId::new(999);
@@ -683,7 +1036,7 @@ mod tests {
         }
 
         #[test]
-        fn a_file_mask_selects_neither_the_parent_row_nor_a_folder() {
+        fn without_folders_a_file_mask_takes_no_folder() {
             let mut panel = pictures();
             by_mask(&mut panel, MaskMode::Add, "*.txt");
             assert_eq!(selected_names(&panel), ["c.txt"]);
@@ -777,6 +1130,14 @@ mod tests {
             panel.failed(SourceError::Gone);
             assert!(!panel.abandon());
             assert_eq!(panel.view(None, None).listing, ListingState::Failed);
+        }
+
+        #[test]
+        fn acted_on_is_empty_on_the_parent_row_with_nothing_selected() {
+            let mut panel = below_the_root();
+            cursor_at(&mut panel, 0);
+            assert_eq!(cursor_name(&panel).as_deref(), Some(".."));
+            assert_eq!(panel.acted_on(), []);
         }
 
         #[test]
@@ -979,11 +1340,134 @@ mod tests {
             );
             assert_eq!(names(&panel), before);
         }
+
+        #[test]
+        fn select_all_and_invert_never_take_the_parent_row() {
+            let mut panel = pictures();
+            request(&mut panel, &SelectRequest::All);
+            assert!(!selected_names(&panel).contains(&"..".to_owned()));
+            request(&mut panel, &SelectRequest::None);
+            request(&mut panel, &SelectRequest::Invert);
+            assert!(!selected_names(&panel).contains(&"..".to_owned()));
+        }
+
+        #[test]
+        fn a_stale_toggle_is_refused() {
+            let mut panel = pictures();
+            let stale = EntryId::new(9999);
+            assert_eq!(
+                panel.select(&SelectRequest::Toggle { entry: stale }, &[]),
+                Err(CommandError::UnknownEntry { entry: stale })
+            );
+            assert_eq!(panel.view(None, None).selected, 0);
+        }
+
+        #[test]
+        fn same_extension_on_a_folder_selects_nothing() {
+            let mut panel = extensions();
+            cursor_at(&mut panel, 1);
+            request(&mut panel, &SelectRequest::SameExtension);
+            assert_eq!(panel.view(None, None).selected, 0);
+        }
+
+        #[test]
+        fn same_extension_of_a_file_without_one_selects_nothing() {
+            let mut panel = extensions();
+            cursor_at(&mut panel, 4);
+            request(&mut panel, &SelectRequest::SameExtension);
+            assert_eq!(panel.view(None, None).selected, 0);
+        }
+
+        #[test]
+        fn a_sweep_without_a_cursor_selects_nothing() {
+            let mut panel = panel_at("/root/a");
+            panel.select(&SelectRequest::Sweep { to: CursorMove::Next }, &[]).unwrap();
+            assert_eq!(panel.view(None, None).selected, 0);
+        }
     }
 
     mod positive {
         use super::*;
         use commander_core::Timestamp;
+
+        #[test]
+        fn select_only_replaces_the_selection_and_sets_the_status() {
+            let mut panel = pictures();
+            let b = id_of(&panel, "b.jpg");
+            let c = id_of(&panel, "c.txt");
+            panel.toggle_select(b).unwrap();
+            cursor_at(&mut panel, 2);
+            let cursor = panel.cursor;
+            panel.select_only(&[c], core_text(PANEL_COMPARED_NONE));
+            assert_eq!(panel.selected, BTreeSet::from([c]));
+            assert_eq!(panel.status, core_text(PANEL_COMPARED_NONE));
+            assert_eq!(panel.cursor, cursor);
+            assert_eq!(panel.listed_rows().len(), 5);
+        }
+
+        #[test]
+        fn select_only_clears_the_zone_gone_note() {
+            let mut panel = Panel::moved_home(Location { zone: zone(), path: "/root".into() }, "/root".into());
+            panel.select_only(&[], core_text(PANEL_COMPARED_NONE));
+            assert!(!panel.zone_gone);
+        }
+        #[test]
+        fn with_nothing_selected_the_status_is_the_plain_summary() {
+            let mut panel = sample();
+            panel.set_size(id_of(&panel, "docs"), SizeView::Counted { bytes: ByteSize::new(600), partial: false });
+            panel.move_cursor(&CursorMove::Next).unwrap();
+            assert_eq!(panel.view(None, None).status, summary(3, 0));
+        }
+
+        #[test]
+        fn the_status_says_the_selected_files_and_sized_folders() {
+            let mut panel = sample();
+            let docs = id_of(&panel, "docs");
+            panel.toggle_select(id_of(&panel, "b.txt")).unwrap();
+            panel.toggle_select(docs).unwrap();
+            assert!(panel.set_size(docs, SizeView::Counted { bytes: ByteSize::new(600), partial: false }));
+            assert_eq!(panel.view(None, None).status, sized(3, 2, 607));
+        }
+
+        #[test]
+        fn acted_on_is_the_selection_or_else_the_cursor() {
+            let mut panel = sample();
+            cursor_at(&mut panel, 0);
+            let cursor_row = panel.acted_on();
+            assert_eq!(cursor_row.len(), 1);
+            assert_eq!(cursor_row[0].0.name, "docs");
+            assert_eq!(cursor_row[0].1, Path::new("/root/docs"));
+
+            panel.toggle_select(id_of(&panel, "docs")).unwrap();
+            panel.toggle_select(id_of(&panel, "b.txt")).unwrap();
+            let rows: Vec<(String, PathBuf)> =
+                panel.acted_on().into_iter().map(|(view, path)| (view.name, path)).collect();
+            assert_eq!(
+                rows,
+                [("docs".to_owned(), PathBuf::from("/root/docs")), ("b.txt".to_owned(), PathBuf::from("/root/b.txt"))]
+            );
+        }
+
+        #[test]
+        fn say_shows_a_text_until_the_next_command() {
+            let mut panel = sample();
+            panel.say(core_text(PANEL_LOADING));
+            assert_eq!(panel.view(None, None).status, core_text(PANEL_LOADING));
+            panel.move_cursor(&CursorMove::Next).unwrap();
+            assert_eq!(panel.view(None, None).status, summary(3, 0));
+        }
+
+        #[test]
+        fn folders_to_size_takes_the_selection_or_the_cursor() {
+            let mut panel = sample();
+            cursor_at(&mut panel, 0);
+            assert_eq!(cursor_name(&panel).as_deref(), Some("docs"));
+            assert_eq!(to_size_names(&panel, SizeScope::Selection), ["docs"]);
+            assert_eq!(panel.folder_to_size(id_of(&panel, "docs")).map(|(id, _)| id), Some(id_of(&panel, "docs")));
+            panel.toggle_select(id_of(&panel, "b.txt")).unwrap();
+            assert_eq!(to_size_names(&panel, SizeScope::Selection), Vec::<String>::new());
+            assert_eq!(to_size_names(&three_folders(), SizeScope::All), ["c", "d", "e"]);
+        }
 
         #[test]
         fn no_entry_is_the_background() {
@@ -1013,6 +1497,14 @@ mod tests {
         }
 
         #[test]
+        fn with_folders_a_file_mask_takes_the_folder_too() {
+            let mut panel = pictures();
+            panel.select_by_mask(&NamePattern::parse("*.txt").unwrap(), MaskMode::Add, "*.txt", true);
+            assert_eq!(selected_names(&panel), ["old.txt", "c.txt"]);
+            assert_eq!(panel.view(None, None).status, matched(2, "*.txt", 2));
+        }
+
+        #[test]
         fn a_mask_adds_its_matches_to_the_selection() {
             let mut panel = pictures();
             let text = id_of(&panel, "c.txt");
@@ -1039,10 +1531,7 @@ mod tests {
             let mut panel = pictures();
             by_mask(&mut panel, MaskMode::Add, "*.jpg");
             panel.move_cursor(&CursorMove::Next).unwrap();
-            assert_eq!(
-                panel.view(None, None).status,
-                core_text(PANEL_SUMMARY).with("count", TextArg::Count(4)).with("selected", TextArg::Count(2))
-            );
+            assert_eq!(panel.view(None, None).status, sized(4, 2, 3));
         }
 
         #[test]
@@ -1088,7 +1577,7 @@ mod tests {
             let rows = panel.view(None, None).rows.entries;
             let parent = &rows[0];
             assert_eq!((parent.name.as_str(), parent.kind), ("..", EntryKind::Parent));
-            assert_eq!((parent.size, parent.extension.clone(), parent.modified), (None, None, None));
+            assert_eq!((parent.size, parent.extension.clone(), parent.modified), (SizeView::Unknown, None, None));
             assert!(!parent.hidden && !parent.selected);
             assert!(panel.is_parent(parent.id));
             assert_eq!(names(&panel), ["..", "docs", "f.txt"]);
@@ -1258,7 +1747,7 @@ mod tests {
             let view = panel.view(None, None);
             assert_eq!(view.listing, ListingState::Ready);
             let found: Vec<_> = view.rows.entries.iter().map(|e| (e.name.as_str(), e.size)).collect();
-            assert_eq!(found, [("a", None), ("b", Some(ByteSize::new(7)))]);
+            assert_eq!(found, [("a", SizeView::Unknown), ("b", SizeView::Bytes { bytes: ByteSize::new(7) })]);
             assert_eq!(view.cursor, Some(CursorAt { entry: view.rows.entries[0].id, index: 0 }));
 
             panel.listed(vec![Entry::new("c", EntryKind::File, 1)], &mut ids, None).unwrap();
@@ -1295,10 +1784,7 @@ mod tests {
             panel.toggle_select(file).unwrap();
             panel.toggle_select(docs).unwrap();
             assert_eq!(panel.view(None, None).selected, 2);
-            assert_eq!(
-                panel.view(None, None).status,
-                core_text(PANEL_SUMMARY).with("count", TextArg::Count(3)).with("selected", TextArg::Count(2))
-            );
+            assert_eq!(panel.view(None, None).status, at_least(3, 2, 7));
             panel.toggle_select(docs).unwrap();
             assert_eq!(panel.view(None, None).selected, 1);
         }
@@ -1386,6 +1872,104 @@ mod tests {
             panels.get_mut(PanelId::Right).failed(SourceError::Gone);
             assert_eq!(panels.get(PanelId::Right).view(None, None).listing, ListingState::Failed);
             assert_eq!(panels.get(PanelId::Left).view(None, None).listing, ListingState::Loading);
+        }
+
+        #[test]
+        fn select_all_takes_every_row_but_the_parent() {
+            let mut panel = pictures();
+            request(&mut panel, &SelectRequest::All);
+            assert_eq!(selected_names(&panel), ["old.txt", "a.jpg", "b.jpg", "c.txt"]);
+        }
+
+        #[test]
+        fn none_clears_the_selection() {
+            let mut panel = pictures();
+            request(&mut panel, &SelectRequest::All);
+            request(&mut panel, &SelectRequest::None);
+            assert_eq!(panel.view(None, None).selected, 0);
+        }
+
+        #[test]
+        fn invert_flips_files_and_folders() {
+            let mut panel = pictures();
+            by_mask(&mut panel, MaskMode::Add, "*.jpg");
+            request(&mut panel, &SelectRequest::Invert);
+            assert_eq!(selected_names(&panel), ["old.txt", "c.txt"]);
+        }
+
+        #[test]
+        fn same_extension_adds_the_files_of_the_cursors_extension_case_ignored() {
+            let mut panel = extensions();
+            cursor_at(&mut panel, 2);
+            request(&mut panel, &SelectRequest::SameExtension);
+            assert_eq!(selected_names(&panel), ["a.jpg", "B.JPG"]);
+        }
+
+        #[test]
+        fn a_sweep_down_marks_the_row_it_leaves() {
+            let mut panel = pictures();
+            cursor_at(&mut panel, 2);
+            request(&mut panel, &SelectRequest::Sweep { to: CursorMove::Next });
+            assert_eq!(selected_names(&panel), ["a.jpg"]);
+            assert_eq!(panel.cursor_entry().map(|view| view.name.as_str()), Some("b.jpg"));
+        }
+
+        #[test]
+        fn a_sweep_up_marks_the_row_it_leaves() {
+            let mut panel = pictures();
+            cursor_at(&mut panel, 3);
+            request(&mut panel, &SelectRequest::Sweep { to: CursorMove::Previous });
+            assert_eq!(selected_names(&panel), ["b.jpg"]);
+            assert_eq!(panel.cursor_entry().map(|view| view.name.as_str()), Some("a.jpg"));
+        }
+
+        #[test]
+        fn a_page_sweep_gives_every_row_it_leaves_the_first_rows_opposite_state() {
+            let mut panel = pictures();
+            panel.show_rows(0, 3);
+            cursor_at(&mut panel, 1);
+            request(&mut panel, &SelectRequest::Sweep { to: CursorMove::PageDown });
+            assert_eq!(selected_names(&panel), ["old.txt", "a.jpg"]);
+        }
+
+        #[test]
+        fn a_sweep_on_the_last_row_toggles_it() {
+            let mut panel = pictures();
+            cursor_at(&mut panel, 4);
+            request(&mut panel, &SelectRequest::Sweep { to: CursorMove::Next });
+            assert_eq!(selected_names(&panel), ["c.txt"]);
+            request(&mut panel, &SelectRequest::Sweep { to: CursorMove::Next });
+            assert_eq!(panel.view(None, None).selected, 0);
+        }
+
+        #[test]
+        fn a_refresh_keeps_the_selected_names_but_the_finished() {
+            let mut panel = pictures();
+            cursor_at(&mut panel, 1);
+            let (a, b) = (id_of(&panel, "a.jpg"), id_of(&panel, "b.jpg"));
+            request(&mut panel, &SelectRequest::Toggle { entry: a });
+            request(&mut panel, &SelectRequest::Toggle { entry: b });
+            let finished = Keep::AllBut(vec![OsString::from("a.jpg")]);
+            panel.begin(pending_at("/root/a", Arrival::Refreshed { keep: finished }));
+            panel.arrive();
+            assert_eq!(panel.reselect, [OsString::from("b.jpg")]);
+        }
+
+        #[test]
+        fn restore_adds_the_kept_names_still_listed() {
+            let mut panel = pictures();
+            let kept = [OsString::from("a.jpg"), OsString::from("gone.txt"), OsString::from("c.txt")];
+            panel.select(&SelectRequest::Restore, &kept).unwrap();
+            assert_eq!(selected_names(&panel), ["a.jpg", "c.txt"]);
+        }
+
+        #[test]
+        fn every_request_refreshes_the_summary() {
+            let mut panel = pictures();
+            request(&mut panel, &SelectRequest::All);
+            assert_eq!(panel.view(None, None).status, at_least(4, 4, 6));
+            request(&mut panel, &SelectRequest::None);
+            assert_eq!(panel.view(None, None).status, summary(4, 0));
         }
     }
 }

@@ -10,6 +10,7 @@ import {
   copyRefusedQuestion,
   errorQuestion,
   formQuestion,
+  maskQuestion,
   permanentQuestion,
   programQuestion,
   protectedQuestion,
@@ -201,11 +202,18 @@ describe('questionModel', () => {
       expect(modelOf(conflictQuestion()).message).toBeNull();
     });
 
+    it("copies a text field's suggestions", () => {
+      const view = maskQuestion('add', '*.txt', 1, ['*.md', '*.jpg']);
+
+      expect(modelOf(view).fields[0]).toMatchObject({ kind: 'text', suggestions: ['*.md', '*.jpg'] });
+    });
+
     it("a text field takes the core's selection", () => {
       const view = withText(formQuestion(), {
         kind: 'text',
         placeholder: null,
         selection: { end: 5, start: 0 },
+        suggestions: [],
         value: 'notes.txt',
       });
       const text = modelOf(view).fields[0];

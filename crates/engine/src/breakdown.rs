@@ -1,0 +1,358 @@
+//! The breakdown: where the space of a folder goes. One folder's children are listed, then each child folder is
+//! walked on a worker of its own; the view is published as lines are counted.
+
+use std::ffi::OsString;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use commander_core::{
+    BreakdownItem, BreakdownRequest, BreakdownView, ByteSize, CancelToken, CommandError, Entry, EntryKind, Event,
+    LevelState, PanelId, SizeView, SourceError, Tally, ZoneKey, breakdown_view,
+};
+
+use crate::engine::Inner;
+use crate::sizes::Throttle;
+use crate::walk::walk;
+
+/// The name of every breakdown thread.
+const THREAD_NAME: &str = "commander-breakdown";
+
+/// The breakdown open now: the panel it was opened from, its zone, its folders from the first down, and the token of
+/// the one walk running for the last of them.
+#[derive(Debug)]
+pub(crate) struct Breakdown {
+    panel: PanelId,
+    zone: ZoneKey,
+    levels: Vec<Level>,
+    cancel: CancelToken,
+}
+
+/// One folder of the breakdown: its path, its name, its children and how far it was read.
+#[derive(Debug)]
+struct Level {
+    folder: PathBuf,
+    segment: String,
+    lines: Vec<LineState>,
+    state: LevelState,
+}
+
+/// One child of a level and the system's exact name to walk it by.
+#[derive(Debug)]
+struct LineState {
+    item: BreakdownItem,
+    exact: OsString,
+}
+
+impl Breakdown {
+    /// The view of the last level (`breakdown_view`).
+    pub(crate) fn view(&self) -> BreakdownView {
+        let segments = self.levels.iter().map(|level| level.segment.clone()).collect();
+        let Some(last) = self.levels.last() else {
+            return breakdown_view(self.panel, segments, &[], LevelState::Listing);
+        };
+        let items: Vec<BreakdownItem> = last.lines.iter().map(|line| line.item.clone()).collect();
+        breakdown_view(self.panel, segments, &items, last.state)
+    }
+
+    /// Cancels the running walk.
+    pub(crate) fn cancel(&self) {
+        self.cancel.cancel();
+    }
+}
+
+impl Level {
+    fn new(folder: PathBuf, segment: String) -> Self {
+        Self { folder, segment, lines: Vec::new(), state: LevelState::Listing }
+    }
+
+    /// Listed (or unreadable) and no line `Counting`: nothing left to walk.
+    fn done(&self) -> bool {
+        self.state != LevelState::Listing && !self.lines.iter().any(|line| line.item.size == SizeView::Counting)
+    }
+}
+
+/// What one walk needs: the zone, the folder of the level it works for and its token.
+struct Job {
+    key: ZoneKey,
+    folder: PathBuf,
+    cancel: CancelToken,
+}
+
+/// `Engine::breakdown`: changes the state under the lock, sends the events after it, then starts the walk.
+pub(crate) fn request(inner: &Arc<Inner>, request: &BreakdownRequest) -> Result<(), CommandError> {
+    let mut state = inner.state.lock()?;
+    if state.shut_down {
+        return Ok(());
+    }
+    let job = match *request {
+        BreakdownRequest::Show { panel } => {
+            let shown = state.panels.get(panel);
+            let entry = shown.cursor_entry().ok_or(CommandError::NotAFolder)?;
+            let (id, name) = (entry.id, entry.name.clone());
+            let location = shown.folder_of(id)?;
+            let key = state
+                .zones
+                .info(location.zone)
+                .map(|info| info.key.clone())
+                .ok_or(CommandError::UnknownZone { zone: location.zone })?;
+            if let Some(open) = &state.breakdown {
+                open.cancel();
+            }
+            let cancel = CancelToken::new();
+            let level = Level::new(location.path, name);
+            let job = Job { key: key.clone(), folder: level.folder.clone(), cancel: cancel.clone() };
+            state.breakdown = Some(Breakdown { panel, zone: key, levels: vec![level], cancel });
+            Some(job)
+        }
+        BreakdownRequest::Into { line } => {
+            let open = state.breakdown.as_mut().ok_or(CommandError::UnknownLine { line })?;
+            let shown = open.view().lines.into_iter().find(|shown| shown.line == line);
+            let shown = shown.ok_or(CommandError::UnknownLine { line })?;
+            if shown.kind != EntryKind::Folder {
+                return Err(CommandError::NotAFolder);
+            }
+            let last = open.levels.last().ok_or(CommandError::UnknownLine { line })?;
+            let index = usize::try_from(line).map_err(|_| CommandError::UnknownLine { line })?;
+            let exact = last.lines.get(index).ok_or(CommandError::UnknownLine { line })?.exact.clone();
+            let level = Level::new(last.folder.join(exact), shown.name);
+            open.cancel();
+            open.cancel = CancelToken::new();
+            let job = Job { key: open.zone.clone(), folder: level.folder.clone(), cancel: open.cancel.clone() };
+            open.levels.push(level);
+            Some(job)
+        }
+        BreakdownRequest::Back => {
+            let Some(open) = state.breakdown.as_mut().filter(|open| open.levels.len() > 1) else {
+                return Ok(());
+            };
+            open.cancel();
+            open.cancel = CancelToken::new();
+            open.levels.pop();
+            let cancel = open.cancel.clone();
+            let key = open.zone.clone();
+            open.levels.last().filter(|level| !level.done()).map(|level| Job {
+                key,
+                folder: level.folder.clone(),
+                cancel,
+            })
+        }
+        BreakdownRequest::Close => {
+            let Some(open) = state.breakdown.take() else {
+                return Ok(());
+            };
+            open.cancel();
+            state.queue(Event::BreakdownChanged { breakdown: None });
+            None
+        }
+    };
+    if !matches!(*request, BreakdownRequest::Close) {
+        let view = state.breakdown.as_ref().map(Breakdown::view);
+        state.queue(Event::BreakdownChanged { breakdown: view });
+    }
+    drop(state);
+    inner.send_events();
+    if let Some(job) = job {
+        spawn_walk(inner, job)?;
+    }
+    Ok(())
+}
+
+/// Starts the worker `commander-breakdown`; refused only after shutdown.
+fn spawn_walk(inner: &Arc<Inner>, job: Job) -> Result<(), CommandError> {
+    let worker = Arc::clone(inner);
+    inner
+        .workers
+        .spawn(THREAD_NAME, move || {
+            // A walk that panics must not leave the breakdown counting for ever.
+            if catch_unwind(AssertUnwindSafe(|| work(&worker, &job))).is_err() {
+                give_up(&worker, &job);
+            }
+        })
+        .map_err(|_| CommandError::Internal)
+}
+
+/// Lists the level when it is not listed, then walks each line still `Counting`, in order.
+fn work(inner: &Arc<Inner>, job: &Job) {
+    let source = inner.ports.zones.source(&job.key);
+    let mut throttle = Throttle::new(inner.ports.clock.millis());
+    if level_state(inner, job) == Some(LevelState::Listing) {
+        let mut entries: Vec<Entry> = Vec::new();
+        let listed = match &source {
+            Some(source) => match source.list(&job.folder, &job.cancel, &mut entries) {
+                Ok(()) => true,
+                Err(SourceError::Cancelled) => return,
+                Err(_) => false,
+            },
+            None => false,
+        };
+        if !listed {
+            update(inner, job, |level| {
+                level.state = LevelState::Unreadable;
+                true
+            });
+            return;
+        }
+        let counting = entries.iter().any(|entry| entry.kind == EntryKind::Folder);
+        update(inner, job, |level| {
+            level.lines = entries.iter().map(line_of).collect();
+            level.state = LevelState::Listed;
+            counting
+        });
+    }
+    let Some(source) = source else {
+        // A level gone back to after its disk went: nothing can walk its lines any more.
+        give_up(inner, job);
+        return;
+    };
+    for (index, exact) in counting_lines(inner, job) {
+        let mut tally = Tally::default();
+        if walk(source.as_ref(), &job.folder.join(exact), &job.cancel, &mut tally, &mut |_| {}).is_err() {
+            return;
+        }
+        let size = SizeView::Counted { bytes: tally.bytes, partial: tally.unreadable > 0 };
+        let due = throttle.due(inner.ports.clock.millis());
+        update(inner, job, |level| {
+            if let Some(line) = level.lines.get_mut(index) {
+                line.item.size = size;
+            }
+            due
+        });
+    }
+    update(inner, job, |_| true);
+}
+
+fn line_of(entry: &Entry) -> LineState {
+    let size = match entry.kind {
+        EntryKind::Folder => SizeView::Counting,
+        EntryKind::File | EntryKind::Link | EntryKind::Parent => SizeView::Bytes { bytes: ByteSize::new(entry.size) },
+    };
+    LineState {
+        item: BreakdownItem { name: entry.name.clone(), kind: entry.kind, size },
+        exact: entry.os_name().to_os_string(),
+    }
+}
+
+/// The state of the level the job works for; none when its token is cancelled or the breakdown is gone.
+fn level_state(inner: &Arc<Inner>, job: &Job) -> Option<LevelState> {
+    let state = inner.state.lock_lenient();
+    if job.cancel.is_cancelled() {
+        return None;
+    }
+    state.breakdown.as_ref()?.levels.last().map(|level| level.state)
+}
+
+/// The lines of the level still `Counting`, with the exact names to walk them by.
+fn counting_lines(inner: &Arc<Inner>, job: &Job) -> Vec<(usize, OsString)> {
+    let state = inner.state.lock_lenient();
+    if job.cancel.is_cancelled() {
+        return Vec::new();
+    }
+    let Some(level) = state.breakdown.as_ref().and_then(|open| open.levels.last()) else {
+        return Vec::new();
+    };
+    level
+        .lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.item.size == SizeView::Counting)
+        .map(|(index, line)| (index, line.exact.clone()))
+        .collect()
+}
+
+/// Under the lock and only while the job's token holds: applies `change` to the level; when it returns `true` the
+/// view is queued; then the events are sent.
+fn update(inner: &Arc<Inner>, job: &Job, change: impl FnOnce(&mut Level) -> bool) {
+    let mut state = inner.state.lock_lenient();
+    if job.cancel.is_cancelled() {
+        return;
+    }
+    let Some(open) = state.breakdown.as_mut() else {
+        return;
+    };
+    let Some(level) = open.levels.last_mut() else {
+        return;
+    };
+    let view = change(level).then(|| open.view());
+    if let Some(view) = view {
+        state.queue(Event::BreakdownChanged { breakdown: Some(view) });
+    }
+    drop(state);
+    inner.send_events();
+}
+
+/// After a panic, or with the disk gone: a level not listed becomes unreadable and every line still `Counting` is
+/// counted as nothing, partial.
+fn give_up(inner: &Arc<Inner>, job: &Job) {
+    update(inner, job, |level| {
+        if level.state == LevelState::Listing {
+            level.state = LevelState::Unreadable;
+        }
+        for line in &mut level.lines {
+            if line.item.size == SizeView::Counting {
+                line.item.size = SizeView::Counted { bytes: ByteSize::new(0), partial: true };
+            }
+        }
+        true
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use commander_core::{ByteSize, EntryKind};
+
+    use super::*;
+
+    fn line(name: &str, size: SizeView) -> LineState {
+        LineState {
+            item: BreakdownItem { name: name.to_owned(), kind: EntryKind::Folder, size },
+            exact: OsString::from(name),
+        }
+    }
+
+    fn level(state: LevelState, lines: Vec<LineState>) -> Level {
+        Level { folder: PathBuf::from("/x"), segment: "x".to_owned(), lines, state }
+    }
+
+    mod negative {
+        use super::*;
+
+        #[test]
+        fn a_level_with_a_counting_line_is_not_done() {
+            assert!(!level(LevelState::Listed, vec![line("a", SizeView::Counting)]).done());
+        }
+
+        #[test]
+        fn a_listing_level_is_not_done() {
+            assert!(!level(LevelState::Listing, Vec::new()).done());
+        }
+    }
+
+    mod positive {
+        use super::*;
+
+        #[test]
+        fn an_unreadable_level_is_done() {
+            assert!(level(LevelState::Unreadable, Vec::new()).done());
+        }
+
+        #[test]
+        fn the_view_is_the_last_levels() {
+            let counted = SizeView::Counted { bytes: ByteSize::new(3), partial: false };
+            let open = Breakdown {
+                panel: PanelId::Right,
+                zone: ZoneKey::new("fake"),
+                levels: vec![
+                    level(LevelState::Listed, vec![line("outer", counted)]),
+                    Level { segment: "inner".to_owned(), ..level(LevelState::Listed, vec![line("deep", counted)]) },
+                ],
+                cancel: CancelToken::new(),
+            };
+            let view = open.view();
+            assert_eq!(view.segments, ["x", "inner"]);
+            assert_eq!(view.lines.len(), 1);
+            assert_eq!(view.lines[0].name, "deep");
+            assert_eq!(view.panel, PanelId::Right);
+        }
+    }
+}

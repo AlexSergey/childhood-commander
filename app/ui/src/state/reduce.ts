@@ -63,6 +63,8 @@ export const reduce = (state: CoreState, action: Action): CoreState => {
       return withSnapshot(state, (snapshot) => ({ ...snapshot, active: action.panel }));
     case 'app-info-loaded':
       return { ...state, appInfo: action.info };
+    case 'breakdown-changed':
+      return withSnapshot(state, (snapshot) => ({ ...snapshot, breakdown: action.breakdown }));
     case 'buttons-changed':
       return withSnapshot(state, (snapshot) => ({ ...snapshot, buttons: action.buttons }));
     case 'command-done':

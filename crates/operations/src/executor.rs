@@ -12,6 +12,7 @@ mod test_run;
 mod transfer;
 mod verify;
 mod walk;
+mod write;
 
 use std::ffi::OsStr;
 use std::fmt;
@@ -96,6 +97,10 @@ impl Operations for Executor {
             }
             Operation::Copy { items, to, options } => run_as(&mut run, items, to, options, NamePurpose::CopyAs),
             Operation::Move { items, to, options } => run_as(&mut run, items, to, options, NamePurpose::Rename),
+            Operation::WriteText { parent, name, lines } => write::run(&mut run, parent, name, lines),
+            Operation::MoveToNewFolder { items, parent, name } => {
+                make::run_into_new_folder(&mut run, items, parent, name)
+            }
         }
     }
 }

@@ -17,7 +17,7 @@ import type {
   Text,
 } from '../../src/ipc/bindings.generated';
 
-import { appInfo, settingsView, ZONE_STARTUP, ZONES } from '../../src/test/fixtures';
+import { appInfo, bytes, settingsView, UNKNOWN_SIZE, ZONE_STARTUP, ZONES } from '../../src/test/fixtures';
 
 // Browsing: two panels over a small home below the zone's root, and the events the core sends as the user moves.
 
@@ -49,7 +49,7 @@ export const entry = (id: number, kind: EntryView['kind'], name: string, over: P
   modified: null,
   name,
   selected: false,
-  size: null,
+  size: UNKNOWN_SIZE,
   ...over,
 });
 
@@ -57,8 +57,8 @@ export const entry = (id: number, kind: EntryView['kind'], name: string, over: P
 export const PARENT = entry(900, 'parent', '..');
 export const DOCUMENTS = entry(1, 'folder', 'Documents');
 export const PHOTOS = entry(2, 'folder', 'Photos');
-export const NOTES = entry(3, 'file', 'notes.txt', { extension: 'txt', modified: 1_700_000_000, size: 120 });
-export const README = entry(4, 'file', 'README.md', { extension: 'md', modified: 1_700_086_400, size: 2048 });
+export const NOTES = entry(3, 'file', 'notes.txt', { extension: 'txt', modified: 1_700_000_000, size: bytes(120) });
+export const README = entry(4, 'file', 'README.md', { extension: 'md', modified: 1_700_086_400, size: bytes(2048) });
 
 export const HOME = ['Users', 'me'];
 
@@ -134,10 +134,22 @@ const KEYMAP: KeyBinding[] = [
   { chord: chord('Tab'), command: { kind: 'switch-panel' } },
   { chord: chord('Space'), command: { kind: 'toggle-select' } },
   { chord: chord('Insert'), command: { kind: 'toggle-select' } },
+  { chord: chord('=', ['command']), command: { kind: 'select-by-mask', mode: 'add' } },
   { chord: chord('+'), command: { kind: 'select-by-mask', mode: 'add' } },
   { chord: chord('+', ['shift']), command: { kind: 'select-by-mask', mode: 'add' } },
+  { chord: chord('-', ['command']), command: { kind: 'select-by-mask', mode: 'remove' } },
   { chord: chord('-'), command: { kind: 'select-by-mask', mode: 'remove' } },
   { chord: chord('-', ['shift']), command: { kind: 'select-by-mask', mode: 'remove' } },
+  { chord: chord('ArrowUp', ['shift']), command: { how: { kind: 'sweep', to: { kind: 'previous' } }, kind: 'select' } },
+  { chord: chord('ArrowDown', ['shift']), command: { how: { kind: 'sweep', to: { kind: 'next' } }, kind: 'select' } },
+  { chord: chord('a', ['command']), command: { how: { kind: 'all' }, kind: 'select' } },
+  { chord: chord('a', ['shift', 'command']), command: { how: { kind: 'none' }, kind: 'select' } },
+  { chord: chord('i', ['shift', 'command']), command: { how: { kind: 'invert' }, kind: 'select' } },
+  { chord: chord('*'), command: { how: { kind: 'invert' }, kind: 'select' } },
+  { chord: chord('=', ['control', 'command']), command: { how: { kind: 'same-extension' }, kind: 'select' } },
+  { chord: chord('r', ['control', 'command']), command: { how: { kind: 'restore' }, kind: 'select' } },
+  { chord: chord('Enter', ['option', 'shift']), command: { kind: 'size-folders', which: 'all' } },
+  { chord: chord('Escape'), command: { kind: 'cancel-sizing' } },
   { chord: chord(',', ['command']), command: { kind: 'open-settings' } },
   { chord: chord('F2'), command: { kind: 'user-menu' } },
   { chord: chord('u', ['shift', 'command']), command: { kind: 'user-menu' } },
@@ -192,6 +204,7 @@ export const browseSnapshot = (
 ): Snapshot => ({
   actions: [],
   active: 'left',
+  breakdown: null,
   buttons: { buttons: [], setting: 'commands.button-bar', shown: false },
   functionKeys: 'standard',
   keymap: KEYMAP,
@@ -244,7 +257,7 @@ const cursorMoved = (id: number): Event => changed('left', panelView({ cursor: i
 export const documentsView = (): PanelView =>
   panelView({
     cursor: PARENT.id,
-    entries: [entry(20, 'file', 'report.pdf', { extension: 'pdf', modified: 1_700_000_000, size: 4096 })],
+    entries: [entry(20, 'file', 'report.pdf', { extension: 'pdf', modified: 1_700_000_000, size: bytes(4096) })],
     segments: [...HOME, 'Documents'],
   });
 

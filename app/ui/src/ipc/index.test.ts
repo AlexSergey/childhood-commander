@@ -6,11 +6,15 @@ import {
   activatePanel,
   answerQuestion,
   askQuit,
+  breakdown,
   cancelOperation,
+  cancelSizing,
   closeView,
   CommandRefused,
   COMMANDS,
+  comparePanels,
   contextMenu,
+  countEntries,
   editKeymap,
   editUserCommands,
   findCommands,
@@ -20,6 +24,7 @@ import {
   getSettings,
   getUserCommands,
   hello,
+  loadSelection,
   moveCursor,
   openAncestor,
   openEntry,
@@ -28,11 +33,13 @@ import {
   popupMenu,
   runAction,
   runUserCommand,
+  saveSelection,
+  select,
   selectByMask,
   setMenu,
   showRows,
+  sizeFolders,
   subscribe,
-  toggleSelect,
   updateSetting,
 } from '.';
 import { calls, mockCore, pushEvents, refuse } from './mock';
@@ -112,8 +119,8 @@ describe('ipc', () => {
         openParent: () => null,
         openZone: () => null,
         runAction: () => null,
+        select: () => null,
         showRows: () => null,
-        toggleSelect: () => null,
         updateSetting: () => null,
       });
 
@@ -127,7 +134,7 @@ describe('ipc', () => {
       await openAncestor(LEFT, 1);
       await moveCursor(LEFT, { kind: 'next' });
       await showRows(LEFT, 10, 20);
-      await toggleSelect(LEFT, 4);
+      await select(LEFT, { kind: 'all' });
       await activatePanel('right');
       await runAction('demo.peek', LEFT);
       await closeView(5);
@@ -145,7 +152,7 @@ describe('ipc', () => {
         { args: { depth: 1, panel: LEFT }, command: COMMANDS.openAncestor },
         { args: { panel: LEFT, to: { kind: 'next' } }, command: COMMANDS.moveCursor },
         { args: { count: 20, first: 10, panel: LEFT }, command: COMMANDS.showRows },
-        { args: { entry: 4, panel: LEFT }, command: COMMANDS.toggleSelect },
+        { args: { panel: LEFT, request: { kind: 'all' } }, command: COMMANDS.select },
         { args: { panel: 'right' }, command: COMMANDS.activatePanel },
         { args: { action: 'demo.peek', panel: LEFT }, command: COMMANDS.runAction },
         { args: { view: 5 }, command: COMMANDS.closeView },
@@ -247,6 +254,62 @@ describe('ipc', () => {
       await selectByMask(LEFT, 'remove');
 
       expect(calls()).toEqual([{ args: { mode: 'remove', panel: LEFT }, command: COMMANDS.selectByMask }]);
+    });
+
+    it('sends breakdown with the request', async () => {
+      mockCore({ breakdown: () => null });
+
+      await breakdown({ kind: 'into', line: 3 });
+
+      expect(calls()).toEqual([{ args: { request: { kind: 'into', line: 3 } }, command: COMMANDS.breakdown }]);
+    });
+
+    it('sends size_folders with the panel and the scope', async () => {
+      mockCore({ sizeFolders: () => null });
+
+      await sizeFolders(LEFT, 'all');
+
+      expect(calls()).toEqual([{ args: { panel: LEFT, which: 'all' }, command: COMMANDS.sizeFolders }]);
+    });
+
+    it('sends cancel_sizing with the panel', async () => {
+      mockCore({ cancelSizing: () => null });
+
+      await cancelSizing(LEFT);
+
+      expect(calls()).toEqual([{ args: { panel: LEFT }, command: COMMANDS.cancelSizing }]);
+    });
+
+    it('sends count_entries with the panel', async () => {
+      mockCore({ countEntries: () => null });
+
+      await countEntries(LEFT);
+
+      expect(calls()).toEqual([{ args: { panel: LEFT }, command: COMMANDS.countEntries }]);
+    });
+
+    it('sends compare_panels', async () => {
+      mockCore({ comparePanels: () => null });
+
+      await comparePanels();
+
+      expect(calls()).toEqual([{ args: {}, command: COMMANDS.comparePanels }]);
+    });
+
+    it('sends load_selection with the panel and the entry', async () => {
+      mockCore({ loadSelection: () => null });
+
+      await loadSelection(LEFT, 7);
+
+      expect(calls()).toEqual([{ args: { entry: 7, panel: LEFT }, command: COMMANDS.loadSelection }]);
+    });
+
+    it('sends save_selection with the panel', async () => {
+      mockCore({ saveSelection: () => null });
+
+      await saveSelection(LEFT);
+
+      expect(calls()).toEqual([{ args: { panel: LEFT }, command: COMMANDS.saveSelection }]);
     });
 
     it('sends ask_quit', async () => {

@@ -4,6 +4,7 @@
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io;
+use std::ops::ControlFlow;
 use std::os::fd::AsFd;
 use std::os::macos::fs::MetadataExt as _;
 use std::os::unix::fs::MetadataExt;
@@ -91,19 +92,10 @@ fn resolve(
     let copier = run.ports.copier.as_ref();
     let there = copier.read_metadata(&existing.path).ok();
     let incoming = copier.read_metadata(&act.source.path).ok();
-    let mut unlock = false;
-    if let Some(why) = protection_of(&existing.path) {
-        match run.policies.protected(&existing.path, why, more, run.questions) {
-            Ok(ProtectedDecision::Replace) => unlock = why == Why::Locked,
-            Ok(ProtectedDecision::Skip) if why == Why::NotOwner => {
-                return Ok(Resolution::Skip(said(REPORT_SKIPPED_NOT_OWNER, &act.source.path)));
-            }
-            Ok(ProtectedDecision::Skip) => {
-                return Ok(Resolution::Skip(said(REPORT_SKIPPED_ANSWERED, &act.source.path)));
-            }
-            Err(_) => return Err(run.cancelled()),
-        }
-    }
+    let unlock = match protected_first(run, existing, &act.source.path, more)? {
+        ControlFlow::Continue(unlock) => unlock,
+        ControlFlow::Break(skip) => return Ok(skip),
+    };
     let prefix = if resumable
         && existing.kind == FoundKind::File
         && act.source.kind == FoundKind::File
@@ -123,19 +115,70 @@ fn resolve(
         prefix,
     };
     let decision = run.policies.conflict(&pair, more, run.questions).map_err(|_| run.cancelled())?;
+    resolution_of(decision, existing, unlock, &act.target, act.source.kind, &act.source.path)
+}
+
+/// What to do with the file `existing` a written text would take the name of: the protected question first (another
+/// user's file skipped without a question), then the conflict's question with `incoming`, no Resume
+/// (`Prefix::NotChecked`), no "for all" (`more` false). Merge and Resume never come back.
+pub(crate) fn decide_written(
+    run: &mut Run<'_>,
+    existing: &Found,
+    incoming: ItemFacts,
+) -> Result<Resolution, OperationError> {
+    let unlock = match protected_first(run, existing, &existing.path, false)? {
+        ControlFlow::Continue(unlock) => unlock,
+        ControlFlow::Break(skip) => return Ok(skip),
+    };
+    let there = run.ports.copier.read_metadata(&existing.path).ok();
+    let pair = ConflictPair { existing: facts(existing, there.as_ref()), incoming, prefix: Prefix::NotChecked };
+    let decision = run.policies.conflict(&pair, false, run.questions).map_err(|_| run.cancelled())?;
+    resolution_of(decision, existing, unlock, &existing.path, FoundKind::File, &existing.path)
+}
+
+/// The protected question for `existing`, when it is protected, asked before the conflict's: `Break` with the skip of
+/// the item `named` (another user's without a question), else `Continue` with whether a lock is to be cleared before
+/// the swap.
+fn protected_first(
+    run: &mut Run<'_>,
+    existing: &Found,
+    named: &Path,
+    more: bool,
+) -> Result<ControlFlow<Resolution, bool>, OperationError> {
+    let Some(why) = protection_of(&existing.path) else { return Ok(ControlFlow::Continue(false)) };
+    match run.policies.protected(&existing.path, why, more, run.questions) {
+        Ok(ProtectedDecision::Replace) => Ok(ControlFlow::Continue(why == Why::Locked)),
+        Ok(ProtectedDecision::Skip) if why == Why::NotOwner => {
+            Ok(ControlFlow::Break(Resolution::Skip(said(REPORT_SKIPPED_NOT_OWNER, named))))
+        }
+        Ok(ProtectedDecision::Skip) => Ok(ControlFlow::Break(Resolution::Skip(said(REPORT_SKIPPED_ANSWERED, named)))),
+        Err(_) => Err(run.cancelled()),
+    }
+}
+
+/// What the conflict's `decision` does to `existing`, for the incoming item of `kind` meant for `target`, the report's
+/// words naming the item `named`.
+fn resolution_of(
+    decision: ConflictDecision,
+    existing: &Found,
+    unlock: bool,
+    target: &Path,
+    kind: FoundKind,
+    named: &Path,
+) -> Result<Resolution, OperationError> {
     Ok(match decision {
-        ConflictDecision::Skip(Some(reason)) => Resolution::Skip(reason.text(&name_of(&act.source.path))),
-        ConflictDecision::Skip(None) => Resolution::Skip(said(REPORT_SKIPPED_ANSWERED, &act.source.path)),
+        ConflictDecision::Skip(Some(reason)) => Resolution::Skip(reason.text(&name_of(named))),
+        ConflictDecision::Skip(None) => Resolution::Skip(said(REPORT_SKIPPED_ANSWERED, named)),
         ConflictDecision::Replace => Resolution::Replace { unlock, answered: existing.identity() },
-        ConflictDecision::KeepBoth => match free(&act.target, act.source.kind)? {
+        ConflictDecision::KeepBoth => match free(target, kind)? {
             Some(name) => Resolution::KeepBoth(name),
-            None => Resolution::Fail(said(REPORT_FAILED_NO_FREE_NAME, &act.source.path)),
+            None => Resolution::Fail(said(REPORT_FAILED_NO_FREE_NAME, named)),
         },
         ConflictDecision::RenameExisting => {
             let (Some(folder), Some(name)) = (existing.path.parent(), existing.path.file_name()) else {
-                return Ok(Resolution::Fail(said(REPORT_FAILED_NO_FREE_NAME, &act.source.path)));
+                return Ok(Resolution::Fail(said(REPORT_FAILED_NO_FREE_NAME, named)));
             };
-            renaming(name, existing.kind, &taken_names(folder)?, &act.source.path)
+            renaming(name, existing.kind, &taken_names(folder)?, named)
         }
         ConflictDecision::Resume => Resolution::Resume(existing.size),
     })

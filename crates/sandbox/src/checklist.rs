@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use commander_core::KeyChord;
+use commander_core::{KeyChord, Locale, core_dictionary};
 
 use crate::case_file::{Case, CaseFile, CaseKind, CaseValue, Expected, Side, Step, VolumeSpec, setting_words};
 
@@ -138,8 +138,18 @@ fn step_line(step: &Step) -> String {
         Step::RunCommand { panel, name } => {
             format!("In the {} panel, run your command `{name}` (F2, then choose it).", side(*panel))
         }
+        Step::Command { panel, command } => {
+            format!("In the {} panel, choose “{}” from the menu.", side(*panel), command_name(command))
+        }
         Step::Answer { answer, for_all, values } => answer_line(answer, *for_all, values),
     }
+}
+
+/// The English name of a core command, as the menu shows it; the id itself when the dictionary has none.
+fn command_name(command: &str) -> String {
+    let key = format!("core.command.{command}.name");
+    let english = core_dictionary(&Locale::english()).ok().flatten();
+    english.and_then(|words| words.get(&key).map(str::to_owned)).unwrap_or_else(|| command.to_owned())
 }
 
 fn answer_line(answer: &str, for_all: bool, values: &BTreeMap<String, CaseValue>) -> String {
@@ -432,6 +442,18 @@ absent = true
             ] {
                 assert!(text.lines().any(|found| found == line), "{line}\n{text}");
             }
+        }
+
+        #[test]
+        fn a_command_step_names_the_command_in_english() {
+            let steps = "[[case.step]]\ndo = \"command\"\npanel = \"left\"\ncommand = \"compare-panels\"\n";
+            let text = checklist(&parse(&format!(
+                "feature = \"demo\"\n[[case]]\nname = \"one\"\nkind = \"positive\"\n{steps}[case.expect]\n"
+            )));
+            assert!(
+                text.lines().any(|line| line == "  - In the left panel, choose “Compare the panels…” from the menu."),
+                "{text}"
+            );
         }
 
         #[test]

@@ -11,6 +11,7 @@ const nothing = (): null => null;
 
 const kit = {
   ActionBar: nothing,
+  Breakdown: nothing,
   ButtonBar: nothing,
   CommandsEditor: nothing,
   Dialog: nothing,

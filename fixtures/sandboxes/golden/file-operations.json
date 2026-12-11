@@ -218,6 +218,19 @@
       }
     },
     {
+      "id": "file-operations.move-to-new-folder",
+      "applies": "selection",
+      "keys": [],
+      "name": {
+        "key": "file-operations.action.move-to-new-folder.name",
+        "args": {}
+      },
+      "description": {
+        "key": "file-operations.action.move-to-new-folder.description",
+        "args": {}
+      }
+    },
+    {
       "id": "demo.peek",
       "applies": "entry",
       "keys": [],
@@ -386,6 +399,18 @@
     },
     {
       "chord": {
+        "key": "=",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "add"
+      }
+    },
+    {
+      "chord": {
         "key": "+",
         "modifiers": []
       },
@@ -409,6 +434,18 @@
     {
       "chord": {
         "key": "-",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "remove"
+      }
+    },
+    {
+      "chord": {
+        "key": "-",
         "modifiers": []
       },
       "command": {
@@ -426,6 +463,148 @@
       "command": {
         "kind": "select-by-mask",
         "mode": "remove"
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowUp",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "sweep",
+          "to": {
+            "kind": "previous"
+          }
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowDown",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "sweep",
+          "to": {
+            "kind": "next"
+          }
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "a",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "all"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "a",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "none"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "i",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "invert"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "*",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "invert"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "=",
+        "modifiers": [
+          "control",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "same-extension"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "r",
+        "modifiers": [
+          "control",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "restore"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "Enter",
+        "modifiers": [
+          "option",
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "size-folders",
+        "which": "all"
+      }
+    },
+    {
+      "chord": {
+        "key": "Escape",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "cancel-sizing"
       }
     },
     {
@@ -718,7 +897,9 @@
       {
         "name": "..",
         "kind": "parent",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": null,
         "hidden": false,
         "extension": null
@@ -726,7 +907,9 @@
       {
         "name": ".Trash",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": true,
         "extension": null
@@ -734,7 +917,9 @@
       {
         "name": "n1",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -742,7 +927,9 @@
       {
         "name": "n10",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -750,7 +937,9 @@
       {
         "name": "n11",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -758,7 +947,9 @@
       {
         "name": "n12",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -766,7 +957,9 @@
       {
         "name": "n13",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -774,7 +967,9 @@
       {
         "name": "n14",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -782,7 +977,9 @@
       {
         "name": "n15",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -790,7 +987,19 @@
       {
         "name": "n16",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "n17",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -798,7 +1007,9 @@
       {
         "name": "n2",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -806,7 +1017,9 @@
       {
         "name": "n3",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -814,7 +1027,9 @@
       {
         "name": "n4",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -822,7 +1037,9 @@
       {
         "name": "n5",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -830,7 +1047,9 @@
       {
         "name": "n6",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -838,7 +1057,9 @@
       {
         "name": "n7",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -846,7 +1067,9 @@
       {
         "name": "n8",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -854,7 +1077,9 @@
       {
         "name": "n9",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -862,7 +1087,9 @@
       {
         "name": "p1",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -870,7 +1097,9 @@
       {
         "name": "p10",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -878,7 +1107,9 @@
       {
         "name": "p11",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -886,7 +1117,9 @@
       {
         "name": "p12",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -894,7 +1127,9 @@
       {
         "name": "p13",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -902,7 +1137,9 @@
       {
         "name": "p14",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -910,7 +1147,9 @@
       {
         "name": "p15",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -918,7 +1157,9 @@
       {
         "name": "p16",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -926,7 +1167,9 @@
       {
         "name": "p17",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -934,7 +1177,9 @@
       {
         "name": "p18",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -942,7 +1187,9 @@
       {
         "name": "p19",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -950,7 +1197,19 @@
       {
         "name": "p2",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "p20",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -958,7 +1217,9 @@
       {
         "name": "p3",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -966,7 +1227,9 @@
       {
         "name": "p4",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -974,7 +1237,9 @@
       {
         "name": "p5",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -982,7 +1247,9 @@
       {
         "name": "p6",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -990,7 +1257,9 @@
       {
         "name": "p7",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -998,7 +1267,9 @@
       {
         "name": "p8",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -1006,7 +1277,9 @@
       {
         "name": "p9",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -1022,7 +1295,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -1030,7 +1305,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -1225,7 +1503,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -1233,7 +1513,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -1431,7 +1714,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -1439,7 +1724,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -1753,7 +2041,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -1761,7 +2051,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -1774,7 +2067,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -1782,7 +2077,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -1801,7 +2099,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -1809,7 +2109,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -1817,7 +2119,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -1827,7 +2131,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -1835,7 +2141,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 3,
+            "size": {
+              "kind": "bytes",
+              "bytes": 3
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -1845,7 +2154,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -1853,7 +2164,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 3,
+            "size": {
+              "kind": "bytes",
+              "bytes": 3
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -2034,7 +2348,8 @@
                       "selection": {
                         "start": 87,
                         "end": 87
-                      }
+                      },
+                      "suggestions": []
                     }
                   },
                   {
@@ -2277,7 +2592,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -2285,7 +2602,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 3,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 3
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -2298,7 +2618,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -2306,7 +2628,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 3,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 3
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -2325,7 +2650,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -2333,7 +2660,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -2341,7 +2670,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -2351,7 +2682,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -2359,7 +2692,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 5,
+            "size": {
+              "kind": "bytes",
+              "bytes": 5
+            },
             "modified": 1699996400,
             "hidden": false,
             "extension": "txt"
@@ -2367,7 +2703,10 @@
           {
             "name": "b.txt",
             "kind": "file",
-            "size": 5,
+            "size": {
+              "kind": "bytes",
+              "bytes": 5
+            },
             "modified": 1699996400,
             "hidden": false,
             "extension": "txt"
@@ -2377,7 +2716,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -2385,7 +2726,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 5,
+            "size": {
+              "kind": "bytes",
+              "bytes": 5
+            },
             "modified": 1699827200,
             "hidden": false,
             "extension": "txt"
@@ -2393,7 +2737,10 @@
           {
             "name": "b.txt",
             "kind": "file",
-            "size": 5,
+            "size": {
+              "kind": "bytes",
+              "bytes": 5
+            },
             "modified": 1699827200,
             "hidden": false,
             "extension": "txt"
@@ -2578,7 +2925,8 @@
                       "selection": {
                         "start": 87,
                         "end": 87
-                      }
+                      },
+                      "suggestions": []
                     }
                   },
                   {
@@ -2842,7 +3190,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -2850,7 +3200,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 5,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 5
+                  },
                   "modified": 1699827200,
                   "hidden": false,
                   "extension": "txt"
@@ -2858,7 +3211,10 @@
                 {
                   "name": "b.txt",
                   "kind": "file",
-                  "size": 5,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 5
+                  },
                   "modified": 1699827200,
                   "hidden": false,
                   "extension": "txt"
@@ -2871,7 +3227,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -2879,7 +3237,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 5,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 5
+                  },
                   "modified": 1699996400,
                   "hidden": false,
                   "extension": "txt"
@@ -2887,7 +3248,10 @@
                 {
                   "name": "b.txt",
                   "kind": "file",
-                  "size": 5,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 5
+                  },
                   "modified": 1699996400,
                   "hidden": false,
                   "extension": "txt"
@@ -2906,7 +3270,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -2914,7 +3280,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -2922,7 +3290,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -2932,7 +3302,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -2940,7 +3312,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 2,
+            "size": {
+              "kind": "bytes",
+              "bytes": 2
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -2950,7 +3325,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -2958,7 +3335,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 6,
+            "size": {
+              "kind": "bytes",
+              "bytes": 6
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -3139,7 +3519,8 @@
                       "selection": {
                         "start": 87,
                         "end": 87
-                      }
+                      },
+                      "suggestions": []
                     }
                   },
                   {
@@ -3398,7 +3779,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -3406,7 +3789,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 6,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 6
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -3419,7 +3805,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -3427,7 +3815,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 2,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 2
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -3446,7 +3837,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -3454,7 +3847,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -3462,7 +3857,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -3472,7 +3869,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -3480,7 +3879,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 3,
+            "size": {
+              "kind": "bytes",
+              "bytes": 3
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -3490,7 +3892,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -3498,7 +3902,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 3,
+            "size": {
+              "kind": "bytes",
+              "bytes": 3
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -3679,7 +4086,8 @@
                       "selection": {
                         "start": 87,
                         "end": 87
-                      }
+                      },
+                      "suggestions": []
                     }
                   },
                   {
@@ -3866,7 +4274,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -3874,7 +4284,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 3,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 3
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -3887,7 +4300,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -3895,7 +4310,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 3,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 3
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -3914,7 +4332,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -3922,7 +4342,9 @@
           {
             "name": "tree",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -3932,7 +4354,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -3940,7 +4364,9 @@
           {
             "name": "sub",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -3950,7 +4376,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -3958,7 +4386,10 @@
           {
             "name": "x.txt",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -4073,7 +4504,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -4081,7 +4514,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -4089,7 +4524,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -4099,7 +4536,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -4109,7 +4548,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -4117,7 +4558,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -4227,7 +4671,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -4235,7 +4681,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -4243,7 +4691,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -4253,7 +4703,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -4261,7 +4713,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 3,
+            "size": {
+              "kind": "bytes",
+              "bytes": 3
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -4271,7 +4726,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -4279,7 +4736,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 3,
+            "size": {
+              "kind": "bytes",
+              "bytes": 3
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -4460,7 +4920,8 @@
                       "selection": {
                         "start": 88,
                         "end": 88
-                      }
+                      },
+                      "suggestions": []
                     }
                   },
                   {
@@ -4677,7 +5138,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -4685,7 +5148,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 3,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 3
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -4698,7 +5164,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -4706,7 +5174,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 3,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 3
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -4725,7 +5196,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -4733,7 +5206,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -4741,7 +5216,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -4751,7 +5228,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -4761,7 +5240,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -4769,7 +5250,10 @@
           {
             "name": "a:b.txt",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -4916,7 +5400,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -4924,7 +5410,10 @@
                 {
                   "name": "a:b.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -4937,7 +5426,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -4956,7 +5447,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -4964,7 +5457,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -4972,7 +5467,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -4982,7 +5479,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -4990,7 +5489,10 @@
           {
             "name": "PHOTO",
             "kind": "file",
-            "size": 3,
+            "size": {
+              "kind": "bytes",
+              "bytes": 3
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -5000,7 +5502,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -5008,7 +5512,10 @@
           {
             "name": "photo",
             "kind": "file",
-            "size": 3,
+            "size": {
+              "kind": "bytes",
+              "bytes": 3
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -5189,7 +5696,8 @@
                       "selection": {
                         "start": 88,
                         "end": 88
-                      }
+                      },
+                      "suggestions": []
                     }
                   },
                   {
@@ -5432,7 +5940,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -5440,7 +5950,10 @@
                 {
                   "name": "photo",
                   "kind": "file",
-                  "size": 3,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 3
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": null
@@ -5453,7 +5966,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -5461,7 +5976,10 @@
                 {
                   "name": "PHOTO",
                   "kind": "file",
-                  "size": 3,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 3
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": null
@@ -5480,7 +5998,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -5488,7 +6008,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -5496,7 +6018,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -5506,7 +6030,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -5516,7 +6042,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -5524,7 +6052,10 @@
           {
             "name": "big.bin",
             "kind": "file",
-            "size": 5368709120,
+            "size": {
+              "kind": "bytes",
+              "bytes": 5368709120
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "bin"
@@ -5671,7 +6202,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -5679,7 +6212,10 @@
                 {
                   "name": "big.bin",
                   "kind": "file",
-                  "size": 5368709120,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 5368709120
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "bin"
@@ -5692,7 +6228,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -5711,7 +6249,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -5719,7 +6259,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -5727,7 +6269,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -5737,7 +6281,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -5747,7 +6293,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -5755,7 +6303,10 @@
           {
             "name": "pipe",
             "kind": "file",
-            "size": 0,
+            "size": {
+              "kind": "bytes",
+              "bytes": 0
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -5898,7 +6449,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -5906,7 +6459,10 @@
                 {
                   "name": "pipe",
                   "kind": "file",
-                  "size": 0,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 0
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": null
@@ -5919,7 +6475,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -5938,7 +6496,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -5946,7 +6506,9 @@
           {
             "name": "taken",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -6070,7 +6632,8 @@
                       "selection": {
                         "start": 0,
                         "end": 10
-                      }
+                      },
+                      "suggestions": []
                     }
                   }
                 ],
@@ -6162,7 +6725,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -6170,7 +6735,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -6294,7 +6862,8 @@
                       "selection": {
                         "start": 0,
                         "end": 8
-                      }
+                      },
+                      "suggestions": []
                     }
                   }
                 ],
@@ -6379,6 +6948,239 @@
       ]
     },
     {
+      "name": "a move to a new folder cancelled at its name makes nothing",
+      "kind": "negative",
+      "folders": {
+        "home/n17": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "a.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "b.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "n17",
+          "folder": "home/n17",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "open",
+          "panel": "right",
+          "name": "n17",
+          "folder": "home/n17",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "select",
+          "panel": "left",
+          "names": [
+            "a.txt",
+            "b.txt"
+          ],
+          "folder": "home/n17",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "run",
+          "panel": "left",
+          "action": "file-operations.move-to-new-folder",
+          "folder": "home/n17",
+          "events": [
+            {
+              "type": "operation-started",
+              "operation": 1,
+              "kind": "move-to-new-folder",
+              "title": {
+                "key": "core.operation.title.move-to-new-folder",
+                "args": {
+                  "count": {
+                    "kind": "count",
+                    "value": 2
+                  }
+                }
+              }
+            },
+            {
+              "type": "operation-progress",
+              "operation": 1,
+              "progress": {
+                "phase": "planning",
+                "itemsDone": 0,
+                "itemsTotal": null,
+                "bytesDone": 0,
+                "bytesTotal": null,
+                "current": null,
+                "secondsLeft": null
+              }
+            },
+            {
+              "type": "operation-progress",
+              "operation": 1,
+              "progress": {
+                "phase": "confirming",
+                "itemsDone": 0,
+                "itemsTotal": null,
+                "bytesDone": 0,
+                "bytesTotal": null,
+                "current": null,
+                "secondsLeft": null
+              }
+            },
+            {
+              "type": "question-asked",
+              "question": {
+                "id": 1,
+                "body": {
+                  "kind": "form"
+                },
+                "title": {
+                  "key": "core.question.name.move-to-new-folder.title",
+                  "args": {}
+                },
+                "message": {
+                  "key": "core.question.name.move-to-new-folder.message",
+                  "args": {
+                    "count": {
+                      "kind": "count",
+                      "value": 2
+                    },
+                    "name": {
+                      "kind": "text",
+                      "value": "a.txt"
+                    }
+                  }
+                },
+                "danger": null,
+                "answers": [
+                  {
+                    "key": "confirm",
+                    "label": {
+                      "key": "core.answer.move.label",
+                      "args": {}
+                    },
+                    "letter": {
+                      "key": "core.answer.move.key",
+                      "args": {}
+                    },
+                    "tone": "normal"
+                  },
+                  {
+                    "key": "cancel",
+                    "label": {
+                      "key": "core.answer.cancel.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  }
+                ],
+                "cancel": "button",
+                "default": "confirm",
+                "forAll": null,
+                "fields": [
+                  {
+                    "id": "name",
+                    "label": {
+                      "key": "core.field.name.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "text",
+                      "value": "New folder",
+                      "placeholder": null,
+                      "selection": {
+                        "start": 0,
+                        "end": 10
+                      },
+                      "suggestions": []
+                    }
+                  }
+                ],
+                "problems": []
+              }
+            }
+          ],
+          "refusal": null
+        },
+        {
+          "do": "answer",
+          "answer": "cancel",
+          "for-all": false,
+          "values": {},
+          "folder": "home/n17",
+          "events": [
+            {
+              "type": "question-closed",
+              "question": 1
+            },
+            {
+              "type": "operation-finished",
+              "operation": 1,
+              "outcome": {
+                "kind": "cancelled",
+                "report": {
+                  "itemsDone": 0,
+                  "bytesDone": 0,
+                  "lines": [],
+                  "dryRun": false
+                }
+              },
+              "summary": {
+                "key": "core.outcome.move-to-new-folder.cancelled",
+                "args": {
+                  "count": {
+                    "kind": "count",
+                    "value": 0
+                  },
+                  "failed": {
+                    "kind": "count",
+                    "value": 0
+                  }
+                }
+              },
+              "display": "strip"
+            }
+          ],
+          "refusal": null
+        }
+      ]
+    },
+    {
       "name": "a new folder is made and the cursor lands on it",
       "kind": "positive",
       "folders": {
@@ -6386,7 +7188,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -6510,7 +7314,8 @@
                       "selection": {
                         "start": 0,
                         "end": 10
-                      }
+                      },
+                      "suggestions": []
                     }
                   }
                 ],
@@ -6582,7 +7387,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -6590,7 +7397,9 @@
                 {
                   "name": "albums",
                   "kind": "folder",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": null
@@ -6603,7 +7412,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -6611,7 +7422,9 @@
                 {
                   "name": "albums",
                   "kind": "folder",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": null
@@ -6630,7 +7443,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -6754,7 +7569,8 @@
                       "selection": {
                         "start": 0,
                         "end": 8
-                      }
+                      },
+                      "suggestions": []
                     }
                   }
                 ],
@@ -6826,7 +7642,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -6834,7 +7652,10 @@
                 {
                   "name": "notes.txt",
                   "kind": "file",
-                  "size": 0,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 0
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -6847,7 +7668,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -6855,7 +7678,10 @@
                 {
                   "name": "notes.txt",
                   "kind": "file",
-                  "size": 0,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 0
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -6874,7 +7700,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -6882,7 +7710,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -6890,7 +7720,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -6900,7 +7732,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -6910,7 +7744,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -6918,7 +7754,9 @@
           {
             "name": "tree",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -7089,7 +7927,8 @@
                       "selection": {
                         "start": 87,
                         "end": 87
-                      }
+                      },
+                      "suggestions": []
                     }
                   },
                   {
@@ -7184,7 +8023,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -7192,7 +8033,9 @@
                 {
                   "name": "tree",
                   "kind": "folder",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": null
@@ -7205,7 +8048,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -7213,7 +8058,9 @@
                 {
                   "name": "tree",
                   "kind": "folder",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": null
@@ -7232,7 +8079,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -7240,7 +8089,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -7248,7 +8099,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -7258,7 +8111,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -7268,7 +8123,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -7276,7 +8133,9 @@
           {
             "name": "tree",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -7439,7 +8298,8 @@
                       "selection": {
                         "start": 87,
                         "end": 87
-                      }
+                      },
+                      "suggestions": []
                     }
                   },
                   {
@@ -7534,7 +8394,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -7547,7 +8409,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -7555,7 +8419,9 @@
                 {
                   "name": "tree",
                   "kind": "folder",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": null
@@ -7574,7 +8440,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -7582,7 +8450,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -7590,7 +8460,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -7600,7 +8472,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -7610,7 +8484,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -7618,7 +8494,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -7626,7 +8505,10 @@
           {
             "name": "b.jpg",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "jpg"
@@ -7634,7 +8516,10 @@
           {
             "name": "c.txt",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -7741,7 +8626,20 @@
                       "selection": {
                         "start": 0,
                         "end": 5
-                      }
+                      },
+                      "suggestions": []
+                    }
+                  },
+                  {
+                    "id": "folders",
+                    "label": {
+                      "key": "core.field.mask-folders.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "check",
+                      "on": false
                     }
                   }
                 ],
@@ -7889,7 +8787,8 @@
                       "selection": {
                         "start": 87,
                         "end": 87
-                      }
+                      },
+                      "suggestions": []
                     }
                   },
                   {
@@ -7984,7 +8883,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -7992,7 +8893,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -8000,7 +8904,10 @@
                 {
                   "name": "b.jpg",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "jpg"
@@ -8008,7 +8915,10 @@
                 {
                   "name": "c.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -8021,7 +8931,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -8029,7 +8941,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -8037,7 +8952,10 @@
                 {
                   "name": "c.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -8056,7 +8974,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -8064,7 +8984,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -8196,7 +9119,8 @@
                       "selection": {
                         "start": 0,
                         "end": 1
-                      }
+                      },
+                      "suggestions": []
                     }
                   }
                 ],
@@ -8294,7 +9218,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -8302,7 +9228,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -8310,7 +9239,10 @@
                 {
                   "name": "b.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -8323,7 +9255,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -8331,7 +9265,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -8339,7 +9276,10 @@
                 {
                   "name": "b.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -8358,7 +9298,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -8366,7 +9308,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -8498,7 +9443,8 @@
                       "selection": {
                         "start": 0,
                         "end": 1
-                      }
+                      },
+                      "suggestions": []
                     }
                   }
                 ],
@@ -8570,7 +9516,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -8578,7 +9526,10 @@
                 {
                   "name": "b.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -8591,7 +9542,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -8599,7 +9552,10 @@
                 {
                   "name": "b.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -8618,7 +9574,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -8626,7 +9584,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -8634,7 +9594,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -8644,7 +9606,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -8652,7 +9616,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 3,
+            "size": {
+              "kind": "bytes",
+              "bytes": 3
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -8662,7 +9629,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -8670,7 +9639,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 3,
+            "size": {
+              "kind": "bytes",
+              "bytes": 3
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -8851,7 +9823,8 @@
                       "selection": {
                         "start": 87,
                         "end": 87
-                      }
+                      },
+                      "suggestions": []
                     }
                   },
                   {
@@ -9081,7 +10054,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -9089,7 +10064,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 3,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 3
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -9102,7 +10080,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -9110,7 +10090,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 3,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 3
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -9129,7 +10112,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -9137,7 +10122,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -9145,7 +10132,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -9155,7 +10144,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -9163,7 +10154,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 3,
+            "size": {
+              "kind": "bytes",
+              "bytes": 3
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -9173,7 +10167,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -9181,7 +10177,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 3,
+            "size": {
+              "kind": "bytes",
+              "bytes": 3
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -9362,7 +10361,8 @@
                       "selection": {
                         "start": 87,
                         "end": 87
-                      }
+                      },
+                      "suggestions": []
                     }
                   },
                   {
@@ -9592,7 +10592,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -9600,7 +10602,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 3,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 3
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -9613,7 +10618,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -9621,7 +10628,10 @@
                 {
                   "name": "a (2).txt",
                   "kind": "file",
-                  "size": 3,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 3
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -9629,7 +10639,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 3,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 3
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -9648,7 +10661,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -9656,7 +10671,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -9664,7 +10681,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -9674,7 +10693,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -9682,7 +10703,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 3,
+            "size": {
+              "kind": "bytes",
+              "bytes": 3
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -9692,7 +10716,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -9700,7 +10726,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 3,
+            "size": {
+              "kind": "bytes",
+              "bytes": 3
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -9881,7 +10910,8 @@
                       "selection": {
                         "start": 88,
                         "end": 88
-                      }
+                      },
+                      "suggestions": []
                     }
                   },
                   {
@@ -10111,7 +11141,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -10119,7 +11151,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 3,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 3
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -10132,7 +11167,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -10140,7 +11177,10 @@
                 {
                   "name": "a (2).txt",
                   "kind": "file",
-                  "size": 3,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 3
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -10148,7 +11188,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 3,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 3
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -10167,7 +11210,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -10175,7 +11220,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -10183,7 +11230,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -10193,7 +11242,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -10201,7 +11252,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 3,
+            "size": {
+              "kind": "bytes",
+              "bytes": 3
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -10211,7 +11265,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -10219,7 +11275,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 6,
+            "size": {
+              "kind": "bytes",
+              "bytes": 6
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -10400,7 +11459,8 @@
                       "selection": {
                         "start": 88,
                         "end": 88
-                      }
+                      },
+                      "suggestions": []
                     }
                   },
                   {
@@ -10642,7 +11702,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -10650,7 +11712,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 6,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 6
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -10663,7 +11728,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -10671,7 +11738,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 6,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 6
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -10690,7 +11760,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -10698,7 +11770,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -10706,7 +11780,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -10716,7 +11792,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -10726,7 +11804,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -10734,7 +11814,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -10905,7 +11988,8 @@
                       "selection": {
                         "start": 88,
                         "end": 88
-                      }
+                      },
+                      "suggestions": []
                     }
                   },
                   {
@@ -11000,7 +12084,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -11013,7 +12099,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -11021,7 +12109,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -11040,7 +12131,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -11048,7 +12141,10 @@
           {
             "name": "trashed.txt",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -11252,7 +12348,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -11265,7 +12363,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -11284,7 +12384,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -11292,7 +12394,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -11300,7 +12405,10 @@
           {
             "name": "b.txt",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -11623,7 +12731,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -11631,7 +12741,10 @@
                 {
                   "name": "b.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -11644,7 +12757,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -11652,7 +12767,10 @@
                 {
                   "name": "b.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -11671,7 +12789,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -11679,7 +12799,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -11687,7 +12809,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -11697,7 +12821,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -11707,7 +12833,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -11715,7 +12843,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -11723,7 +12854,10 @@
           {
             "name": "link",
             "kind": "link",
-            "size": 0,
+            "size": {
+              "kind": "bytes",
+              "bytes": 0
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -11894,7 +13028,8 @@
                       "selection": {
                         "start": 88,
                         "end": 88
-                      }
+                      },
+                      "suggestions": []
                     }
                   },
                   {
@@ -11989,7 +13124,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -11997,7 +13134,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -12005,7 +13145,10 @@
                 {
                   "name": "link",
                   "kind": "link",
-                  "size": 0,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 0
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": null
@@ -12018,7 +13161,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -12026,7 +13171,10 @@
                 {
                   "name": "link",
                   "kind": "link",
-                  "size": 0,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 0
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": null
@@ -12045,7 +13193,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -12053,7 +13203,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -12061,7 +13213,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -12071,7 +13225,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -12081,7 +13237,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -12089,7 +13247,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 8,
+            "size": {
+              "kind": "bytes",
+              "bytes": 8
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -12260,7 +13421,8 @@
                       "selection": {
                         "start": 88,
                         "end": 88
-                      }
+                      },
+                      "suggestions": []
                     }
                   },
                   {
@@ -12370,7 +13532,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -12378,7 +13542,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 8,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 8
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -12391,7 +13558,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -12399,7 +13568,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 8,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 8
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -12418,7 +13590,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -12426,7 +13600,9 @@
           {
             "name": "dst",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -12434,7 +13610,9 @@
           {
             "name": "src",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -12444,7 +13622,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -12452,7 +13632,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 3,
+            "size": {
+              "kind": "bytes",
+              "bytes": 3
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -12462,7 +13645,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -12470,7 +13655,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 3,
+            "size": {
+              "kind": "bytes",
+              "bytes": 3
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -12651,7 +13839,8 @@
                       "selection": {
                         "start": 88,
                         "end": 88
-                      }
+                      },
+                      "suggestions": []
                     }
                   },
                   {
@@ -12960,7 +14149,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -12968,7 +14159,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 3,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 3
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -12981,7 +14175,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -12989,7 +14185,10 @@
                 {
                   "name": "a.txt",
                   "kind": "file",
-                  "size": 3,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 3
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -13008,7 +14207,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -13016,7 +14217,9 @@
           {
             "name": "tree",
             "kind": "folder",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": null
@@ -13223,7 +14426,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -13236,7 +14441,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -13255,7 +14462,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -13263,7 +14472,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -13271,7 +14483,10 @@
           {
             "name": "b.txt",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -13413,7 +14628,8 @@
                       "selection": {
                         "start": 0,
                         "end": 1
-                      }
+                      },
+                      "suggestions": []
                     }
                   }
                 ],
@@ -13485,7 +14701,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -13493,7 +14711,10 @@
                 {
                   "name": "b.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -13501,7 +14722,10 @@
                 {
                   "name": "c.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -13514,7 +14738,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -13522,7 +14748,10 @@
                 {
                   "name": "b.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -13530,7 +14759,382 @@
                 {
                   "name": "c.txt",
                   "kind": "file",
-                  "size": 1,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
+                  "modified": 1700000000,
+                  "hidden": false,
+                  "extension": "txt"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a move to a new folder moves exactly the selection",
+      "kind": "positive",
+      "folders": {
+        "home/p20": [
+          {
+            "name": "..",
+            "kind": "parent",
+            "size": {
+              "kind": "unknown"
+            },
+            "modified": null,
+            "hidden": false,
+            "extension": null
+          },
+          {
+            "name": "a.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "b.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          },
+          {
+            "name": "c.txt",
+            "kind": "file",
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
+            "modified": 1700000000,
+            "hidden": false,
+            "extension": "txt"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "panel": "left",
+          "name": "p20",
+          "folder": "home/p20",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "open",
+          "panel": "right",
+          "name": "p20",
+          "folder": "home/p20",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "select",
+          "panel": "left",
+          "names": [
+            "a.txt",
+            "b.txt"
+          ],
+          "folder": "home/p20",
+          "events": [],
+          "refusal": null
+        },
+        {
+          "do": "run",
+          "panel": "left",
+          "action": "file-operations.move-to-new-folder",
+          "folder": "home/p20",
+          "events": [
+            {
+              "type": "operation-started",
+              "operation": 1,
+              "kind": "move-to-new-folder",
+              "title": {
+                "key": "core.operation.title.move-to-new-folder",
+                "args": {
+                  "count": {
+                    "kind": "count",
+                    "value": 2
+                  }
+                }
+              }
+            },
+            {
+              "type": "operation-progress",
+              "operation": 1,
+              "progress": {
+                "phase": "planning",
+                "itemsDone": 0,
+                "itemsTotal": null,
+                "bytesDone": 0,
+                "bytesTotal": null,
+                "current": null,
+                "secondsLeft": null
+              }
+            },
+            {
+              "type": "operation-progress",
+              "operation": 1,
+              "progress": {
+                "phase": "confirming",
+                "itemsDone": 0,
+                "itemsTotal": null,
+                "bytesDone": 0,
+                "bytesTotal": null,
+                "current": null,
+                "secondsLeft": null
+              }
+            },
+            {
+              "type": "question-asked",
+              "question": {
+                "id": 1,
+                "body": {
+                  "kind": "form"
+                },
+                "title": {
+                  "key": "core.question.name.move-to-new-folder.title",
+                  "args": {}
+                },
+                "message": {
+                  "key": "core.question.name.move-to-new-folder.message",
+                  "args": {
+                    "count": {
+                      "kind": "count",
+                      "value": 2
+                    },
+                    "name": {
+                      "kind": "text",
+                      "value": "a.txt"
+                    }
+                  }
+                },
+                "danger": null,
+                "answers": [
+                  {
+                    "key": "confirm",
+                    "label": {
+                      "key": "core.answer.move.label",
+                      "args": {}
+                    },
+                    "letter": {
+                      "key": "core.answer.move.key",
+                      "args": {}
+                    },
+                    "tone": "normal"
+                  },
+                  {
+                    "key": "cancel",
+                    "label": {
+                      "key": "core.answer.cancel.label",
+                      "args": {}
+                    },
+                    "letter": null,
+                    "tone": "normal"
+                  }
+                ],
+                "cancel": "button",
+                "default": "confirm",
+                "forAll": null,
+                "fields": [
+                  {
+                    "id": "name",
+                    "label": {
+                      "key": "core.field.name.label",
+                      "args": {}
+                    },
+                    "hint": null,
+                    "kind": {
+                      "kind": "text",
+                      "value": "New folder",
+                      "placeholder": null,
+                      "selection": {
+                        "start": 0,
+                        "end": 10
+                      },
+                      "suggestions": []
+                    }
+                  }
+                ],
+                "problems": []
+              }
+            }
+          ],
+          "refusal": null
+        },
+        {
+          "do": "answer",
+          "answer": "confirm",
+          "for-all": false,
+          "values": {
+            "name": "batch"
+          },
+          "folder": "home/p20",
+          "events": [
+            {
+              "type": "question-closed",
+              "question": 1
+            },
+            {
+              "type": "operation-progress",
+              "operation": 1,
+              "progress": {
+                "phase": "acting",
+                "itemsDone": 0,
+                "itemsTotal": null,
+                "bytesDone": 0,
+                "bytesTotal": null,
+                "current": "batch",
+                "secondsLeft": null
+              }
+            },
+            {
+              "type": "operation-progress",
+              "operation": 1,
+              "progress": {
+                "phase": "planning",
+                "itemsDone": 0,
+                "itemsTotal": null,
+                "bytesDone": 0,
+                "bytesTotal": null,
+                "current": null,
+                "secondsLeft": null
+              }
+            },
+            {
+              "type": "operation-progress",
+              "operation": 1,
+              "progress": {
+                "phase": "acting",
+                "itemsDone": 0,
+                "itemsTotal": 2,
+                "bytesDone": 0,
+                "bytesTotal": 2,
+                "current": "a.txt",
+                "secondsLeft": null
+              }
+            },
+            {
+              "type": "operation-progress",
+              "operation": 1,
+              "progress": {
+                "phase": "acting",
+                "itemsDone": 2,
+                "itemsTotal": 2,
+                "bytesDone": 0,
+                "bytesTotal": 2,
+                "current": null,
+                "secondsLeft": null
+              }
+            },
+            {
+              "type": "operation-finished",
+              "operation": 1,
+              "outcome": {
+                "kind": "done",
+                "report": {
+                  "itemsDone": 2,
+                  "bytesDone": 0,
+                  "lines": [],
+                  "dryRun": false
+                }
+              },
+              "summary": {
+                "key": "core.outcome.move-to-new-folder.done",
+                "args": {
+                  "count": {
+                    "kind": "count",
+                    "value": 2
+                  },
+                  "failed": {
+                    "kind": "count",
+                    "value": 0
+                  }
+                }
+              },
+              "display": "strip"
+            }
+          ],
+          "refusal": null,
+          "listed": {
+            "left": {
+              "folder": "home/p20",
+              "rows": [
+                {
+                  "name": "..",
+                  "kind": "parent",
+                  "size": {
+                    "kind": "unknown"
+                  },
+                  "modified": null,
+                  "hidden": false,
+                  "extension": null
+                },
+                {
+                  "name": "batch",
+                  "kind": "folder",
+                  "size": {
+                    "kind": "unknown"
+                  },
+                  "modified": 1700000000,
+                  "hidden": false,
+                  "extension": null
+                },
+                {
+                  "name": "c.txt",
+                  "kind": "file",
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
+                  "modified": 1700000000,
+                  "hidden": false,
+                  "extension": "txt"
+                }
+              ]
+            },
+            "right": {
+              "folder": "home/p20",
+              "rows": [
+                {
+                  "name": "..",
+                  "kind": "parent",
+                  "size": {
+                    "kind": "unknown"
+                  },
+                  "modified": null,
+                  "hidden": false,
+                  "extension": null
+                },
+                {
+                  "name": "batch",
+                  "kind": "folder",
+                  "size": {
+                    "kind": "unknown"
+                  },
+                  "modified": 1700000000,
+                  "hidden": false,
+                  "extension": null
+                },
+                {
+                  "name": "c.txt",
+                  "kind": "file",
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 1
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"

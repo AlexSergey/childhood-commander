@@ -6,14 +6,15 @@ mod support;
 
 use commander_core::{
     AnswerKey, CommandError, CursorMove, EntryKind, EntryView, Event, Field, FieldAnswer, FieldId, FieldKind,
-    FieldValue, FieldViewKind, ListingState, MASK_FIELD, MaskMode, PANEL_MASK_MATCHED, PanelId, PanelView,
-    QUESTION_SELECT_BY_MASK_TITLE, Question, QuestionView, Selection, Text, TextArg, TextKey, TextRule, core_text,
-    form_question,
+    FieldValue, FieldViewKind, ListingState, MASK_FIELD, MASK_FOLDERS_FIELD, MaskMode, PANEL_MASK_MATCHED, PanelId,
+    PanelView, QUESTION_SELECT_BY_MASK_TITLE, Question, QuestionView, RecentLists, Selection, StoreError, Text,
+    TextArg, TextKey, TextRule, core_text, form_question,
 };
-use commander_testing::Node;
+use commander_testing::{MemoryRecent, Node};
 use helpers::*;
 use support::{
-    Asking, Setup, assert_no_event_before_the_barrier, engine_on, events_until, next_event, wait_both_ready,
+    Asking, Setup, assert_no_event_before_the_barrier, engine_on, engine_with_recent, events_until, next_event,
+    wait_both_ready,
 };
 
 #[cfg(test)]
@@ -26,6 +27,28 @@ mod helpers {
         Node::File("home/c.txt", 3),
         Node::Folder("home/docs"),
     ];
+
+    /// An engine on `TREE` over `recent`, both panels listed at `home`.
+    pub(crate) fn listed_with(recent: MemoryRecent) -> Setup {
+        let setup = engine_with_recent(TREE, recent);
+        wait_both_ready(&setup);
+        setup
+    }
+
+    pub(crate) fn lists(masks: &[&str]) -> RecentLists {
+        RecentLists { masks: masks.iter().map(|mask| (*mask).to_owned()).collect() }
+    }
+
+    pub(crate) fn suggestions(shown: &QuestionView) -> Vec<String> {
+        let FieldViewKind::Text { suggestions, .. } = &shown.fields[0].kind else { unreachable!("the mask is a text") };
+        suggestions.clone()
+    }
+
+    pub(crate) fn with_folders(text: &str) -> Vec<FieldAnswer> {
+        let mut values = mask(text);
+        values.push(FieldAnswer { field: FieldId::new(MASK_FOLDERS_FIELD).unwrap(), value: FieldValue::Check(true) });
+        values
+    }
 
     /// An engine on `TREE` with `modules`, both panels listed at `home`.
     pub(crate) fn listed(modules: Vec<Box<dyn commander_core::Module>>) -> Setup {
@@ -111,6 +134,7 @@ mod helpers {
             placeholder: None,
             select: Selection::End,
             rule: TextRule::Required,
+            suggestions: Vec::new(),
         };
         let name = Field { id: FieldId::new("name").unwrap(), label: text("ask.form.name"), hint: None, kind };
         form_question(text("ask.form.title"), None, vec![name], text("ask.form.confirm")).unwrap()
@@ -119,6 +143,39 @@ mod helpers {
 
 mod negative {
     use super::*;
+
+    #[test]
+    fn a_failed_save_keeps_the_mask_for_the_next_question() {
+        let setup = listed_with(MemoryRecent::failing(StoreError::Broken));
+        select(&setup, MaskMode::Add, "*.jpg");
+        assert_eq!(setup.recent.saves(), Vec::<RecentLists>::new());
+        assert_eq!(suggestions(&ask(&setup, MaskMode::Add)), ["*.jpg"]);
+    }
+
+    #[test]
+    fn a_mask_answered_after_the_panel_moved_is_not_remembered() {
+        let setup = listed(Vec::new());
+        let shown = ask(&setup, MaskMode::Add);
+        setup.engine.open_entry(PanelId::Left, row(&setup, "docs").id).unwrap();
+        next_event(&setup.events, |event| {
+            matches!(event, Event::PanelChanged { panel: PanelId::Left, view }
+                if view.listing == ListingState::Ready && view.folder.segments.last().is_some_and(|name| name == "docs"))
+        });
+        answer(&setup, &shown, mask("*.jpg")).unwrap();
+        until_the_barrier(&setup);
+        assert_eq!(setup.recent.saves(), Vec::<RecentLists>::new());
+        assert_eq!(suggestions(&ask(&setup, MaskMode::Add)), Vec::<String>::new());
+    }
+
+    #[test]
+    fn cancel_remembers_nothing() {
+        let setup = listed(Vec::new());
+        let shown = ask(&setup, MaskMode::Add);
+        setup.engine.answer_question(shown.id, AnswerKey::Cancel, false, mask("*.jpg")).unwrap();
+        until_the_barrier(&setup);
+        assert_eq!(setup.recent.saves(), Vec::<RecentLists>::new());
+        assert_eq!(suggestions(&ask(&setup, MaskMode::Add)), Vec::<String>::new());
+    }
 
     #[test]
     fn an_invalid_mask_is_refused_under_the_field_and_selects_nothing() {
@@ -182,6 +239,31 @@ mod negative {
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn the_question_suggests_the_masks_loaded_at_the_start() {
+        let setup = listed_with(MemoryRecent::with(lists(&["*.md", "*.jpg"])));
+        assert_eq!(suggestions(&ask(&setup, MaskMode::Add)), ["*.md", "*.jpg"]);
+    }
+
+    #[test]
+    fn an_applied_mask_is_saved_newest_first() {
+        let setup = listed_with(MemoryRecent::with(lists(&["*.md"])));
+        select(&setup, MaskMode::Add, "*.jpg");
+        select(&setup, MaskMode::Remove, " *.md ");
+        assert_eq!(setup.recent.saves(), [lists(&["*.jpg", "*.md"]), lists(&["*.md", "*.jpg"])]);
+        assert_eq!(suggestions(&ask(&setup, MaskMode::Add)), ["*.md", "*.jpg"]);
+    }
+
+    #[test]
+    fn the_folders_box_selects_folders_too() {
+        let setup = listed(Vec::new());
+        let shown = ask(&setup, MaskMode::Add);
+        answer(&setup, &shown, with_folders("*")).unwrap();
+        let view = next_event(&setup.events, |event| matches!(event, Event::PanelChanged { panel: PanelId::Left, .. }));
+        let Event::PanelChanged { view, .. } = view else { unreachable!("only the left panel is awaited") };
+        assert_eq!(selected_names(&view), ["docs", "a.jpg", "b.jpg", "c.txt"]);
+    }
 
     #[test]
     fn asks_with_the_cursor_files_extension() {

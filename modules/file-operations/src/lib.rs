@@ -1,4 +1,5 @@
-//! New folder, new file, copy, move, rename and delete: each action requests one operation; the executor asks and acts.
+//! New folder, new file, copy, move, rename, move to a new folder and delete: each action requests one operation; the
+//! executor asks and acts.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -7,19 +8,20 @@ mod actions;
 
 use commander_core::{
     ActionId, DescriptorError, ERROR_INTERNAL, Entry, EntryKind, Locales, MODULE_FAILED, Module, ModuleContext,
-    ModuleDescriptor, ModuleError, ModuleId, NameSet, Outcomes, SourceError, Target, core_text, start_name,
+    ModuleDescriptor, ModuleError, ModuleId, NameSet, Outcomes, SourceError, Target, core_text, extension_of,
+    free_name, start_name,
 };
 
 use crate::actions::{ACTIONS, descriptors, operation_of};
 
-/// New folder, new file, copy, move, rename and delete; each action requests one operation.
+/// New folder, new file, copy, move, rename, move to a new folder and delete; each action requests one operation.
 #[derive(Debug)]
 pub struct FileOperationsModule {
     descriptor: ModuleDescriptor,
 }
 
 impl FileOperationsModule {
-    /// The id `file-operations`, the eight actions with their default keys, no settings, its texts.
+    /// The id `file-operations`, the nine actions with their default keys, no settings, its texts.
     pub fn new() -> Result<Self, DescriptorError> {
         let id = ModuleId::new("file-operations")
             .map_err(|_| DescriptorError::OutsideNamespace { id: "file-operations".to_owned() })?;
@@ -50,6 +52,7 @@ impl Module for FileOperationsModule {
         let start = match name {
             "make-folder" => Some(started(EntryKind::Folder, target, cx)?),
             "make-file" => Some(started(EntryKind::File, target, cx)?),
+            "move-to-new-folder" => Some(proposed_folder(target, cx)?),
             _ => None,
         };
         if let Some(operation) = operation_of(name, target, start) {
@@ -59,14 +62,45 @@ impl Module for FileOperationsModule {
     }
 }
 
-/// The core's start name for a new item, made free against the names the target's folder lists now.
-fn started(kind: EntryKind, target: &Target, cx: &ModuleContext<'_>) -> Result<String, ModuleError> {
+/// The names the target's folder lists now.
+fn listed_names(target: &Target, cx: &ModuleContext<'_>) -> Result<NameSet, ModuleError> {
     let mut entries: Vec<Entry> = Vec::new();
     cx.folders.list(&target.folder.path, cx.cancel, &mut entries).map_err(|error| match error {
         SourceError::Cancelled => ModuleError::Cancelled,
         other => ModuleError::Source(other),
     })?;
-    let taken = NameSet::new(entries.into_iter().map(|entry| entry.name));
+    Ok(NameSet::new(entries.into_iter().map(|entry| entry.name)))
+}
+
+/// The new folder's proposed name: with exactly one item (the one selected, else the cursor's), its name without
+/// its extension (`extension_of`); with several, the core's start name of a folder (`start_name`, "New folder");
+/// made free against the names the target's folder lists now (`free_name`, `name (2)`).
+fn proposed_folder(target: &Target, cx: &ModuleContext<'_>) -> Result<String, ModuleError> {
+    let taken = listed_names(target, cx)?;
+    let single = match (target.selected.as_slice(), &target.cursor) {
+        ([only], _) => Some(only),
+        ([], Some(cursor)) => Some(cursor),
+        _ => None,
+    };
+    let Some(item) = single else {
+        return start_name(EntryKind::Folder, cx.locale, &taken)
+            .map_err(|_| ModuleError::Failed { reason: core_text(MODULE_FAILED) });
+    };
+    let stem = match extension_of(&item.name, item.kind) {
+        Some(extension) => item.name.strip_suffix(extension).and_then(|rest| rest.strip_suffix('.')),
+        None => None,
+    }
+    .unwrap_or(&item.name);
+    if taken.contains(stem) {
+        Ok(free_name(stem, EntryKind::Folder, &taken).unwrap_or_else(|| stem.to_owned()))
+    } else {
+        Ok(stem.to_owned())
+    }
+}
+
+/// The core's start name for a new item, made free against the names the target's folder lists now.
+fn started(kind: EntryKind, target: &Target, cx: &ModuleContext<'_>) -> Result<String, ModuleError> {
+    let taken = listed_names(target, cx)?;
     start_name(kind, cx.locale, &taken).map_err(|_| ModuleError::Failed { reason: core_text(MODULE_FAILED) })
 }
 
@@ -167,10 +201,36 @@ mod tests {
         #[test]
         fn the_module_never_asks() {
             let module = module();
-            for action in ["copy", "copy-as", "move", "rename", "make-folder", "make-file", "trash", "delete"] {
+            for action in [
+                "copy",
+                "copy-as",
+                "move",
+                "rename",
+                "make-folder",
+                "make-file",
+                "trash",
+                "delete",
+                "move-to-new-folder",
+            ] {
                 let run = harness(&module, "home").cursor("a.txt").run(action).unwrap();
                 assert_eq!(run.questions, [], "{action}");
             }
+        }
+
+        #[test]
+        fn move_to_a_new_folder_needs_an_item() {
+            let module = module();
+            let error = harness(&module, "other").run("move-to-new-folder").unwrap_err();
+            assert!(matches!(error, HarnessError::NotApplicable { action } if action == "move-to-new-folder"));
+        }
+
+        #[test]
+        fn a_folder_that_cannot_be_listed_requests_no_move_to_a_new_folder() {
+            let module = module();
+            let on = harness(&module, "home").cursor("a.txt").listing_fails(SourceError::Gone);
+            let run = on.run("move-to-new-folder").unwrap();
+            assert!(matches!(run.result, Err(ModuleError::Source(SourceError::Gone))), "{:?}", run.result);
+            assert_eq!(run.outcomes, []);
         }
 
         #[test]
@@ -257,6 +317,31 @@ mod tests {
         }
 
         #[test]
+        fn move_to_a_new_folder_proposes_the_items_stem() {
+            let module = module();
+            let operation = requested(&harness(&module, "home").cursor("a.txt"), "move-to-new-folder");
+            let (items, parent) = (vec![at("home/a.txt")], at("home"));
+            assert_eq!(operation, Operation::MoveToNewFolder { items, parent, name: "a".to_owned() });
+        }
+
+        #[test]
+        fn move_to_a_new_folder_of_several_items_proposes_new_folder() {
+            let module = module();
+            let on = harness(&module, "home").select(&["a.txt", "b.txt"]);
+            let operation = requested(&on, "move-to-new-folder");
+            let (items, parent) = (vec![at("home/a.txt"), at("home/b.txt")], at("home"));
+            assert_eq!(operation, Operation::MoveToNewFolder { items, parent, name: "New folder".to_owned() });
+        }
+
+        #[test]
+        fn a_taken_proposal_is_made_free() {
+            let module = module();
+            let operation = requested(&harness(&module, "home").cursor("photos"), "move-to-new-folder");
+            let (items, parent) = (vec![at("home/photos")], at("home"));
+            assert_eq!(operation, Operation::MoveToNewFolder { items, parent, name: "photos (2)".to_owned() });
+        }
+
+        #[test]
         fn the_trash_and_the_permanent_delete_have_their_keys() {
             let module = module();
             let keys = |name: &str| -> Vec<KeyChord> {
@@ -272,13 +357,25 @@ mod tests {
                 |name: &str| module.descriptor().actions().iter().find(|a| a.id.name() == name).map(|a| a.applies);
             assert_eq!(applies("copy-as"), Some(Applies::Entry));
             assert_eq!(applies("make-folder"), Some(Applies::Anywhere));
-            assert_eq!(module.descriptor().actions().len(), 8);
+            assert_eq!(keys("move-to-new-folder"), []);
+            assert_eq!(applies("move-to-new-folder"), Some(Applies::Selection));
+            assert_eq!(module.descriptor().actions().len(), 9);
         }
 
         #[test]
         fn every_action_requests_what_check_listed_accepts() {
             let module = module();
-            for action in ["copy", "copy-as", "move", "rename", "make-folder", "make-file", "trash", "delete"] {
+            for action in [
+                "copy",
+                "copy-as",
+                "move",
+                "rename",
+                "make-folder",
+                "make-file",
+                "trash",
+                "delete",
+                "move-to-new-folder",
+            ] {
                 assert!(harness(&module, "home").cursor("a.txt").run(action).is_ok(), "{action} on a cursor");
                 if !matches!(action, "copy-as" | "rename") {
                     assert!(harness(&module, "home").select(&["a.txt", "b.txt"]).run(action).is_ok(), "{action}");

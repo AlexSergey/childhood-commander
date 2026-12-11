@@ -111,8 +111,14 @@ pub fn run() -> Result<(), tauri::Error> {
             commands::open_ancestor,
             commands::move_cursor,
             commands::show_rows,
-            commands::toggle_select,
+            commands::select,
             commands::select_by_mask,
+            commands::size_folders,
+            commands::cancel_sizing,
+            commands::count_entries,
+            commands::compare_panels,
+            commands::load_selection,
+            commands::save_selection,
             commands::ask_quit,
             commands::activate_panel,
             commands::run_action,
@@ -127,7 +133,8 @@ pub fn run() -> Result<(), tauri::Error> {
             commands::get_user_commands,
             commands::edit_user_commands,
             commands::run_user_command,
-            commands::find_commands
+            commands::find_commands,
+            commands::breakdown
         ])
         .build(tauri::generate_context!())?;
     app.run(|handle, event| {

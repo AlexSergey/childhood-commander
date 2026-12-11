@@ -4,6 +4,7 @@ import type { PanelProps } from '../../kit';
 import type { PanelModel } from '../../logic/models';
 
 import { useI18n } from '../../i18n';
+import { Breakdown } from './breakdown';
 import { ColumnHeaders } from './column-headers';
 import { EntryRow } from './entry-row';
 import { ROW_HEIGHT } from './list-metrics';
@@ -39,12 +40,12 @@ const rowsOf = (panel: PanelModel, first: number, count: number): readonly React
     );
   });
 
-/** A panel: zone tabs, path, column headers, the virtual list and status; the active panel carries `data-active`. */
+/**
+ * A panel: zone tabs, path, then the rows or the breakdown open over them, and status; the active panel carries
+ * `data-active`.
+ */
 export function Panel({ panel, zoneTabs }: PanelProps): ReactElement {
   const { t } = useI18n();
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  const { count, first } = useVirtualRows(panel, scrollerRef);
-  const message = panel.failed ? panel.status : panel.empty && !panel.loading ? t('ui.kit.empty') : null;
 
   return (
     // eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-noninteractive-element-interactions -- a click activates the panel; keys are the keymap's job
@@ -62,6 +63,21 @@ export function Panel({ panel, zoneTabs }: PanelProps): ReactElement {
     >
       {zoneTabs}
       <PathBar path={panel.path} />
+      {panel.breakdown === null ? <Rows panel={panel} /> : <Breakdown model={panel.breakdown} />}
+      <StatusBar text={panel.status} />
+    </section>
+  );
+}
+
+/** The column headers, the loading bar and the virtual list; mounted afresh when the breakdown gives them back. */
+function Rows({ panel }: { readonly panel: PanelModel }): ReactElement {
+  const { t } = useI18n();
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const { count, first } = useVirtualRows(panel, scrollerRef);
+  const message = panel.failed ? panel.status : panel.empty && !panel.loading ? t('ui.kit.empty') : null;
+
+  return (
+    <>
       <ColumnHeaders />
       <div aria-hidden className="mk-loading">
         {panel.loading ? <span className="mk-loading-bar" /> : null}
@@ -78,7 +94,6 @@ export function Panel({ panel, zoneTabs }: PanelProps): ReactElement {
         </ul>
         {message === null ? null : <p className="mk-list-message">{message}</p>}
       </div>
-      <StatusBar text={panel.status} />
-    </section>
+    </>
   );
 }

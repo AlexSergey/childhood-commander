@@ -69,6 +69,41 @@ export const keysSettings = (): SettingsView => {
   };
 };
 
+/** The settings with the Panels section: the two toggles of the Space key, on. */
+export const panelsSettings = (): SettingsView => {
+  const settings = settingsWithDivider(500);
+  const toggle = (key: string): SettingsView['settings'][number] => ({
+    description: text(`${key}.description`),
+    key,
+    kind: { kind: 'toggle' },
+    label: text(`${key}.label`),
+    options: [],
+    problem: null,
+    section: 'panels',
+    shown: true,
+    value: true,
+  });
+
+  const [general, ...others] = settings.sections;
+
+  return {
+    ...settings,
+    // The core's order: General, Panels, Confirmations, then the modules.
+    sections: [
+      ...(general === undefined ? [] : [general]),
+      {
+        description: text('core.setting.section.panels.description'),
+        editor: null,
+        id: 'panels',
+        kind: 'core',
+        title: text('core.setting.section.panels.title'),
+      },
+      ...others,
+    ],
+    settings: [...settings.settings, toggle('core.panels.space-advances'), toggle('core.panels.space-sizes-folder')],
+  };
+};
+
 const COPY: KeyCommand = { action: 'file-operations.copy', kind: 'run-action' };
 export const NEW_FOLDER: KeyCommand = { action: 'file-operations.make-folder', kind: 'run-action' };
 

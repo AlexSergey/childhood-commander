@@ -6,12 +6,13 @@ use ts_rs::TS;
 use crate::entry::EntryKind;
 use crate::ids::{EntryId, ZoneId};
 use crate::location::PathView;
-use crate::size::{ByteSize, Timestamp};
+use crate::size::Timestamp;
+use crate::size_view::SizeView;
 use crate::text::Text;
 use crate::zone::Space;
 
-/// One row of a panel; `size` is `None` for a folder, `extension` for anything but a file with one, `modified` when the
-/// source does not know the date.
+/// One row of a panel; `size` says what is known of the size, `extension` for anything but a file with one, `modified`
+/// when the source does not know the date.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct EntryView {
@@ -21,8 +22,8 @@ pub struct EntryView {
     pub name: String,
     /// What the entry is.
     pub kind: EntryKind,
-    /// The size, `None` for a folder.
-    pub size: Option<ByteSize>,
+    /// What is known of the size: a file's or a link's bytes, a folder's once sized.
+    pub size: SizeView,
     /// The part of a file's name after its last dot, if it has one.
     pub extension: Option<String>,
     /// The last change, if known.
@@ -158,6 +159,7 @@ mod tests {
     mod positive {
         use super::super::*;
         use crate::ids::EntryId;
+        use crate::size::ByteSize;
         use crate::text::TextKey;
 
         #[test]
@@ -181,13 +183,14 @@ mod tests {
                 id: EntryId::new(2),
                 name: "a.txt".to_owned(),
                 kind: EntryKind::File,
-                size: None,
+                size: SizeView::Bytes { bytes: ByteSize::new(7) },
                 extension: Some("txt".to_owned()),
                 modified: Some(Timestamp::from_secs(5)),
                 hidden: true,
                 selected: false,
             };
             let json = serde_json::to_value(&view).unwrap();
+            assert_eq!(json["size"], serde_json::json!({"kind":"bytes","bytes":7}));
             assert_eq!(json["extension"], "txt");
             assert_eq!(json["modified"], 5);
             assert_eq!(json["hidden"], true);
@@ -207,7 +210,7 @@ mod tests {
                         id: EntryId::new(2),
                         name: "a.txt".to_owned(),
                         kind: EntryKind::File,
-                        size: Some(ByteSize::new(10)),
+                        size: SizeView::Bytes { bytes: ByteSize::new(10) },
                         extension: Some("txt".to_owned()),
                         modified: Some(Timestamp::from_secs(86_400)),
                         hidden: true,
@@ -227,7 +230,8 @@ mod tests {
             assert_eq!(json["total"], 9);
             assert_eq!(json["rows"]["first"], 4);
             assert_eq!(json["rows"]["entries"][0]["kind"], "file");
-            assert_eq!(json["rows"]["entries"][0]["size"], 10);
+            assert_eq!(json["rows"]["entries"][0]["size"]["bytes"], 10);
+            assert_eq!(json["rows"]["entries"][0]["size"]["kind"], "bytes");
             assert_eq!(json["cursor"]["entry"], 2);
             assert_eq!(json["cursor"]["index"], 4);
             assert_eq!(json["selected"], 1);

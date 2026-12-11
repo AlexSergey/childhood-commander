@@ -11,6 +11,7 @@ import {
   copyQuestion,
   copyRefusedQuestion,
   formQuestion,
+  maskQuestion,
   permanentQuestion,
   programQuestion,
   protectedQuestion,
@@ -50,7 +51,16 @@ const selectedName = (): QuestionView => {
     ...view,
     fields: view.fields.map((field) =>
       field.id === 'name'
-        ? { ...field, kind: { kind: 'text', placeholder: null, selection: { end: 5, start: 0 }, value: 'notes.txt' } }
+        ? {
+            ...field,
+            kind: {
+              kind: 'text',
+              placeholder: null,
+              selection: { end: 5, start: 0 },
+              suggestions: [],
+              value: 'notes.txt',
+            },
+          }
         : field,
     ),
   };
@@ -358,6 +368,12 @@ describe('Question (modern)', () => {
       expect(actions.setValue).toHaveBeenCalledExactlyOnceWith('kind', 'file');
     });
 
+    it('draws no list without suggestions', () => {
+      show(maskQuestion('add', '*.txt'));
+
+      expect(screen.queryByRole('list', { name: 'Recent' })).toBeNull();
+    });
+
     it('Enter on a focused choice segment is left to the segment, not the default answer', () => {
       const { actions } = show(formQuestion());
       const file = screen.getByRole('radio', { name: 'File' });
@@ -367,6 +383,55 @@ describe('Question (modern)', () => {
       expect(fireEvent.keyDown(file, { key: 'Enter' })).toBe(true);
 
       expect(actions.answer).not.toHaveBeenCalled();
+    });
+
+    it('draws the suggestions under the field', () => {
+      show(maskQuestion('add', '*.txt', 1, ['*.md', '*.jpg']));
+      const list = screen.getByRole('list', { name: 'Recent' });
+
+      expect(
+        within(list)
+          .getAllByRole('button')
+          .map((button) => button.textContent),
+      ).toEqual(['*.md', '*.jpg']);
+    });
+
+    it('ArrowDown from the field focuses the first suggestion', () => {
+      show(maskQuestion('add', '*.txt', 1, ['*.md', '*.jpg']));
+      const mask = screen.getByRole('textbox', { name: 'Mask' });
+
+      mask.focus();
+      // fireEvent returns false when the key was prevented.
+      expect(fireEvent.keyDown(mask, { key: 'ArrowDown' })).toBe(false);
+
+      expect(screen.getByRole('button', { name: '*.md' })).toHaveFocus();
+      fireEvent.keyDown(screen.getByRole('button', { name: '*.md' }), { key: 'ArrowDown' });
+      expect(screen.getByRole('button', { name: '*.jpg' })).toHaveFocus();
+      fireEvent.keyDown(screen.getByRole('button', { name: '*.jpg' }), { key: 'ArrowUp' });
+      fireEvent.keyDown(screen.getByRole('button', { name: '*.md' }), { key: 'ArrowUp' });
+      expect(mask).toHaveFocus();
+    });
+
+    it('Enter on a suggestion puts it in the field and returns the focus', () => {
+      const { actions } = show(maskQuestion('add', '*.txt', 1, ['*.md', '*.jpg']));
+      const suggestion = screen.getByRole('button', { name: '*.jpg' });
+
+      suggestion.focus();
+      // The button's own Enter is left to it: not prevented, no answer.
+      expect(fireEvent.keyDown(suggestion, { key: 'Enter' })).toBe(true);
+      expect(actions.answer).not.toHaveBeenCalled();
+      fireEvent.click(suggestion);
+
+      expect(actions.setValue).toHaveBeenCalledExactlyOnceWith('mask', '*.jpg');
+      expect(screen.getByRole('textbox', { name: 'Mask' })).toHaveFocus();
+    });
+
+    it('a click on a suggestion puts it in the field', () => {
+      const { actions } = show(maskQuestion('add', '*.txt', 1, ['*.md']));
+
+      fireEvent.click(screen.getByRole('button', { name: '*.md' }));
+
+      expect(actions.setValue).toHaveBeenCalledExactlyOnceWith('mask', '*.md');
     });
 
     it('a check box is a switch and toggles', () => {

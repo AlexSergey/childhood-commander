@@ -218,6 +218,19 @@
       }
     },
     {
+      "id": "file-operations.move-to-new-folder",
+      "applies": "selection",
+      "keys": [],
+      "name": {
+        "key": "file-operations.action.move-to-new-folder.name",
+        "args": {}
+      },
+      "description": {
+        "key": "file-operations.action.move-to-new-folder.description",
+        "args": {}
+      }
+    },
+    {
       "id": "demo.peek",
       "applies": "entry",
       "keys": [],
@@ -386,6 +399,18 @@
     },
     {
       "chord": {
+        "key": "=",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "add"
+      }
+    },
+    {
+      "chord": {
         "key": "+",
         "modifiers": []
       },
@@ -409,6 +434,18 @@
     {
       "chord": {
         "key": "-",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "remove"
+      }
+    },
+    {
+      "chord": {
+        "key": "-",
         "modifiers": []
       },
       "command": {
@@ -426,6 +463,148 @@
       "command": {
         "kind": "select-by-mask",
         "mode": "remove"
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowUp",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "sweep",
+          "to": {
+            "kind": "previous"
+          }
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowDown",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "sweep",
+          "to": {
+            "kind": "next"
+          }
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "a",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "all"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "a",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "none"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "i",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "invert"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "*",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "invert"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "=",
+        "modifiers": [
+          "control",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "same-extension"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "r",
+        "modifiers": [
+          "control",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "restore"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "Enter",
+        "modifiers": [
+          "option",
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "size-folders",
+        "which": "all"
+      }
+    },
+    {
+      "chord": {
+        "key": "Escape",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "cancel-sizing"
       }
     },
     {
@@ -718,7 +897,9 @@
       {
         "name": "..",
         "kind": "parent",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": null,
         "hidden": false,
         "extension": null
@@ -726,7 +907,9 @@
       {
         "name": ".Trash",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": true,
         "extension": null
@@ -734,7 +917,9 @@
       {
         "name": "inner",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -742,7 +927,9 @@
       {
         "name": "locked",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -750,7 +937,9 @@
       {
         "name": "projects",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -758,7 +947,9 @@
       {
         "name": "sorted-a",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -766,7 +957,9 @@
       {
         "name": "sorted-b",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -774,7 +967,10 @@
       {
         "name": "a-sorted.txt",
         "kind": "file",
-        "size": 1,
+        "size": {
+          "kind": "bytes",
+          "bytes": 1
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": "txt"
@@ -782,7 +978,10 @@
       {
         "name": "big.bin",
         "kind": "file",
-        "size": 2147483648,
+        "size": {
+          "kind": "bytes",
+          "bytes": 2147483648
+        },
         "modified": 1699740800,
         "hidden": false,
         "extension": "bin"
@@ -790,7 +989,10 @@
       {
         "name": "c-sorted.txt",
         "kind": "file",
-        "size": 1,
+        "size": {
+          "kind": "bytes",
+          "bytes": 1
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": "txt"
@@ -798,7 +1000,10 @@
       {
         "name": "old.txt",
         "kind": "file",
-        "size": 3,
+        "size": {
+          "kind": "bytes",
+          "bytes": 3
+        },
         "modified": 1665440000,
         "hidden": false,
         "extension": "txt"
@@ -838,7 +1043,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -846,7 +1053,10 @@
           {
             "name": "inside.txt",
             "kind": "file",
-            "size": 6,
+            "size": {
+              "kind": "bytes",
+              "bytes": 6
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -888,7 +1098,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -896,7 +1108,10 @@
           {
             "name": "plan.txt",
             "kind": "file",
-            "size": 4,
+            "size": {
+              "kind": "bytes",
+              "bytes": 4
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"

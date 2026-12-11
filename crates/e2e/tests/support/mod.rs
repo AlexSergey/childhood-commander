@@ -10,9 +10,10 @@ use commander_core::{Event, FunctionKeys, ListingState, PanelId, Snapshot};
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_module_demo::DemoModule;
 use commander_store::{DataFolder, FileSettingsStore};
-use commander_system::LocalFolderSource;
+use commander_system::{LocalContent, LocalFolderSource};
 use commander_testing::{
-    FakeClock, FakePrograms, FakeZones, FixedKeyboard, MemorySelectionList, RecordingOperations, startup_disk,
+    FakeClock, FakePrograms, FakeZones, FixedKeyboard, MemoryRecent, MemorySelectionList, RecordingOperations,
+    startup_disk,
 };
 
 /// How long a wait for an event may take before the test fails: a guard, never a timing assumption.
@@ -21,7 +22,12 @@ pub(crate) const GUARD: Duration = Duration::from_secs(10);
 /// An engine with the demo module, a startup disk read from `home` by the real local source, and the real settings
 /// file in `data`; both panels start in `home`.
 pub(crate) fn engine(home: &Path, data: &Path) -> Engine {
-    let zones = FakeZones::new().with(startup_disk(home, "Disk"), Arc::new(LocalFolderSource));
+    engine_below(home, home, data)
+}
+
+/// As `engine`, with the startup disk's root at `root`: `home` below it shows the `..` row.
+pub(crate) fn engine_below(root: &Path, home: &Path, data: &Path) -> Engine {
+    let zones = FakeZones::new().with(startup_disk(root, "Disk"), Arc::new(LocalFolderSource));
     let ports = Ports {
         zones: Arc::new(zones),
         clock: Arc::new(FakeClock::at(0)),
@@ -30,6 +36,8 @@ pub(crate) fn engine(home: &Path, data: &Path) -> Engine {
         programs: Arc::new(FakePrograms::new()),
         selection_list: Arc::new(MemorySelectionList::new()),
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
+        recent: Arc::new(MemoryRecent::new()),
+        content: Arc::new(LocalContent),
     };
     let mut registry = Registry::new().expect("a registry");
     registry.register(Box::new(DemoModule::new().expect("the demo module"))).expect("the demo module registers");

@@ -16,7 +16,7 @@ use commander_core::{
 
 use crate::buttons::buttons_in;
 use crate::engine::Inner;
-use crate::listing::{Arrival, prepare_listing, spawn_listing};
+use crate::listing::{Arrival, Keep, prepare_listing, spawn_listing};
 use crate::questions::{Asker, EngineQuestions};
 use crate::registry::Registry;
 use crate::settings::{self, SettingsState};
@@ -370,7 +370,9 @@ fn finish(inner: &Arc<Inner>, run: &Run, ended: Ended) {
     for panel in [PanelId::Left, PanelId::Right] {
         let shown = state.panels.get(panel).location().clone();
         // A panel whose zone is gone was moved home already: there is nothing to list again.
-        if let Ok((key, cancel)) = prepare_listing(state, panel, &shown, Arrival::Refreshed { keep_selection: true }) {
+        if let Ok((key, cancel)) =
+            prepare_listing(state, panel, &shown, Arrival::Refreshed { keep: Keep::AllBut(Vec::new()) })
+        {
             listings.push((panel, shown.path, key, cancel));
         }
     }

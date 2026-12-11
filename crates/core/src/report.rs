@@ -4,7 +4,7 @@ use crate::operation::{LineKind, Operation, OperationKind, OperationOutcome};
 use crate::text::{Text, TextArg, TextKey};
 
 /// Every kind of operation, in the catalog's order.
-const KINDS: [OperationKind; 8] = [
+const KINDS: [OperationKind; 10] = [
     OperationKind::MakeFolder,
     OperationKind::MakeFile,
     OperationKind::Copy,
@@ -13,6 +13,8 @@ const KINDS: [OperationKind; 8] = [
     OperationKind::CopyAs,
     OperationKind::Trash,
     OperationKind::DeletePermanently,
+    OperationKind::WriteText,
+    OperationKind::MoveToNewFolder,
 ];
 
 /// Every way an operation ends, as its summary's key names it.
@@ -29,6 +31,8 @@ fn segment(kind: OperationKind) -> &'static str {
         OperationKind::CopyAs => "copy-as",
         OperationKind::Trash => "trash",
         OperationKind::DeletePermanently => "delete-permanently",
+        OperationKind::WriteText => "write-text",
+        OperationKind::MoveToNewFolder => "move-to-new-folder",
     }
 }
 
@@ -80,11 +84,14 @@ pub fn summary(kind: OperationKind, outcome: &OperationOutcome) -> Text {
     }
 }
 
-/// `core.operation.title.<kind>`, `count` the number of items (1 for a new folder or file), plural.
+/// `core.operation.title.<kind>`, `count` the number of items (1 for a new folder or file, or a written text), plural.
 pub fn operation_title(operation: &Operation) -> Text {
     let count = match operation {
-        Operation::MakeFolder { .. } | Operation::MakeFile { .. } => 1,
-        Operation::Copy { items, .. } | Operation::Move { items, .. } | Operation::Delete { items, .. } => items.len(),
+        Operation::MakeFolder { .. } | Operation::MakeFile { .. } | Operation::WriteText { .. } => 1,
+        Operation::Copy { items, .. }
+        | Operation::Move { items, .. }
+        | Operation::Delete { items, .. }
+        | Operation::MoveToNewFolder { items, .. } => items.len(),
     };
     Text::new(TextKey::derived(title_key(operation.kind())))
         .with("count", TextArg::Count(u64::try_from(count).unwrap_or(u64::MAX)))
@@ -164,6 +171,8 @@ mod tests {
                     "core.outcome.copy-as.done",
                     "core.outcome.trash.done",
                     "core.outcome.delete-permanently.done",
+                    "core.outcome.write-text.done",
+                    "core.outcome.move-to-new-folder.done",
                 ]
             );
             assert_eq!(summary(OperationKind::Trash, &outcome), counted("core.outcome.trash.done", 2, 0));
@@ -201,6 +210,27 @@ mod tests {
             assert_eq!(operation_title(&make), expected);
             let delete = Operation::Delete { items: vec![at("/h/a")], mode: DeleteMode::Permanent };
             assert_eq!(operation_title(&delete).key().as_str(), "core.operation.title.delete-permanently");
+            let move_to_new = Operation::MoveToNewFolder {
+                items: vec![at("/h/a"), at("/h/b")],
+                parent: at("/h"),
+                name: "New folder".to_owned(),
+            };
+            let expected = Text::new(TextKey::new("core.operation.title.move-to-new-folder").unwrap())
+                .with("count", TextArg::Count(2));
+            assert_eq!(operation_title(&move_to_new), expected);
+        }
+
+        #[test]
+        fn write_text_has_a_title_and_its_summaries() {
+            let write = Operation::WriteText { parent: at("/h"), name: "selection.txt".to_owned(), lines: Vec::new() };
+            let expected =
+                Text::new(TextKey::new("core.operation.title.write-text").unwrap()).with("count", TextArg::Count(1));
+            assert_eq!(operation_title(&write), expected);
+            let done = OperationOutcome::Done { report: report(1, Vec::new()) };
+            assert_eq!(summary(OperationKind::WriteText, &done), counted("core.outcome.write-text.done", 1, 0));
+            let refused = OperationOutcome::Refused { reason: core_text(texts::ERROR_NOT_LISTED) };
+            let expected = Text::new(TextKey::new("core.outcome.write-text.refused").unwrap());
+            assert_eq!(summary(OperationKind::WriteText, &refused), expected);
         }
 
         #[test]

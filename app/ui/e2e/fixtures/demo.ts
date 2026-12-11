@@ -44,7 +44,7 @@ const entry = (
   modified: null,
   name,
   selected: false,
-  size,
+  size: size === null ? { kind: 'unknown' } : { bytes: size, kind: 'bytes' },
 });
 
 /** The row `..` the core adds above the entries of a folder below its zone's root. */
@@ -96,6 +96,7 @@ export const demoSnapshot = (cursor: number = PHOTOS.id): Snapshot => ({
     },
   ],
   active: 'left',
+  breakdown: null,
   buttons: { buttons: [], setting: 'commands.button-bar', shown: false },
   functionKeys: 'standard',
   keymap: KEYMAP,

@@ -357,17 +357,17 @@ mod tests {
             assert_eq!(resolved.problem("later.flag"), None);
             assert_eq!(resolved.to_stored().values.get("later.flag"), Some(&SettingValue::Toggle(true)));
         }
-
-        #[test]
-        fn a_section_of_hidden_settings_only_is_not_listed() {
-            let schema = SettingsSchema::new(&[]).unwrap();
-            let ids: Vec<String> = schema.sections().into_iter().map(|section| section.id).collect();
-            assert!(!ids.iter().any(|id| id == "panels"));
-        }
     }
 
     mod positive {
         use super::*;
+
+        #[test]
+        fn the_panels_section_is_listed_for_its_shown_settings() {
+            let schema = SettingsSchema::new(&[]).unwrap();
+            let ids: Vec<String> = schema.sections().into_iter().map(|section| section.id).collect();
+            assert_eq!(ids, ["general", "panels", "confirmations"]);
+        }
 
         #[test]
         fn a_stored_list_for_a_structured_setting_is_taken() {
@@ -482,6 +482,8 @@ mod tests {
                     THEME_SETTING,
                     LOCALE_SETTING,
                     DIVIDER_SETTING,
+                    "core.panels.space-advances",
+                    "core.panels.space-sizes-folder",
                     "core.confirm.trash",
                     "core.confirm.copy",
                     "core.confirm.move",
@@ -489,9 +491,9 @@ mod tests {
                     "demo.flag"
                 ]
             );
-            assert_eq!(views[7].value, SettingValue::Toggle(true));
-            assert_eq!(views[7].label.key().as_str(), "demo.flag.label");
-            assert_eq!(views[7].problem.as_ref().map(|problem| problem.code.as_str()), Some("wrong-type"));
+            assert_eq!(views[9].value, SettingValue::Toggle(true));
+            assert_eq!(views[9].label.key().as_str(), "demo.flag.label");
+            assert_eq!(views[9].problem.as_ref().map(|problem| problem.code.as_str()), Some("wrong-type"));
             assert_eq!(views[0].problem, None);
         }
 
@@ -511,7 +513,7 @@ mod tests {
             let module = [toggle("demo.flag", true)];
             let schema = SettingsSchema::new(&[&module]).unwrap();
             let views = schema.resolve(&StoredSettings::default()).views(&schema);
-            assert!(views[2].options.is_empty() && views[7].options.is_empty());
+            assert!(views[2].options.is_empty() && views[9].options.is_empty());
             assert_eq!(views[2].key, DIVIDER_SETTING);
         }
 
@@ -523,12 +525,13 @@ mod tests {
             let schema = SettingsSchema::new(&[&alpha, &beta, &gamma]).unwrap();
             let sections = schema.sections();
             let ids: Vec<&str> = sections.iter().map(|section| section.id.as_str()).collect();
-            assert_eq!(ids, ["general", "confirmations", "module.alpha", "module.beta"]);
+            assert_eq!(ids, ["general", "panels", "confirmations", "module.alpha", "module.beta"]);
             assert_eq!(sections[0].kind, SettingSectionKind::Core);
             assert_eq!(sections[1].kind, SettingSectionKind::Core);
-            assert_eq!(sections[2].kind, SettingSectionKind::Module);
-            assert_eq!(sections[2].title.key().as_str(), "alpha.module.name");
-            assert_eq!(sections[2].description.key().as_str(), "alpha.module.description");
+            assert_eq!(sections[2].kind, SettingSectionKind::Core);
+            assert_eq!(sections[3].kind, SettingSectionKind::Module);
+            assert_eq!(sections[3].title.key().as_str(), "alpha.module.name");
+            assert_eq!(sections[3].description.key().as_str(), "alpha.module.description");
         }
 
         #[test]
@@ -549,7 +552,7 @@ mod tests {
             let module = [toggle("demo.flag", true)];
             let schema = SettingsSchema::new(&[&module]).unwrap();
             let views = schema.resolve(&stored(&[("demo.flag", text("yes"))])).views(&schema);
-            let problem = views[7].problem.as_ref().unwrap();
+            let problem = views[9].problem.as_ref().unwrap();
             assert_eq!(problem.code, "wrong-type");
             assert_eq!(problem.text.key().as_str(), "core.setting.problem.wrong-type");
         }

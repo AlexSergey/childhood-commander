@@ -24,7 +24,7 @@ test.describe('negative cases', () => {
     const names = await commandNames(page);
     expect(names).not.toContain('move_cursor');
     expect(names).not.toContain('open_entry');
-    expect(names).not.toContain('toggle_select');
+    expect(names).not.toContain('select');
   });
 });
 

@@ -223,6 +223,22 @@ describe('Screen', () => {
       expect(search).toHaveValue('');
       expect(screen.getByRole('region', { name: 'Settings' })).toBeInTheDocument();
     });
+    it('no key reaches the keymap while a breakdown is open', () => {
+      mockCore({ activatePanel: () => null });
+      const store = started();
+      show(store, null, modernKit);
+      act(() => {
+        store.dispatch({
+          ...events.keymapChanged,
+          keymap: [{ chord: { key: 'Tab', modifiers: [] }, command: { kind: 'switch-panel' } }],
+        });
+        store.dispatch(events.breakdownChanged);
+      });
+
+      fireEvent.keyDown(document.body, { key: 'Tab' });
+
+      expect(calls().map((call) => call.command)).not.toContain('activate_panel');
+    });
   });
 
   describe('positive cases', () => {

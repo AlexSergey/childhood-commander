@@ -1,6 +1,8 @@
 //! The guard: every path of an operation goes through the reach before the executor sees it.
 
 use std::fmt;
+use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -90,17 +92,31 @@ impl fmt::Debug for GuardedOperations {
 
 /// Puts each path of `act` through `check`, `from` as an existing item, then `to` as a path to be made; a copy, a
 /// move, a rename or a copy under a new name with no `to` (an item with no name of its own) is not plain. The first
-/// refusal is returned.
+/// refusal is returned. A move into a new folder's item lands in the folder the run is still to make: that folder
+/// (`to`'s parent) is checked as a path to be made, and `to` itself only once something is at the folder's name, so a
+/// link there is refused.
 fn each_path(act: &WouldBe, mut check: impl FnMut(&Path, Role) -> Result<(), ReachError>) -> Result<(), ReachError> {
     if let Some(from) = &act.from {
         check(from, Role::Existing)?;
     }
     match (&act.to, &act.from) {
+        (Some(to), Some(_)) if act.act == OperationKind::MoveToNewFolder => {
+            let folder = to.parent().ok_or_else(|| ReachError::NotPlain { path: to.clone() })?;
+            check(folder, Role::New)?;
+            match fs::symlink_metadata(folder) {
+                Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+                _ => check(to, Role::New),
+            }
+        }
         (Some(to), _) => check(to, Role::New),
         (None, Some(from))
             if matches!(
                 act.act,
-                OperationKind::Copy | OperationKind::Move | OperationKind::Rename | OperationKind::CopyAs
+                OperationKind::Copy
+                    | OperationKind::Move
+                    | OperationKind::Rename
+                    | OperationKind::CopyAs
+                    | OperationKind::MoveToNewFolder
             ) =>
         {
             Err(ReachError::NotPlain { path: from.clone() })

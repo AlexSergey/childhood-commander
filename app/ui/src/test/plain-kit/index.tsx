@@ -2,6 +2,7 @@ import { Fragment, type ReactElement, useEffect, useId, useRef } from 'react';
 
 import type { ThemeKit } from '../../kit';
 import type {
+  BreakdownModel,
   FieldModel,
   ItemModel,
   PaletteModel,
@@ -30,6 +31,7 @@ export const plainKit = {
       </div>
     );
   },
+  Breakdown: ({ model }): ReactElement => <PlainBreakdown model={model} />,
   ButtonBar: ({ model }): ReactElement => {
     return (
       <div aria-label={model.label} role="toolbar">
@@ -432,30 +434,34 @@ export const plainKit = {
             </button>
           ))}
         </p>
-        <ul aria-label={t('ui.kit.entries')} role="listbox">
-          {Array.from({ length: panel.total }, (_, index) => {
-            const entry = panel.rowAt(index);
+        {panel.breakdown === null ? (
+          <ul aria-label={t('ui.kit.entries')} role="listbox">
+            {Array.from({ length: panel.total }, (_, index) => {
+              const entry = panel.rowAt(index);
 
-            return entry === null ? null : (
-              <plainKit.EntryRow
-                entry={entry}
-                key={entry.id}
-                onMenu={(point) => {
-                  panel.contextMenu(entry.id, point);
-                }}
-                onOpen={() => {
-                  panel.open(entry.id);
-                }}
-                onPoint={() => {
-                  panel.moveCursorTo(entry.id);
-                }}
-                panelActive={panel.active}
-                position={index + 1}
-                setSize={panel.total}
-              />
-            );
-          })}
-        </ul>
+              return entry === null ? null : (
+                <plainKit.EntryRow
+                  entry={entry}
+                  key={entry.id}
+                  onMenu={(point) => {
+                    panel.contextMenu(entry.id, point);
+                  }}
+                  onOpen={() => {
+                    panel.open(entry.id);
+                  }}
+                  onPoint={() => {
+                    panel.moveCursorTo(entry.id);
+                  }}
+                  panelActive={panel.active}
+                  position={index + 1}
+                  setSize={panel.total}
+                />
+              );
+            })}
+          </ul>
+        ) : (
+          <plainKit.Breakdown model={panel.breakdown} />
+        )}
         <plainKit.StatusBar text={panel.status} />
       </section>
     );
@@ -622,7 +628,52 @@ function PlainBody({ body }: { readonly body: QuestionBodyModel }): null | React
   }
 }
 
+function PlainBreakdown({ model }: { readonly model: BreakdownModel }): ReactElement {
+  const { t } = useI18n();
+  const listRef = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    listRef.current?.focus();
+  }, [model.focusKey]);
+
+  return (
+    <section aria-label={t('ui.kit.breakdown')}>
+      <h2>{model.title}</h2>
+      <p>{model.total}</p>
+      {model.back === null ? null : (
+        <button onClick={model.back} type="button">
+          {t('ui.breakdown.back')}
+        </button>
+      )}
+      <button onClick={model.close} type="button">
+        {t('ui.breakdown.close')}
+      </button>
+      {model.note === null ? null : <p>{model.note}</p>}
+      <ul aria-label={model.title} ref={listRef} role="listbox" tabIndex={0}>
+        {model.lines.map((line) => (
+          // eslint-disable-next-line jsx-a11y-x/click-events-have-key-events -- the model has the keys
+          <li
+            aria-selected={line.highlighted}
+            key={line.line}
+            onClick={line.press}
+            onDoubleClick={line.open ?? undefined}
+            role="option"
+          >
+            {line.name} <span>{line.size}</span> <span>{line.share}</span>
+          </li>
+        ))}
+      </ul>
+      {model.others === null ? null : (
+        <p>
+          {model.others.name} <span>{model.others.size}</span> <span>{model.others.share}</span>
+        </p>
+      )}
+    </section>
+  );
+}
+
 function PlainField({ disabled, field }: { readonly disabled: boolean; readonly field: FieldModel }): ReactElement {
+  const { t } = useI18n();
   const problem = field.problem === null ? null : <p>{field.problem}</p>;
 
   switch (field.kind) {
@@ -661,19 +712,38 @@ function PlainField({ disabled, field }: { readonly disabled: boolean; readonly 
       const { change } = field;
 
       return (
-        <label>
-          {field.label}
-          <input
-            aria-invalid={field.problem === null ? undefined : true}
-            disabled={disabled}
-            onChange={(event) => {
-              change(event.target.value);
-            }}
-            type={field.kind === 'secret' ? 'password' : 'text'}
-            value={field.value}
-          />
-          {problem}
-        </label>
+        <>
+          <label>
+            {field.label}
+            <input
+              aria-invalid={field.problem === null ? undefined : true}
+              disabled={disabled}
+              onChange={(event) => {
+                change(event.target.value);
+              }}
+              type={field.kind === 'secret' ? 'password' : 'text'}
+              value={field.value}
+            />
+            {problem}
+          </label>
+          {field.kind === 'text' && field.suggestions.length > 0 ? (
+            <ul aria-label={t('ui.question.suggestions')}>
+              {field.suggestions.map((text) => (
+                <li key={text}>
+                  <button
+                    disabled={disabled}
+                    onClick={() => {
+                      change(text);
+                    }}
+                    type="button"
+                  >
+                    {text}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </>
       );
     }
   }

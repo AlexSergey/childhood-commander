@@ -154,7 +154,7 @@ export const mockCore = async (page: Page, answers: Answers): Promise<void> => {
                   modified: 1_700_000_000,
                   name: `file-${String(row).padStart(6, '0')}.txt`,
                   selected: false,
-                  size: row * 1024,
+                  size: { bytes: row * 1024, kind: 'bytes' },
                 };
               });
 

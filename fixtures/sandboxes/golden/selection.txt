@@ -1,0 +1,222 @@
+feature selection
+case 1 negative: the parent row is never selected by Space, ⌘A or *
+  step 1 open left n1
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. p7] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n1 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 cursor left ..
+    panel-changed panel=Left folder=/home/n1 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 key left Space
+    panel-changed panel=Left folder=/home/n1 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 key left ⌘A
+    panel-changed panel=Left folder=/home/n1 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=1 listing=Ready status=core.panel.summary.sized(count=1, selected=1, size=1B)
+  step 5 key left *
+    panel-changed panel=Left folder=/home/n1 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  after home/n1/a.txt text "a": ok
+case 2 negative: a link to a folder is counted as itself, never followed
+  step 1 open left n2
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. p7] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n2 total=3 rows=0..3 [.. .. elsewhere] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 cursor left box
+    panel-changed panel=Left folder=/home/n2 total=3 rows=0..3 [.. .. elsewhere] cursor=box@1 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 3 command left count-entries
+    panel-changed panel=Left folder=/home/n2 total=3 rows=0..3 [.. .. elsewhere] cursor=box@1 selected=0 listing=Ready status=core.panel.counting(size=0B)
+    panel-changed panel=Left folder=/home/n2 total=3 rows=0..3 [.. .. elsewhere] cursor=box@1 selected=0 listing=Ready status=core.panel.counted(files=0, folders=1, links=1, size=0B)
+  tree unchanged
+case 3 negative: a folder that cannot be read makes the count partial
+  step 1 open left n3
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. p7] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n3 total=2 rows=0..2 [.. .. box] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 cursor left box
+    panel-changed panel=Left folder=/home/n3 total=2 rows=0..2 [.. .. box] cursor=box@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 command left count-entries
+    panel-changed panel=Left folder=/home/n3 total=2 rows=0..2 [.. .. box] cursor=box@1 selected=0 listing=Ready status=core.panel.counting(size=0B)
+    panel-changed panel=Left folder=/home/n3 total=2 rows=0..2 [.. .. box] cursor=box@1 selected=0 listing=Ready status=core.panel.counted.partial(files=1, folders=2, links=0, size=3B, unreadable=1)
+  tree unchanged
+case 4 negative: loading a folder says only a file holds a list
+  step 1 open left n4
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. p7] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n4 total=3 rows=0..3 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 cursor left docs
+    panel-changed panel=Left folder=/home/n4 total=3 rows=0..3 [.. .. a.txt] cursor=docs@1 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 3 command left load-selection
+    panel-changed panel=Left folder=/home/n4 total=3 rows=0..3 [.. .. a.txt] cursor=docs@1 selected=0 listing=Ready status=core.panel.list.not-a-file()
+  tree unchanged
+case 5 negative: a list over 1 MiB is refused
+  step 1 open left n5
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. p7] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n5 total=3 rows=0..3 [.. .. big.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 cursor left big.txt
+    panel-changed panel=Left folder=/home/n5 total=3 rows=0..3 [.. .. big.txt] cursor=big.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 3 command left load-selection
+    panel-changed panel=Left folder=/home/n5 total=3 rows=0..3 [.. .. big.txt] cursor=big.txt@2 selected=0 listing=Ready status=core.panel.list.too-large()
+  tree unchanged
+case 6 negative: a list that is not UTF-8 is refused
+  step 1 open left n6
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. p7] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n6 total=3 rows=0..3 [.. .. list.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 cursor left list.txt
+    panel-changed panel=Left folder=/home/n6 total=3 rows=0..3 [.. .. list.txt] cursor=list.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 3 command left load-selection
+    panel-changed panel=Left folder=/home/n6 total=3 rows=0..3 [.. .. list.txt] cursor=list.txt@2 selected=0 listing=Ready status=core.panel.list.not-text()
+  tree unchanged
+case 7 negative: saving onto an existing selection.txt asks and Skip keeps it
+  step 1 open left n7
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. p7] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n7 total=3 rows=0..3 [.. .. selection.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 select left a.txt
+    panel-changed panel=Left folder=/home/n7 total=3 rows=0..3 [.. .. selection.txt] cursor=..@0 selected=1 listing=Ready status=core.panel.summary.sized(count=2, selected=1, size=1B)
+  step 3 command left save-selection
+    question-asked id=1 kind=form title=core.question.save-selection.title() fields=[file:text form:choice] answers=[confirm* cancel]
+  step 4 answer cancel
+    question-closed id=1
+  step 5 command left save-selection
+    question-asked id=2 kind=form title=core.question.save-selection.title() fields=[file:text form:choice] answers=[confirm* cancel]
+  step 6 answer confirm
+    question-closed id=2
+    operation-started id=1 kind=write-text title=core.operation.title.write-text(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/?
+    question-asked id=3 kind=conflict title=core.question.conflict.title(name=selection.txt) fields=[] answers=[replace keep-both rename-existing replace-if-size-differs skip* cancel]
+  step 7 answer skip
+    question-closed id=3
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.write-text.done(count=0, failed=0) lines=[skipped:core.report.skipped.answered(name=selection.txt)]
+    panel-changed panel=Left folder=/home/n7 total=3 rows=0..3 [.. .. selection.txt] cursor=..@0 selected=1 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n7 total=3 rows=0..3 [.. .. selection.txt] cursor=..@0 selected=1 listing=Ready status=core.panel.summary.sized(count=2, selected=1, size=1B)
+  tree unchanged
+  after home/n7/a.txt text "a": ok
+  after home/n7/selection.txt text "old": ok
+case 8 positive: Space selects a folder, moves on and sizes it
+  step 1 open left p1
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. p7] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p1 total=3 rows=0..3 [.. .. z.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 cursor left docs
+    panel-changed panel=Left folder=/home/p1 total=3 rows=0..3 [.. .. z.txt] cursor=docs@1 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 3 key left Space
+    panel-changed panel=Left folder=/home/p1 total=3 rows=0..3 [.. .. z.txt] cursor=z.txt@2 selected=1 listing=Ready status=core.panel.summary.at-least(count=2, selected=1, size=0B)
+    panel-changed panel=Left folder=/home/p1 total=3 rows=0..3 [.. .. z.txt] cursor=z.txt@2 selected=1 listing=Ready status=core.panel.summary.sized(count=2, selected=1, size=1024B)
+  tree unchanged
+case 9 positive: ⌘A selects all, ⇧⌘A none, ⇧⌘I inverts
+  step 1 open left p2
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. p7] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p2 total=4 rows=0..4 [.. .. c.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 2 key left ⌘A
+    panel-changed panel=Left folder=/home/p2 total=4 rows=0..4 [.. .. c.txt] cursor=..@0 selected=3 listing=Ready status=core.panel.summary.sized(count=3, selected=3, size=15B)
+  step 3 key left ⇧⌘A
+    panel-changed panel=Left folder=/home/p2 total=4 rows=0..4 [.. .. c.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 4 cursor left a.txt
+    panel-changed panel=Left folder=/home/p2 total=4 rows=0..4 [.. .. c.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 5 key left Space
+    panel-changed panel=Left folder=/home/p2 total=4 rows=0..4 [.. .. c.txt] cursor=b.txt@2 selected=1 listing=Ready status=core.panel.summary.sized(count=3, selected=1, size=5B)
+  step 6 key left ⇧⌘I
+    panel-changed panel=Left folder=/home/p2 total=4 rows=0..4 [.. .. c.txt] cursor=b.txt@2 selected=2 listing=Ready status=core.panel.summary.sized(count=3, selected=2, size=10B)
+  tree unchanged
+case 10 positive: the same extension selects every .jpg, the case ignored
+  step 1 open left p3
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. p7] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p3 total=5 rows=0..5 [.. .. c.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=4, selected=0)
+  step 2 cursor left a.jpg
+    panel-changed panel=Left folder=/home/p3 total=5 rows=0..5 [.. .. c.txt] cursor=a.jpg@2 selected=0 listing=Ready status=core.panel.summary(count=4, selected=0)
+  step 3 key left ⌃⌘=
+    panel-changed panel=Left folder=/home/p3 total=5 rows=0..5 [.. .. c.txt] cursor=a.jpg@2 selected=2 listing=Ready status=core.panel.summary.sized(count=4, selected=2, size=2B)
+  tree unchanged
+case 11 positive: a copy that skips one item keeps it selected and Restore brings back the rest
+  step 1 open left p4
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. p7] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left src
+    panel-changed panel=Left folder=/home/p4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p4/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 3 open right p4
+    panel-changed panel=Right folder=/home total=16 rows=0..16 [.. .. p7] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right dst
+    panel-changed panel=Right folder=/home/p4 total=3 rows=0..3 [.. .. src] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p4/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 select left a.txt, b.txt
+    panel-changed panel=Left folder=/home/p4/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=1 listing=Ready status=core.panel.summary.sized(count=2, selected=1, size=5B)
+    panel-changed panel=Left folder=/home/p4/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=2 listing=Ready status=core.panel.summary.sized(count=2, selected=2, size=6B)
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=2)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/2
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=2) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 7 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/2
+    question-asked id=2 kind=conflict title=core.question.conflict.title(name=a.txt) fields=[] answers=[replace keep-both rename-existing replace-if-older replace-if-size-differs skip* cancel]
+  step 8 answer skip
+    question-closed id=2
+    operation-progress id=1 phase=acting items=1/2
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[skipped:core.report.skipped.answered(name=a.txt)]
+    panel-changed panel=Left folder=/home/p4/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=2 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p4/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=1 listing=Ready status=core.panel.summary.sized(count=2, selected=1, size=5B)
+    panel-changed panel=Right folder=/home/p4/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p4/dst total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 9 key left ⌃⌘R
+    panel-changed panel=Left folder=/home/p4/src total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=2 listing=Ready status=core.panel.summary.sized(count=2, selected=2, size=6B)
+  tree changed
+    ~ home/p4/dst
+    + home/p4/dst/b.txt
+  after home/p4/dst/a.txt text "old a": ok
+  after home/p4/dst/b.txt text "b": ok
+  after home/p4/src/a.txt text "new a": ok
+  after home/p4/src/b.txt text "b": ok
+case 12 positive: of ten common files the eleventh, only in the right panel, is selected
+  step 1 open left p5
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. p7] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p5 total=3 rows=0..3 [.. .. right] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open left left
+    panel-changed panel=Left folder=/home/p5 total=3 rows=0..3 [.. .. right] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p5/left total=11 rows=0..11 [.. .. f10.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=10, selected=0)
+  step 3 open right p5
+    panel-changed panel=Right folder=/home total=16 rows=0..16 [.. .. p7] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p5 total=3 rows=0..3 [.. .. right] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 open right right
+    panel-changed panel=Right folder=/home/p5 total=3 rows=0..3 [.. .. right] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p5/right total=12 rows=0..12 [.. .. f11.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=11, selected=0)
+  step 5 command left compare-panels
+    question-asked id=1 kind=form title=core.question.compare.title() fields=[differ:choice folders:check ignore-case:check] answers=[confirm* cancel]
+  step 6 answer confirm
+    question-closed id=1
+    panel-changed panel=Left folder=/home/p5/left total=11 rows=0..11 [.. .. f10.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.compared.none()
+    panel-changed panel=Right folder=/home/p5/right total=12 rows=0..12 [.. .. f11.txt] cursor=..@0 selected=1 listing=Ready status=core.panel.compared(count=1)
+  tree unchanged
+case 13 positive: a saved selection loads back to the same entries
+  step 1 open left p6
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. p7] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p6 total=4 rows=0..4 [.. .. c.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 2 select left a.txt, c.txt
+    panel-changed panel=Left folder=/home/p6 total=4 rows=0..4 [.. .. c.txt] cursor=..@0 selected=1 listing=Ready status=core.panel.summary.sized(count=3, selected=1, size=5B)
+    panel-changed panel=Left folder=/home/p6 total=4 rows=0..4 [.. .. c.txt] cursor=..@0 selected=2 listing=Ready status=core.panel.summary.sized(count=3, selected=2, size=10B)
+  step 3 command left save-selection
+    question-asked id=1 kind=form title=core.question.save-selection.title() fields=[file:text form:choice] answers=[confirm* cancel]
+  step 4 answer confirm
+    question-closed id=1
+    operation-started id=1 kind=write-text title=core.operation.title.write-text(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=acting items=0/?
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.write-text.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p6 total=4 rows=0..4 [.. .. c.txt] cursor=..@0 selected=2 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p6 total=5 rows=0..5 [.. .. selection.txt] cursor=selection.txt@4 selected=2 listing=Ready status=core.panel.summary.sized(count=4, selected=2, size=10B)
+  step 5 key left ⇧⌘A
+    panel-changed panel=Left folder=/home/p6 total=5 rows=0..5 [.. .. selection.txt] cursor=selection.txt@4 selected=0 listing=Ready status=core.panel.summary(count=4, selected=0)
+  step 6 command left load-selection
+    panel-changed panel=Left folder=/home/p6 total=5 rows=0..5 [.. .. selection.txt] cursor=selection.txt@4 selected=2 listing=Ready status=core.panel.list.loaded-all(selected=2)
+  tree changed
+    ~ home/p6
+    + home/p6/selection.txt
+  after home/p6/selection.txt text "a.txt\nc.txt\n": ok
+case 14 positive: the status line says the selected size, at least while a folder is not sized
+  step 1 open left p7
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. p7] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p7 total=4 rows=0..4 [.. .. b.bin] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 2 select left a.bin, b.bin
+    panel-changed panel=Left folder=/home/p7 total=4 rows=0..4 [.. .. b.bin] cursor=..@0 selected=1 listing=Ready status=core.panel.summary.sized(count=3, selected=1, size=1000B)
+    panel-changed panel=Left folder=/home/p7 total=4 rows=0..4 [.. .. b.bin] cursor=..@0 selected=2 listing=Ready status=core.panel.summary.sized(count=3, selected=2, size=1024B)
+  step 3 select left docs
+    panel-changed panel=Left folder=/home/p7 total=4 rows=0..4 [.. .. b.bin] cursor=..@0 selected=3 listing=Ready status=core.panel.summary.at-least(count=3, selected=3, size=1024B)
+  step 4 command left size-selected-folders
+    panel-changed panel=Left folder=/home/p7 total=4 rows=0..4 [.. .. b.bin] cursor=..@0 selected=3 listing=Ready status=core.panel.summary.at-least(count=3, selected=3, size=1024B)
+    panel-changed panel=Left folder=/home/p7 total=4 rows=0..4 [.. .. b.bin] cursor=..@0 selected=3 listing=Ready status=core.panel.summary.sized(count=3, selected=3, size=1124B)
+  tree unchanged

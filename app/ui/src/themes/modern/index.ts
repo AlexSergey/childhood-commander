@@ -5,6 +5,7 @@ import './tokens/semantic.css';
 import './tokens/motion.css';
 import './base/typography.css';
 import { ActionBar } from './action-bar';
+import { Breakdown } from './breakdown';
 import { ButtonBar } from './button-bar';
 import { CommandsEditor } from './commands-editor';
 import { Dialog } from './dialog';
@@ -18,6 +19,7 @@ import './settings-screen.css';
 import './key-editor.css';
 import './operation.css';
 import './button-bar.css';
+import './breakdown.css';
 import { ModuleView } from './module-view';
 import { Outcome } from './outcome';
 import { OutcomeDialog } from './outcome-dialog';
@@ -32,6 +34,7 @@ import { ZoneTabs } from './zone-tabs';
 /** The first kit: a dark, plain list layout. */
 export const modernKit = {
   ActionBar,
+  Breakdown,
   ButtonBar,
   CommandsEditor,
   Dialog,

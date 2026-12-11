@@ -73,7 +73,7 @@ pub struct DirSpec {
     pub age: Option<String>,
 }
 
-/// A file to write; with neither text nor size, an empty file.
+/// A file to write; with none of text, size and hex, an empty file.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct FileSpec {
@@ -83,6 +83,9 @@ pub struct FileSpec {
     pub text: Option<String>,
     /// The logical size in bytes, written as a sparse file.
     pub size: Option<u64>,
+    /// The content as hexadecimal byte pairs, spaces allowed between pairs (`ff fe 61 0a`): bytes that need not be
+    /// UTF-8.
+    pub hex: Option<String>,
     /// The permission bits, up to `0o777`.
     pub mode: Option<u32>,
     /// How long before the sandbox's "now" it was changed: `<n><s|m|h|d>`.
@@ -249,6 +252,13 @@ pub enum Step {
         /// The command's name.
         name: String,
     },
+    /// Choose a core command from the menu on `panel` (made active first): the runner calls what the menu would.
+    Command {
+        /// The panel.
+        panel: Side,
+        /// A core command's id, as `bind` names one (`compare-panels`); checked when the file is read.
+        command: String,
+    },
     /// Answer the shown question.
     Answer {
         /// An `AnswerKey`'s kebab name: `confirm`, `cancel`, `replace`, ...; checked when the file is read.
@@ -405,9 +415,17 @@ pub enum CaseFileError {
         /// The file or link above it.
         file: String,
     },
-    /// A file with both a text and a size.
-    #[error("`{case}`: `{path}` has both a text and a size")]
-    TextAndSize {
+    /// A file with more than one of `text`, `size` and `hex`.
+    #[error("`{case}`: `{path}` has more than one of text, size and hex")]
+    TwoContents {
+        /// The case's name.
+        case: String,
+        /// The path.
+        path: String,
+    },
+    /// A `hex` that is not pairs of hexadecimal digits.
+    #[error("`{case}`: the hex of `{path}` is not pairs of hexadecimal digits")]
+    BadHex {
         /// The case's name.
         case: String,
         /// The path.
@@ -463,6 +481,14 @@ pub enum CaseFileError {
         /// The output.
         output: String,
     },
+    /// A `command` step that names no core command.
+    #[error("case `{case}`: `{command}` is not a core command")]
+    BadCommand {
+        /// The case's name.
+        case: String,
+        /// The command.
+        command: String,
+    },
     /// An expectation that does not say exactly one thing.
     #[error("`{case}`: the expectation of `{path}` must say one thing")]
     ExpectationShape {
@@ -479,6 +505,21 @@ pub enum CaseFileError {
         /// The expectation's path.
         path: String,
     },
+}
+
+/// The bytes of a `hex` content; `None` when it is not pairs of hexadecimal digits (spaces between pairs ignored).
+pub(crate) fn hex_bytes(hex: &str) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    for group in hex.split(' ').filter(|group| !group.is_empty()) {
+        if group.len() % 2 != 0 || !group.bytes().all(|digit| digit.is_ascii_hexdigit()) {
+            return None;
+        }
+        for pair in group.as_bytes().chunks(2) {
+            let pair = std::str::from_utf8(pair).ok()?;
+            bytes.push(u8::from_str_radix(pair, 16).ok()?);
+        }
+    }
+    Some(bytes)
 }
 
 impl CaseFile {
@@ -547,6 +588,28 @@ mod tests {
             let body = "[[case.step]]\ndo = \"save-command\"\nname = \"a\"\nprogram = \"/x\"\noutput = \"loud\"\n";
             let error = refused(&one_case(body));
             assert!(matches!(&error, CaseFileError::BadOutput { case, output } if case == "one" && output == "loud"));
+        }
+
+        #[test]
+        fn a_command_step_without_a_command_is_refused() {
+            let error = refused(&one_case("[[case.step]]\ndo = \"command\"\npanel = \"left\"\n"));
+            assert!(matches!(&error, CaseFileError::Parse { message, .. } if message.contains("command")), "{error}");
+        }
+
+        #[test]
+        fn a_command_step_naming_no_core_command_is_refused() {
+            let body = "[[case.step]]\ndo = \"command\"\npanel = \"left\"\ncommand = \"compare\"\n";
+            let error = refused(&one_case(body));
+            assert!(
+                matches!(&error, CaseFileError::BadCommand { case, command } if case == "one" && command == "compare")
+            );
+        }
+
+        #[test]
+        fn a_command_step_naming_an_action_is_refused() {
+            let body = "[[case.step]]\ndo = \"command\"\npanel = \"left\"\ncommand = \"demo.hello\"\n";
+            let error = refused(&one_case(body));
+            assert!(matches!(&error, CaseFileError::BadCommand { command, .. } if command == "demo.hello"));
         }
 
         #[test]
@@ -663,9 +726,19 @@ mod tests {
         }
 
         #[test]
-        fn rejects_a_text_and_a_size() {
-            let body = "[[case.file]]\npath = \"home/a\"\ntext = \"x\"\nsize = 1\n";
-            assert!(matches!(refused(&one_case(body)), CaseFileError::TextAndSize { .. }));
+        fn rejects_two_contents() {
+            for contents in ["text = \"x\"\nsize = 1", "text = \"x\"\nhex = \"61\"", "size = 1\nhex = \"61\""] {
+                let body = format!("[[case.file]]\npath = \"home/a\"\n{contents}\n");
+                assert!(matches!(refused(&one_case(&body)), CaseFileError::TwoContents { .. }), "{contents}");
+            }
+        }
+
+        #[test]
+        fn rejects_a_hex_that_is_not_pairs() {
+            for hex in ["f", "zz", "ff f"] {
+                let body = format!("[[case.file]]\npath = \"home/a\"\nhex = \"{hex}\"\n");
+                assert!(matches!(refused(&one_case(&body)), CaseFileError::BadHex { .. }), "{hex}");
+            }
         }
 
         #[test]
@@ -883,10 +956,22 @@ value = true
         }
 
         #[test]
+        fn reads_a_hex_content() {
+            assert_eq!(hex_bytes("ff fe 61 0a"), Some(vec![0xff, 0xfe, 0x61, 0x0a]));
+            assert_eq!(hex_bytes("FF0a"), Some(vec![0xff, 0x0a]));
+            assert_eq!(hex_bytes("f f"), None);
+            assert_eq!(hex_bytes("+1"), None);
+            assert_eq!(hex_bytes(""), Some(Vec::new()));
+        }
+
+        #[test]
         fn every_case_file_of_the_repository_is_valid() {
             let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sandboxes");
             let features = CaseFile::features(&folder).unwrap();
-            assert_eq!(features, ["commands", "demo", "file-operations", "hotkeys", "panels", "select-by-mask"]);
+            assert_eq!(
+                features,
+                ["commands", "demo", "file-operations", "hotkeys", "panels", "select-by-mask", "selection"]
+            );
             for feature in &features {
                 CaseFile::read(&folder, feature).unwrap();
             }
@@ -921,7 +1006,7 @@ after = [{ path = "home/right/photos/a.jpg", size = 2048 }]
 "#;
 
         fn spec(path: &str) -> FileSpec {
-            FileSpec { path: path.to_owned(), text: None, size: None, mode: None, age: None, locked: None }
+            FileSpec { path: path.to_owned(), text: None, size: None, hex: None, mode: None, age: None, locked: None }
         }
 
         fn expected(path: &str) -> Expected {
@@ -1188,6 +1273,12 @@ do = "reset-keys"
         fn reads_run_command() {
             let steps = steps_of("[[case.step]]\ndo = \"run-command\"\npanel = \"left\"\nname = \"Write\"\n");
             assert_eq!(steps, [Step::RunCommand { panel: Side::Left, name: "Write".to_owned() }]);
+        }
+
+        #[test]
+        fn reads_a_command_step() {
+            let steps = steps_of("[[case.step]]\ndo = \"command\"\npanel = \"left\"\ncommand = \"compare-panels\"\n");
+            assert_eq!(steps, [Step::Command { panel: Side::Left, command: "compare-panels".to_owned() }]);
         }
 
         #[test]

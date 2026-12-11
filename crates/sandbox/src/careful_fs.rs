@@ -25,6 +25,8 @@ pub(crate) enum Made {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Content<'a> {
     Text(&'a str),
+    /// Bytes written as they are.
+    Bytes(&'a [u8]),
     /// A sparse file of this logical size.
     Size(u64),
     Empty,
@@ -82,6 +84,7 @@ pub(crate) fn write_file(path: &Path, content: Content<'_>) -> Result<Made, Gene
     };
     match content {
         Content::Text(text) => file.write_all(text.as_bytes()),
+        Content::Bytes(bytes) => file.write_all(bytes),
         Content::Size(size) => file.set_len(size),
         Content::Empty => Ok(()),
     }

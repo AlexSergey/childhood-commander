@@ -1,12 +1,12 @@
 feature select-by-mask
 case 1 negative: an invalid mask is refused and selects nothing
   step 1 open left n1
-    panel-changed panel=Left folder=/home total=12 rows=0..12 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=13 rows=0..13 [.. .. p6] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n1 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 cursor left a.txt
     panel-changed panel=Left folder=/home/n1 total=3 rows=0..3 [.. .. b.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 3 select-by-mask left
-    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text] answers=[confirm* cancel]
+    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text folders:check] answers=[confirm* cancel]
   step 4 answer confirm mask=*|a|b
     refused invalid-fields mask=core.field.problem.pattern.two-bars()
   step 5 answer cancel
@@ -16,12 +16,12 @@ case 1 negative: an invalid mask is refused and selects nothing
   after home/n1/b.txt text "b.txt": ok
 case 2 negative: a mask matching nothing selects nothing and says so
   step 1 open left n2
-    panel-changed panel=Left folder=/home total=12 rows=0..12 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=13 rows=0..13 [.. .. p6] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n2 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 2 cursor left a.txt
     panel-changed panel=Left folder=/home/n2 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 select-by-mask left
-    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text] answers=[confirm* cancel]
+    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text folders:check] answers=[confirm* cancel]
   step 4 answer confirm mask=*.png
     question-closed id=1
     panel-changed panel=Left folder=/home/n2 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.mask.none(mask=*.png, selected=0)
@@ -29,12 +29,12 @@ case 2 negative: a mask matching nothing selects nothing and says so
   after home/n2/a.txt text "a.txt": ok
 case 3 negative: a file mask selects neither the parent row nor a folder
   step 1 open left n3
-    panel-changed panel=Left folder=/home total=12 rows=0..12 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=13 rows=0..13 [.. .. p6] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n3 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 cursor left b.txt
     panel-changed panel=Left folder=/home/n3 total=3 rows=0..3 [.. .. b.txt] cursor=b.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 3 select-by-mask left
-    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text] answers=[confirm* cancel]
+    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text folders:check] answers=[confirm* cancel]
   step 4 answer confirm
     question-closed id=1
     panel-changed panel=Left folder=/home/n3 total=3 rows=0..3 [.. .. b.txt] cursor=b.txt@2 selected=1 listing=Ready status=core.panel.mask.matched(count=1, mask=*.txt, selected=1)
@@ -43,12 +43,12 @@ case 3 negative: a file mask selects neither the parent row nor a folder
   after home/n3/old.txt folder: ok
 case 4 negative: unselecting from an empty selection changes nothing
   step 1 open left n4
-    panel-changed panel=Left folder=/home total=12 rows=0..12 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=13 rows=0..13 [.. .. p6] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n4 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 2 cursor left a.txt
     panel-changed panel=Left folder=/home/n4 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 unselect-by-mask left
-    question-asked id=1 kind=form title=core.question.unselect-by-mask.title() fields=[mask:text] answers=[confirm* cancel]
+    question-asked id=1 kind=form title=core.question.unselect-by-mask.title() fields=[mask:text folders:check] answers=[confirm* cancel]
   step 4 answer confirm
     question-closed id=1
     panel-changed panel=Left folder=/home/n4 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.mask.matched(count=1, mask=*.txt, selected=0)
@@ -56,24 +56,24 @@ case 4 negative: unselecting from an empty selection changes nothing
   after home/n4/a.txt text "a.txt": ok
 case 5 negative: Cancel on the mask dialog selects nothing
   step 1 open left n5
-    panel-changed panel=Left folder=/home total=12 rows=0..12 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=13 rows=0..13 [.. .. p6] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/n5 total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 2 cursor left a.jpg
     panel-changed panel=Left folder=/home/n5 total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 select-by-mask left
-    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text] answers=[confirm* cancel]
+    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text folders:check] answers=[confirm* cancel]
   step 4 answer cancel
     question-closed id=1
   tree unchanged
   after home/n5/a.jpg text "a.jpg": ok
 case 6 positive: on a.jpg, + then Enter selects every .jpg
   step 1 open left p1
-    panel-changed panel=Left folder=/home total=12 rows=0..12 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=13 rows=0..13 [.. .. p6] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p1 total=4 rows=0..4 [.. .. c.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
   step 2 cursor left a.jpg
     panel-changed panel=Left folder=/home/p1 total=4 rows=0..4 [.. .. c.txt] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
   step 3 select-by-mask left
-    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text] answers=[confirm* cancel]
+    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text folders:check] answers=[confirm* cancel]
   step 4 answer confirm
     question-closed id=1
     panel-changed panel=Left folder=/home/p1 total=4 rows=0..4 [.. .. c.txt] cursor=a.jpg@1 selected=2 listing=Ready status=core.panel.mask.matched(count=2, mask=*.jpg, selected=2)
@@ -83,12 +83,12 @@ case 6 positive: on a.jpg, + then Enter selects every .jpg
   after home/p1/c.txt text "c.txt": ok
 case 7 positive: not on a file the proposal is *.txt
   step 1 open left p2
-    panel-changed panel=Left folder=/home total=12 rows=0..12 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=13 rows=0..13 [.. .. p6] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p2 total=4 rows=0..4 [.. .. b.md] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
   step 2 cursor left docs
     panel-changed panel=Left folder=/home/p2 total=4 rows=0..4 [.. .. b.md] cursor=docs@1 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
   step 3 select-by-mask left
-    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text] answers=[confirm* cancel]
+    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text folders:check] answers=[confirm* cancel]
   step 4 answer confirm
     question-closed id=1
     panel-changed panel=Left folder=/home/p2 total=4 rows=0..4 [.. .. b.md] cursor=docs@1 selected=1 listing=Ready status=core.panel.mask.matched(count=1, mask=*.txt, selected=1)
@@ -98,17 +98,17 @@ case 7 positive: not on a file the proposal is *.txt
   after home/p2/docs folder: ok
 case 8 positive: - unselects what the mask matches
   step 1 open left p3
-    panel-changed panel=Left folder=/home total=12 rows=0..12 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=13 rows=0..13 [.. .. p6] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p3 total=4 rows=0..4 [.. .. c.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
   step 2 cursor left a.jpg
     panel-changed panel=Left folder=/home/p3 total=4 rows=0..4 [.. .. c.txt] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
   step 3 select-by-mask left
-    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text] answers=[confirm* cancel]
+    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text folders:check] answers=[confirm* cancel]
   step 4 answer confirm mask=*
     question-closed id=1
     panel-changed panel=Left folder=/home/p3 total=4 rows=0..4 [.. .. c.txt] cursor=a.jpg@1 selected=3 listing=Ready status=core.panel.mask.matched(count=3, mask=*, selected=3)
   step 5 unselect-by-mask left
-    question-asked id=2 kind=form title=core.question.unselect-by-mask.title() fields=[mask:text] answers=[confirm* cancel]
+    question-asked id=2 kind=form title=core.question.unselect-by-mask.title() fields=[mask:text folders:check] answers=[confirm* cancel]
   step 6 answer confirm
     question-closed id=2
     panel-changed panel=Left folder=/home/p3 total=4 rows=0..4 [.. .. c.txt] cursor=a.jpg@1 selected=1 listing=Ready status=core.panel.mask.matched(count=2, mask=*.jpg, selected=1)
@@ -118,12 +118,12 @@ case 8 positive: - unselects what the mask matches
   after home/p3/c.txt text "c.txt": ok
 case 9 positive: several masks and an exclusion
   step 1 open left p4
-    panel-changed panel=Left folder=/home total=12 rows=0..12 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=13 rows=0..13 [.. .. p6] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p4 total=5 rows=0..5 [.. .. d.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=4, selected=0)
   step 2 cursor left a.txt
     panel-changed panel=Left folder=/home/p4 total=5 rows=0..5 [.. .. d.jpg] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=4, selected=0)
   step 3 select-by-mask left
-    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text] answers=[confirm* cancel]
+    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text folders:check] answers=[confirm* cancel]
   step 4 answer confirm mask=*.txt;*.md|b*
     question-closed id=1
     panel-changed panel=Left folder=/home/p4 total=5 rows=0..5 [.. .. d.jpg] cursor=a.txt@1 selected=2 listing=Ready status=core.panel.mask.matched(count=2, mask=*.txt;*.md|b*, selected=2)
@@ -134,12 +134,12 @@ case 9 positive: several masks and an exclusion
   after home/p4/d.jpg text "d.jpg": ok
 case 10 positive: a trailing slash selects folders
   step 1 open left p5
-    panel-changed panel=Left folder=/home total=12 rows=0..12 [.. .. p5] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=13 rows=0..13 [.. .. p6] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Left folder=/home/p5 total=4 rows=0..4 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
   step 2 cursor left a.txt
     panel-changed panel=Left folder=/home/p5 total=4 rows=0..4 [.. .. a.txt] cursor=a.txt@3 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
   step 3 select-by-mask left
-    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text] answers=[confirm* cancel]
+    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text folders:check] answers=[confirm* cancel]
   step 4 answer confirm mask=*/
     question-closed id=1
     panel-changed panel=Left folder=/home/p5 total=4 rows=0..4 [.. .. a.txt] cursor=a.txt@3 selected=2 listing=Ready status=core.panel.mask.matched(count=2, mask=*/, selected=2)
@@ -147,3 +147,17 @@ case 10 positive: a trailing slash selects folders
   after home/p5/a.txt text "a.txt": ok
   after home/p5/docs folder: ok
   after home/p5/pics folder: ok
+case 11 positive: with Folders too a file mask takes a folder
+  step 1 open left p6
+    panel-changed panel=Left folder=/home total=13 rows=0..13 [.. .. p6] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p6 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 cursor left b.txt
+    panel-changed panel=Left folder=/home/p6 total=3 rows=0..3 [.. .. b.txt] cursor=b.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 3 select-by-mask left
+    question-asked id=1 kind=form title=core.question.select-by-mask.title() fields=[mask:text folders:check] answers=[confirm* cancel]
+  step 4 answer confirm folders=true
+    question-closed id=1
+    panel-changed panel=Left folder=/home/p6 total=3 rows=0..3 [.. .. b.txt] cursor=b.txt@2 selected=2 listing=Ready status=core.panel.mask.matched(count=2, mask=*.txt, selected=2)
+  tree unchanged
+  after home/p6/b.txt text "b.txt": ok
+  after home/p6/old.txt folder: ok

@@ -60,6 +60,17 @@ mod negative {
     use super::*;
 
     #[test]
+    fn a_folder_with_a_skipped_child_is_not_done() {
+        let sandbox = sandbox(&[Node::File("t/a.txt", 1), Node::File("t/b.txt", 2), Node::File("far/t/b.txt", 3)]);
+        let (ports, _) = ports(&sandbox, "far", disk(), false);
+        let questions = ScriptedQuestions::new(vec![confirm(&[]), key(AnswerKey::Skip)]);
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["t"], "far"), &questions);
+
+        assert_eq!(ran.result.unwrap().done, none());
+    }
+
+    #[test]
     fn cancel_on_the_question_moves_nothing() {
         let sandbox = sandbox(&[Node::File("a.txt", 3), Node::Folder("dst")]);
         let (ports, _, _) = fakes(&sandbox);
@@ -244,6 +255,17 @@ mod negative {
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn a_move_within_a_volume_names_the_items_moved() {
+        let sandbox = sandbox(&[Node::File("a.txt", 1), Node::File("d/x.txt", 2), Node::Folder("dst")]);
+        let (ports, _, _) = fakes(&sandbox);
+        let questions = ScriptedQuestions::new(vec![confirm(&[])]);
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["a.txt", "d"], "dst"), &questions);
+
+        assert_eq!(ran.result.unwrap().done, [sandbox.home("a.txt"), sandbox.home("d")]);
+    }
 
     #[test]
     fn a_move_within_a_volume_renames() {

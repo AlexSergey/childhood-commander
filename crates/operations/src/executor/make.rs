@@ -1,5 +1,6 @@
 //! A new folder or a new file: the name asked with the module's start name proposed, checked against the volume,
-//! admitted again right before the act and created exclusively, never replacing.
+//! admitted again right before the act and created exclusively, never replacing. A move into a new folder makes the
+//! folder so, then moves its items into it.
 
 use std::ffi::OsStr;
 use std::fs;
@@ -7,13 +8,14 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use commander_core::{
-    EntryKind, FieldProblem, Location, NameProblem, NamePurpose, NameSet, OPERATION_REFUSED_READ_ONLY, OperationError,
-    OperationReport, Phase, Question, Text, core_text, name_field, name_question,
+    CopyOptions, EntryKind, FieldProblem, LineKind, Location, NameProblem, NamePurpose, NameSet,
+    OPERATION_REFUSED_READ_ONLY, OperationError, OperationReport, Phase, Question, Text, Transfer, core_text,
+    into_new_folder_question, name_field, name_question,
 };
 use rustix::fs::{Mode, OFlags, mkdirat, open, openat};
 use rustix::io::Errno;
 
-use super::Run;
+use super::{Run, name_of, plan, transfer};
 use crate::disk_copier::errno_error;
 use crate::{Admitted, ReachError, Role};
 
@@ -24,6 +26,70 @@ pub(crate) fn run(
     parent: &Location,
     name: &str,
 ) -> Result<OperationReport, OperationError> {
+    let kind = if purpose == NamePurpose::NewFile { EntryKind::File } else { EntryKind::Folder };
+    let made = made(run, purpose, parent, name, |value, taken| name_question(purpose, value, kind, taken))?;
+    run.report.items_done = 1;
+    run.report.land_on = Some(made.into());
+    Ok(run.report.clone())
+}
+
+/// Asks the new folder's name with the items named (`into_new_folder_question`), makes the folder in `parent`
+/// exclusively, then plans `items` into it and moves them, with no transfer question; lands on the folder. A failure
+/// after the folder was made, a refused plan or a refused move included, ends `Failed` and leaves the folder, with what
+/// was moved.
+pub(crate) fn run_into_new_folder(
+    run: &mut Run<'_>,
+    items: &[Location],
+    parent: &Location,
+    name: &str,
+) -> Result<OperationReport, OperationError> {
+    if items.is_empty() {
+        return Ok(run.report.clone());
+    }
+    let names: Vec<String> = items.iter().map(|item| name_of(&item.path)).collect();
+    let purpose = NamePurpose::MoveToNewFolder;
+    let made = made(run, purpose, parent, name, |value, taken| into_new_folder_question(value, taken, &names))?;
+    let folder = parent.path.join(&made);
+    run.report.land_on = Some(made.into());
+    // The folder is made: a refusal now ends the run failed, its report landing on the folder.
+    let plan = match plan::plan(run, items, &folder, Transfer::Move, None) {
+        Ok(plan) => plan,
+        Err(refusal) => {
+            let error = refusal.into_error(run);
+            return Err(failed_once_made(run, error));
+        }
+    };
+    for view in &plan.refused {
+        run.line(LineKind::Refused, view.reason.clone());
+    }
+    if plan.acts.is_empty() {
+        return Ok(run.report.clone());
+    }
+    run.items_total = Some(plan.items());
+    run.bytes_total = plan.size();
+    transfer::move_planned(run, &plan, &CopyOptions::default()).map_err(|error| failed_once_made(run, error))?;
+    Ok(run.report.clone())
+}
+
+/// After the new folder is made the run is no longer one that never started: a refusal ends it `Failed` with the
+/// report so far (what was moved, the folder to land on).
+fn failed_once_made(run: &Run<'_>, error: OperationError) -> OperationError {
+    match error {
+        OperationError::Refused { reason } => OperationError::Failed { reason, report: Box::new(run.report.clone()) },
+        other => other,
+    }
+}
+
+/// The name asked by `question(value, taken)`, then the folder or the empty file `purpose` says made in `parent`
+/// exclusively; the name it was made under. A name the volume refuses, or one taken at the act, is asked again with
+/// the problem under the field.
+fn made(
+    run: &mut Run<'_>,
+    purpose: NamePurpose,
+    parent: &Location,
+    name: &str,
+    question: impl Fn(&str, NameSet) -> Question,
+) -> Result<String, OperationError> {
     run.tell(Phase::Planning, None);
     // The guard's check of the start name's path: `home` itself is never admitted, but a path inside it is, and the
     // walk to it refuses a link on the way.
@@ -34,29 +100,25 @@ pub(crate) fn run(
     if facts.read_only {
         return Err(OperationError::Refused { reason: core_text(OPERATION_REFUSED_READ_ONLY) });
     }
-    let kind = if purpose == NamePurpose::NewFile { EntryKind::File } else { EntryKind::Folder };
     let mut taken = taken_names(folder)?;
-    let mut question = name_question(purpose, name, kind, taken.clone());
+    let mut asked = question(name, taken.clone());
     loop {
         run.tell(Phase::Confirming, None);
-        let reply = run.ask(question)?;
+        let reply = run.ask(asked)?;
         let answer = reply.values.text(name_field().as_str()).unwrap_or_default().to_owned();
         if let Err(problem) = facts.limits.check_name(&answer) {
-            question = asked_again(purpose, &answer, kind, taken.clone(), problem.text(&answer));
+            asked = question(&answer, taken.clone()).with_problems(under_the_field(problem.text(&answer)));
             continue;
         }
         run.stop_if_cancelled()?;
         run.tell(Phase::Acting, Some(OsStr::new(&answer)));
         let target = run.admit(&folder.join(&answer), Role::New)?;
         match create(&target, &answer, purpose) {
-            Ok(()) => {
-                run.report.items_done = 1;
-                run.report.land_on = Some(answer.into());
-                return Ok(run.report.clone());
-            }
+            Ok(()) => return Ok(answer),
             Err(Errno::EXIST) => {
                 taken = taken_names(folder)?;
-                question = asked_again(purpose, &answer, kind, taken.clone(), NameProblem::Taken.text(&answer));
+                asked =
+                    question(&answer, taken.clone()).with_problems(under_the_field(NameProblem::Taken.text(&answer)));
             }
             Err(errno) => {
                 let reason = errno_error(errno).text(&answer);
@@ -66,9 +128,14 @@ pub(crate) fn run(
     }
 }
 
+/// `text` under the name field.
+fn under_the_field(text: Text) -> Vec<FieldProblem> {
+    vec![FieldProblem { field: name_field(), text }]
+}
+
 /// The name question again, `answer` shown and `text` under the name field.
 pub(super) fn asked_again(purpose: NamePurpose, answer: &str, kind: EntryKind, taken: NameSet, text: Text) -> Question {
-    name_question(purpose, answer, kind, taken).with_problems(vec![FieldProblem { field: name_field(), text }])
+    name_question(purpose, answer, kind, taken).with_problems(under_the_field(text))
 }
 
 /// The admitted path's folder opened without following a link, then `mkdirat` (mode `0o777` under the umask) or an
@@ -85,7 +152,7 @@ fn create(target: &Admitted, name: &str, purpose: NamePurpose) -> Result<(), Err
 }
 
 /// The parent read as itself: a folder, never a link.
-fn a_folder_not_a_link(path: &Path) -> Result<(), OperationError> {
+pub(super) fn a_folder_not_a_link(path: &Path) -> Result<(), OperationError> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_symlink() => Err(OperationError::Refused {
             reason: ReachError::ThroughLink { path: path.to_path_buf(), link: path.to_path_buf() }.text(),

@@ -84,8 +84,8 @@ const answers: Partial<CoreAnswers> = {
   openEntry: () => undefined,
   openParent: () => undefined,
   runAction: () => undefined,
+  select: () => undefined,
   showRows: () => undefined,
-  toggleSelect: () => undefined,
 };
 
 // What a kit sent to the core after the start: the loading commands and the native bar are the same for every kit and
@@ -498,7 +498,7 @@ describe('the kits together', () => {
         'move_cursor',
         'open_entry',
         'activate_panel',
-        'toggle_select',
+        'select',
         'run_action',
       ]);
       expect(plain).toEqual(modern);

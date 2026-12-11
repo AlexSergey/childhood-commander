@@ -590,6 +590,41 @@ answer = "cancel"
 after = [{ path = "home/n16/a.txt", text = "a" }]
 
 [[case]]
+name = "a move to a new folder cancelled at its name makes nothing"
+kind = "negative"
+[[case.file]]
+path = "home/n17/a.txt"
+text = "a"
+[[case.file]]
+path = "home/n17/b.txt"
+text = "b"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n17"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "n17"
+[[case.step]]
+do = "select"
+panel = "left"
+names = ["a.txt", "b.txt"]
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.move-to-new-folder"
+[[case.step]]
+do = "answer"
+answer = "cancel"
+[case.expect]
+after = [
+  { path = "home/n17/a.txt", text = "a" },
+  { path = "home/n17/b.txt", text = "b" },
+  { path = "home/n17/New folder", absent = true },
+]
+
+[[case]]
 name = "a new folder is made and the cursor lands on it"
 kind = "positive"
 [[case.dir]]
@@ -1305,4 +1340,45 @@ after = [
   { path = "home/p19/a.txt", absent = true },
   { path = "home/p19/b.txt", text = "b" },
   { path = "home/p19/c.txt", text = "a" },
+]
+
+[[case]]
+name = "a move to a new folder moves exactly the selection"
+kind = "positive"
+[[case.file]]
+path = "home/p20/a.txt"
+text = "a"
+[[case.file]]
+path = "home/p20/b.txt"
+text = "b"
+[[case.file]]
+path = "home/p20/c.txt"
+text = "c"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p20"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p20"
+[[case.step]]
+do = "select"
+panel = "left"
+names = ["a.txt", "b.txt"]
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.move-to-new-folder"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "batch" }
+[case.expect]
+after = [
+  { path = "home/p20/batch/a.txt", text = "a" },
+  { path = "home/p20/batch/b.txt", text = "b" },
+  { path = "home/p20/c.txt", text = "c" },
+  { path = "home/p20/a.txt", absent = true },
+  { path = "home/p20/b.txt", absent = true },
 ]

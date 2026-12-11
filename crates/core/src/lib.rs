@@ -8,12 +8,15 @@
 
 mod answer;
 mod app_info;
+mod breakdown;
 mod cancel;
 mod clock;
 mod command;
 mod commands;
+mod compare;
 mod confirmations;
 mod conflict;
+mod content;
 mod destination;
 mod dictionary;
 mod disk;
@@ -25,6 +28,7 @@ mod ids;
 mod keyboard;
 mod keymap;
 mod keymaps;
+mod list_question;
 mod listed;
 mod locale;
 mod location;
@@ -42,12 +46,15 @@ mod program_question;
 mod programs;
 mod question;
 mod questions;
+mod recent;
 mod report;
 mod run_policies;
 mod sandbox_marker;
 mod secret;
+mod selection;
 mod settings;
 mod size;
+mod size_view;
 mod source;
 mod target;
 mod text;
@@ -59,6 +66,10 @@ mod zone;
 
 pub use answer::{Answer, AnswerKey, ForAll};
 pub use app_info::{AppInfo, BuildMode};
+pub use breakdown::{
+    BREAKDOWN_LINES, BreakdownItem, BreakdownLine, BreakdownOthers, BreakdownRequest, BreakdownView, LevelState,
+    breakdown_view,
+};
 pub use cancel::CancelToken;
 pub use clock::Clock;
 pub use command::{
@@ -67,11 +78,16 @@ pub use command::{
     SettingsFile, SettingsNotice, SettingsView, Snapshot,
 };
 pub use commands::{CoreCommand, Described, core_commands};
+pub use compare::{
+    COMPARE_CASE_FIELD, COMPARE_DIFFER_FIELD, COMPARE_FOLDERS_FIELD, CompareCase, CompareOptions, Differ,
+    compare_listings, compare_options, compare_question,
+};
 pub use confirmations::{ALWAYS_ASKED, AlwaysAskedView, Confirmation, always_asked_views};
 pub use conflict::{
     ConflictAnswer, ConflictDecision, ConflictPair, ConflictPolicy, ItemFacts, Newer, Prefix, SkipReason,
     conflict_question,
 };
+pub use content::{ContentError, ContentSource, Head};
 pub use destination::{Destination, DestinationAnswer, DestinationProblem, destination_answer};
 pub use dictionary::{Dictionary, DictionaryError, PLURAL_FORMS};
 pub use disk::{Acl, Copier, CopyError, Kept, Metadata, MetadataFacts, Trash, TrashError};
@@ -88,10 +104,13 @@ pub use keymap::{KeyBinding, KeyChord, KeyChordError, KeyCommand, Modifier, defa
 pub use keymaps::{
     Dropped, FunctionKeys, KeyChange, KeyContext, Keymap, Keymaps, MergedKeymap, Preset, chord_taken, merge_keymap,
 };
+pub use list_question::{
+    LIST_FILE, LIST_LIMIT, ListForm, SAVE_FILE_FIELD, SAVE_FORM_FIELD, match_list, save_question, saved_list,
+};
 pub use listed::check_listed;
 pub use locale::{Locale, LocaleError, shipped_locales};
 pub use location::{Location, PathStart, PathView};
-pub use mask_question::{MASK_FIELD, MaskMode, mask_proposal, mask_question};
+pub use mask_question::{MASK_FIELD, MASK_FOLDERS_FIELD, MaskMode, mask_proposal, mask_question};
 pub use menu::{
     Availability, ContextPlace, Menu, MenuBar, MenuId, MenuItem, MenuPlace, NativeItem, NativeMenu, NativeMenuBar,
     SystemItem, context_menu, menu_bar,
@@ -101,8 +120,8 @@ pub use module::{
 };
 pub use module_texts::{TextProblem, foreign_texts, is_inside, is_own_text, module_may_ask};
 pub use name_pattern::{NamePattern, PatternProblem};
-pub use name_question::{NamePurpose, name_field, name_question, start_name};
-pub use names::{NameProblem, NameSet, check_new_name, free_name};
+pub use name_question::{NamePurpose, into_new_folder_question, name_field, name_question, start_name};
+pub use names::{NameProblem, NameSet, check_new_name, fold_name, free_name};
 pub use operation::{
     CopyOptions, DeleteMode, LineKind, Operation, OperationError, OperationKind, OperationOutcome, OperationProgress,
     OperationReport, Operations, OutcomeDisplay, Phase, ProgressSink, ReportLine,
@@ -117,6 +136,7 @@ pub use question::{
     transfer_fields, transfer_question,
 };
 pub use questions::{Questions, Unanswered};
+pub use recent::{RECENT_MASKS, RecentLists, RecentStore};
 pub use report::{operation_title, summary};
 pub use run_policies::{
     ErrorAnswer, ErrorDecision, ProtectedDecision, RunPolicies, Why, error_question, protected_question,
@@ -125,13 +145,15 @@ pub use sandbox_marker::{
     MarkerError, SANDBOX_MARKER, SANDBOX_MARKER_LIMIT, SANDBOX_SIGNATURE, SandboxMarker, is_feature_name,
 };
 pub use secret::Secret;
+pub use selection::{SelectHow, SelectRequest, SizeScope, Tally};
 pub use settings::{
-    CoreSection, DEFAULT_THEME, DIVIDER_SETTING, LOCALE_SETTING, ModuleSettings, ResolvedSettings, SYSTEM_LOCALE,
-    SchemaError, SettingDescriptor, SettingError, SettingKey, SettingKind, SettingProblem, SettingSection,
-    SettingValue, SettingsSchema, SettingsStore, Shape, StoreError, StoredSettings, Structured, THEME_SETTING, THEMES,
-    core_settings,
+    CoreSection, DEFAULT_THEME, DIVIDER_SETTING, LOCALE_SETTING, ModuleSettings, ResolvedSettings,
+    SPACE_ADVANCES_SETTING, SPACE_SIZES_FOLDER_SETTING, SYSTEM_LOCALE, SchemaError, SettingDescriptor, SettingError,
+    SettingKey, SettingKind, SettingProblem, SettingSection, SettingValue, SettingsSchema, SettingsStore, Shape,
+    StoreError, StoredSettings, Structured, THEME_SETTING, THEMES, core_settings,
 };
 pub use size::{ByteSize, Timestamp};
+pub use size_view::SizeView;
 pub use source::{Capabilities, Capability, FolderSource, ListingSink, SourceError};
 pub use target::{EntryRef, Target};
 pub use text::{Text, TextArg, TextKey, TextKeyError};

@@ -39,6 +39,7 @@ export type SandboxPanelStep = Extract<SandboxStep, PanelStep>;
 
 export type SandboxStep = (
   | (PanelStep & { readonly action: string; readonly do: 'run' })
+  | (PanelStep & { readonly command: string; readonly do: 'command' })
   | (PanelStep & { readonly do: 'activate' })
   | (PanelStep & { readonly do: 'cursor'; readonly name: string })
   | (PanelStep & { readonly do: 'key'; readonly key: string; readonly modifiers: readonly Modifier[] })
@@ -101,10 +102,12 @@ type StepCore = {
 
 /**
  * The steps only the core's runner plays: they change the keymap or the settings under the replay's fixed snapshot,
- * or run a program of the sandbox (the flow of the user commands on screen is `user-commands.spec.ts`).
+ * run a program of the sandbox (the flow of the user commands on screen is `user-commands.spec.ts`), or play a core
+ * command from the menu, which is native.
  */
 const CORE_ONLY_STEPS: ReadonlySet<SandboxStep['do']> = new Set([
   'bind',
+  'command',
   'reset-keys',
   'run-command',
   'save-command',
@@ -245,13 +248,20 @@ export const effective = (sandboxCase: SandboxCase, step: SandboxStep): null | S
   const command = sandboxCase.keymap.find((binding) => sameChord(binding.chord, step.key, step.modifiers))?.command;
 
   switch (command?.kind) {
+    case 'cancel-sizing':
+    case 'compare-panels':
     case 'context-menu':
+    case 'count-entries':
+    case 'load-selection':
     case 'open-palette':
     case 'open-settings':
     case 'quit':
     case 'run-user-command':
+    case 'save-selection':
+    case 'show-breakdown':
     case 'show-keys':
     case 'show-menu':
+    case 'size-folders':
     case 'toggle-button-bar':
     case undefined:
     case 'user-menu': {
@@ -269,21 +279,22 @@ export const effective = (sandboxCase: SandboxCase, step: SandboxStep): null | S
     case 'run-action': {
       return { ...step, action: command.action, do: 'run' };
     }
+    case 'select':
+    case 'toggle-select': {
+      return { ...step, do: 'select', names: [''] };
+    }
     case 'select-by-mask': {
       return { ...step, do: command.mode === 'add' ? 'select-by-mask' : 'unselect-by-mask' };
     }
     case 'switch-panel': {
       return { ...step, do: 'activate' };
     }
-    case 'toggle-select': {
-      return { ...step, do: 'select', names: [''] };
-    }
   }
 };
 
 /**
  * The answers of the case's steps, a sequence per command in step order: `openEntry` (`open`), `openParent`
- * (`parent`), `toggleSelect` (one per name of `select`), `runAction` (`run`) — each a refused step's
+ * (`parent`), `select` (one per name of `select`), `runAction` (`run`) — each a refused step's
  * `refusing(refusal)`, an `open` or `parent` `answering(null, [panel-changed of folderView(step.folder), …events])`,
  * the others `answering(null, events)`, a `run` followed by the `panel-changed` of each panel its operation listed
  * again; `answerQuestion` (`answer`) the same, but for an answer the question does not offer, which no one can give.
@@ -322,7 +333,7 @@ export const caseAnswers = (sandboxCase: SandboxCase): Parameters<typeof mockCor
     ['openParent', turns(['parent'], opened)],
     ['runAction', turns(['run'], ran)],
     ['answerQuestion', turns(['answer'], ran)],
-    ['toggleSelect', turns(['select'], selected)],
+    ['select', turns(['select'], selected)],
     ['selectByMask', turns(['select-by-mask', 'unselect-by-mask'], ran)],
   ] as const) {
     if (sequenced !== undefined) {

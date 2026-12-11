@@ -524,11 +524,11 @@ mod tests {
         }
 
         #[test]
-        fn the_view_lists_general_and_confirmations_and_not_the_empty_panels() {
+        fn the_view_lists_general_panels_and_confirmations() {
             let setup = engine_on(&[Node::Folder("home")], Vec::new());
             let view = setup.engine.settings().unwrap();
             let ids: Vec<String> = view.sections.into_iter().map(|section| section.id).collect();
-            assert_eq!(ids, ["general", "confirmations"]);
+            assert_eq!(ids, ["general", "panels", "confirmations"]);
             assert!(!view.read_only);
             assert_eq!(view.notice, None);
         }
@@ -539,9 +539,9 @@ mod tests {
             let setup = engine_on(&[Node::Folder("home")], vec![Box::new(module)]);
             let sections = setup.engine.settings().unwrap().sections;
             let ids: Vec<&str> = sections.iter().map(|section| section.id.as_str()).collect();
-            assert_eq!(ids, ["general", "confirmations", "module.demo"]);
-            assert_eq!(sections[2].kind, SettingSectionKind::Module);
-            assert_eq!(sections[2].title.key().as_str(), "demo.module.name");
+            assert_eq!(ids, ["general", "panels", "confirmations", "module.demo"]);
+            assert_eq!(sections[3].kind, SettingSectionKind::Module);
+            assert_eq!(sections[3].title.key().as_str(), "demo.module.name");
         }
 
         #[test]

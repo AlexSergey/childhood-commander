@@ -12,8 +12,9 @@ import type {
   Text,
 } from '../src/ipc/bindings.generated';
 
-import { formatDateTime, formatSize } from '../src/i18n/format';
-import { translateText } from '../src/i18n/translate';
+import { formatDateTime } from '../src/i18n/format';
+import { translate, translateText } from '../src/i18n/translate';
+import { sizeText } from '../src/logic/size-text';
 import { dictionary } from './fixtures/browse';
 import { argsOf, commandNames, openBrowse } from './open-browse';
 import {
@@ -72,7 +73,7 @@ const expectShown = async (page: Page, panel: PanelId, rows: readonly Row[]): Pr
 
   await expect(rowLocator.locator('.mk-entry-name')).toHaveText(rows.map((row) => row.name));
   await expect(rowLocator.locator('.mk-cell-size')).toHaveText(
-    rows.map((row) => (row.size === null ? '' : formatSize(row.size, 'en'))),
+    rows.map((row) => sizeText(row.size, { locale: 'en', t: (key, args) => translate(ui, 'en', key, args) })),
   );
   await expect(rowLocator.locator('.mk-cell-date')).toHaveText(
     rows.map((row) => (row.modified === null ? '' : formatDateTime(row.modified, 'en'))),
@@ -403,6 +404,7 @@ const expectKey = async (
     }
     case 'answer':
     case 'bind':
+    case 'command':
     case 'key':
     case 'reset-keys':
     case 'run-command':
@@ -426,7 +428,7 @@ const expectKey = async (
       break;
     }
     case 'select': {
-      await expectSent(page, before, 'toggle_select');
+      await expectSent(page, before, 'select');
       await expectNotice(page, failureOf(effect));
       break;
     }
@@ -453,6 +455,7 @@ const play = async (page: Page, sandboxCase: SandboxCase, step: SandboxStep): Pr
       break;
     }
     case 'bind':
+    case 'command':
     case 'reset-keys':
     case 'run-command':
     case 'save-command':
@@ -500,7 +503,7 @@ const play = async (page: Page, sandboxCase: SandboxCase, step: SandboxStep): Pr
         await rowNamed(page, step.panel, name).click();
         await page.keyboard.press('Space');
       }
-      await expectSent(page, before, 'toggle_select');
+      await expectSent(page, before, 'select');
       await expectNotice(page, failure);
       // What the core answered is on the screen: no row of the panel is selected.
       await expect(rowsOf(page, step.panel).and(page.locator('[data-selected]'))).toHaveCount(0);

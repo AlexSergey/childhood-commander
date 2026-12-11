@@ -3,6 +3,7 @@
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::breakdown::BreakdownView;
 use crate::command::{ActionView, ButtonBarView};
 use crate::ids::{ActionId, ModuleId, OperationId, PanelId, QuestionId, ViewId};
 use crate::keymap::KeyBinding;
@@ -166,6 +167,12 @@ pub enum Event {
     QuestionClosed {
         /// The question.
         question: QuestionId,
+    },
+    /// The breakdown opened, changed or closed (`None`).
+    #[serde(rename_all = "camelCase")]
+    BreakdownChanged {
+        /// The breakdown now.
+        breakdown: Option<BreakdownView>,
     },
     /// The function-key preference changed (read on activation).
     #[serde(rename_all = "camelCase")]
@@ -335,6 +342,12 @@ mod tests {
 
             let closed = Event::QuestionClosed { question: QuestionId::new(4) };
             assert_eq!(serde_json::to_string(&closed).unwrap(), r#"{"type":"question-closed","question":4}"#);
+        }
+
+        #[test]
+        fn breakdown_changed_is_tagged() {
+            let event = Event::BreakdownChanged { breakdown: None };
+            assert_eq!(serde_json::to_string(&event).unwrap(), r#"{"type":"breakdown-changed","breakdown":null}"#);
         }
 
         #[test]

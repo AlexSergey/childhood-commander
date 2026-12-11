@@ -1,0 +1,511 @@
+feature = "selection"
+
+[[case]]
+name = "the parent row is never selected by Space, ⌘A or *"
+kind = "negative"
+[[case.file]]
+path = "home/n1/a.txt"
+text = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n1"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = ".."
+[[case.step]]
+do = "key"
+panel = "left"
+key = "Space"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "a"
+modifiers = ["command"]
+[[case.step]]
+do = "key"
+panel = "left"
+key = "*"
+[case.expect]
+after = [{ path = "home/n1/a.txt", text = "a" }]
+
+[[case]]
+name = "a link to a folder is counted as itself, never followed"
+kind = "negative"
+[[case.dir]]
+path = "home/n2/box"
+[[case.dir]]
+path = "home/n2/elsewhere"
+[[case.file]]
+path = "home/n2/elsewhere/big.bin"
+size = 1048576
+[[case.link]]
+path = "home/n2/box/to-elsewhere"
+target = "../elsewhere"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n2"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "box"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "count-entries"
+[case.expect]
+
+[[case]]
+name = "a folder that cannot be read makes the count partial"
+kind = "negative"
+[[case.dir]]
+path = "home/n3/box"
+[[case.dir]]
+path = "home/n3/box/locked"
+mode = 0o000
+[[case.file]]
+path = "home/n3/box/a.txt"
+text = "abc"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n3"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "box"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "count-entries"
+[case.expect]
+
+[[case]]
+name = "loading a folder says only a file holds a list"
+kind = "negative"
+[[case.dir]]
+path = "home/n4/docs"
+[[case.file]]
+path = "home/n4/a.txt"
+text = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n4"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "docs"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "load-selection"
+[case.expect]
+
+[[case]]
+name = "a list over 1 MiB is refused"
+kind = "negative"
+[[case.file]]
+path = "home/n5/big.txt"
+size = 1048577
+[[case.file]]
+path = "home/n5/a.txt"
+text = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n5"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "big.txt"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "load-selection"
+[case.expect]
+
+[[case]]
+name = "a list that is not UTF-8 is refused"
+kind = "negative"
+[[case.file]]
+path = "home/n6/list.txt"
+hex = "ff fe 61 0a"
+[[case.file]]
+path = "home/n6/a.txt"
+text = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n6"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "list.txt"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "load-selection"
+[case.expect]
+
+[[case]]
+name = "saving onto an existing selection.txt asks and Skip keeps it"
+kind = "negative"
+[[case.file]]
+path = "home/n7/a.txt"
+text = "a"
+[[case.file]]
+path = "home/n7/selection.txt"
+text = "old"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n7"
+[[case.step]]
+do = "select"
+panel = "left"
+names = ["a.txt"]
+[[case.step]]
+do = "command"
+panel = "left"
+command = "save-selection"
+[[case.step]]
+do = "answer"
+answer = "cancel"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "save-selection"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "skip"
+[case.expect]
+after = [{ path = "home/n7/a.txt", text = "a" }, { path = "home/n7/selection.txt", text = "old" }]
+
+[[case]]
+name = "Space selects a folder, moves on and sizes it"
+kind = "positive"
+[[case.dir]]
+path = "home/p1/docs"
+[[case.file]]
+path = "home/p1/docs/a.bin"
+size = 1000
+[[case.file]]
+path = "home/p1/docs/b.bin"
+size = 24
+[[case.file]]
+path = "home/p1/z.txt"
+text = "z"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p1"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "docs"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "Space"
+[case.expect]
+
+[[case]]
+name = "⌘A selects all, ⇧⌘A none, ⇧⌘I inverts"
+kind = "positive"
+[[case.file]]
+path = "home/p2/a.txt"
+text = "a.txt"
+[[case.file]]
+path = "home/p2/b.txt"
+text = "b.txt"
+[[case.file]]
+path = "home/p2/c.txt"
+text = "c.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p2"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "a"
+modifiers = ["command"]
+[[case.step]]
+do = "key"
+panel = "left"
+key = "a"
+modifiers = ["shift", "command"]
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "Space"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "i"
+modifiers = ["shift", "command"]
+[case.expect]
+
+[[case]]
+name = "the same extension selects every .jpg, the case ignored"
+kind = "positive"
+[[case.dir]]
+path = "home/p3/d.jpg"
+[[case.file]]
+path = "home/p3/a.jpg"
+text = "a"
+[[case.file]]
+path = "home/p3/B.JPG"
+text = "b"
+[[case.file]]
+path = "home/p3/c.txt"
+text = "c"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p3"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.jpg"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "="
+modifiers = ["control", "command"]
+[case.expect]
+
+[[case]]
+name = "a copy that skips one item keeps it selected and Restore brings back the rest"
+kind = "positive"
+[[case.dir]]
+path = "home/p4/src"
+[[case.dir]]
+path = "home/p4/dst"
+[[case.file]]
+path = "home/p4/src/a.txt"
+text = "new a"
+[[case.file]]
+path = "home/p4/src/b.txt"
+text = "b"
+[[case.file]]
+path = "home/p4/dst/a.txt"
+text = "old a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p4"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p4"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "select"
+panel = "left"
+names = ["a.txt", "b.txt"]
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "skip"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "r"
+modifiers = ["control", "command"]
+[case.expect]
+after = [
+  { path = "home/p4/dst/a.txt", text = "old a" },
+  { path = "home/p4/dst/b.txt", text = "b" },
+  { path = "home/p4/src/a.txt", text = "new a" },
+  { path = "home/p4/src/b.txt", text = "b" },
+]
+
+[[case]]
+name = "of ten common files the eleventh, only in the right panel, is selected"
+kind = "positive"
+[[case.dir]]
+path = "home/p5/left"
+[[case.dir]]
+path = "home/p5/right"
+[[case.file]]
+path = "home/p5/left/f01.txt"
+text = "f01.txt"
+[[case.file]]
+path = "home/p5/left/f02.txt"
+text = "f02.txt"
+[[case.file]]
+path = "home/p5/left/f03.txt"
+text = "f03.txt"
+[[case.file]]
+path = "home/p5/left/f04.txt"
+text = "f04.txt"
+[[case.file]]
+path = "home/p5/left/f05.txt"
+text = "f05.txt"
+[[case.file]]
+path = "home/p5/left/f06.txt"
+text = "f06.txt"
+[[case.file]]
+path = "home/p5/left/f07.txt"
+text = "f07.txt"
+[[case.file]]
+path = "home/p5/left/f08.txt"
+text = "f08.txt"
+[[case.file]]
+path = "home/p5/left/f09.txt"
+text = "f09.txt"
+[[case.file]]
+path = "home/p5/left/f10.txt"
+text = "f10.txt"
+[[case.file]]
+path = "home/p5/right/f01.txt"
+text = "f01.txt"
+[[case.file]]
+path = "home/p5/right/f02.txt"
+text = "f02.txt"
+[[case.file]]
+path = "home/p5/right/f03.txt"
+text = "f03.txt"
+[[case.file]]
+path = "home/p5/right/f04.txt"
+text = "f04.txt"
+[[case.file]]
+path = "home/p5/right/f05.txt"
+text = "f05.txt"
+[[case.file]]
+path = "home/p5/right/f06.txt"
+text = "f06.txt"
+[[case.file]]
+path = "home/p5/right/f07.txt"
+text = "f07.txt"
+[[case.file]]
+path = "home/p5/right/f08.txt"
+text = "f08.txt"
+[[case.file]]
+path = "home/p5/right/f09.txt"
+text = "f09.txt"
+[[case.file]]
+path = "home/p5/right/f10.txt"
+text = "f10.txt"
+[[case.file]]
+path = "home/p5/right/f11.txt"
+text = "f11.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p5"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "left"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p5"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "right"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "compare-panels"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+
+[[case]]
+name = "a saved selection loads back to the same entries"
+kind = "positive"
+[[case.file]]
+path = "home/p6/a.txt"
+text = "a.txt"
+[[case.file]]
+path = "home/p6/b.txt"
+text = "b.txt"
+[[case.file]]
+path = "home/p6/c.txt"
+text = "c.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p6"
+[[case.step]]
+do = "select"
+panel = "left"
+names = ["a.txt", "c.txt"]
+[[case.step]]
+do = "command"
+panel = "left"
+command = "save-selection"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "a"
+modifiers = ["shift", "command"]
+[[case.step]]
+do = "command"
+panel = "left"
+command = "load-selection"
+[case.expect]
+after = [{ path = "home/p6/selection.txt", text = "a.txt\nc.txt\n" }]
+
+[[case]]
+name = "the status line says the selected size, at least while a folder is not sized"
+kind = "positive"
+[[case.dir]]
+path = "home/p7/docs"
+[[case.file]]
+path = "home/p7/a.bin"
+size = 1000
+[[case.file]]
+path = "home/p7/b.bin"
+size = 24
+[[case.file]]
+path = "home/p7/docs/x.bin"
+size = 100
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p7"
+[[case.step]]
+do = "select"
+panel = "left"
+names = ["a.bin", "b.bin"]
+[[case.step]]
+do = "select"
+panel = "left"
+names = ["docs"]
+[[case.step]]
+do = "command"
+panel = "left"
+command = "size-selected-folders"
+[case.expect]

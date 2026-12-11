@@ -33,6 +33,19 @@ catalog! {
     PANEL_LOADING = "core.panel.loading";
     /// The panel's status line: `{count}` items, `{selected}` selected (plural on `count`).
     PANEL_SUMMARY = "core.panel.summary";
+    /// The status line with a selection whose size is whole: `{count}` items, `{selected}` selected, `{size}` (plural
+    /// on `count`).
+    PANEL_SUMMARY_SIZED = "core.panel.summary.sized";
+    /// The status line with a selection holding a folder whose size is not whole: `{count}` items, `{selected}`
+    /// selected, at least `{size}` (plural on `count`).
+    PANEL_SUMMARY_AT_LEAST = "core.panel.summary.at-least";
+    /// The status line while a count runs: `{size}` so far.
+    PANEL_COUNTING = "core.panel.counting";
+    /// The status line after a count: `{files}`, `{folders}`, `{links}` and `{size}` in all.
+    PANEL_COUNTED = "core.panel.counted";
+    /// The status line after a count that could not read a folder: the same, `{size}` is a minimum, and `{unreadable}`
+    /// folders could not be read.
+    PANEL_COUNTED_PARTIAL = "core.panel.counted.partial";
     /// A panel was moved to the home folder because its place is gone.
     PANEL_ZONE_GONE = "core.panel.zone-gone";
     /// A module's action failed.
@@ -53,6 +66,8 @@ catalog! {
     OPERATION_REFUSED_MISSING = "core.operation.refused.missing";
     /// The reach refused a path it could not check; argument `path`.
     OPERATION_REFUSED_UNREADABLE = "core.operation.refused.unreadable";
+    /// The refusal of a write onto a folder, a link or anything that is not a file: `{name}`.
+    OPERATION_REFUSED_NOT_A_FILE = "core.operation.refused.not-a-file";
     /// The destination is on a read-only volume; nothing was done.
     OPERATION_REFUSED_READ_ONLY = "core.operation.refused.read-only";
     /// A copy or a move into one of its own sources; argument `name`.
@@ -149,6 +164,66 @@ catalog! {
     COMMAND_UNSELECT_BY_MASK_NAME = "core.command.unselect-by-mask.name";
     /// The description of the core command `unselect-by-mask`.
     COMMAND_UNSELECT_BY_MASK_DESCRIPTION = "core.command.unselect-by-mask.description";
+    /// The name of the core command `select-moving-previous`.
+    COMMAND_SELECT_MOVING_PREVIOUS_NAME = "core.command.select-moving-previous.name";
+    /// The description of the core command `select-moving-previous`.
+    COMMAND_SELECT_MOVING_PREVIOUS_DESCRIPTION = "core.command.select-moving-previous.description";
+    /// The name of the core command `select-moving-next`.
+    COMMAND_SELECT_MOVING_NEXT_NAME = "core.command.select-moving-next.name";
+    /// The description of the core command `select-moving-next`.
+    COMMAND_SELECT_MOVING_NEXT_DESCRIPTION = "core.command.select-moving-next.description";
+    /// The name of the core command `select-all`.
+    COMMAND_SELECT_ALL_NAME = "core.command.select-all.name";
+    /// The description of the core command `select-all`.
+    COMMAND_SELECT_ALL_DESCRIPTION = "core.command.select-all.description";
+    /// The name of the core command `unselect-all`.
+    COMMAND_UNSELECT_ALL_NAME = "core.command.unselect-all.name";
+    /// The description of the core command `unselect-all`.
+    COMMAND_UNSELECT_ALL_DESCRIPTION = "core.command.unselect-all.description";
+    /// The name of the core command `invert-selection`.
+    COMMAND_INVERT_SELECTION_NAME = "core.command.invert-selection.name";
+    /// The description of the core command `invert-selection`.
+    COMMAND_INVERT_SELECTION_DESCRIPTION = "core.command.invert-selection.description";
+    /// The name of the core command `select-same-extension`.
+    COMMAND_SELECT_SAME_EXTENSION_NAME = "core.command.select-same-extension.name";
+    /// The description of the core command `select-same-extension`.
+    COMMAND_SELECT_SAME_EXTENSION_DESCRIPTION = "core.command.select-same-extension.description";
+    /// The name of the core command `restore-selection`.
+    COMMAND_RESTORE_SELECTION_NAME = "core.command.restore-selection.name";
+    /// The description of the core command `restore-selection`.
+    COMMAND_RESTORE_SELECTION_DESCRIPTION = "core.command.restore-selection.description";
+    /// The name of the core command `compare-panels`.
+    COMMAND_COMPARE_PANELS_NAME = "core.command.compare-panels.name";
+    /// The description of the core command `compare-panels`.
+    COMMAND_COMPARE_PANELS_DESCRIPTION = "core.command.compare-panels.description";
+    /// The name of the core command `save-selection`.
+    COMMAND_SAVE_SELECTION_NAME = "core.command.save-selection.name";
+    /// The description of the core command `save-selection`.
+    COMMAND_SAVE_SELECTION_DESCRIPTION = "core.command.save-selection.description";
+    /// The name of the core command `load-selection`.
+    COMMAND_LOAD_SELECTION_NAME = "core.command.load-selection.name";
+    /// The description of the core command `load-selection`.
+    COMMAND_LOAD_SELECTION_DESCRIPTION = "core.command.load-selection.description";
+    /// The name of the core command `size-selected-folders`.
+    COMMAND_SIZE_SELECTED_FOLDERS_NAME = "core.command.size-selected-folders.name";
+    /// The description of the core command `size-selected-folders`.
+    COMMAND_SIZE_SELECTED_FOLDERS_DESCRIPTION = "core.command.size-selected-folders.description";
+    /// The name of the core command `size-all-folders`.
+    COMMAND_SIZE_ALL_FOLDERS_NAME = "core.command.size-all-folders.name";
+    /// The description of the core command `size-all-folders`.
+    COMMAND_SIZE_ALL_FOLDERS_DESCRIPTION = "core.command.size-all-folders.description";
+    /// The name of the core command `count-entries`.
+    COMMAND_COUNT_ENTRIES_NAME = "core.command.count-entries.name";
+    /// The description of the core command `count-entries`.
+    COMMAND_COUNT_ENTRIES_DESCRIPTION = "core.command.count-entries.description";
+    /// The name of the core command `show-breakdown`.
+    COMMAND_SHOW_BREAKDOWN_NAME = "core.command.show-breakdown.name";
+    /// The description of the core command `show-breakdown`.
+    COMMAND_SHOW_BREAKDOWN_DESCRIPTION = "core.command.show-breakdown.description";
+    /// The name of the core command `cancel-sizing`.
+    COMMAND_CANCEL_SIZING_NAME = "core.command.cancel-sizing.name";
+    /// The description of the core command `cancel-sizing`.
+    COMMAND_CANCEL_SIZING_DESCRIPTION = "core.command.cancel-sizing.description";
     /// The name of the core command `open-settings`.
     COMMAND_OPEN_SETTINGS_NAME = "core.command.open-settings.name";
     /// The description of the core command `open-settings`.
@@ -499,6 +574,10 @@ catalog! {
     QUESTION_NAME_RENAME_TITLE = "core.question.name.rename.title";
     /// The title of the name question for a copy under a new name.
     QUESTION_NAME_COPY_AS_TITLE = "core.question.name.copy-as.title";
+    /// The title of the name question of a move into a new folder.
+    QUESTION_NAME_MOVE_TO_NEW_FOLDER_TITLE = "core.question.name.move-to-new-folder.title";
+    /// Its message: the items moved; `count` (plural) and `name`, the first one.
+    QUESTION_NAME_MOVE_TO_NEW_FOLDER_MESSAGE = "core.question.name.move-to-new-folder.message";
     /// The label of a new item's confirm.
     ANSWER_CREATE_LABEL = "core.answer.create.label";
     /// The letter of a new item's confirm.
@@ -523,12 +602,61 @@ catalog! {
     ANSWER_UNSELECT_LABEL = "core.answer.unselect.label";
     /// The label of the mask dialog's field.
     FIELD_MASK_LABEL = "core.field.mask.label";
+    /// The label of the mask dialog's check box that takes folders too.
+    FIELD_MASK_FOLDERS_LABEL = "core.field.mask-folders.label";
     /// The hint of the mask dialog's field.
     FIELD_MASK_HINT = "core.field.mask.hint";
     /// The status line after a mask selection: `{mask}`, `{count}` matches, `{selected}` selected (plural on `count`).
     PANEL_MASK_MATCHED = "core.panel.mask.matched";
     /// The status line when a mask matches nothing: `{mask}`, `{selected}` selected.
     PANEL_MASK_NONE = "core.panel.mask.none";
+    /// The title of the compare form.
+    QUESTION_COMPARE_TITLE = "core.question.compare.title";
+    /// The label of the compare form's choice of what else to select.
+    FIELD_DIFFER_LABEL = "core.field.differ.label";
+    /// The compare form's option that selects nothing more.
+    FIELD_DIFFER_OPTION_NONE = "core.field.differ.option.none";
+    /// The compare form's option that selects the files of another size.
+    FIELD_DIFFER_OPTION_SIZE = "core.field.differ.option.size";
+    /// The compare form's option that selects the files of another date.
+    FIELD_DIFFER_OPTION_DATE = "core.field.differ.option.date";
+    /// The compare form's option that selects the newer of two files.
+    FIELD_DIFFER_OPTION_NEWER = "core.field.differ.option.newer";
+    /// The label of the compare form's check box that takes folders too.
+    FIELD_FOLDERS_TOO_LABEL = "core.field.folders-too.label";
+    /// The label of the compare form's check box that ignores the case of names.
+    FIELD_IGNORE_CASE_LABEL = "core.field.ignore-case.label";
+    /// The status line after a compare: `{count}` entries selected in this panel (plural on `count`).
+    PANEL_COMPARED = "core.panel.compared";
+    /// The status line when a compare selected nothing in this panel.
+    PANEL_COMPARED_NONE = "core.panel.compared.none";
+    /// The status line after a list was loaded and some lines matched nothing: `{selected}` selected, `{count}` lines
+    /// matched nothing (plural on `count`).
+    PANEL_LIST_LOADED = "core.panel.list.loaded";
+    /// The status line after a list was loaded and every line matched: `{selected}` selected.
+    PANEL_LIST_LOADED_ALL = "core.panel.list.loaded-all";
+    /// The status line when the entry a list was loaded from is not a file.
+    PANEL_LIST_NOT_A_FILE = "core.panel.list.not-a-file";
+    /// The status line when the list is larger than 1 MiB.
+    PANEL_LIST_TOO_LARGE = "core.panel.list.too-large";
+    /// The status line when the list is not UTF-8 text.
+    PANEL_LIST_NOT_TEXT = "core.panel.list.not-text";
+    /// The status line when the list could not be read.
+    PANEL_LIST_UNREADABLE = "core.panel.list.unreadable";
+    /// The title of the save form.
+    QUESTION_SAVE_SELECTION_TITLE = "core.question.save-selection.title";
+    /// The label of the confirm that saves the selection.
+    ANSWER_SAVE_LABEL = "core.answer.save.label";
+    /// The label of the save form's file name field.
+    FIELD_FILE_LABEL = "core.field.file.label";
+    /// The label of the save form's choice of what each line holds.
+    FIELD_LIST_FORM_LABEL = "core.field.list-form.label";
+    /// The save form's option that writes names.
+    FIELD_LIST_FORM_OPTION_NAMES = "core.field.list-form.option.names";
+    /// The save form's option that writes full paths.
+    FIELD_LIST_FORM_OPTION_PATHS = "core.field.list-form.option.paths";
+    /// The status line when a selected name cannot be a line of the list.
+    PANEL_SAVE_UNLISTABLE = "core.panel.save.unlistable";
     /// The title of the program question; argument `name`.
     QUESTION_PROGRAM_TITLE = "core.question.program.title";
     /// The note of the program question.
@@ -563,6 +691,16 @@ catalog! {
     PROGRAM_DRY_RUN = "core.program.dry-run";
     /// `CommandError::CommandNotApplicable`; argument `name`.
     ERROR_COMMAND_NOT_APPLICABLE = "core.error.command-not-applicable";
+    /// The breakdown's title; argument `name`, the folder shown.
+    BREAKDOWN_TITLE = "core.breakdown.title";
+    /// The breakdown's line of the lines past the 500th (plural on `count`).
+    BREAKDOWN_OTHERS = "core.breakdown.others";
+    /// The breakdown of a folder that holds nothing.
+    BREAKDOWN_EMPTY = "core.breakdown.empty";
+    /// The breakdown of a folder that could not be listed.
+    BREAKDOWN_UNREADABLE = "core.breakdown.unreadable";
+    /// `CommandError::UnknownLine`; argument `line`.
+    ERROR_UNKNOWN_LINE = "core.error.unknown-line";
     /// A user command's program that is not an absolute path.
     FIELD_PROGRAM_NOT_ABSOLUTE = "core.field.program.not-absolute";
     /// A user command's fixed folder that is not an absolute path.

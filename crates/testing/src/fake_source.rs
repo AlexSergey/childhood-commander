@@ -36,6 +36,10 @@ pub struct FakeFolderSource {
     page_size: usize,
     capabilities: Capabilities,
     gate: Option<Arc<Gate>>,
+    /// The one folder whose listing waits on its own gate.
+    held_folder: Option<(PathBuf, Arc<Gate>)>,
+    /// Each link to a folder, with the folder listing the link lists.
+    link_targets: BTreeMap<PathBuf, PathBuf>,
     denied: BTreeSet<PathBuf>,
     gone: AtomicBool,
     listings: AtomicUsize,
@@ -65,6 +69,8 @@ impl FakeFolderSource {
             page_size: usize::MAX,
             capabilities: Capabilities::none(),
             gate: None,
+            held_folder: None,
+            link_targets: BTreeMap::new(),
             denied: BTreeSet::new(),
             gone: AtomicBool::new(false),
             listings: AtomicUsize::new(0),
@@ -80,6 +86,19 @@ impl FakeFolderSource {
                 let size = self.nodes.get(&full).map_or(0, |record| record.size);
                 self.nodes.insert(full, Record::new(EntryKind::Link, size));
             }
+        }
+        self
+    }
+
+    /// Lists `link` (relative to the root) as `EntryKind::Link` whose size is `target`'s length in bytes (a link's own
+    /// size, as `lstat` gives it); listing the path `link` lists the children of the folder `target` (relative to the
+    /// root): what following the link would find. A path that is not a plain relative path is ignored.
+    #[must_use]
+    pub fn with_link_to_folder(mut self, link: &str, target: &str) -> Self {
+        if let (Ok(full), Ok(folder)) = (inside(&self.root, link), inside(&self.root, target)) {
+            let size = u64::try_from(target.len()).unwrap_or(u64::MAX);
+            self.nodes.insert(full.clone(), Record::new(EntryKind::Link, size));
+            self.link_targets.insert(full, folder);
         }
         self
     }
@@ -156,6 +175,16 @@ impl FakeFolderSource {
         (self, gate)
     }
 
+    /// The listing of `folder` (relative to the root) waits on the gate (or its cancel, then `SourceError::Cancelled`);
+    /// every other folder lists at once. A path that is not a plain relative path holds nothing.
+    pub fn with_held(mut self, folder: &str) -> (Self, Arc<Gate>) {
+        let gate = Arc::new(Gate::new());
+        if let Ok(full) = inside(&self.root, folder) {
+            self.held_folder = Some((full, Arc::clone(&gate)));
+        }
+        (self, gate)
+    }
+
     /// From now on every listing answers `SourceError::Gone`.
     pub fn disappear(&self) {
         self.gone.store(true, Ordering::SeqCst);
@@ -201,9 +230,16 @@ impl FolderSource for FakeFolderSource {
         {
             return Err(SourceError::Cancelled);
         }
+        if let Some((held, gate)) = &self.held_folder
+            && held == folder
+            && !gate.wait_or_cancel(cancel)
+        {
+            return Err(SourceError::Cancelled);
+        }
         if self.denied.contains(folder) {
             return Err(SourceError::PermissionDenied);
         }
+        let folder = self.link_targets.get(folder).map_or(folder, PathBuf::as_path);
         if folder != self.root {
             match self.nodes.get(folder) {
                 None => return Err(SourceError::NotFound),
@@ -322,7 +358,7 @@ mod tests {
         use std::path::Path;
 
         use commander_core::{
-            CancelToken, Capabilities, Capability, Entry, EntryKind, FolderSource, ListingSink, Timestamp,
+            CancelToken, Capabilities, Capability, Entry, EntryKind, FolderSource, ListingSink, SourceError, Timestamp,
         };
 
         use crate::{FakeFolderSource, Node};
@@ -401,6 +437,40 @@ mod tests {
 
             assert_eq!(sink[0].modified, Some(Timestamp::from_secs(5)));
             assert_eq!((sink[0].hidden, sink[1].hidden, sink[1].modified), (false, true, None));
+        }
+
+        #[test]
+        fn a_link_to_a_folder_lists_as_a_link_and_lists_its_target() {
+            let source = FakeFolderSource::new(root(), &[Node::File("home/docs/a.txt", 3), Node::Folder("docs")])
+                .unwrap()
+                .with_link_to_folder("docs/out", "home/docs");
+            let mut listed: Vec<Entry> = Vec::new();
+            source.list(&root().join("docs"), &CancelToken::new(), &mut listed).unwrap();
+            let mut followed: Vec<Entry> = Vec::new();
+            source.list(&root().join("docs/out"), &CancelToken::new(), &mut followed).unwrap();
+
+            assert_eq!(listed, [Entry::new("out", EntryKind::Link, 9)]);
+            assert_eq!(followed, [Entry::new("a.txt", EntryKind::File, 3)]);
+        }
+
+        #[test]
+        fn a_held_folder_waits_and_the_others_do_not() {
+            let (source, gate) = FakeFolderSource::new(root(), &[Node::File("slow/a", 1), Node::File("fast/b", 2)])
+                .unwrap()
+                .with_held("slow");
+            let mut fast: Vec<Entry> = Vec::new();
+            source.list(&root().join("fast"), &CancelToken::new(), &mut fast).unwrap();
+            let cancelled = CancelToken::new();
+            cancelled.cancel();
+            let mut nothing: Vec<Entry> = Vec::new();
+            let refused = source.list(&root().join("slow"), &cancelled, &mut nothing);
+            gate.open();
+            let mut slow: Vec<Entry> = Vec::new();
+            source.list(&root().join("slow"), &CancelToken::new(), &mut slow).unwrap();
+
+            assert_eq!(fast, [Entry::new("b", EntryKind::File, 2)]);
+            assert_eq!((refused, nothing), (Err(SourceError::Cancelled), Vec::new()));
+            assert_eq!(slow, [Entry::new("a", EntryKind::File, 1)]);
         }
 
         #[test]

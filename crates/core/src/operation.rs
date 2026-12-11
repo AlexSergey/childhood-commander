@@ -56,6 +56,24 @@ pub enum Operation {
         /// Trash or permanent.
         mode: DeleteMode,
     },
+    /// Write `lines` (each followed by `\n`) as the file `name` in `parent`; an existing file is asked about.
+    WriteText {
+        /// The folder to write it in.
+        parent: Location,
+        /// The file's name.
+        name: String,
+        /// The lines, without their line ends.
+        lines: Vec<String>,
+    },
+    /// Ask the folder's name (`name` proposed), make it in `parent` and move `items` (all in `parent`) into it.
+    MoveToNewFolder {
+        /// What to move.
+        items: Vec<Location>,
+        /// The folder the new folder is made in, the items' own.
+        parent: Location,
+        /// The new folder's proposed name.
+        name: String,
+    },
 }
 
 impl Operation {
@@ -63,11 +81,14 @@ impl Operation {
     /// check.
     pub fn locations(&self) -> Vec<&Location> {
         match self {
-            Self::MakeFolder { parent, .. } | Self::MakeFile { parent, .. } => vec![parent],
+            Self::MakeFolder { parent, .. } | Self::MakeFile { parent, .. } | Self::WriteText { parent, .. } => {
+                vec![parent]
+            }
             Self::Copy { items, to, .. } | Self::Move { items, to, .. } => {
                 items.iter().chain(std::iter::once(to.folder())).collect()
             }
             Self::Delete { items, .. } => items.iter().collect(),
+            Self::MoveToNewFolder { items, parent, .. } => items.iter().chain(std::iter::once(parent)).collect(),
         }
     }
 
@@ -84,6 +105,8 @@ impl Operation {
             Self::Move { .. } => OperationKind::Move,
             Self::Delete { mode: DeleteMode::Trash, .. } => OperationKind::Trash,
             Self::Delete { mode: DeleteMode::Permanent, .. } => OperationKind::DeletePermanently,
+            Self::WriteText { .. } => OperationKind::WriteText,
+            Self::MoveToNewFolder { .. } => OperationKind::MoveToNewFolder,
         }
     }
 }
@@ -115,6 +138,10 @@ pub enum OperationKind {
     Trash,
     /// Delete for good.
     DeletePermanently,
+    /// Write a text file (a saved list).
+    WriteText,
+    /// Move the items into a new folder.
+    MoveToNewFolder,
 }
 
 /// The Trash by default; a permanent delete is a separate, explicit choice.
@@ -212,6 +239,10 @@ pub struct OperationReport {
     #[serde(skip)]
     #[ts(skip)]
     pub written_to: Option<PathBuf>,
+    /// The operation's own items finished whole (copied, moved, renamed, deleted), as their source paths; never sent.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub done: Vec<PathBuf>,
 }
 
 /// One line of a report: what became of one item, in the core's words.
@@ -412,6 +443,7 @@ mod tests {
             let report = OperationReport {
                 land_on: Some(OsString::from("new")),
                 written_to: Some(PathBuf::from("/typed")),
+                done: vec![PathBuf::from("/h/a")],
                 ..OperationReport::default()
             };
             let json = serde_json::to_value(report).unwrap();
@@ -524,6 +556,30 @@ mod tests {
         fn make_file_lists_its_parent() {
             let make = Operation::MakeFile { parent: at("/p"), name: "x".to_owned() };
             assert_eq!(make.locations(), vec![&at("/p")]);
+        }
+
+        #[test]
+        fn write_text_is_its_own_kind_and_reads_its_parent() {
+            let write = Operation::WriteText {
+                parent: at("/p"),
+                name: "selection.txt".to_owned(),
+                lines: vec!["a".to_owned()],
+            };
+            assert_eq!(write.kind(), OperationKind::WriteText);
+            assert_eq!(write.locations(), vec![&at("/p")]);
+            assert_eq!(serde_json::to_string(&OperationKind::WriteText).unwrap(), "\"write-text\"");
+        }
+
+        #[test]
+        fn a_move_to_a_new_folder_is_its_own_kind_and_names_its_locations() {
+            let move_to_new = Operation::MoveToNewFolder {
+                items: vec![at("/p/a"), at("/p/b")],
+                parent: at("/p"),
+                name: "New folder".to_owned(),
+            };
+            assert_eq!(move_to_new.kind(), OperationKind::MoveToNewFolder);
+            assert_eq!(move_to_new.locations(), vec![&at("/p/a"), &at("/p/b"), &at("/p")]);
+            assert_eq!(serde_json::to_string(&OperationKind::MoveToNewFolder).unwrap(), "\"move-to-new-folder\"");
         }
 
         #[test]

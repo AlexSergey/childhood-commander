@@ -171,6 +171,7 @@ const fieldOf = (
         kind: 'text',
         placeholder: resolved(kind.placeholder, i18n),
         selection: [kind.selection.start, kind.selection.end],
+        suggestions: kind.suggestions,
         value: asText(value),
       };
     }

@@ -4,14 +4,17 @@
 #![warn(missing_docs)]
 
 mod actions;
+mod breakdown;
 mod bus;
 mod buttons;
+mod compare;
 mod dictionary;
 mod engine;
 mod error;
 mod ids;
 mod keys;
 mod listing;
+mod lists;
 mod locale;
 mod masks;
 mod menus;
@@ -22,10 +25,13 @@ mod programs;
 mod questions;
 mod quit;
 mod registry;
+mod selection;
 mod settings;
+mod sizes;
 mod state;
 #[cfg(test)]
 mod testing;
+mod walk;
 mod workers;
 mod zones;
 

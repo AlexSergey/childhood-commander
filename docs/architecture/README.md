@@ -19,7 +19,7 @@ app/ui (React): ipc → state → logic → kit ← themes/<name>; app/ composes
       │  ▲
       │  └──────── events (one channel, one `Event` union) ─────────┐
       ▼  typed commands (generated types), `Result<_, Refusal>`     │
-app/tauri (commander-app): twenty-nine one-line commands, the composition root, the event forwarder, the native bar
+app/tauri (commander-app): thirty-six one-line commands, the composition root, the event forwarder, the native bar
       │
       ▼
 commander-engine: the module registry, the event bus, the zones and the panels' model, settings in memory,
@@ -41,11 +41,15 @@ commander-engine: the module registry, the event bus, the zones and the panels' 
 
 - **The engine depends on the core alone**: everything it needs from outside is a port (a trait) in `commander-core`,
   implemented in another crate and injected by the app: `Engine::new(registry, Ports { zones, clock, operations,
-  settings, programs, selection_list, keyboard }, EngineConfig { home })`; `programs` is `Programs`, the user's
-  programs (`SystemPrograms` in `commander-system` behind `GuardedPrograms`, the reach in front of every program, in
-  `commander-operations`); `selection_list` is `SelectionList`, the list file of a user command's selection
-  (`FileSelectionList` in `commander-store`); `keyboard` is `KeyboardSettings`, the system's function-key preference
-  (`MacKeyboard` in `commander-macos`). Tests inject the fakes of `commander-testing`.
+  settings, programs, selection_list, keyboard, recent, content }, EngineConfig { home })`; `clock` gives whole seconds
+  and, for throttling, milliseconds (`Clock::millis`); `programs` is `Programs`, the user's programs (`SystemPrograms`
+  in `commander-system` behind `GuardedPrograms`, the reach in front of every program, in `commander-operations`);
+  `selection_list` is `SelectionList`, the list file of a user command's selection (`FileSelectionList` in
+  `commander-store`); `keyboard` is `KeyboardSettings`, the system's function-key preference (`MacKeyboard` in
+  `commander-macos`); `recent` is `RecentStore`, the remembered lists (`FileRecentStore` in `commander-store`,
+  `MemoryRecent` in the tests); `content` is `ContentSource`, the start of a file (`read_head`, never through a link
+  (`O_NOFOLLOW`): `LocalContent` in `commander-system`, one adapter of the local disk for every zone, `FakeContent` in
+  the tests; plan 013's viewer reuses it). Tests inject the fakes of `commander-testing`.
 - **Events, not polling**: the engine streams typed events to the UI through one channel; a command returns at once.
 - **No async runtime in the core**: `std::thread` and `std::sync::mpsc`; Tauri's runtime stays in the shell.
 - **The app composes from injected paths**: `compose(Paths { data_folder, home, volumes, startup_root }, Host {
@@ -68,8 +72,8 @@ How to add a module (a feature crate): [`modules.md`](./modules.md).
 | `commander-core`        | `crates/core`       | built         | types, ports and contracts, no IO: ids, `Text` and the core's text catalog, `Locale`, `Dictionary`, zones, `FolderSource`, `Trash` (with `TrashError`), `Copier` (with `CopyError`, `Metadata`, `MetadataFacts` and the pure `Kept::of` comparison of what a copy kept), `Volumes` (with `VolumeFacts` and the pure `DestinationLimits` check), `PanelView`, `Module`, `Operation`, settings, `Event`, `Refusal`, the sandbox marker                                                                                                                                                                                                           | —             |
 | `commander-macos`       | `crates/macos`      | built         | the only crate with `unsafe` (in its private `ffi`, one operation per block): the macOS calls `rustix` lacks, behind safe functions: `path_limits` (`PathLimits`: a volume's name length, case sensitivity, file size bits), `copy_acl`, `acl_text`, `acl_text_of`, `set_created`, `set_flags`, `is_locked`, `UF_IMMUTABLE`, `effective_uid`, `MacTrash`, the system's Trash with Put Back (`NSFileManager`, through `objc2-foundation`, on the path's exact bytes), composed by the app in a release build only, and `MacKeyboard`, the function-key preference (`NSUserDefaults`) | core          |
 | `commander-operations`  | `crates/operations` | built         | how far the operations may reach: `SandboxRoot`, `Reach` (strictly inside a sandbox's `home`), `Admitted`, the dry run (`DryRun`, its JSON-lines log), `SandboxTrash` and `RefusingTrash`, two adapters of the core's `Trash` port (the sandbox's admits the item and its place through `Reach` and renames through the single deletion point, exclusively, numbering with the core's `free_name`; a FIFO, socket or device is refused), the single deletion point (`deletion.rs`, the only code that removes, replaces or renames onto a name, on `Admitted` paths: the exclusive rename, the atomic swap of a Replace, the removal of a file, a link or an empty folder, the one call of the Trash), `GuardedOperations` (the operations port that puts every path through the reach before the executor), `GuardedPrograms` (the programs port: the reach in front of every program, its folder and its path arguments; a dry run logs a `program` line and starts nothing), `DiskCopier` (the core's `Copier` through `rustix` and `commander-macos`: the APFS clone, the data in cancellable 1 MiB blocks created exclusively, each kind of metadata on its own, the flags, the read-back and a reader past the cache, never following a link), the executor's frame (`Executor` on `DiskPorts`: the Trash, the copier and the volumes; the phases told in the progress; each act's path admitted again right before it): a new folder and a new file (the name asked with the start name proposed, checked against the volume's limits, created exclusively and never replacing, asked again when taken meanwhile) and the delete (to the Trash without a walk, each item checked again before its act; a Trash that cannot take an item asks the no-Trash question, default Cancel, for it and every item left before any permanent delete; permanently, the walk (`walk.rs`, never following a link, a FIFO never opened) removed post-order, a folder only when empty, a locked item never unlocked, a permission error asked) and the copy (planned and confirmed, then each item written under a hidden temporary name, checked by size or by its BLAKE3 hash read back, renamed into place exclusively, its metadata read back; a link as a link; a folder made `0700` while filled; the conflicts asked, a protected item first, and Replace, Keep both, Rename the existing and Resume applied), the move (within a volume by an exclusive rename, across volumes as a copy whose source is removed only after its copy is checked), the rename and the copy under a new name; the app composes the executor behind the guard in every mode | core, macos   |
-| `commander-system`      | `crates/system`     | built         | the safe adapters of the system: `LocalZones` (with `VolumeProbe`, `SystemProbe`, the `notify` watcher), `LocalFolderSource`, `LocalVolumes` (a volume's device, file system, free space and limits), `SystemClock`, `SystemPrograms` (a user command's program run with `std::process` by its absolute path, the argument vector as given, never through a shell; the shown output cut at 64 KiB a stream)                                                                                                                                                                                                                                                                               | core, macos   |
-| `commander-store`       | `crates/store`      | built         | the only crate that touches the app's data folder: `DataFolder`, `FileSettingsStore`, `FileSelectionList` (`selection.txt`, the list file of a user command's selection)                                                                                                                                                                                                                                                                                                                                      | core          |
+| `commander-system`      | `crates/system`     | built         | the safe adapters of the system: `LocalZones` (with `VolumeProbe`, `SystemProbe`, the `notify` watcher), `LocalFolderSource`, `LocalContent` (the start of a file, opened without following a link), `LocalVolumes` (a volume's device, file system, free space and limits), `SystemClock`, `SystemPrograms` (a user command's program run with `std::process` by its absolute path, the argument vector as given, never through a shell; the shown output cut at 64 KiB a stream)                                                                                                                                                                                                                                                                               | core, macos   |
+| `commander-store`       | `crates/store`      | built         | the only crate that touches the app's data folder: `DataFolder`, `FileSettingsStore`, `FileSelectionList` (`selection.txt`, the list file of a user command's selection), `FileRecentStore` (`recent.json`, the remembered masks)                                                                                                                                                                                                                                                                                                                                      | core          |
 | `commander-engine`      | `crates/engine`     | built         | `Engine` (one method per command, `subscribe`, `shutdown`), `Registry`, `EventBus`, `Ports`                                                                                                                                                                                                                                                                                                                               | core          |
 | `commander-module-<id>` | `modules/<id>`      | built         | one feature behind `Module`; never knows another module (`demo`: development only, registered in a debug build; `file-operations`: registered in every build; `hotkeys`: owns the keymap, no action, registered first in every build; `commands`: owns the user commands, no action, registered in every build after `file-operations`)                                                                                                                                                                                                                                                                                                                                        | core          |
 | `commander-testing`     | `crates/testing`    | built         | fixture trees, `TreeSnapshot`, the fakes of every port, `ModuleHarness` and `check_module` (dev only)                                                                                                                                                                                                                                                                                                                     | core          |
@@ -124,6 +128,36 @@ paths. A row's path is joined from the system's exact name (`Entry.exact`, set w
 two lossy names never share a path; the displayed name stays lossy. The UI keeps only what changes nothing for a
 command (the scroll offset, the focus ring).
 
+A row's size is a `SizeView`: `bytes` for a file or a link, from the listing; `unknown` for a folder until it is sized
+and for the parent row; `counting` while a folder is sized; `counted` once it is, with `partial` when a folder below it
+could not be read. `EntryRef.size` is the size only when whole (`SizeView::known`).
+
+The breakdown is a view of its own over a panel, one at a time: the engine lists the folder the cursor is on and walks
+each of its child folders through the zone's `FolderSource` on a worker (links are counted as themselves, never
+followed), publishing as lines are counted. The core orders it (the largest first), computes the shares in per mille and
+cuts it at 500 lines, summing the rest in one `others` line; the UI only draws it.
+
+A folder is sized only on the user's command: `size_folders` (the selected folders or the cursor's, or every folder), or
+Space that selects a folder of unknown size when `core.panels.space-sizes-folder` is on (unselecting never sizes). A
+folder already `counting` or `counted` is not sized again, the parent row never is, and nothing is sized or counted
+while an open is pending. The walk (`crates/engine/src/walk.rs`) lists the folder and every folder below it through the
+zone's `FolderSource` with an explicit stack: a folder is walked, a link counted as itself and never followed, a folder
+that cannot be read counted as unreadable (the size is `partial`) while the walk goes on; hard links are counted each
+time they are listed, and the size is the logical one (the bytes the listing gives, not the blocks on the disk). Each
+sizing runs on one worker thread of its own (`commander-sizing`, `crates/engine/src/sizes.rs`) and walks its folders one
+after another; a size is stored only while its token holds and the panel still lists the row. The panel is published at
+most every 100 ms (by `Clock::millis`) and always at the sizing's end. A re-read, another folder, `cancel_sizing` and
+shutdown cancel it; a folder whose sizing was cancelled is `unknown` again. With a selection the status line says its
+size (`core.panel.summary.sized`): the selected files' and links' bytes and the selected folders' whole sizes, or "at
+least" that sum (`core.panel.summary.at-least`) while a selected folder's size is not whole.
+
+"Count the selection" (`count_entries`) walks the selection or the cursor's entry as a sizing does, on a worker
+`commander-counting` whose token joins the panel's sizings, so the same events cancel it. Files and links are counted
+from the listing, folders are walked; the status line says the bytes so far (`core.panel.counting`), at most every
+100 ms, and then the counts
+(`core.panel.counted`, or `core.panel.counted.partial` with the folders that could not be read), and each folder walked
+to its end gets its size in the column. A count of files and links only is said at once, without a worker.
+
 A `PanelView` does not carry the whole listing: it carries a window of at most 256 rows (`RowWindow`: the index of
 the first row and the rows), the total, the cursor's entry and index (`CursorAt`) and the count of the selection. The
 panel keeps the window (64 rows at the start); a cursor move shifts it so the cursor stays inside, and `show_rows`
@@ -132,6 +166,13 @@ overscan each side; `PageUp` and `PageDown` move by the window's size less one r
 than the screen. A new listing keeps the window's size and starts it at the first row, then shifts it only as far as
 the cursor needs: a cursor that lands far down ends on the window's last row. `show_rows` never moves the cursor. 100 000 entries cost one listing, not 100 000 rows per event: a `PanelChanged` of 64 rows is about 8.7 kB of
 JSON whatever the folder's size.
+
+The selection is the engine's too (`Panel.selected`, ids of the listing). `select` applies a `SelectRequest` under the
+lock and publishes the panel before it returns: a toggle (Space also moves the cursor on,
+`core.panels.space-advances`), Shift with an arrow (the rows the cursor leaves take the state the first did not have),
+all, none, invert, the same extension (files only, case ignored) and Restore. The parent row is never selected. An
+accepted operation keeps its panel's selected names with the folder (`State.kept`); Restore selects again those still
+listed, only in that folder.
 
 An open that fails leaves the panel in its folder: while the new folder is read the panel keeps its old rows and
 shows `Loading`, a failed read takes it back to them unchanged and sends `OpenFailed` with the source's text. Only a
@@ -156,6 +197,9 @@ A module (`Module`: a `ModuleDescriptor` and `run`) reads through the ports of i
 outcomes: a typed view (`ModuleView`: text, list, progress), an operation as data (`Operation`) or a
 navigation. The engine checks every outcome before it reaches the UI or the operations port:
 
+The module `file-operations` has nine actions; `move-to-new-folder` proposes the new folder's name and requests
+`MoveToNewFolder`, which the executor asks for and runs.
+
 The module `commands` owns the user commands, the trust and the buttons as the structured settings
 `commands.list`, `commands.buttons` and `commands.trusted` (hidden) and the toggle `commands.button-bar`, and declares
 no action; the engine edits the list through `Engine::edit_user_commands` (save, remove, move; one write at a time
@@ -171,12 +215,24 @@ cursor and selection; its `ModuleContext` carries the user's `locale`.
   `is_inside`, and `module_may_ask` for a question).
 - **Navigation** stays inside the root of the panel's zone.
 - **The operation's shapes** (`crates/core/src/operation.rs`): `MakeFolder` and `MakeFile` (a parent and one plain
-  name), `Copy` and `Move` (items, a `Destination` and `CopyOptions`) and `Delete` (items and a mode). A
-  `Destination` is `Into` a folder (each item keeps its name) or `As` (one item under a new name, which makes a rename
-  and a copy under a new name). `CopyOptions` holds the verify flag only (the mask of names is `NamePattern`,
-  `crates/core/src/name_pattern.rs`, no IO; the selection by mask below uses it). `Operation::kind()` names what it is
-  (`OperationKind`: make-folder, make-file, copy, move, rename, copy-as, trash, delete-permanently), for the dry run's
-  log and the report.
+  name), `Copy` and `Move` (items, a `Destination` and `CopyOptions`), `Delete` (items and a mode), `WriteText` (a
+  parent, one plain name and the lines of a saved list, requested by the engine itself) and `MoveToNewFolder` (items,
+  their parent and the new folder's proposed name). A `Destination` is `Into` a folder (each item keeps its name) or
+  `As` (one item under a new name, which makes a rename and a copy under a new name). `CopyOptions` holds the verify
+  flag only (the mask of names is `NamePattern`, `crates/core/src/name_pattern.rs`, no IO; the selection by mask below
+  uses it). `Operation::kind()` names what it is (`OperationKind`: make-folder, make-file, copy, move, rename, copy-as,
+  trash, delete-permanently, write-text, move-to-new-folder), for the dry run's log and the report. The executor writes
+  a `WriteText` (`crates/operations/src/executor/write.rs`) under a temporary name, then gives it its name by the
+  exclusive rename or, after the conflict question answered Replace (the protected question first), by the swap, the old
+  file put away through the deletion point; a folder or a link at the name refuses the run, never followed. The engine
+  lists its folder again with the cursor on the written file and keeps the selection, whatever the outcome; it keeps no
+  names for Restore. Besides an action, the engine requests one operation itself: this `WriteText` of a saved list
+  (`Requester::Engine`, `operations::request`). A `MoveToNewFolder` (`run_into_new_folder`,
+  `crates/operations/src/executor/make.rs`) asks the folder's name in a question that names the items
+  (`into_new_folder_question`) and is its confirmation: no transfer question follows. It makes the folder in the items'
+  own folder exclusively, as a new folder is made, then plans the items into it and moves them as a move does
+  (`move_planned`); a failure after the folder was made leaves it, with what was moved. The engine lists the parent
+  again with the cursor on the new folder and keeps the selected names for Restore.
 - **Operations**: one at a time, cancellable, each ending in a defined state (`OperationFinished`). An operation acts
   on the panel's selection when it is not empty, otherwise exactly on the cursor's entry; a rename and a copy under a
   new name (`Destination::As`) act on the cursor's entry whatever is selected; it is checked again against
@@ -188,8 +244,11 @@ cursor and selection; its `ModuleContext` carries the user's `locale`.
   its question cancels the run (its token cancelled before the run wakes); cancelling the run (`cancel_operation`, its
   zone gone, shutdown) closes its question and wakes it. At the end the panels showing a folder the run touched are
   listed again (`Arrival::Refreshed`): each cursor stays on its entry's name (unless the run names one to land on),
-  a completed run clears the selection and any other keeps it by name; a refused run, or one cancelled before its
-  acting phase, changed nothing and lists nothing again.
+  a run that completed with no skipped, failed or refused line clears the selection of the panel that asked for it;
+  the other panel, and any panel after any other run that changed something, keeps the selected names still listed
+  but the items it finished (the report's `done`: the operation's own items finished whole, never sent), so a skipped
+  or failed item stays selected and Restore brings back the rest; a refused run, or one cancelled before its acting
+  phase, changed nothing and lists nothing again.
 
 The executor (`crates/operations/src/executor/`) runs an operation in four phases, each told in the progress: plan,
 confirm, act and report. The plan writes nothing. For a copy or a move (`plan.rs`) it admits the destination and every
@@ -238,7 +297,9 @@ An operation or a module asks the user through the port `Questions` (`crates/cor
 `Reply` or an `Unanswered`. Every question is built by the core (`delete_question`, `transfer_question` with
 `transfer_fields` and the `TransferFacts` it found, `no_trash_question`, `name_question`, `conflict_question`,
 `error_question`, `protected_question`, `form_question`, `mask_question`), checked by `Question::new`, and its answer
-checked by `Question::check`; every question offers Cancel, and its `cancel` (`CancelShown`) says whether the UI draws
+checked by `Question::check`; a text field may carry `suggestions`, texts drawn as a list the user may pick from (the
+answer is still the typed text; only the mask field has any); every question offers Cancel, and its `cancel`
+(`CancelShown`) says whether the UI draws
 it as a button or leaves it to Escape and the dialog's close button (a locked or read-only item's "Replace it anyway?",
 answered "Yes, replace" or "No"); the answers given "for all" in a run live in `RunPolicies`, a protected item's per
 `Why`. The executor asks every question of an operation, the name of a new folder, a new file, a rename and a copy under
@@ -286,11 +347,18 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
 
 ## Events and commands
 
-- **Commands**: twenty-nine, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine
+- **Commands**: thirty-six, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine
   (but `set_menu` and `popup_menu`, into the shell's own menu in `app/tauri/src/menu.rs`):
   `app_info`, `subscribe`, `hello`, `get_dictionary`, `get_settings`, `update_setting`, `open_zone`, `open_entry`,
-  `open_parent`, `open_ancestor`, `move_cursor`, `show_rows`, `toggle_select`, `select_by_mask` (`panel`, `mode`: it
-  asks for the mask; the mask comes back through `answer_question`), `ask_quit` (F10: it asks whether to quit; Quit
+  `open_parent`, `open_ancestor`, `move_cursor`, `show_rows`, `select` (`panel`, `request`: `toggle`, `toggle-by-key`,
+  `sweep`, `all`, `none`, `invert`, `same-extension`, `restore`), `select_by_mask` (`panel`, `mode`: it
+  asks for the mask; the mask comes back through `answer_question`), `size_folders` (`panel`, `which`: the selected
+  folders' sizes, the cursor's when none is selected, or every folder's), `cancel_sizing` (`panel`: stops every sizing
+  and counting of the panel), `count_entries` (`panel`: counts what the selection or the cursor's entry holds),
+  `compare_panels` (no argument: it asks the compare form; the answer comes back through `answer_question`),
+  `load_selection` (`panel`, `entry`: selects the entries the list file `entry` names),
+  `save_selection` (`panel`: asks the save form; the answer comes back through `answer_question`),
+  `ask_quit` (F10: it asks whether to quit; Quit
   comes back through `answer_question`), `activate_panel`, `run_action`, `close_view`,
   `cancel_operation`, `answer_question` (`id`, `answer`, `forAll`, `values`), `get_key_editor` (the key editor's
   page: a row per command with its chords, a warning on a reserved one, whether the user changed it, the dropped
@@ -306,7 +374,8 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   and for a button `runs`; removing a command drops its buttons in the same save) and `run_user_command` (`command`,
   `panel`: it returns once the run has started; `unknown-command`, `command-not-applicable`) and `find_commands`
   (`query`: the palette's lines, best first, each with its title, first chord, menu place, whether it can run now and
-  the marked runs of its title; the recent list that breaks ties is in memory only). Their refusals: `no-provider` (no
+  the marked runs of its title; the recent list that breaks ties is in memory only) and `breakdown` (`request`: show,
+  into, back or close; the view comes by `BreakdownChanged`). Their refusals: `no-provider` (no
   module keeps the keys), `key-taken` (the chord runs another command, named by its title), `unknown-command` (a user
   command that is gone) and `unknown-action`. Each returns
   `Result<_, Refusal>` (`app_info` and `subscribe` cannot be refused). `app_info` answers
@@ -317,7 +386,28 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   `crates/core/src/name_pattern.rs`, no IO: a file or a link by its name, a folder only by a folders-only mask ending in `/`, the parent row never) and publishes the panel with the
   status line `core.panel.mask.matched` (how many entries the mask matched and how many are selected now) or
   `core.panel.mask.none`; the next command that refreshes the status (a cursor move, a toggle, a listing) brings the
-  summary back.
+  summary back. The dialog's "Folders too" box (off) makes a file mask take folders as well
+  (`NamePattern::selects_with`). The last ten masks applied (`RecentLists::remember_mask`, newest first) are the mask
+  field's suggestions; they are saved after each applied mask, and a failed save keeps them in memory, silently.
+- **Compare the panels**: the compare form (`compare_question`: what else to select among the files both panels have
+  (nothing, another size, another date, the newer one), "Folders too", "Ignore case") is the engine's own question
+  (`Engine::compare_panels`). Its answer replaces both selections with what `compare_listings` returns (the core, no
+  IO: an entry the other panel lacks by name, a file and a folder of one name never a pair, a paired folder never
+  taken) and publishes both panels with the status line `core.panel.compared` or `core.panel.compared.none`. The
+  options (`CompareOptions`) are kept for the session, in memory, and start the next form.
+- **Load a selection**: `Engine::load_selection(panel, entry)` reads the file under the cursor on a worker
+  (`commander-list`, `crates/engine/src/lists.rs`; at most 1 MiB of UTF-8, read through `ContentSource`, never
+  following a link) and replaces the panel's selection with the entries its lines name: a bare name, or a full path in
+  the panel's folder, per line (`match_list`, the core, no IO; names matched exactly, blank lines skipped, a name
+  listed twice taken once). Every problem (not a file, over 1 MiB, not UTF-8, unreadable, lines that matched nothing)
+  is said in the status line, never refused; a read that ends after the panel left the folder changes nothing.
+- **Save a selection**: `Engine::save_selection(panel)` asks the save form (`save_question`: the file name, with
+  `selection.txt` proposed and its stem selected, and names or full paths) as a question of the engine's own, for the
+  selected entries or, with none selected, the cursor's entry. Its answer requests a `WriteText` itself
+  (`Requester::Engine`), one name or full path per line in the listing's order, started once the lock is released; an
+  existing file is asked about by the executor, never overwritten here. A name that cannot be one line of UTF-8 (a line
+  break in it, or not plain text) refuses the save in the status line (`core.panel.save.unlistable`) and writes
+  nothing. A list saved as names or as paths loads back to the same entries.
 - **`Refusal { code, text, fields }`**: every `CommandError` becomes one shape at the edge, a kebab-case code for
   tests and logic (`CommandError::CODES`) and the core's text to show; the UI shows the text, never an error's
   message. `fields` holds the problem under each refused field of a question, empty but for `invalid-fields`.
@@ -327,8 +417,9 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   `OperationStarted`, `OperationProgress`, `OperationFinished`, `SettingChanged`, `LocaleChanged`,
   `ThemeChanged`, `KeymapChanged` (the keymap, the actions with their keys and the menu bar with those keys),
   `MenuChanged` (the menu bar with its items enabled anew), `ButtonsChanged` (the button bar: shown, its buttons and
-  what they can run), `OpenFailed` (an open that failed while the panel kept
-  its folder), `QuestionAsked`, `QuestionClosed`, `FunctionKeysChanged`, `QuitConfirmed` (Quit was answered: the event
+  what they can run), `OpenFailed` (an open that failed while the panel kept its folder), `QuestionAsked`,
+  `QuestionClosed`, `BreakdownChanged` (the breakdown opened, changed or closed; the snapshot carries it as `breakdown`;
+  a line not shown is refused `unknown-line`), `FunctionKeysChanged`, `QuitConfirmed` (Quit was answered: the event
   forwarder passes it on, then ends the app with `AppHandle::exit(0)`, so the run loop's `ExitRequested` shuts the
   engine down as for any quit) and `MenuActivated` (sent by the shell, never by the engine: a native menu item was
   chosen; `EventForwarder::send` puts it on the same channel). The snapshot
@@ -356,18 +447,31 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   is not shown (one still waiting, one already answered) is refused `unknown-question`, so nothing is done twice.
   Every asker is woken: on its answer, on Cancel (its run cancelled too), on its operation cancelled or its zone gone
   (its questions purged and closed) and on shutdown, which empties the queue and sends no `QuestionClosed`.
-  Besides an operation and an action, the engine asks one question of its own, the mask dialog
-  (`crates/engine/src/masks.rs`): no thread waits on it, `answer_question` applies its answer under the lock before
-  it returns, and it applies only to the folder the panel showed when it was asked.
+  Besides an operation and an action, the engine asks three questions of its own, the mask dialog
+  (`crates/engine/src/masks.rs`), the compare form (`crates/engine/src/compare.rs`) and the save form
+  (`crates/engine/src/lists.rs`): no thread waits on them, `answer_question` applies their answer under the lock before
+  it returns, the mask only to the folder the panel showed when it was asked, the compare only while both panels show
+  the folders it was asked about, the save only while the panel shows the folder it was asked for (its `WriteText`
+  starts once the lock is released).
 - **The keymap** is the core's (`KeyBinding`s in the snapshot); the UI resolves a key to a `KeyCommand` and sends its
   command. One command never reaches the core: `OpenSettings` (`⌘,`) opens the settings screen, which is the UI's own
-  state. `+` and `⇧+` select by mask, `-` and `⇧-` unselect (`SelectByMask { mode }`); a key is matched by the
-  character it types, so `⇧=` (key `+` with Shift) and the keypad's `+` (key `+` alone) both select.
-  A key may run sixteen kinds of command (`KeyCommand`): the cursor, selection, opening, panel and settings commands
-  above, a module's action, a user command, the user menu, the menu bar as one menu, the context menu, the command
-  palette, the keys' section of the settings, the button bar's toggle and quit. A chord stores a one-letter key
-  lower-case (`N` is `n`) and is checked wherever it is read, so a stored change is validated like a typed one. The
-  keymap's contexts, the presets a module provides and the user's changes (`KeyChange`) are the core's data, merged
+  state. `⌘=`, `+` and `⇧+` select by mask, `⌘-`, `-` and `⇧-` unselect (`SelectByMask { mode }`); a key is matched by
+  the character it types, so `⇧=` (key `+` with Shift) and the keypad's `+` (key `+` alone) both select. Space sends
+  `select` `toggle-by-key` (the engine moves on, as `core.panels.space-advances` says), `⇧↑` `⇧↓` sweep, `⌘A` selects
+  all, `⇧⌘A` none, `⇧⌘I` (and the keypad's `*` in the classic preset) inverts, `⌃⌘=` selects the same extension and
+  `⌃⌘R` restores the selection. `⌥⇧Enter` computes every folder's size (the native menu shows no key for it: only `⌘`
+  and function-key chords get one) and `Escape` stops computing sizes (a key in a text field, a dialog or a sheet never
+  reaches the keymap, so their Escape is their own); Space sizes a folder as its setting says. `⌘A` outside a text field
+  is the keymap's: it takes the key and sends `select` `all` once, and the Selection menu's item shows it; inside a
+  field the keymap leaves it alone and the Edit menu's system Select all selects the field's text. A key may run
+  twenty-four kinds of command (`KeyCommand`): the cursor, selection, opening, panel and settings commands above, a
+  module's action, a user command, the user menu, the menu bar as one menu, the context menu, the command palette, the
+  keys' section of the settings, the button bar's toggle, quit, and the eight of the selection and the sizes (`Select`,
+  `SizeFolders`, `CancelSizing`, `CountEntries`, `ShowBreakdown`, `ComparePanels`, `SaveSelection`, `LoadSelection`).
+  The core's commands gain the fifteen of the selection and the sizes, named and placed in the Selection and View menus
+  and the context menus. A chord stores a one-letter key lower-case (`N` is `n`) and is checked wherever it is read, so
+  a stored change is validated like a typed one. The keymap's contexts, the presets a module provides and the user's
+  changes (`KeyChange`) are the core's data, merged
   by the pure `merge_keymap`; a module declares that it owns the keymap with `ModuleDescriptor::with_keymaps` (the
   registry admits one owner), and the core's own commands are described by `core_commands`. The engine merges the
   keymap (`crates/engine/src/keys.rs`): the owner's chosen preset, or `default_keymap()` without an owner, the user's
@@ -455,6 +559,9 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
 - The app's own files live in `~/Library/Application Support/io.github.alexsergey.childhood-commander/`, opened once
   as a `DataFolder`: an absolute path, never a symbolic link, created with mode `0700`. Only `commander-store` touches
   it.
+- `recent.json` holds `{ "format": "recent", "version": 1, "lists": { "masks": [ … ] } }` (`FileRecentStore`, written
+  atomically): the lists the app remembers, today the last ten masks. It is read at the start; a missing file is empty
+  lists, a broken one is replaced by the next save, a newer one is never written over.
 - `settings.json` holds `{ "format": "settings", "version": 1, "values": { <key>: <value> } }` and is written
   atomically. The schema is typed in the core (`SettingKey`, `SettingKind`, `SettingValue`, `SettingDescriptor`); the
   core's settings are `core.ui.theme` (default `modern`), `core.ui.locale` (default `system`) and `core.ui.divider`
@@ -553,6 +660,9 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
 
 - **The panel's root** (`kit.Panel`) carries `data-panel` (`left` or `right`): the logic finds where a menu pops up
   through it, never through a kit's class name.
+- **The size cell**: a row's `SizeView` becomes the cell's text in `logic/size-text.ts` (`sizeText`): `bytes` and a
+  whole `counted` by `formatSize`, a partial one as `ui.size.at-least` ("≥ 4 kB"), `counting` as `ui.size.counting`,
+  `unknown` empty; `usePanel` gives the kit the text, so no kit reads a `SizeView`.
 - **The context menu** is asked of the core and popped up natively: a right-click (a ⌃-click too) on a kit's row
   calls `onMenu` (`contextMenu(panel, entry)`), on the panel's background `panel.contextMenu(null, point)`, both at
   the pointer; the keymap's `context-menu` (⇧F10 classic, ⌃Enter Mac) asks for the cursor's entry and opens under the
@@ -617,6 +727,17 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
   enabled line closes the palette first; the screen then runs the line's command through the keymap's own `runCommand`
   on the next render, as its key would; a greyed line runs nothing. Escape closes it and the focus goes back to what
   had it.
+- **The breakdown**: `ThemeKit.Breakdown` is drawn by a kit's `Panel` in place of its column headers and list while
+  `PanelModel.breakdown` is set; its list takes the focus when it is drawn, with each view the core sends and on a
+  click inside it. `useBreakdown` (`logic/use-breakdown.ts`) resolves the core's title, total, lines and note (why a
+  folder has no line: empty, or unreadable); the size by `sizeText`, the share by `formatShare` (none while a line is
+  counted): the UI sorts, sums and divides nothing. The highlighted line is the UI's own, kept per folder: Back finds
+  the line it left, a new folder or a line no longer shown highlights the first one. A click highlights a line, a
+  double click goes into its folder. ↑ ↓ (clamped), Home and End move it, Enter on a folder's line sends `breakdown`
+  `into`, Backspace `back`, Escape `close`: these keys are taken on the window wherever the focus is but a text field,
+  a dialog or a focused button (`isAppKey`, the keymap's own rule), and the keymap matches none while it is open. A
+  command from the menu bar, the context menu, the palette or the button bar closes it first, then runs (`runCommand`).
+  The focus goes back to what had it when it closes.
 - **The question**: the core's shown question (`CoreState.question`) is drawn by `ThemeKit.Question` in the frame's slot
   `FrameProps.question`, over everything, inside the kit's own `Dialog` (its `DialogProps` take `busy`, `describedBy`,
   `onKeyDown` and the `alertdialog` role; one dialog element, one focus and close logic). `useQuestion`
@@ -633,7 +754,10 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
   refused field, else back. On open the first field takes the focus with the core's selection, else the default answer,
   which is never the destructive one; on close it goes back. While a question is shown the keymap is paused, so no panel
   key reaches the core. A dialog is never taller than the window: its title, the danger and the answers stay in
-  view and the question's content scrolls.
+  view and the question's content scrolls. A text field's `suggestions` (the mask dialog's last masks) are drawn under
+  it as a list of buttons named by `ui.question.suggestions`: ↓ in the field moves to the first (↑ from the first goes
+  back), and Enter, Space or a click on one puts it in the field and gives the field the focus back; the answer is
+  still the field's text.
 - **The operation and its outcome**: the frame's slot `FrameProps.operation` holds the kit's `Progress` while an
   operation runs, else its `Outcome` while the last outcome is shown in the strip, else nothing, so the two never
   show together. An outcome the core marks `display: 'dialog'` is drawn instead by the kit's `OutcomeDialog` in the

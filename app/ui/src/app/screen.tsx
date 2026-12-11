@@ -66,6 +66,8 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
     setPaletteOpen(false);
   }
   const paletteShown = paletteOpen && !covered;
+  // A sheet of the UI's own is open: no key reaches the keymap nor the breakdown.
+  const keysPaused = settings.open || covered || paletteShown;
   const chosenRef = useRef<KeyCommand | null>(null);
   const choose = useCallback((command: KeyCommand): void => {
     chosenRef.current = command;
@@ -81,7 +83,7 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
     onOpenPalette: openPalette,
     onOpenSettings: settings.show,
     onShowKeys: showKeys,
-    paused: settings.open || covered || paletteShown,
+    paused: keysPaused,
   });
   const palette = usePalette({ choose, close: closePalette, open: paletteShown });
 
@@ -103,7 +105,7 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
       banner={banner}
       buttonBar={bar === null ? null : <kit.ButtonBar model={bar} />}
       divider={divider}
-      left={<PanelSlot id="left" popup={menu.popup} />}
+      left={<PanelSlot id="left" paused={keysPaused} popup={menu.popup} />}
       notice={notice}
       operation={
         operation === null ? (
@@ -134,7 +136,7 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
           <kit.Question question={question} />
         )
       }
-      right={<PanelSlot id="right" popup={menu.popup} />}
+      right={<PanelSlot id="right" paused={keysPaused} popup={menu.popup} />}
       settings={
         settings.open ? <SettingsSlot close={settings.close} key={settings.opening} section={settings.section} /> : null
       }
@@ -184,13 +186,15 @@ function KeyEditorSlot(): null | ReactElement {
 
 function PanelSlot({
   id,
+  paused,
   popup,
 }: {
   readonly id: PanelId;
+  readonly paused: boolean;
   readonly popup: NativeMenuApi['popup'];
 }): null | ReactElement {
   const kit = useKit();
-  const panel = usePanel(id, popup);
+  const panel = usePanel(id, popup, paused);
   const tabs = useZoneTabs(id);
 
   if (panel === null) {

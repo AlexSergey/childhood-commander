@@ -6,6 +6,11 @@
   "ui.app.start-failed": "The app could not start.",
   "ui.app.theme-failed": "The theme could not be loaded; the default one is shown.",
   "ui.app.title": "{name} · Version {version}",
+  "ui.breakdown.back": "Back",
+  "ui.breakdown.close": "Close",
+  "ui.breakdown.counting": "Counting…",
+  "ui.breakdown.share": "{share}",
+  "ui.breakdown.total": "{size} in all",
   "ui.buttons.arrange-hint": "Drag a button, or move it with ⇧← and ⇧→.",
   "ui.buttons.done": "Done",
   "ui.buttons.edit": "Arrange the buttons",
@@ -54,6 +59,7 @@
   "ui.keys.reset": "Reset to the layout",
   "ui.keys.search": "Search the commands",
   "ui.kit.actions": "Actions",
+  "ui.kit.breakdown": "Where the space goes",
   "ui.kit.buttons": "Buttons",
   "ui.kit.cancel": "Cancel",
   "ui.kit.close": "Close",
@@ -95,6 +101,7 @@
   "ui.question.press": "Press {key}",
   "ui.question.program": "Program",
   "ui.question.size-unknown": "Size unknown",
+  "ui.question.suggestions": "Recent",
   "ui.settings.always-asked": "Always asked",
   "ui.settings.back": "Back to the panels",
   "ui.settings.modules": "Modules",
@@ -105,5 +112,7 @@
   "ui.settings.search.matches.other": "{count} matching settings",
   "ui.settings.search.none": "Nothing matches “{query}”",
   "ui.settings.sections": "Settings sections",
-  "ui.settings.title": "Settings"
+  "ui.settings.title": "Settings",
+  "ui.size.at-least": "≥ {size}",
+  "ui.size.counting": "Counting…"
 }

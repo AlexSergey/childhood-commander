@@ -6,6 +6,7 @@ use ts_rs::TS;
 use crate::ids::ActionId;
 use crate::mask_question::MaskMode;
 use crate::panel::CursorMove;
+use crate::selection::{SelectHow, SizeScope};
 use crate::user_command::UserCommandId;
 
 /// A modifier key, in the order macOS writes them.
@@ -158,6 +159,28 @@ pub enum KeyCommand {
         /// Whether the matches are added or taken away.
         mode: MaskMode,
     },
+    /// Runs a selection command on the active panel.
+    Select {
+        /// What it does.
+        how: SelectHow,
+    },
+    /// Computes the sizes of the active panel's folders.
+    SizeFolders {
+        /// Which folders.
+        which: SizeScope,
+    },
+    /// Stops the sizing of the active panel's folders.
+    CancelSizing,
+    /// Counts what the selection (or the cursor's entry) holds.
+    CountEntries,
+    /// Lists what the folder under the cursor holds, the largest first.
+    ShowBreakdown,
+    /// Selects in each panel what the other lacks or holds otherwise.
+    ComparePanels,
+    /// Writes the names or paths of the selected entries to a text file.
+    SaveSelection,
+    /// Selects the entries named in the text file under the cursor.
+    LoadSelection,
     /// Runs a user command on the active panel.
     RunUserCommand {
         /// The command to run.
@@ -399,11 +422,30 @@ mod tests {
                 KeyCommand::ShowKeys,
                 KeyCommand::ToggleButtonBar,
                 KeyCommand::Quit,
+                KeyCommand::Select { how: SelectHow::All },
+                KeyCommand::SizeFolders { which: SizeScope::Selection },
+                KeyCommand::CancelSizing,
+                KeyCommand::CountEntries,
+                KeyCommand::ShowBreakdown,
+                KeyCommand::ComparePanels,
+                KeyCommand::SaveSelection,
+                KeyCommand::LoadSelection,
             ];
             for command in commands {
                 let json = serde_json::to_string(&command).unwrap();
                 assert_eq!(serde_json::from_str::<KeyCommand>(&json).unwrap(), command, "{json}");
             }
+        }
+
+        #[test]
+        fn the_selection_commands_are_tagged_on_the_wire() {
+            let json = |command: KeyCommand| serde_json::to_string(&command).unwrap();
+            assert_eq!(json(KeyCommand::Select { how: SelectHow::All }), r#"{"kind":"select","how":{"kind":"all"}}"#);
+            assert_eq!(
+                json(KeyCommand::SizeFolders { which: SizeScope::All }),
+                r#"{"kind":"size-folders","which":"all"}"#
+            );
+            assert_eq!(json(KeyCommand::CancelSizing), r#"{"kind":"cancel-sizing"}"#);
         }
 
         #[test]

@@ -229,6 +229,14 @@ mod positive {
     }
 
     #[test]
+    fn a_hex_file_is_written_byte_for_byte() {
+        let tree = tree();
+        let body = "[[case.file]]\npath = \"home/list.txt\"\nhex = \"ff fe 61 0a\"\n";
+        generate(&case_file("demo", body), tree.root(), now()).unwrap();
+        assert_eq!(fs::read(tree.root().join("home/list.txt")).unwrap(), [0xff, 0xfe, 0x61, 0x0a]);
+    }
+
+    #[test]
     fn sets_ages_from_now_and_modes_last() {
         let tree = tree();
         let body = "[[case.file]]\npath = \"home/docs/old.txt\"\ntext = \"x\"\nage = \"3d\"\n\

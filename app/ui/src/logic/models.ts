@@ -59,6 +59,50 @@ export type ArgumentModel = {
   readonly text: string;
 };
 
+export type BreakdownLineModel = {
+  readonly folder: boolean;
+  readonly highlighted: boolean;
+  readonly line: number;
+  readonly name: string;
+  /** Goes into the line's folder (a double click, as a panel row opens); `null` for a file's or a link's line. */
+  readonly open: (() => void) | null;
+  /** Highlights the line (a click). */
+  readonly press: () => void;
+  /** `ui.breakdown.share` with the share by `formatShare`; empty while the line is still counted. */
+  readonly share: string;
+  /** The share in per mille, for the bar. */
+  readonly shareValue: number;
+  /** `sizeText` of the line's size. */
+  readonly size: string;
+};
+
+/**
+ * The open breakdown. Its keys (↑ ↓ clamped, Home, End, Enter into a folder's line, Backspace back, Escape close) are
+ * taken by `useBreakdown` on the window, wherever the focus is but a text field or a dialog: a kit binds no key.
+ */
+export type BreakdownModel = {
+  /** Back a folder; `null` at the first one. */
+  readonly back: (() => void) | null;
+  readonly close: () => void;
+  /** A new value with each view the core sends: a kit gives its list the focus back when it changes. */
+  readonly focusKey: object;
+  readonly lines: readonly BreakdownLineModel[];
+  /** The core's word for a folder with no line (empty, or unreadable); `null` otherwise. */
+  readonly note: null | string;
+  readonly others: BreakdownOthersModel | null;
+  /** The core's title, resolved. */
+  readonly title: string;
+  /** `ui.breakdown.counting` while counting, else `ui.breakdown.total` with the whole by `sizeText`. */
+  readonly total: string;
+};
+
+export type BreakdownOthersModel = {
+  readonly name: string;
+  readonly share: string;
+  readonly shareValue: number;
+  readonly size: string;
+};
+
 export type ButtonBarModel = {
   readonly arrangeHint: string;
   readonly arrangeLabel: string;
@@ -188,6 +232,8 @@ export type FieldModel = FieldCore &
         readonly placeholder: null | string;
         /** What is selected when the dialog opens: the core's `selection` as `[start, end]`; the UI computes none. */
         readonly selection: readonly [number, number];
+        /** The texts the user may pick instead of typing, in the core's order. */
+        readonly suggestions: readonly string[];
         readonly value: string;
       }
     | {
@@ -304,6 +350,8 @@ export type PaletteModel = {
 export type PanelModel = {
   readonly activate: () => void;
   readonly active: boolean;
+  /** The breakdown open over this panel; `null` when none is. */
+  readonly breakdown: BreakdownModel | null;
   /** Asks the core for the context menu of `entry` (`null`: the background) and pops it up at `point`. */
   readonly contextMenu: (entry: EntryId | null, point: MenuPoint) => void;
   /** The index of the cursor's row in the listing; `null` without a cursor. */

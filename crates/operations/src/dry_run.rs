@@ -134,7 +134,9 @@ pub struct WouldBe {
 pub fn would_be_acts(operation: &Operation) -> Vec<WouldBe> {
     let act = operation.kind();
     match operation {
-        Operation::MakeFolder { parent, name } | Operation::MakeFile { parent, name } => {
+        Operation::MakeFolder { parent, name }
+        | Operation::MakeFile { parent, name }
+        | Operation::WriteText { parent, name, .. } => {
             vec![WouldBe { act, from: None, to: Some(parent.path.join(name)) }]
         }
         Operation::Copy { items, to, .. } | Operation::Move { items, to, .. } => items
@@ -143,6 +145,15 @@ pub fn would_be_acts(operation: &Operation) -> Vec<WouldBe> {
             .collect(),
         Operation::Delete { items, .. } => {
             items.iter().map(|item| WouldBe { act, from: Some(item.path.clone()), to: None }).collect()
+        }
+        Operation::MoveToNewFolder { items, parent, name } => {
+            let folder = parent.path.join(name);
+            let moves = items.iter().map(|item| WouldBe {
+                act,
+                from: Some(item.path.clone()),
+                to: item.path.file_name().map(|own| folder.join(own)),
+            });
+            std::iter::once(WouldBe { act, from: None, to: Some(folder.clone()) }).chain(moves).collect()
         }
     }
 }

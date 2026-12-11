@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 
 import type {
   ActionModel,
+  BreakdownModel,
   ButtonBarModel,
   DividerModel,
   EntryModel,
@@ -19,6 +20,9 @@ import type { MenuPoint } from '../logic/use-native-menu';
 import type { ThemeName } from './theme-name';
 
 export type ActionBarProps = { readonly actions: readonly ActionModel[] };
+
+/** The breakdown, drawn by a kit's `Panel` in place of its rows; its list takes the focus when it is drawn. */
+export type BreakdownProps = { readonly model: BreakdownModel };
 
 export type ButtonBarProps = { readonly model: ButtonBarModel };
 
@@ -124,6 +128,7 @@ export type StatusBarProps = { readonly text: string };
  */
 export type ThemeKit = {
   readonly ActionBar: ComponentType<ActionBarProps>;
+  readonly Breakdown: ComponentType<BreakdownProps>;
   readonly ButtonBar: ComponentType<ButtonBarProps>;
   readonly CommandsEditor: ComponentType<CommandsEditorProps>;
   readonly Dialog: ComponentType<DialogProps>;

@@ -93,6 +93,8 @@ pub enum FieldKind {
         select: Selection,
         /// How the core checks it; never sent to the UI.
         rule: TextRule,
+        /// Texts the user may pick instead of typing, in order; empty for every field but the mask.
+        suggestions: Vec<String>,
     },
     /// One of a few options.
     Choice {
@@ -200,6 +202,8 @@ pub enum FieldViewKind {
         placeholder: Option<Text>,
         /// What is selected when the dialog opens.
         selection: TextRange,
+        /// Texts the user may pick instead of typing, in order.
+        suggestions: Vec<String>,
     },
     /// One of a few options.
     Choice {
@@ -221,10 +225,11 @@ impl Field {
     /// What the UI draws.
     pub(crate) fn view(&self) -> FieldView {
         let kind = match &self.kind {
-            FieldKind::Text { value, placeholder, select, .. } => FieldViewKind::Text {
+            FieldKind::Text { value, placeholder, select, suggestions, .. } => FieldViewKind::Text {
                 value: value.clone(),
                 placeholder: placeholder.clone(),
                 selection: select.range(value),
+                suggestions: suggestions.clone(),
             },
             FieldKind::Choice { options, selected } => {
                 FieldViewKind::Choice { options: options.clone(), selected: selected.clone() }
@@ -505,6 +510,40 @@ mod tests {
 
     mod positive {
         use super::*;
+
+        #[test]
+        fn a_text_view_carries_its_suggestions() {
+            let field = Field {
+                id: FieldId::new("mask").unwrap(),
+                label: text("demo.field.label"),
+                hint: None,
+                kind: FieldKind::Text {
+                    value: String::new(),
+                    placeholder: None,
+                    select: Selection::All,
+                    rule: TextRule::Any,
+                    suggestions: vec!["*.md".to_owned(), "*.jpg".to_owned()],
+                },
+            };
+            let FieldViewKind::Text { suggestions, .. } = field.view().kind else {
+                unreachable!("a text field shows as a text view");
+            };
+            assert_eq!(suggestions, ["*.md", "*.jpg"]);
+        }
+
+        #[test]
+        fn suggestions_are_sent_on_the_wire() {
+            let kind = FieldViewKind::Text {
+                value: "a".to_owned(),
+                placeholder: None,
+                selection: TextRange { start: 0, end: 1 },
+                suggestions: vec!["*.md".to_owned()],
+            };
+            assert_eq!(
+                serde_json::to_string(&kind).unwrap(),
+                r#"{"kind":"text","value":"a","placeholder":null,"selection":{"start":0,"end":1},"suggestions":["*.md"]}"#
+            );
+        }
 
         #[test]
         fn a_field_id_round_trips_as_a_string() {

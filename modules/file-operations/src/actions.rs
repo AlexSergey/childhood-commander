@@ -1,4 +1,4 @@
-//! The eight actions and the operation each one asks for.
+//! The nine actions and the operation each one asks for.
 
 use std::ffi::OsString;
 
@@ -28,7 +28,7 @@ const ON_ITEMS: &[ContextPlace] = &[ContextPlace::Entry, ContextPlace::Selection
 const ON_BACKGROUND: &[ContextPlace] = &[ContextPlace::Background];
 
 /// Each action, in order.
-pub(crate) const ACTIONS: [Action; 8] = [
+pub(crate) const ACTIONS: [Action; 9] = [
     Action {
         name: "copy",
         applies: Applies::Selection,
@@ -85,6 +85,13 @@ pub(crate) const ACTIONS: [Action; 8] = [
         place: MenuPlace::new(MenuId::File, 6, 1),
         contexts: ON_ITEMS,
     },
+    Action {
+        name: "move-to-new-folder",
+        applies: Applies::Selection,
+        keys: &[],
+        place: MenuPlace::new(MenuId::File, 3, 4),
+        contexts: ON_ITEMS,
+    },
 ];
 
 /// The descriptors of `ACTIONS` in the module `id`.
@@ -109,8 +116,9 @@ pub(crate) fn descriptors(id: &ModuleId) -> Result<Vec<ActionDescriptor>, Descri
         .collect()
 }
 
-/// The operation an action asks for: `None` when the target holds nothing to act on. `start` is the new item's
-/// start name, read by `run` only for `make-folder` and `make-file` (the folder listed through `cx.folders`).
+/// The operation an action asks for: `None` when the target holds nothing to act on. `start` is the new item's start
+/// name, read by `run` for `make-folder`, `make-file` and `move-to-new-folder` (the folder listed through
+/// `cx.folders`).
 pub(crate) fn operation_of(name: &str, target: &Target, start: Option<String>) -> Option<Operation> {
     let options = CopyOptions::default();
     let other = || Destination::Into(target.other_folder.clone());
@@ -127,6 +135,9 @@ pub(crate) fn operation_of(name: &str, target: &Target, start: Option<String>) -
         }
         "make-folder" => Some(Operation::MakeFolder { parent: target.folder.clone(), name: start? }),
         "make-file" => Some(Operation::MakeFile { parent: target.folder.clone(), name: start? }),
+        "move-to-new-folder" => {
+            Some(Operation::MoveToNewFolder { items: items(target)?, parent: target.folder.clone(), name: start? })
+        }
         "trash" => Some(Operation::Delete { items: items(target)?, mode: DeleteMode::Trash }),
         "delete" => Some(Operation::Delete { items: items(target)?, mode: DeleteMode::Permanent }),
         _ => None,
@@ -187,6 +198,7 @@ mod tests {
                 ("copy-as", 3, 3),
                 ("trash", 6, 0),
                 ("delete", 6, 1),
+                ("move-to-new-folder", 3, 4),
             ];
             for (name, group, order) in places {
                 assert_eq!(place_of(name), (MenuId::File, group, order), "{name}");

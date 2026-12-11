@@ -1,18 +1,21 @@
 //! The operation runner: one operation at a time, on its own thread, through the `Operations` port.
 
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use commander_core::{
-    ActionId, ByteSize, CancelToken, CommandError, Destination, Event, Location, OPERATION_ZONE_GONE, Operation,
-    OperationError, OperationId, OperationKind, OperationOutcome, OperationProgress, OperationReport, OperationView,
-    PanelId, Phase, ProgressSink, Text, Timestamp, ZoneId, check_listed, core_text, operation_title,
+    ActionId, ByteSize, CancelToken, CommandError, Destination, Event, LineKind, Location, OPERATION_ZONE_GONE,
+    Operation, OperationError, OperationId, OperationKind, OperationOutcome, OperationProgress, OperationReport,
+    OperationView, PanelId, Phase, ProgressSink, Text, Timestamp, ZoneId, check_listed, core_text, operation_title,
 };
 
 use crate::engine::Inner;
-use crate::listing::{Arrival, prepare_listing, spawn_listing};
+use crate::listing::{Arrival, Keep, prepare_listing, spawn_listing};
 use crate::questions::{Asker, EngineQuestions};
+use crate::selection;
 use crate::state::State;
 
 /// The name of every operation thread.
@@ -31,6 +34,8 @@ pub(crate) struct RunningOperation {
     zones: BTreeSet<ZoneId>,
     /// One of `zones` went away during the run.
     zone_gone: bool,
+    /// The panel that asked for it: the one whose items it acts on.
+    panel: PanelId,
 }
 
 impl RunningOperation {
@@ -47,11 +52,29 @@ pub(crate) struct Launch {
     cancel: CancelToken,
 }
 
-/// Under the state lock: accepts `operation`, requested by an action of `panel`, and queues its start, or queues the
-/// refusal. It is checked now, against what `panel` lists now, not against what it listed when the action started.
-pub(crate) fn request(state: &mut State, action: &ActionId, panel: PanelId, operation: Operation) -> Option<Launch> {
+/// Who requests an operation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Requester {
+    /// A module's action (its failures are `ActionFailed` of that action).
+    Action(ActionId),
+    /// The engine itself (a saved list).
+    Engine,
+}
+
+/// Under the state lock: accepts `operation`, requested by `by` for `panel`, and queues its start, or queues the
+/// refusal. It is checked now, against what `panel` lists now, not against what it listed when the request began.
+/// With no operation id left, an action's request is `ActionFailed` and the engine's is said in `panel`'s status.
+pub(crate) fn request(state: &mut State, by: &Requester, panel: PanelId, operation: Operation) -> Option<Launch> {
     let Ok(number) = state.operation_ids.next() else {
-        state.queue(Event::ActionFailed { action: action.clone(), reason: CommandError::Internal.text() });
+        match by {
+            Requester::Action(action) => {
+                state.queue(Event::ActionFailed { action: action.clone(), reason: CommandError::Internal.text() });
+            }
+            Requester::Engine => {
+                state.panels.get_mut(panel).say(CommandError::Internal.text());
+                state.queue_panel(panel);
+            }
+        }
         return None;
     };
     let id = OperationId::new(number);
@@ -69,9 +92,18 @@ pub(crate) fn request(state: &mut State, action: &ActionId, panel: PanelId, oper
     let cancel = CancelToken::new();
     let zones = operation.locations().iter().map(|location| location.zone).collect();
     let (kind, title) = (operation.kind(), operation_title(&operation));
+    selection::keep(state, panel, kind);
     state.queue(Event::OperationStarted { operation: id, kind, title: title.clone() });
-    state.operation =
-        Some(RunningOperation { id, kind, title, progress: None, cancel: cancel.clone(), zones, zone_gone: false });
+    state.operation = Some(RunningOperation {
+        id,
+        kind,
+        title,
+        progress: None,
+        cancel: cancel.clone(),
+        zones,
+        zone_gone: false,
+        panel,
+    });
     Some(Launch { id, operation, cancel })
 }
 
@@ -157,9 +189,10 @@ fn run(inner: &Arc<Inner>, id: OperationId, operation: &Operation, cancel: &Canc
 
 /// Frees the slot and turns the end into events with the summary; the panels showing a folder the operation touched
 /// or the report's `written_to` are listed again, each cursor kept on its entry's name, the one showing the landing
-/// folder with its cursor on `land_on`; the selection is cleared by a completed run and kept by name otherwise. A
-/// refused run, or one cancelled before it `acted` (it never told the acting phase), changed nothing: no panel is
-/// listed again.
+/// folder with its cursor on `land_on`; a run that completed with no skipped, failed or refused line clears the
+/// selection of the panel that asked for it, any other panel or run keeps the selected names still listed but the
+/// report's `done` items; a written text keeps the whole selection. A refused run, or one cancelled before it `acted`
+/// (it never told the acting phase), changed nothing: no panel is listed again.
 fn end(
     inner: &Arc<Inner>,
     id: OperationId,
@@ -170,8 +203,8 @@ fn end(
 ) {
     let mut guard = inner.state.lock_lenient();
     let state = &mut *guard;
-    let zone_gone = match state.operation.take_if(|running| running.id == id) {
-        Some(running) => running.zone_gone,
+    let (zone_gone, requester) = match state.operation.take_if(|running| running.id == id) {
+        Some(running) => (running.zone_gone, running.panel),
         // `shutdown` took it: no one is told.
         None => return,
     };
@@ -201,7 +234,15 @@ fn end(
         OperationOutcome::Cancelled { .. } => !acted,
         OperationOutcome::Done { .. } | OperationOutcome::Failed { .. } => false,
     };
-    let arrival = Arrival::Refreshed { keep_selection: !matches!(outcome, OperationOutcome::Done { .. }) };
+    let (clean, done) = match &outcome {
+        OperationOutcome::Done { report } => {
+            (report.lines.iter().all(|line| !is_unfinished(line.kind)), report.done.clone())
+        }
+        OperationOutcome::Cancelled { report } | OperationOutcome::Failed { report, .. } => {
+            (false, report.done.clone())
+        }
+        OperationOutcome::Refused { .. } => (false, Vec::new()),
+    };
     state.queue(Event::operation_finished(id, operation.kind(), outcome));
     if unchanged {
         drop(guard);
@@ -217,7 +258,14 @@ fn end(
             continue;
         }
         // A panel whose zone is gone was moved home already: there is nothing to list again.
-        if let Ok((key, cancel)) = prepare_listing(state, panel, &shown, arrival.clone()) {
+        let keep = if operation.kind() == OperationKind::WriteText {
+            // A written list is none of the selected items: the selection stays, whatever the outcome.
+            Keep::AllBut(Vec::new())
+        } else {
+            keep_after(clean && panel == requester, &done, &shown)
+        };
+        let arrival = Arrival::Refreshed { keep };
+        if let Ok((key, cancel)) = prepare_listing(state, panel, &shown, arrival) {
             // After the listing is prepared, which may make the panel anew.
             if let Some(name) = land_on.clone().filter(|_| landing == Some(&shown)) {
                 state.panels.get_mut(panel).land_on(name);
@@ -233,11 +281,32 @@ fn end(
     }
 }
 
+/// Whether a report line says its item was not finished.
+fn is_unfinished(kind: LineKind) -> bool {
+    matches!(kind, LineKind::Skipped | LineKind::Failed | LineKind::Refused)
+}
+
+/// What the panel showing `shown` keeps selected: nothing when `clear`, else all but the `done` items in it.
+fn keep_after(clear: bool, done: &[PathBuf], shown: &Location) -> Keep {
+    if clear {
+        return Keep::None;
+    }
+    let names = done
+        .iter()
+        .filter(|path| path.parent() == Some(shown.path.as_path()))
+        .filter_map(|path| path.file_name().map(OsStr::to_os_string))
+        .collect();
+    Keep::AllBut(names)
+}
+
 /// The folders whose content the operation changes or reads: the parents of its items and its destination.
 fn touched_folders(operation: &Operation) -> Vec<Location> {
     let parent = |item: &Location| item.path.parent().map(|path| Location { zone: item.zone, path: path.to_owned() });
     match operation {
-        Operation::MakeFolder { parent, .. } | Operation::MakeFile { parent, .. } => vec![parent.clone()],
+        Operation::MakeFolder { parent, .. }
+        | Operation::MakeFile { parent, .. }
+        | Operation::WriteText { parent, .. }
+        | Operation::MoveToNewFolder { parent, .. } => vec![parent.clone()],
         Operation::Copy { items, to, .. } | Operation::Move { items, to, .. } => {
             items.iter().filter_map(parent).chain(std::iter::once(to.folder().clone())).collect()
         }
@@ -245,11 +314,15 @@ fn touched_folders(operation: &Operation) -> Vec<Location> {
     }
 }
 
-/// The folder whose panel puts its cursor on the report's `land_on`: the parent of a new item, the `As` folder of a
-/// copy or a move; an `Into` copy or move and a delete land nowhere.
+/// The folder whose panel puts its cursor on the report's `land_on`: the parent of a new item, a written text or the
+/// folder a move into a new folder made, the `As` folder of a copy or a move; an `Into` copy or move and a delete land
+/// nowhere.
 fn landing_folder(operation: &Operation) -> Option<&Location> {
     match operation {
-        Operation::MakeFolder { parent, .. } | Operation::MakeFile { parent, .. } => Some(parent),
+        Operation::MakeFolder { parent, .. }
+        | Operation::MakeFile { parent, .. }
+        | Operation::WriteText { parent, .. }
+        | Operation::MoveToNewFolder { parent, .. } => Some(parent),
         Operation::Copy { to: Destination::As { folder, .. }, .. }
         | Operation::Move { to: Destination::As { folder, .. }, .. } => Some(folder),
         Operation::Copy { .. } | Operation::Move { .. } | Operation::Delete { .. } => None,
@@ -320,10 +393,12 @@ mod tests {
     use std::ffi::OsString;
 
     use commander_core::{
-        AnswerKey, ByteSize, Clock, CopyOptions, CursorMove, DeleteMode, Destination, ERROR_INTERNAL, ListingState,
-        Module, OperationKind, OperationView, Operations, OutcomeDisplay, Phase, Question, QuestionId, QuestionView,
-        Questions, Target, Text, TextKey, ZoneInfo, ZoneKey, ZoneKind, delete_question, form_question, operation_title,
+        AnswerKey, ByteSize, Clock, CopyOptions, CursorMove, DeleteMode, Destination, ERROR_INTERNAL, EntryRef,
+        ListingState, Module, OperationKind, OperationView, Operations, OutcomeDisplay, Phase, Question, QuestionId,
+        QuestionView, Questions, SelectRequest, Target, Text, TextKey, ZoneInfo, ZoneKey, ZoneKind, delete_question,
+        form_question, operation_title,
     };
+    use commander_core::{REPORT_SKIPPED_ANSWERED, ReportLine};
     use commander_testing::{FakeClock, FakeFolderSource, Gate, Node, RecordingOperations};
 
     use super::*;
@@ -385,6 +460,20 @@ mod tests {
         Operation::Delete { items, mode: DeleteMode::Trash }
     }
 
+    /// The list of the selected names written as `selection.txt` in the target's folder.
+    fn list_of(target: &Target) -> Operation {
+        Operation::WriteText {
+            parent: target.folder.clone(),
+            name: "selection.txt".to_owned(),
+            lines: target.selected.iter().map(|entry| entry.name.clone()).collect(),
+        }
+    }
+
+    /// Writes the list of the selected names (`list_of`).
+    fn writing_a_list() -> Vec<Box<dyn Module>> {
+        requesting(list_of)
+    }
+
     /// Deletes the selected entries.
     fn delete_selection() -> Vec<Box<dyn Module>> {
         requesting(|target| delete(target.selected.iter().map(|entry| entry.location.clone()).collect()))
@@ -403,8 +492,48 @@ mod tests {
     /// Selects `a.txt` in the left panel, the cursor staying on `docs`.
     fn select_a(setup: &Setup) {
         let file = setup.engine.snapshot().unwrap().left.rows.entries[2].id;
-        setup.engine.toggle_select(PanelId::Left, file).unwrap();
+        setup.engine.select(PanelId::Left, SelectRequest::Toggle { entry: file }).unwrap();
         next_event(&setup.events, |event| matches!(event, Event::PanelChanged { panel: PanelId::Left, .. }));
+    }
+
+    /// Selects in the left panel as `request` says.
+    fn select_left(setup: &Setup, request: SelectRequest) {
+        setup.engine.select(PanelId::Left, request).unwrap();
+    }
+
+    /// Selects `docs` and `a.txt` in the left panel.
+    fn select_docs_and_a(setup: &Setup) {
+        let docs = setup.engine.snapshot().unwrap().left.rows.entries[1].id;
+        setup.engine.select(PanelId::Left, SelectRequest::Toggle { entry: docs }).unwrap();
+        next_event(&setup.events, |event| matches!(event, Event::PanelChanged { panel: PanelId::Left, .. }));
+        select_a(setup);
+    }
+
+    fn skipped_line() -> ReportLine {
+        line_of(LineKind::Skipped)
+    }
+
+    fn line_of(kind: LineKind) -> ReportLine {
+        ReportLine { kind, text: core_text(REPORT_SKIPPED_ANSWERED) }
+    }
+
+    /// `docs` and `a.txt` selected, a run cancelled after acting that finished `a.txt` only, the panel listed again.
+    fn cancelled_after_finishing_a() -> Setup {
+        let finished = OperationReport { done: vec![crate::testing::home().join("a.txt")], ..report(1) };
+        let operations = RecordingOperations::new()
+            .with_progress(vec![step(0)])
+            .answering(Err(OperationError::Cancelled { report: finished }));
+        let setup = ready(delete_selection(), Arc::new(operations));
+        select_docs_and_a(&setup);
+        run_and_list_again(&setup);
+        setup
+    }
+
+    /// Runs `demo.go` on the left panel and waits until the panel is listed again.
+    fn run_and_list_again(setup: &Setup) {
+        setup.engine.run_action(&go(), PanelId::Left).unwrap();
+        next_finished(&setup.events);
+        left_listed_again(setup);
     }
 
     /// The left panel listed again and ready.
@@ -612,6 +741,40 @@ mod tests {
 
     mod negative {
         use super::*;
+
+        /// Asks `request` for the left panel's `selection.txt` with the operation ids used up; returns what it gave.
+        fn request_without_an_id(by: &Requester) -> (Setup, Option<Launch>) {
+            let setup = ready(delete_cursor(), Arc::new(RecordingOperations::new()));
+            let mut state = setup.engine.inner().state.lock_lenient();
+            state.operation_ids = crate::ids::IdCounter::starting_at(u32::MAX);
+            state.next_outbox();
+            let write = Operation::WriteText {
+                parent: state.panels.get(PanelId::Left).location().clone(),
+                name: "selection.txt".to_owned(),
+                lines: Vec::new(),
+            };
+            let launch = request(&mut state, by, PanelId::Left, write);
+            drop(state);
+            (setup, launch)
+        }
+
+        #[test]
+        fn an_engine_request_without_an_operation_id_says_so_in_the_panels_status() {
+            let (setup, launch) = request_without_an_id(&Requester::Engine);
+
+            assert!(launch.is_none());
+            let state = setup.engine.inner().state.lock_lenient();
+            assert_eq!(state.panels.get(PanelId::Left).view(None, None).status, CommandError::Internal.text());
+        }
+
+        #[test]
+        fn an_actions_request_without_an_operation_id_fails_the_action() {
+            let (setup, launch) = request_without_an_id(&Requester::Action(go()));
+
+            assert!(launch.is_none());
+            let events = setup.engine.inner().state.lock_lenient().next_outbox().unwrap_or_default();
+            assert!(events.contains(&Event::ActionFailed { action: go(), reason: CommandError::Internal.text() }));
+        }
 
         #[test]
         fn a_cancel_before_any_act_lists_nothing_again() {
@@ -857,6 +1020,89 @@ mod tests {
             gate.open();
             next_finished(&setup.events);
         }
+
+        #[test]
+        fn a_done_run_with_no_line_clears_the_selection() {
+            let setup = ready(delete_selection(), Arc::new(RecordingOperations::new()));
+            select_a(&setup);
+
+            run_and_list_again(&setup);
+            assert_eq!(left_cursor_and_selection(&setup), ("docs".to_owned(), Vec::new()));
+        }
+
+        #[test]
+        fn a_done_run_with_a_failed_or_refused_line_keeps_the_selection() {
+            for kind in [LineKind::Failed, LineKind::Refused] {
+                let unfinished = OperationReport { lines: vec![line_of(kind)], ..report(0) };
+                let operations = RecordingOperations::new().answering(Ok(unfinished));
+                let setup = ready(delete_selection(), Arc::new(operations));
+                select_a(&setup);
+
+                run_and_list_again(&setup);
+                assert_eq!(left_cursor_and_selection(&setup).1, ["a.txt"], "{kind:?}");
+            }
+        }
+
+        #[test]
+        fn a_done_run_never_unselects_a_finished_name_from_another_folder() {
+            let elsewhere = crate::testing::home().join("docs").join("a.txt");
+            let finished = OperationReport { done: vec![elsewhere], lines: vec![skipped_line()], ..report(1) };
+            let setup = ready(delete_selection(), Arc::new(RecordingOperations::new().answering(Ok(finished))));
+            select_a(&setup);
+
+            run_and_list_again(&setup);
+            assert_eq!(left_cursor_and_selection(&setup).1, ["a.txt"]);
+        }
+
+        #[test]
+        fn a_refused_operation_keeps_no_names() {
+            let modules = requesting(|_| delete(vec![at("/disk/home/ghost.txt")]));
+            let setup = ready(modules, Arc::new(RecordingOperations::new()));
+            select_a(&setup);
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            assert_eq!(next_finished(&setup.events).1, refused(&CommandError::NotListed));
+
+            select_left(&setup, SelectRequest::None);
+            select_left(&setup, SelectRequest::Restore);
+            assert_eq!(left_cursor_and_selection(&setup).1, Vec::<String>::new());
+        }
+
+        #[test]
+        fn restore_in_another_folder_selects_nothing() {
+            const WITH_INNER: &[Node<'_>] =
+                &[Node::Folder("home/docs"), Node::File("home/docs/a.txt", 3), Node::File("home/a.txt", 5)];
+            let setup = ready_in(
+                WITH_INNER,
+                delete_selection(),
+                Arc::new(FakeClock::at(0)),
+                Arc::new(RecordingOperations::new()),
+            );
+            select_a(&setup);
+            run_and_list_again(&setup);
+            let docs = setup.engine.snapshot().unwrap().left.rows.entries[1].id;
+            setup.engine.open_entry(PanelId::Left, docs).unwrap();
+            left_listed_again(&setup);
+
+            select_left(&setup, SelectRequest::Restore);
+            assert_eq!(left_cursor_and_selection(&setup).1, Vec::<String>::new());
+        }
+
+        #[test]
+        fn a_new_folder_keeps_no_names() {
+            let modules = requesting(|target| Operation::MakeFolder {
+                parent: target.folder.clone(),
+                name: "New folder".to_owned(),
+            });
+            let setup = ready(modules, Arc::new(RecordingOperations::new()));
+            select_a(&setup);
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            next_finished(&setup.events);
+            assert!(setup.engine.wait_idle(GUARD));
+
+            select_left(&setup, SelectRequest::None);
+            select_left(&setup, SelectRequest::Restore);
+            assert_eq!(left_cursor_and_selection(&setup).1, Vec::<String>::new());
+        }
     }
 
     mod positive {
@@ -875,27 +1121,80 @@ mod tests {
         }
 
         #[test]
-        fn a_run_cancelled_after_acting_keeps_the_selection_by_name() {
-            let cancelled = Err(OperationError::Cancelled { report: report(0) });
-            let operations = RecordingOperations::new().with_progress(vec![step(0)]).answering(cancelled);
-            let setup = ready(delete_selection(), Arc::new(operations));
+        fn a_done_run_with_only_notes_clears_the_selection() {
+            for kind in [LineKind::KeptPartly, LineKind::DeletedPermanently] {
+                let noted = OperationReport { lines: vec![line_of(kind)], ..report(1) };
+                let setup = ready(delete_selection(), Arc::new(RecordingOperations::new().answering(Ok(noted))));
+                select_a(&setup);
+
+                run_and_list_again(&setup);
+                assert_eq!(left_cursor_and_selection(&setup).1, Vec::<String>::new(), "{kind:?}");
+            }
+        }
+
+        #[test]
+        fn a_clean_run_keeps_the_other_panels_selection_but_its_done_items() {
+            let finished = OperationReport { done: vec![crate::testing::home().join("docs")], ..report(1) };
+            let setup = ready(delete_selection(), Arc::new(RecordingOperations::new().answering(Ok(finished))));
+            let right = setup.engine.snapshot().unwrap().right.rows.entries;
+            for entry in [right[1].id, right[2].id] {
+                setup.engine.select(PanelId::Right, SelectRequest::Toggle { entry }).unwrap();
+            }
+            select_docs_and_a(&setup);
+
+            run_and_list_again(&setup);
+            let selected: Vec<String> = setup
+                .engine
+                .snapshot()
+                .unwrap()
+                .right
+                .rows
+                .entries
+                .iter()
+                .filter(|entry| entry.selected)
+                .map(|entry| entry.name.clone())
+                .collect();
+            assert_eq!(left_cursor_and_selection(&setup).1, Vec::<String>::new());
+            assert_eq!(selected, ["a.txt"]);
+        }
+
+        #[test]
+        fn a_done_run_unselects_what_it_finished() {
+            let finished = OperationReport {
+                done: vec![crate::testing::home().join("a.txt")],
+                lines: vec![skipped_line()],
+                ..report(1)
+            };
+            let setup = ready(delete_selection(), Arc::new(RecordingOperations::new().answering(Ok(finished))));
+            select_docs_and_a(&setup);
+
+            run_and_list_again(&setup);
+            assert_eq!(left_cursor_and_selection(&setup), ("docs".to_owned(), vec!["docs".to_owned()]));
+        }
+
+        #[test]
+        fn a_done_run_with_a_skipped_item_keeps_it_selected() {
+            let skipped = OperationReport { lines: vec![skipped_line()], ..report(0) };
+            let setup = ready(delete_selection(), Arc::new(RecordingOperations::new().answering(Ok(skipped))));
             select_a(&setup);
 
-            setup.engine.run_action(&go(), PanelId::Left).unwrap();
-            next_finished(&setup.events);
-            left_listed_again(&setup);
+            run_and_list_again(&setup);
             assert_eq!(left_cursor_and_selection(&setup), ("docs".to_owned(), vec!["a.txt".to_owned()]));
         }
 
         #[test]
-        fn a_done_run_clears_the_selection() {
-            let setup = ready(delete_selection(), Arc::new(RecordingOperations::new()));
-            select_a(&setup);
+        fn a_run_cancelled_after_acting_keeps_the_selection_but_the_finished() {
+            let setup = cancelled_after_finishing_a();
+            assert_eq!(left_cursor_and_selection(&setup), ("docs".to_owned(), vec!["docs".to_owned()]));
+        }
 
-            setup.engine.run_action(&go(), PanelId::Left).unwrap();
-            next_finished(&setup.events);
-            left_listed_again(&setup);
-            assert_eq!(left_cursor_and_selection(&setup), ("docs".to_owned(), Vec::new()));
+        #[test]
+        fn restore_brings_back_what_a_run_finished() {
+            let setup = cancelled_after_finishing_a();
+
+            select_left(&setup, SelectRequest::Restore);
+            let (_, selected) = left_cursor_and_selection(&setup);
+            assert_eq!(selected, ["docs", "a.txt"]);
         }
 
         #[test]
@@ -994,6 +1293,57 @@ mod tests {
             setup.engine.run_action(&go(), PanelId::Left).unwrap();
 
             next_finished(&setup.events);
+            next_event(
+                &setup.events,
+                |event| matches!(event, Event::PanelChanged { panel: PanelId::Left, view } if view.listing == ListingState::Ready),
+            );
+            let left = setup.engine.snapshot().unwrap().left;
+            let cursor = left.cursor.unwrap().entry;
+            let on = left.rows.entries.iter().find(|entry| entry.id == cursor).unwrap();
+            assert_eq!(on.name, "new");
+        }
+
+        #[test]
+        fn the_panel_lands_on_the_folder_a_move_to_a_new_folder_made() {
+            const WITH_NEW: &[Node<'_>] = &[Node::Folder("home/docs"), Node::Folder("home/new")];
+            let made =
+                OperationReport { items_done: 1, land_on: Some(OsString::from("new")), ..OperationReport::default() };
+            let operations = Arc::new(RecordingOperations::new().answering(Ok(made)));
+            let modules = requesting(|target| Operation::MoveToNewFolder {
+                items: target.cursor.iter().map(|entry| entry.location.clone()).collect(),
+                parent: target.folder.clone(),
+                name: "New folder".to_owned(),
+            });
+            let setup = ready_in(WITH_NEW, modules, Arc::new(FakeClock::at(0)), operations);
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+
+            next_finished(&setup.events);
+            next_event(
+                &setup.events,
+                |event| matches!(event, Event::PanelChanged { panel: PanelId::Left, view } if view.listing == ListingState::Ready),
+            );
+            let left = setup.engine.snapshot().unwrap().left;
+            let cursor = left.cursor.unwrap().entry;
+            let on = left.rows.entries.iter().find(|entry| entry.id == cursor).unwrap();
+            assert_eq!(on.name, "new");
+        }
+
+        #[test]
+        fn a_move_to_a_new_folder_failed_after_the_folder_was_made_lands_on_it() {
+            const WITH_NEW: &[Node<'_>] = &[Node::Folder("home/docs"), Node::Folder("home/new")];
+            let made = OperationReport { land_on: Some(OsString::from("new")), ..OperationReport::default() };
+            let failure = OperationError::Failed { reason: core_text(ERROR_INTERNAL), report: Box::new(made) };
+            let operations = Arc::new(RecordingOperations::new().answering(Err(failure)));
+            let modules = requesting(|target| Operation::MoveToNewFolder {
+                items: target.cursor.iter().map(|entry| entry.location.clone()).collect(),
+                parent: target.folder.clone(),
+                name: "New folder".to_owned(),
+            });
+            let setup = ready_in(WITH_NEW, modules, Arc::new(FakeClock::at(0)), operations);
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+
+            let (_, outcome) = next_finished(&setup.events);
+            assert!(matches!(outcome, OperationOutcome::Failed { .. }), "{outcome:?}");
             next_event(
                 &setup.events,
                 |event| matches!(event, Event::PanelChanged { panel: PanelId::Left, view } if view.listing == ListingState::Ready),
@@ -1202,6 +1552,93 @@ mod tests {
                 setup.engine.cancel_operation(OperationId::new(1)),
                 Err(CommandError::NotRunning { operation: OperationId::new(1) })
             );
+        }
+
+        #[test]
+        fn restore_selects_again_what_a_done_run_cleared() {
+            let setup = ready(delete_selection(), Arc::new(RecordingOperations::new()));
+            select_a(&setup);
+            run_and_list_again(&setup);
+            assert_eq!(left_cursor_and_selection(&setup).1, Vec::<String>::new());
+
+            select_left(&setup, SelectRequest::Restore);
+            assert_eq!(left_cursor_and_selection(&setup).1, ["a.txt"]);
+        }
+
+        #[test]
+        fn a_written_list_lists_its_folder_again_and_lands_on_it() {
+            const WITH_LIST: &[Node<'_>] =
+                &[Node::Folder("home/docs"), Node::File("home/a.txt", 5), Node::File("home/selection.txt", 6)];
+            let written = OperationReport {
+                items_done: 1,
+                land_on: Some(OsString::from("selection.txt")),
+                ..OperationReport::default()
+            };
+            let operations = Arc::new(RecordingOperations::new().answering(Ok(written)));
+            let setup = ready_in(WITH_LIST, writing_a_list(), Arc::new(FakeClock::at(0)), operations);
+
+            run_and_list_again(&setup);
+            assert_eq!(left_cursor_and_selection(&setup).0, "selection.txt");
+        }
+
+        #[test]
+        fn a_written_list_keeps_the_selection() {
+            let setup = ready(writing_a_list(), Arc::new(RecordingOperations::new().answering(Ok(report(1)))));
+            select_docs_and_a(&setup);
+
+            run_and_list_again(&setup);
+            assert_eq!(left_cursor_and_selection(&setup).1, ["docs", "a.txt"]);
+        }
+
+        #[test]
+        fn a_written_list_keeps_no_names_for_restore() {
+            let module = TestModule::with_run(
+                descriptor("demo", &[("demo.go", None), ("demo.write", None)]),
+                |action, target, _, out| {
+                    let selected = target.selected.iter().map(|entry| entry.location.clone()).collect();
+                    out.request(if *action == ActionId::parse("demo.write").unwrap() {
+                        list_of(target)
+                    } else {
+                        Operation::Copy {
+                            items: selected,
+                            to: Destination::Into(target.other_folder.clone()),
+                            options: CopyOptions::default(),
+                        }
+                    });
+                    Ok(())
+                },
+            );
+            let setup = ready(vec![Box::new(module)], Arc::new(RecordingOperations::new()));
+            select_a(&setup);
+            run_and_list_again(&setup);
+            let docs = setup.engine.snapshot().unwrap().left.rows.entries[1].id;
+            select_left(&setup, SelectRequest::Toggle { entry: docs });
+            setup.engine.run_action(&ActionId::parse("demo.write").unwrap(), PanelId::Left).unwrap();
+            next_finished(&setup.events);
+            left_listed_again(&setup);
+
+            select_left(&setup, SelectRequest::None);
+            select_left(&setup, SelectRequest::Restore);
+            assert_eq!(left_cursor_and_selection(&setup).1, ["a.txt"]);
+        }
+
+        #[test]
+        fn an_empty_selection_keeps_the_earlier_names() {
+            let selected_or_cursor = |target: &Target| {
+                let entries: Vec<&EntryRef> = if target.selected.is_empty() {
+                    target.cursor.iter().collect()
+                } else {
+                    target.selected.iter().collect()
+                };
+                delete(entries.iter().map(|entry| entry.location.clone()).collect())
+            };
+            let setup = ready(requesting(selected_or_cursor), Arc::new(RecordingOperations::new()));
+            select_a(&setup);
+            run_and_list_again(&setup);
+            run_and_list_again(&setup);
+
+            select_left(&setup, SelectRequest::Restore);
+            assert_eq!(left_cursor_and_selection(&setup).1, ["a.txt"]);
         }
     }
 }

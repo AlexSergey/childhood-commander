@@ -168,6 +168,17 @@ mod positive {
     use super::*;
 
     #[test]
+    fn a_rename_names_its_item_done() {
+        let sandbox = sandbox(&[Node::File("a.txt", 1)]);
+        let (ports, _, _) = fakes(&sandbox);
+        let questions = ScriptedQuestions::new(vec![name("b.txt")]);
+
+        let ran = run(&sandbox.executor(ports), &rename(&sandbox, "a.txt"), &questions);
+
+        assert_eq!(ran.result.unwrap().done, [sandbox.home("a.txt")]);
+    }
+
+    #[test]
     fn rename_is_a_move_as_in_its_own_folder() {
         let sandbox = sandbox(&[Node::File("a.txt", 1)]);
         let before = inode(&sandbox.home("a.txt"));

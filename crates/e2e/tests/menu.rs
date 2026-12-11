@@ -12,16 +12,17 @@ use std::sync::mpsc::Receiver;
 
 use commander_core::{
     ActionId, ButtonDraft, EntryKind, Event, FunctionKeys, KeyChord, KeyCommand, KeyContext, KeymapEdit, MaskMode,
-    MenuBar, MenuItem, Modifier, PaletteEntry, PanelId, SettingValue, Snapshot, StoredSettings, UserCommandsEdit,
+    MenuBar, MenuItem, Modifier, PaletteEntry, PanelId, SelectHow, SelectRequest, SettingValue, Snapshot,
+    StoredSettings, UserCommandsEdit,
 };
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_module_commands::CommandsModule;
 use commander_module_file_operations::FileOperationsModule;
 use commander_module_hotkeys::HotkeysModule;
-use commander_system::LocalFolderSource;
+use commander_system::{LocalContent, LocalFolderSource};
 use commander_testing::{
-    FakeClock, FakePrograms, FakeZones, FixedKeyboard, FixtureTree, MemorySelectionList, MemorySettingsStore, Node,
-    RecordingOperations, startup_disk,
+    FakeClock, FakePrograms, FakeZones, FixedKeyboard, FixtureTree, MemoryRecent, MemorySelectionList,
+    MemorySettingsStore, Node, RecordingOperations, startup_disk,
 };
 use serde_json::Value;
 use support::{assert_golden, settle};
@@ -41,6 +42,8 @@ fn started(tree: &[Node<'_>], preset: &str) -> (Engine, Receiver<Event>, Fixture
         programs: Arc::new(FakePrograms::new()),
         selection_list: Arc::new(MemorySelectionList::new()),
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
+        recent: Arc::new(MemoryRecent::new()),
+        content: Arc::new(LocalContent),
     };
     let mut registry = Registry::new().unwrap();
     registry.register(Box::new(HotkeysModule::new().unwrap())).unwrap();
@@ -69,7 +72,7 @@ fn context_menu(tree: &[Node<'_>], entry: Option<&str>, selected: bool) -> Vec<M
         row.unwrap().id
     });
     if let (Some(id), true) = (id, selected) {
-        engine.toggle_select(PanelId::Left, id).unwrap();
+        engine.select(PanelId::Left, SelectRequest::Toggle { entry: id }).unwrap();
     }
     engine.context_menu(PanelId::Left, id).unwrap()
 }
@@ -94,6 +97,11 @@ fn name_of(command: &KeyCommand) -> String {
         KeyCommand::RunAction { action } => action.name().to_owned(),
         KeyCommand::SelectByMask { mode: MaskMode::Add } => "select-by-mask add".to_owned(),
         KeyCommand::SelectByMask { mode: MaskMode::Remove } => "select-by-mask remove".to_owned(),
+        KeyCommand::Select { how: SelectHow::All } => "select-all".to_owned(),
+        KeyCommand::Select { how: SelectHow::None } => "unselect-all".to_owned(),
+        KeyCommand::Select { how: SelectHow::Invert } => "invert-selection".to_owned(),
+        KeyCommand::CountEntries => "count-entries".to_owned(),
+        KeyCommand::ShowBreakdown => "show-breakdown".to_owned(),
         other => unreachable!("not in a context menu: {other:?}"),
     }
 }
@@ -161,6 +169,16 @@ fn standing(engine: &Engine, snapshot: &Snapshot, command: &KeyCommand, query: &
         button,
         line: lines.first().map(|line| (line.chord.clone(), line.enabled)),
     }
+}
+
+/// The chord the bar's item of `command` shows with `preset` chosen (`None`: no item or no chord).
+fn bar_chord(preset: &str, command: &KeyCommand) -> Option<KeyChord> {
+    let (engine, events, _home) = started(FILES, preset);
+    let snapshot = settle(&engine, &events);
+    items_of(&snapshot.menu).into_iter().find_map(|item| match item {
+        MenuItem::Command { command: found, chord, .. } if found == command => chord.clone(),
+        _ => None,
+    })
 }
 
 /// `preset` chosen, a button of `action` saved, and where `action` stands (the palette asked for `query`).
@@ -267,9 +285,13 @@ mod positive {
             Some(("move", Some(chord("F6", &[])))),
             Some(("rename", Some(chord("F6", &shift)))),
             Some(("copy-as", Some(chord("F5", &shift)))),
+            Some(("move-to-new-folder", None)),
             None,
             Some(("trash", Some(chord("F8", &[])))),
             Some(("delete", Some(chord("F8", &shift)))),
+            None,
+            Some(("count-entries", None)),
+            Some(("show-breakdown", None)),
         ];
         let expected: Vec<_> =
             expected.into_iter().map(|item| item.map(|(name, chord)| (name.to_owned(), chord))).collect();
@@ -279,13 +301,27 @@ mod positive {
     #[test]
     fn the_context_menu_of_the_selection() {
         let items = context_menu(FILES, Some("notes.txt"), true);
-        assert_eq!(names(&items), ["copy", "move", "rename", "copy-as", "-", "trash", "delete"]);
+        assert_eq!(
+            names(&items),
+            ["copy", "move", "rename", "copy-as", "move-to-new-folder", "-", "trash", "delete", "-", "count-entries"]
+        );
     }
 
     #[test]
     fn the_context_menu_of_the_background() {
         let items = context_menu(FILES, None, false);
-        assert_eq!(names(&items), ["make-folder", "make-file", "-", "select-by-mask add", "select-by-mask remove"]);
+        let expected = [
+            "make-folder",
+            "make-file",
+            "-",
+            "select-by-mask add",
+            "select-by-mask remove",
+            "-",
+            "select-all",
+            "unselect-all",
+            "invert-selection",
+        ];
+        assert_eq!(names(&items), expected);
     }
 
     #[test]
@@ -296,6 +332,28 @@ mod positive {
     #[test]
     fn the_mac_bar_is_the_golden() {
         assert_golden(&bar_with("mac"), "golden/menu-bar-mac.json");
+    }
+
+    #[test]
+    fn select_all_shows_command_a_in_the_selection_menu() {
+        let all = KeyCommand::Select { how: SelectHow::All };
+        for preset in ["classic", "mac"] {
+            assert_eq!(bar_chord(preset, &all), Some(chord("a", &[Modifier::Command])), "{preset}");
+        }
+    }
+
+    #[test]
+    fn the_selection_menu_shows_the_chords_it_can() {
+        let expected = [
+            (KeyCommand::SelectByMask { mode: MaskMode::Add }, chord("=", &[Modifier::Command])),
+            (KeyCommand::SelectByMask { mode: MaskMode::Remove }, chord("-", &[Modifier::Command])),
+            (KeyCommand::Select { how: SelectHow::Invert }, chord("i", &[Modifier::Shift, Modifier::Command])),
+        ];
+        for preset in ["classic", "mac"] {
+            for (command, shown) in &expected {
+                assert_eq!(bar_chord(preset, command).as_ref(), Some(shown), "{preset} {command:?}");
+            }
+        }
     }
 
     #[test]

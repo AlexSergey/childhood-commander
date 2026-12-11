@@ -8,21 +8,25 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use commander_core::{
-    ActionId, AnswerKey, CancelToken, Clock, CommandError, CursorMove, Dictionary, EntryId, Event, FieldAnswer,
-    KeyEditorView, KeyboardSettings, KeymapEdit, Locale, Location, MaskMode, MenuItem, OperationId, Operations,
-    PaletteEntry, PanelId, Programs, QuestionId, SelectionList, SettingUpdate, SettingValue, SettingsSchema,
-    SettingsStore, SettingsView, Snapshot, SourceError, Structured, UserCommandId, UserCommandsEdit, UserCommandsView,
-    ViewId, ZoneId, ZoneKey, Zones, core_dictionary, shipped_locales,
+    ActionId, AnswerKey, BreakdownRequest, CancelToken, Clock, CommandError, ContentSource, CursorMove, Dictionary,
+    EntryId, Event, FieldAnswer, KeyEditorView, KeyboardSettings, KeymapEdit, Locale, Location, MaskMode, MenuItem,
+    OperationId, Operations, PaletteEntry, PanelId, Programs, QuestionId, RecentStore, SelectRequest, SelectionList,
+    SettingUpdate, SettingValue, SettingsSchema, SettingsStore, SettingsView, SizeScope, Snapshot, SourceError,
+    Structured, UserCommandId, UserCommandsEdit, UserCommandsView, ViewId, ZoneId, ZoneKey, Zones, core_dictionary,
+    shipped_locales,
 };
 
 use crate::actions::start_action;
+use crate::breakdown::{self, Breakdown};
 use crate::bus::EventBus;
 use crate::buttons::{buttons_view, edit_buttons};
+use crate::compare::{apply_compare, ask_compare};
 use crate::dictionary::merged;
 use crate::error::EngineError;
 use crate::ids::IdCounter;
 use crate::keys::{self, Keys};
 use crate::listing::{Arrival, prepare_listing, spawn_listing, start_listing};
+use crate::lists::{apply_save, ask_save, load_list, spawn_read};
 use crate::masks::{apply_mask, ask_mask};
 use crate::menus::{availability, check_availability, context_menu_of, menu_bar_of};
 use crate::operations;
@@ -32,7 +36,9 @@ use crate::programs::{edit_user_commands, start_user_command, user_commands_view
 use crate::questions::Asker;
 use crate::quit::{apply_quit, ask_quit};
 use crate::registry::Registry;
+use crate::selection;
 use crate::settings::{self, SettingsState};
+use crate::sizes;
 use crate::state::{SharedState, State};
 use crate::workers::Workers;
 use crate::zones::ZoneTable;
@@ -61,6 +67,10 @@ pub struct Ports {
     pub selection_list: Arc<dyn SelectionList>,
     /// The system's keyboard preferences.
     pub keyboard: Arc<dyn KeyboardSettings>,
+    /// The remembered masks.
+    pub recent: Arc<dyn RecentStore>,
+    /// Reads a list file's content.
+    pub content: Arc<dyn ContentSource>,
 }
 
 impl fmt::Debug for Ports {
@@ -157,6 +167,7 @@ impl Engine {
         let keys = Keys { merged: keys::merged_keymap(&registry, &loaded) };
         let function_keys = ports.keyboard.function_keys();
         let mut state = State::new(zones, zone_ids, panels, config.home.clone(), loaded, keys, function_keys);
+        state.recent_lists = ports.recent.load().unwrap_or_default();
         state.menus.at = availability(&state);
         let tokens: BTreeMap<PanelId, CancelToken> = PANELS.map(|panel| (panel, CancelToken::new())).into();
         state.listings.clone_from(&tokens);
@@ -339,9 +350,44 @@ impl Engine {
         })
     }
 
-    /// Selects `entry` of `panel`, or unselects it, and publishes the panel.
-    pub fn toggle_select(&self, panel: PanelId, entry: EntryId) -> Result<(), CommandError> {
-        self.change_panel(panel, |shown| shown.toggle_select(entry))
+    /// Changes `panel`'s selection and publishes the panel (`ToggleByKey` may also start a sizing and move the
+    /// cursor). `UnknownEntry` for a stale entry.
+    #[expect(clippy::needless_pass_by_value, reason = "the public API takes the request the IPC deserialised")]
+    pub fn select(&self, panel: PanelId, request: SelectRequest) -> Result<(), CommandError> {
+        let mut state = self.inner.state.lock()?;
+        let sizing = selection::select(&mut state, panel, &request)?;
+        drop(state);
+        self.inner.send_events();
+        if let Some(sizing) = sizing {
+            sizes::spawn_sizing(&self.inner, sizing);
+        }
+        Ok(())
+    }
+
+    /// Marks the folders `which` names `Counting` (those not counted yet), publishes, and sizes them on a worker.
+    /// The panel is published even when no folder is left to size. After shutdown nothing starts.
+    pub fn size_folders(&self, panel: PanelId, which: SizeScope) -> Result<(), CommandError> {
+        sizes::size_folders(&self.inner, panel, which)
+    }
+
+    /// Counts the cursor's entry or the selection on a worker; the status line says the tally. The panel is published
+    /// even when there is nothing to count. After shutdown nothing starts.
+    pub fn count_entries(&self, panel: PanelId) -> Result<(), CommandError> {
+        sizes::count_entries(&self.inner, panel)
+    }
+
+    /// Cancels every sizing and counting of `panel`; their folders not counted go back to `Unknown`. Publishes the
+    /// panel only when something was cancelled.
+    pub fn cancel_sizing(&self, panel: PanelId) -> Result<(), CommandError> {
+        sizes::cancel_sizing(&self.inner, panel)
+    }
+
+    /// Opens, enters, leaves or closes the breakdown; returns at once, the walk reports through `BreakdownChanged`.
+    /// `NotAFolder` for a `Show` whose cursor is not a folder or an `Into` a file's line, `UnknownLine` for an `Into`
+    /// a line not shown. After shutdown nothing starts.
+    #[expect(clippy::needless_pass_by_value, reason = "the public API takes the request the IPC deserialised")]
+    pub fn breakdown(&self, request: BreakdownRequest) -> Result<(), CommandError> {
+        breakdown::request(&self.inner, &request)
     }
 
     /// Gives the focus to `panel` and publishes `ActivePanelChanged`.
@@ -416,6 +462,42 @@ impl Engine {
         Ok(())
     }
 
+    /// Asks the compare form; returns once asked. The answer, through `answer_question`, selects in both panels what
+    /// differs and publishes them; Cancel changes nothing.
+    pub fn compare_panels(&self) -> Result<(), CommandError> {
+        let mut state = self.inner.state.lock()?;
+        ask_compare(&mut state)?;
+        drop(state);
+        self.inner.send_events();
+        Ok(())
+    }
+
+    /// Asks the save form for `panel`; returns once asked. The answer, through `answer_question`, writes the
+    /// selection's names or full paths as `WriteText`, requested by the engine; Cancel changes nothing.
+    pub fn save_selection(&self, panel: PanelId) -> Result<(), CommandError> {
+        let mut state = self.inner.state.lock()?;
+        ask_save(&mut state, panel)?;
+        drop(state);
+        self.inner.send_events();
+        Ok(())
+    }
+
+    /// Reads the file `entry` of `panel` on a worker and replaces the selection with the entries it lists; every
+    /// problem is said in the status line. `UnknownEntry` for a stale entry.
+    pub fn load_selection(&self, panel: PanelId, entry: EntryId) -> Result<(), CommandError> {
+        let mut state = self.inner.state.lock()?;
+        if state.shut_down {
+            return Ok(());
+        }
+        let read = load_list(&mut state, panel, entry)?;
+        drop(state);
+        self.inner.send_events();
+        if let Some(read) = read {
+            spawn_read(&self.inner, read);
+        }
+        Ok(())
+    }
+
     /// The right-click menu of `entry` in `panel` (`None`: the panel's background). The cursor moves to the entry and
     /// the panel becomes the active one, so a chosen item runs, as its key would, on what the menu was opened on; the
     /// selection never changes. `UnknownEntry` for a stale entry.
@@ -441,7 +523,8 @@ impl Engine {
     /// Answers the shown question: `UnknownQuestion` unless `id` is the one shown, `BadAnswer` for an answer it does
     /// not offer or values that do not fit its fields, `InvalidFields` with the problem under each refused field (the
     /// question stays shown). On Cancel the asker's run is cancelled too. The mask dialog's answer is applied before
-    /// this returns. Publishes `QuestionClosed` and the next `QuestionAsked`.
+    /// this returns, and the masks it remembers are saved after it (a failed save is silent). Publishes
+    /// `QuestionClosed` and the next `QuestionAsked`.
     pub fn answer_question(
         &self,
         id: QuestionId,
@@ -456,6 +539,8 @@ impl Engine {
         }
         // The run is cancelled before its asker wakes, so a woken run sees its token cancelled.
         let cancelled = answer == AnswerKey::Cancel;
+        let mut remembered = None;
+        let mut launch = None;
         match answered.asker() {
             Asker::Operation(id) => {
                 if cancelled {
@@ -469,7 +554,12 @@ impl Engine {
             }
             Asker::Mask(ask) => {
                 if let Some(reply) = answered.reply() {
-                    apply_mask(&mut state, ask, reply);
+                    remembered = apply_mask(&mut state, ask, reply);
+                }
+            }
+            Asker::Compare(ask) => {
+                if let Some(reply) = answered.reply() {
+                    apply_compare(&mut state, ask, reply);
                 }
             }
             Asker::Quit => {
@@ -477,10 +567,22 @@ impl Engine {
                     apply_quit(&mut state, reply);
                 }
             }
+            Asker::SaveList(ask) => {
+                if let Some(reply) = answered.reply() {
+                    launch = apply_save(&mut state, ask, reply);
+                }
+            }
         }
         answered.wake();
         drop(state);
         self.inner.send_events();
+        if let Some(launch) = launch {
+            operations::launch(&self.inner, launch);
+        }
+        // A failed save keeps the lists in memory and says nothing: it loses none of the user's files.
+        if let Some(lists) = remembered {
+            let _ = self.inner.ports.recent.save(&lists);
+        }
         Ok(())
     }
 
@@ -506,6 +608,12 @@ impl Engine {
             state.shut_down = true;
             for running in std::mem::take(&mut state.listings).into_values() {
                 running.cancel();
+            }
+            for running in std::mem::take(&mut state.sizings).into_values().flatten() {
+                running.cancel();
+            }
+            if let Some(open) = &state.breakdown {
+                open.cancel();
             }
             operations::shut_down(&mut state);
             state.questions.shut_down();
@@ -567,6 +675,7 @@ fn snapshot_of(registry: &Registry, state: &mut State) -> Snapshot {
         function_keys: state.function_keys,
         menu: menu_bar_of(registry, state),
         buttons,
+        breakdown: state.breakdown.as_ref().map(Breakdown::view),
     }
 }
 

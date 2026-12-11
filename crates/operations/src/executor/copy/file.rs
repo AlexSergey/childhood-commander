@@ -376,7 +376,12 @@ fn swap_into_place(
 /// in silence: one that cannot be removed is given back a visible free name of its own (its exact name numbered, never
 /// a lossy text) by the exclusive rename, and a line says where it is; when even that fails, the line names its hidden
 /// path. A refused admission refuses the run, after that line.
-fn put_away_old(run: &mut Run<'_>, hidden: &Path, target: &Path, removal: Removal) -> Result<(), ItemFailure> {
+pub(in crate::executor) fn put_away_old(
+    run: &mut Run<'_>,
+    hidden: &Path,
+    target: &Path,
+    removal: Removal,
+) -> Result<(), ItemFailure> {
     let old = match run.admit(hidden, Role::Existing) {
         Ok(old) => old,
         Err(refusal) => {

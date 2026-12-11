@@ -2,11 +2,11 @@
 
 use std::collections::{HashMap, HashSet};
 
-use commander_core::{AnswerKey, Output, is_feature_name};
+use commander_core::{AnswerKey, Output, core_commands, is_feature_name};
 use serde::Deserialize;
 use serde::de::value::StrDeserializer;
 
-use crate::case_file::{Case, CaseFile, CaseFileError, CaseKind, Expected, Step};
+use crate::case_file::{Case, CaseFile, CaseFileError, CaseKind, Expected, Step, hex_bytes};
 use crate::case_path::{age_seconds, in_trash, link_stays_inside, plain_path};
 
 const MAX_MODE: u32 = 0o777;
@@ -21,13 +21,14 @@ pub(crate) fn check(feature: &str, file: &CaseFile) -> Result<(), CaseFileError>
     check_trash(file)?;
     check_path_twice(file)?;
     check_under_a_file(file)?;
-    check_text_and_size(file)?;
+    check_contents(file)?;
     check_ages(file)?;
     check_modes(file)?;
     check_volumes(file)?;
     check_links(file)?;
     check_answers(file)?;
     check_outputs(file)?;
+    check_commands(file)?;
     check_expectations(file)
 }
 
@@ -146,10 +147,16 @@ fn check_under_a_file(file: &CaseFile) -> Result<(), CaseFileError> {
     Ok(())
 }
 
-fn check_text_and_size(file: &CaseFile) -> Result<(), CaseFileError> {
+fn check_contents(file: &CaseFile) -> Result<(), CaseFileError> {
     for case in &file.cases {
-        if let Some(spec) = case.files.iter().find(|spec| spec.text.is_some() && spec.size.is_some()) {
-            return Err(CaseFileError::TextAndSize { case: case.name.clone(), path: spec.path.clone() });
+        for spec in &case.files {
+            let given = [spec.text.is_some(), spec.size.is_some(), spec.hex.is_some()];
+            if given.into_iter().filter(|given| *given).count() > 1 {
+                return Err(CaseFileError::TwoContents { case: case.name.clone(), path: spec.path.clone() });
+            }
+            if spec.hex.as_deref().is_some_and(|hex| hex_bytes(hex).is_none()) {
+                return Err(CaseFileError::BadHex { case: case.name.clone(), path: spec.path.clone() });
+            }
         }
     }
     Ok(())
@@ -231,6 +238,19 @@ fn check_outputs(file: &CaseFile) -> Result<(), CaseFileError> {
             let Step::SaveCommand { output, .. } = step else { continue };
             if Output::deserialize(StrDeserializer::<serde::de::value::Error>::new(output)).is_err() {
                 return Err(CaseFileError::BadOutput { case: case.name.clone(), output: output.clone() });
+            }
+        }
+    }
+    Ok(())
+}
+
+fn check_commands(file: &CaseFile) -> Result<(), CaseFileError> {
+    let commands = core_commands();
+    for case in &file.cases {
+        for step in &case.steps {
+            let Step::Command { command, .. } = step else { continue };
+            if !commands.iter().any(|core| core.id == command) {
+                return Err(CaseFileError::BadCommand { case: case.name.clone(), command: command.clone() });
             }
         }
     }

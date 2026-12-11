@@ -24,6 +24,10 @@ describe('reduce', () => {
       expect(reduce(initialState, events.menuChanged)).toBe(initialState);
     });
 
+    it('a breakdown-changed before the snapshot is ignored', () => {
+      expect(reduce(initialState, events.breakdownChanged)).toBe(initialState);
+    });
+
     it('buttons-changed before the snapshot is ignored', () => {
       expect(reduce(initialState, events.buttonsChanged)).toBe(initialState);
     });
@@ -274,6 +278,15 @@ describe('reduce', () => {
 
       expect(next?.menu).toEqual(events.keymapChanged.menu);
       expect(next?.menu).not.toEqual(snapshot.menu);
+    });
+
+    it("a breakdown-changed sets the snapshot's breakdown, and null closes it", () => {
+      const opened = reduce(loaded, events.breakdownChanged);
+      expect(opened.snapshot?.breakdown).toEqual(events.breakdownChanged.breakdown);
+      expect(opened.snapshot?.left).toBe(snapshot.left);
+
+      const closed = reduce(opened, { breakdown: null, type: 'breakdown-changed' });
+      expect(closed.snapshot?.breakdown).toBeNull();
     });
 
     it('buttons-changed replaces the bar', () => {

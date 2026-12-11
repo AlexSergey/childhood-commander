@@ -5,15 +5,18 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use commander_core::{
-    CancelToken, CommandError, Event, FunctionKeys, KeyCommand, Location, PanelId, PanelView, Space, ViewId,
+    CancelToken, CommandError, CompareOptions, Event, FunctionKeys, KeyCommand, Location, PanelId, PanelView,
+    RecentLists, Space, ViewId,
 };
 
+use crate::breakdown::Breakdown;
 use crate::ids::IdCounter;
 use crate::keys::Keys;
 use crate::menus::Menus;
 use crate::operations::RunningOperation;
 use crate::panels::Panels;
 use crate::questions::QuestionQueue;
+use crate::selection::Kept;
 use crate::settings::SettingsState;
 use crate::zones::ZoneTable;
 
@@ -21,7 +24,8 @@ use crate::zones::ZoneTable;
 pub(crate) const RECENT_RUNS: usize = 20;
 
 /// The zones, the panels, the home folder, the settings, the keymap, the function-key preference, the session ids, the
-/// running listings, action and operation, the open views, the questions and the events not yet sent.
+/// running listings, sizings, action and operation, the open views, the questions, the names kept for Restore and the
+/// events not yet sent.
 #[derive(Debug)]
 pub(crate) struct State {
     pub(crate) zones: ZoneTable,
@@ -39,6 +43,8 @@ pub(crate) struct State {
     pub(crate) menus: Menus,
     /// The cancel token of each panel's running listing.
     pub(crate) listings: BTreeMap<PanelId, CancelToken>,
+    /// The cancel tokens of each panel's running sizings and countings.
+    pub(crate) sizings: BTreeMap<PanelId, Vec<CancelToken>>,
     /// The cancel token of the running action, if one runs.
     pub(crate) action: Option<CancelToken>,
     pub(crate) view_ids: IdCounter,
@@ -55,6 +61,14 @@ pub(crate) struct State {
     /// The commands run through `run_action` and `run_user_command`, newest first, at most `RECENT_RUNS`; in memory
     /// only (read by the palette, plan 05).
     pub(crate) recent: Vec<KeyCommand>,
+    /// The remembered lists, loaded at the start (empty when the file is missing, broken or newer).
+    pub(crate) recent_lists: RecentLists,
+    /// The compare's options, kept for the session.
+    pub(crate) compare: CompareOptions,
+    /// The names each panel had selected when its last operation was accepted; `Restore` selects them again.
+    pub(crate) kept: BTreeMap<PanelId, Kept>,
+    /// The breakdown open now, if any.
+    pub(crate) breakdown: Option<Breakdown>,
     /// Events in the order the state changed; sent outside the lock by one sender at a time.
     outbox: Vec<Event>,
     sending: bool,
@@ -83,6 +97,7 @@ impl State {
             function_keys,
             menus: Menus::default(),
             listings: BTreeMap::new(),
+            sizings: BTreeMap::new(),
             action: None,
             view_ids: IdCounter::new(),
             operation: None,
@@ -92,6 +107,10 @@ impl State {
             question_ids: IdCounter::new(),
             shut_down: false,
             recent: Vec::new(),
+            recent_lists: RecentLists::default(),
+            compare: CompareOptions::default(),
+            kept: BTreeMap::new(),
+            breakdown: None,
             outbox: Vec::new(),
             sending: false,
         }

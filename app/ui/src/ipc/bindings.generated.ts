@@ -160,8 +160,118 @@ start: PathStart, };
 export type EntryKind = "folder" | "file" | "link" | "parent";
 
 /**
- * One row of a panel; `size` is `None` for a folder, `extension` for anything but a file with one, `modified` when the
- * source does not know the date.
+ * The size column of one row.
+ */
+export type SizeView = { "kind": "bytes", 
+/**
+ * The size.
+ */
+bytes: ByteSize, } | { "kind": "unknown" } | { "kind": "counting" } | { "kind": "counted", 
+/**
+ * What was counted.
+ */
+bytes: ByteSize, 
+/**
+ * A folder below it could not be read: the size is at least `bytes`.
+ */
+partial: boolean, };
+
+/**
+ * One child of the folder a breakdown shows.
+ */
+export type BreakdownLine = { 
+/**
+ * The line's id within this folder's breakdown: its index in the listing as the engine keeps it.
+ */
+line: number, 
+/**
+ * The name.
+ */
+name: string, 
+/**
+ * What it is.
+ */
+kind: EntryKind, 
+/**
+ * Its size.
+ */
+size: SizeView, 
+/**
+ * Its share of the counted whole so far, in per mille.
+ */
+share: number, };
+
+/**
+ * The lines past the `BREAKDOWN_LINES`th, summed.
+ */
+export type BreakdownOthers = { 
+/**
+ * How many lines.
+ */
+count: number, 
+/**
+ * Their sizes, summed.
+ */
+bytes: ByteSize, 
+/**
+ * Their share of the counted whole so far, in per mille.
+ */
+share: number, 
+/**
+ * `core.breakdown.others` with `count` (plural).
+ */
+text: Text, };
+
+/**
+ * What `breakdown` does.
+ */
+export type BreakdownRequest = { "kind": "show", 
+/**
+ * The panel whose cursor names the folder.
+ */
+panel: PanelId, } | { "kind": "into", 
+/**
+ * The line's id.
+ */
+line: number, } | { "kind": "back" } | { "kind": "close" };
+
+/**
+ * The open breakdown as the UI draws it.
+ */
+export type BreakdownView = { 
+/**
+ * The panel it was opened from.
+ */
+panel: PanelId, 
+/**
+ * `core.breakdown.title` with `name`: the last segment.
+ */
+title: Text, 
+/**
+ * The folder's names from the one it was opened on (`segments[0]`) down to the one shown.
+ */
+segments: Array<string>, 
+/**
+ * The whole: `Counting` until every line is counted, then `Counted`.
+ */
+total: SizeView, 
+/**
+ * The largest first; a line still counting after every counted one; ties by name. At most `BREAKDOWN_LINES`.
+ */
+lines: Array<BreakdownLine>, 
+/**
+ * The lines past the 500th, summed.
+ */
+others: BreakdownOthers | null, 
+/**
+ * Why there is no line: `core.breakdown.unreadable` for a folder that could not be listed, `core.breakdown.empty`
+ * for an empty one; `None` while its listing comes in and when it has lines.
+ */
+note: Text | null, };
+
+/**
+ * One row of a panel; `size` says what is known of the size, `extension` for anything but a file with one, `modified`
+ * when the source does not know the date.
  */
 export type EntryView = { 
 /**
@@ -177,9 +287,9 @@ name: string,
  */
 kind: EntryKind, 
 /**
- * The size, `None` for a folder.
+ * What is known of the size: a file's or a link's bytes, a folder's once sized.
  */
-size: ByteSize | null, 
+size: SizeView, 
 /**
  * The part of a file's name after its last dot, if it has one.
  */
@@ -322,6 +432,38 @@ export type KeyChord = { key: string, modifiers: Array<Modifier>, };
 export type MaskMode = "add" | "remove";
 
 /**
+ * The selection commands a key can run: `SelectRequest` without an entry, the same tags on the wire, so the UI
+ * sends `how` as the request.
+ */
+export type SelectHow = { "kind": "sweep", 
+/**
+ * Where the cursor goes.
+ */
+to: CursorMove, } | { "kind": "all" } | { "kind": "none" } | { "kind": "invert" } | { "kind": "same-extension" } | { "kind": "restore" };
+
+/**
+ * What `select` does to a panel's selection; the parent row is never selected.
+ */
+export type SelectRequest = { "kind": "toggle", 
+/**
+ * The entry.
+ */
+entry: EntryId, } | { "kind": "toggle-by-key", 
+/**
+ * The entry under the cursor.
+ */
+entry: EntryId, } | { "kind": "sweep", 
+/**
+ * Where the cursor goes.
+ */
+to: CursorMove, } | { "kind": "all" } | { "kind": "none" } | { "kind": "invert" } | { "kind": "same-extension" } | { "kind": "restore" };
+
+/**
+ * Which folders `size_folders` sizes: the selected ones (the cursor's when nothing is selected), or every folder.
+ */
+export type SizeScope = "selection" | "all";
+
+/**
  * A user command's id: numbered by the engine when it is saved, stable in the settings file.
  */
 export type UserCommandId = number;
@@ -341,7 +483,15 @@ action: ActionId, } | { "kind": "select-by-mask",
 /**
  * Whether the matches are added or taken away.
  */
-mode: MaskMode, } | { "kind": "run-user-command", 
+mode: MaskMode, } | { "kind": "select", 
+/**
+ * What it does.
+ */
+how: SelectHow, } | { "kind": "size-folders", 
+/**
+ * Which folders.
+ */
+which: SizeScope, } | { "kind": "cancel-sizing" } | { "kind": "count-entries" } | { "kind": "show-breakdown" } | { "kind": "compare-panels" } | { "kind": "save-selection" } | { "kind": "load-selection" } | { "kind": "run-user-command", 
 /**
  * The command to run.
  */
@@ -719,7 +869,11 @@ placeholder: Text | null,
 /**
  * What is selected when the dialog opens.
  */
-selection: TextRange, } | { "kind": "choice", 
+selection: TextRange, 
+/**
+ * Texts the user may pick instead of typing, in order.
+ */
+suggestions: Array<string>, } | { "kind": "choice", 
 /**
  * The options, in order.
  */
@@ -889,7 +1043,7 @@ body: ViewBody, };
 /**
  * What an operation or an act is.
  */
-export type OperationKind = "make-folder" | "make-file" | "copy" | "move" | "rename" | "copy-as" | "trash" | "delete-permanently";
+export type OperationKind = "make-folder" | "make-file" | "copy" | "move" | "rename" | "copy-as" | "trash" | "delete-permanently" | "write-text" | "move-to-new-folder";
 
 /**
  * What a running operation is doing.
@@ -1803,7 +1957,11 @@ menu: MenuBar,
 /**
  * The button bar: shown or not, its buttons and what they can run now.
  */
-buttons: ButtonBarView, };
+buttons: ButtonBarView, 
+/**
+ * The breakdown open now, if any.
+ */
+breakdown: BreakdownView | null, };
 
 /**
  * Everything that goes up, through one channel.
@@ -1944,7 +2102,11 @@ question: QuestionView, } | { "type": "question-closed",
 /**
  * The question.
  */
-question: QuestionId, } | { "type": "function-keys-changed", 
+question: QuestionId, } | { "type": "breakdown-changed", 
+/**
+ * The breakdown now.
+ */
+breakdown: BreakdownView | null, } | { "type": "function-keys-changed", 
 /**
  * The preference now.
  */

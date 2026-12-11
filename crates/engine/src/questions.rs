@@ -9,7 +9,9 @@ use commander_core::{
     QuestionId, QuestionView, Questions, Reply, Unanswered, UserCommandId, module_may_ask,
 };
 
+use crate::compare::CompareAsk;
 use crate::engine::Inner;
+use crate::lists::SaveAsk;
 use crate::masks::MaskAsk;
 
 /// Who waits on a question.
@@ -21,10 +23,14 @@ pub(crate) enum Asker {
     Action(ActionId),
     /// The engine itself: the mask dialog, answered under the lock.
     Mask(MaskAsk),
+    /// The engine itself: the compare form, answered under the lock.
+    Compare(CompareAsk),
     /// The engine itself: the quit question, answered under the lock.
     Quit,
     /// A user command's run: its asked texts and its program question.
     Program(UserCommandId),
+    /// The engine itself: the save form, answered under the lock.
+    SaveList(SaveAsk),
 }
 
 /// A question asked and not yet ended: the asker's thread waits on the other end of `reply`; none waits on the
@@ -212,7 +218,7 @@ impl EngineQuestions {
         match &self.asker {
             Asker::Operation(_) | Asker::Program(_) => true,
             Asker::Action(action) => module_may_ask(action.module(), question),
-            Asker::Mask(_) | Asker::Quit => false,
+            Asker::Mask(_) | Asker::Compare(_) | Asker::Quit | Asker::SaveList(_) => false,
         }
     }
 }
@@ -255,12 +261,13 @@ impl Questions for EngineQuestions {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
     use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
     use commander_core::{
-        DeleteMode, Field, FieldId, FieldKind, FieldValue, Location, MASK_FIELD, MODULE_FAILED, MaskMode, ModuleError,
-        OperationId, PanelId, Selection, Text, TextKey, TextRule, ZoneId, core_text, delete_question, form_question,
-        mask_question,
+        CancelToken, CompareOptions, DeleteMode, Field, FieldId, FieldKind, FieldValue, Location, MASK_FIELD,
+        MODULE_FAILED, MaskMode, ModuleError, OperationId, PanelId, Selection, Text, TextKey, TextRule, ZoneId,
+        compare_question, core_text, delete_question, form_question, mask_question, save_question,
     };
     use commander_testing::Node;
 
@@ -281,6 +288,7 @@ mod tests {
             placeholder: None,
             select: Selection::End,
             rule: TextRule::Required,
+            suggestions: Vec::new(),
         };
         let name = Field { id: FieldId::new("name").unwrap(), label: text("demo.form.name"), hint: None, kind };
         form_question(text("demo.form.title"), None, vec![name], text("demo.form.confirm")).unwrap()
@@ -366,11 +374,32 @@ mod tests {
         #[test]
         fn an_own_question_cancelled_has_no_reply_and_wakes_no_one() {
             let mut queue = QuestionQueue::default();
-            let _ = queue.push(Pending::own(QuestionId::new(1), mask_asker(), mask_question(MaskMode::Add, "*.jpg")));
+            let _ =
+                queue.push(Pending::own(QuestionId::new(1), mask_asker(), mask_question(MaskMode::Add, "*.jpg", &[])));
             let (answered, events) = queue.answer(QuestionId::new(1), AnswerKey::Cancel, false, Vec::new()).unwrap();
             assert_eq!(answered.reply(), None);
             assert_eq!(answered.wake(), mask_asker());
             assert_eq!(events, [Event::QuestionClosed { question: QuestionId::new(1) }]);
+        }
+
+        #[test]
+        fn a_compare_question_is_never_a_modules() {
+            let setup = engine_on(&[Node::Folder("home")], Vec::new());
+            let folder = Location { zone: ZoneId::new(1), path: "/root".into() };
+            let ask = CompareAsk { left: folder.clone(), right: folder };
+            let questions =
+                EngineQuestions::new(Arc::downgrade(setup.engine.inner()), Asker::Compare(ask), CancelToken::new());
+            assert_eq!(questions.ask(compare_question(CompareOptions::default())), Err(Unanswered::Refused));
+        }
+
+        #[test]
+        fn a_save_question_is_never_a_modules() {
+            let setup = engine_on(&[Node::Folder("home")], Vec::new());
+            let folder = Location { zone: ZoneId::new(1), path: "/root".into() };
+            let ask = SaveAsk { panel: PanelId::Left, folder };
+            let questions =
+                EngineQuestions::new(Arc::downgrade(setup.engine.inner()), Asker::SaveList(ask), CancelToken::new());
+            assert_eq!(questions.ask(save_question()), Err(Unanswered::Refused));
         }
 
         #[test]
@@ -476,7 +505,7 @@ mod tests {
         #[test]
         fn an_own_question_answered_gives_its_reply() {
             let mut queue = QuestionQueue::default();
-            let question = mask_question(MaskMode::Remove, "*.jpg");
+            let question = mask_question(MaskMode::Remove, "*.jpg", &[]);
             let _ = queue.push(Pending::own(QuestionId::new(1), mask_asker(), question.clone()));
             let (answered, _) = queue.answer(QuestionId::new(1), AnswerKey::Confirm, false, Vec::new()).unwrap();
             let checked = question.check(AnswerKey::Confirm, false, Vec::new()).unwrap();

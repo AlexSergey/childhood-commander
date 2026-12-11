@@ -5,7 +5,7 @@ case 1 negative: in the Mac preset F7 does nothing
     panel-changed panel=Left folder=/home/n1 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
   step 2 setting hotkeys.preset mac
     SettingChanged { key: "hotkeys.preset", value: Text("mac") }
-    keymap-changed bindings=29 actions=10
+    keymap-changed bindings=40 actions=11
   step 3 key left F7 unbound
   tree unchanged
 case 2 negative: binding F5 to New folder is refused and F5 still asks to copy
@@ -33,7 +33,7 @@ case 3 negative: F8 unbound then pressed trashes nothing
     panel-changed panel=Left folder=/home/n3 total=2 rows=0..2 [.. .. keep.txt] cursor=keep.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
   step 3 unbind F8
     SettingChanged { key: "hotkeys.changes", value: Structured(Structured(Array [Object {"chord": Object {"key": String("F8"), "modifiers": Array []}, "command": Null, "context": String("panels")}])) }
-    keymap-changed bindings=41 actions=10
+    keymap-changed bindings=53 actions=11
   step 4 key left F8 unbound
   tree unchanged
   after home/n3/keep.txt text "keep": ok
@@ -43,7 +43,7 @@ case 4 negative: a reserved chord is bound with its warning and changes nothing 
     panel-changed panel=Left folder=/home/n4 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
   step 2 bind ⌘Space file-operations.make-folder
     SettingChanged { key: "hotkeys.changes", value: Structured(Structured(Array [Object {"chord": Object {"key": String("Space"), "modifiers": Array [String("command")]}, "command": Object {"action": String("file-operations.make-folder"), "kind": String("run-action")}, "context": String("panels")}])) }
-    keymap-changed bindings=43 actions=10
+    keymap-changed bindings=55 actions=11
     warning macOS uses ⌘Space itself; the app may never get it.
   tree unchanged
 case 5 positive: F7 then a name makes a folder
@@ -94,7 +94,7 @@ case 7 positive: the Mac preset: shift command N makes a folder
     panel-changed panel=Left folder=/home/p3 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
   step 2 setting hotkeys.preset mac
     SettingChanged { key: "hotkeys.preset", value: Text("mac") }
-    keymap-changed bindings=29 actions=10
+    keymap-changed bindings=40 actions=11
   step 3 key left ⇧⌘N
     operation-started id=1 kind=make-folder title=core.operation.title.make-folder(count=1)
     operation-progress id=1 phase=planning items=0/?
@@ -116,7 +116,7 @@ case 8 positive: New folder bound to control command K makes a folder
     panel-changed panel=Left folder=/home/p4 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
   step 2 bind ⌃⌘K file-operations.make-folder
     SettingChanged { key: "hotkeys.changes", value: Structured(Structured(Array [Object {"chord": Object {"key": String("k"), "modifiers": Array [String("control"), String("command")]}, "command": Object {"action": String("file-operations.make-folder"), "kind": String("run-action")}, "context": String("panels")}])) }
-    keymap-changed bindings=43 actions=10
+    keymap-changed bindings=55 actions=11
   step 3 key left ⌃⌘K
     operation-started id=1 kind=make-folder title=core.operation.title.make-folder(count=1)
     operation-progress id=1 phase=planning items=0/?
@@ -138,10 +138,10 @@ case 9 positive: reset brings F7 back
     panel-changed panel=Left folder=/home/p5 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
   step 2 unbind F7
     SettingChanged { key: "hotkeys.changes", value: Structured(Structured(Array [Object {"chord": Object {"key": String("F7"), "modifiers": Array []}, "command": Null, "context": String("panels")}])) }
-    keymap-changed bindings=41 actions=10
+    keymap-changed bindings=53 actions=11
   step 3 reset-keys
     SettingChanged { key: "hotkeys.changes", value: Structured(Structured(Array [])) }
-    keymap-changed bindings=42 actions=10
+    keymap-changed bindings=54 actions=11
   step 4 key left F7
     operation-started id=1 kind=make-folder title=core.operation.title.make-folder(count=1)
     operation-progress id=1 phase=planning items=0/?

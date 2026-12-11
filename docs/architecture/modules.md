@@ -20,9 +20,11 @@ A module may:
   before the module sees the values, a secret read only by `expose` and never shown (a module asks only a form; the
   engine asks every other question);
 - **request an operation as data** (`Outcomes::request`, `Outcome::Request`); the engine runs it, the module never
-  does, and it never asks: the executor asks every question (`file-operations` is the example: eight actions, each one
-  `Operation`). It acts on `Target`: the panel's `folder`, the `other_folder` the other panel shows (where a copy or a
-  move is proposed to go, without IO), the cursor and the selection;
+  does, and it never asks: the executor asks every question (`file-operations` is the example: nine actions, each one
+  `Operation`; the ninth, `move-to-new-folder`, has no key, is in the File menu and the right-click menu of items,
+  proposes the new folder's name and requests `MoveToNewFolder`, whose name question the executor asks). It
+  acts on `Target`: the panel's `folder`, the `other_folder` the other panel shows (where a copy or a move is proposed
+  to go, without IO), the cursor and the selection;
 - **navigate** a panel (`Outcome::Navigate`), inside the root of the panel's zone.
 
 A module never:

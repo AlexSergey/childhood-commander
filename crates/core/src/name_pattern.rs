@@ -1,6 +1,7 @@
 //! Masks of names: which names to take, which to leave out. No IO.
 
 use crate::entry::EntryKind;
+use crate::names::fold_name;
 use crate::text::Text;
 use crate::texts::{
     FIELD_PROBLEM_PATTERN_EMPTY, FIELD_PROBLEM_PATTERN_EMPTY_MASK, FIELD_PROBLEM_PATTERN_TWO_BARS, core_text,
@@ -19,7 +20,7 @@ impl Mask {
             Some(rest) => (rest, true),
             None => (text, false),
         };
-        let mut chars: Vec<char> = text.to_lowercase().chars().collect();
+        let mut chars: Vec<char> = fold_name(text).chars().collect();
         if !chars.iter().any(|c| matches!(c, '*' | '?')) {
             chars.insert(0, '*');
             chars.push('*');
@@ -86,7 +87,7 @@ impl NamePattern {
 
     /// Whether a name of this kind is taken.
     pub fn matches(&self, name: &str, kind: EntryKind) -> bool {
-        let name: Vec<char> = name.to_lowercase().chars().collect();
+        let name: Vec<char> = fold_name(name).chars().collect();
         (self.include.is_empty() || self.include.iter().any(|mask| mask.matches(&name, kind)))
             && !self.excluded(&name, kind)
     }
@@ -98,11 +99,21 @@ impl NamePattern {
         match kind {
             EntryKind::Parent => false,
             EntryKind::Folder => {
-                let name: Vec<char> = name.to_lowercase().chars().collect();
+                let name: Vec<char> = fold_name(name).chars().collect();
                 self.include.iter().any(|mask| mask.folders_only && mask.matches(&name, kind))
                     && !self.excluded(&name, kind)
             }
             EntryKind::File | EntryKind::Link => self.matches(name, kind),
+        }
+    }
+
+    /// `selects` when `folders` is off; with `folders` a folder is taken as `matches` takes it (by any include mask,
+    /// not only a `…/` one, and no exclusion refusing it; an exclusion alone takes every folder it does not exclude);
+    /// the parent row never.
+    pub fn selects_with(&self, name: &str, kind: EntryKind, folders: bool) -> bool {
+        match kind {
+            EntryKind::Folder if folders => self.matches(name, kind),
+            _ => self.selects(name, kind),
         }
     }
 
@@ -203,6 +214,22 @@ mod tests {
         }
 
         #[test]
+        fn with_folders_the_parent_row_is_never_selected() {
+            assert!(!parse("*").selects_with("..", EntryKind::Parent, true));
+            assert!(!parse("*/").selects_with("..", EntryKind::Parent, true));
+        }
+
+        #[test]
+        fn with_folders_an_exclusion_still_refuses_a_folder() {
+            assert!(!parse("*|tmp").selects_with("tmp", EntryKind::Folder, true));
+        }
+
+        #[test]
+        fn without_folders_a_file_mask_takes_no_folder() {
+            assert!(!parse("*.txt").selects_with("old.txt", EntryKind::Folder, false));
+        }
+
+        #[test]
         fn an_exclusion_wins_over_a_folders_only_mask() {
             assert!(!parse("*/|tmp/").selects("tmp", EntryKind::Folder));
         }
@@ -270,6 +297,20 @@ mod tests {
             assert!(but.selects("a.txt", EntryKind::File));
             assert!(!but.selects("a.tmp", EntryKind::File));
             assert!(!but.selects("docs", EntryKind::Folder));
+        }
+
+        #[test]
+        fn with_folders_a_file_mask_takes_a_folder() {
+            let txt = parse("*.txt");
+            assert!(txt.selects_with("old.txt", EntryKind::Folder, true));
+            assert!(txt.selects_with("a.txt", EntryKind::File, true));
+        }
+
+        #[test]
+        fn with_folders_an_exclusion_alone_takes_every_other_folder() {
+            let but = parse("|tmp");
+            assert!(but.selects_with("docs", EntryKind::Folder, true));
+            assert!(!but.selects_with("tmp", EntryKind::Folder, true));
         }
 
         #[test]

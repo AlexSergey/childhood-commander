@@ -187,6 +187,7 @@ mod positive {
         let rename = move_of(vec![at("/h/a")], as_name("/h", "b"));
         let trash = Operation::Delete { items: vec![at("/h/a")], mode: DeleteMode::Trash };
         let permanent = Operation::Delete { items: vec![at("/h/a")], mode: DeleteMode::Permanent };
+        let into_new = Operation::MoveToNewFolder { items: vec![at("/h/a")], parent: at("/h"), name: "n".to_owned() };
         let named = |operation: &Operation| serde_json::to_value(operation.kind()).unwrap();
 
         assert_eq!(named(&make), "make-folder");
@@ -197,6 +198,26 @@ mod positive {
         assert_eq!(named(&rename), "rename");
         assert_eq!(named(&trash), "trash");
         assert_eq!(named(&permanent), "delete-permanently");
+        assert_eq!(named(&into_new), "move-to-new-folder");
+    }
+
+    #[test]
+    fn a_move_to_a_new_folder_would_make_the_folder_then_move_each_item() {
+        let into_new = Operation::MoveToNewFolder {
+            items: vec![at("/h/a"), at("/h/photos")],
+            parent: at("/h"),
+            name: "batch".to_owned(),
+        };
+        let act = |from: Option<&str>, to: &str| WouldBe {
+            act: OperationKind::MoveToNewFolder,
+            from: from.map(PathBuf::from),
+            to: Some(PathBuf::from(to)),
+        };
+
+        assert_eq!(
+            would_be_acts(&into_new),
+            vec![act(None, "/h/batch"), act(Some("/h/a"), "/h/batch/a"), act(Some("/h/photos"), "/h/batch/photos")]
+        );
     }
 
     #[test]
@@ -231,6 +252,38 @@ mod positive {
         assert_eq!(would_be_acts(&trash), vec![act(OperationKind::Trash, Some("/h/a"), None)]);
         assert_eq!(would_be_acts(&permanent), vec![act(OperationKind::DeletePermanently, Some("/h/a"), None)]);
         assert_eq!(would_be_acts(&nameless), vec![act(OperationKind::Copy, Some("/"), None)]);
+    }
+
+    #[test]
+    fn write_text_is_logged_as_one_act() {
+        let (_tree, root) = tree();
+        let log = JsonlRunLog::create(&root.join("logs"), &run()).unwrap();
+        let path = log.path().to_path_buf();
+        let dry_run = DryRun::new(Some(log), |_| {});
+        let home = root.join("home");
+        let write = Operation::WriteText {
+            parent: Location { zone: ZoneId::new(1), path: home.clone() },
+            name: "selection.txt".to_owned(),
+            lines: vec!["secret-words".to_owned()],
+        };
+        let acts: Vec<ActRecord> = would_be_acts(&write)
+            .into_iter()
+            .map(|would_be| ActRecord {
+                act: would_be.act,
+                from: would_be.from.map(|path| path.to_string_lossy().into_owned()),
+                to: would_be.to.map(|path| path.to_string_lossy().into_owned()),
+                check: Check::Ok,
+                reason: None,
+            })
+            .collect();
+
+        dry_run.record(&DryRunRecord { seq: dry_run.next_seq(), operation: write.kind(), acts });
+
+        let to = home.join("selection.txt").to_string_lossy().into_owned();
+        assert_eq!(
+            fs::read_to_string(path).unwrap().trim_end(),
+            format!(r#"{{"seq":1,"operation":"write-text","acts":[{{"act":"write-text","to":"{to}","check":"ok"}}]}}"#)
+        );
     }
 
     #[test]

@@ -4,6 +4,7 @@ import type { Event } from '../src/ipc/bindings.generated';
 
 import { trashQuestion } from '../src/test/questions';
 import { answering, holding, inSequence, pushEvent, refusing, windowed } from './core-mock';
+import { breakdownSnapshot, COUNTING_BREAKDOWN } from './fixtures/breakdown';
 import { appInfo, openFailed } from './fixtures/browse';
 import { buttonsSnapshot, manyButtonsSnapshot } from './fixtures/buttons';
 import { HUGE } from './fixtures/huge-folder';
@@ -13,11 +14,13 @@ import {
   commandsSettings,
   keyEditorWithWarning,
   keysSettings,
+  panelsSettings,
 } from './fixtures/keys';
 import { functionKeysNotice, programOutput } from './fixtures/menus';
 import { emptyQueryLines, nfLines, paletteSnapshot } from './fixtures/palette';
 import { closed, nameTaken, openAsking, questions, titles } from './fixtures/questions';
 import {
+  countingSizes,
   DEEP_SEGMENTS,
   emptyFolder,
   failedFolder,
@@ -230,6 +233,23 @@ test.describe('positive cases', () => {
     await expect(left(page).locator('.mk-status')).toHaveText('4 items, 2 selected');
 
     await expect(page).toHaveScreenshot(['modern', 'main-window-selection.png']);
+  });
+
+  test('a counting size cell looks the same', async ({ page }) => {
+    await openBrowse(page, {}, { snapshot: countingSizes() });
+    await expect(left(page).getByRole('option', { name: /Documents/u })).toContainText('Counting…');
+    await expect(left(page).getByRole('option', { name: /Photos/u })).toContainText('≥ 2.05 MB');
+    await expect(left(page).locator('.mk-status')).toHaveText('4 items, 1 selected, at least 2.05 MB');
+
+    await expect(page).toHaveScreenshot(['modern', 'main-window-counting.png']);
+  });
+
+  test('the breakdown looks the same', async ({ page }) => {
+    await openBrowse(page, {}, { snapshot: breakdownSnapshot(COUNTING_BREAKDOWN) });
+    await expect(left(page).getByRole('region', { name: 'Where the space goes' })).toBeVisible();
+    await expect(left(page).getByRole('option', { name: /inner/u })).toContainText('Counting…');
+
+    await expect(page).toHaveScreenshot(['modern', 'breakdown.png']);
   });
 
   test("the dry run's banner looks the same", async ({ page }) => {
@@ -461,7 +481,10 @@ test.describe('questions', () => {
     ['question-protected-locked', 'protectedLocked', titles.protectedLocked],
     ['question-protected-read-only', 'protectedReadOnly', titles.protectedReadOnly],
     ['question-form', 'form', titles.form],
+    ['question-compare', 'comparePanels', titles.comparePanels],
+    ['question-save-selection', 'saveSelection', titles.saveSelection],
     ['question-select-by-mask', 'selectByMask', titles.selectByMask],
+    ['question-select-by-mask-recent', 'selectByMaskRecent', titles.selectByMask],
     ['question-program', 'program', titles.program],
   ];
 
@@ -602,6 +625,18 @@ test.describe('questions', () => {
     await settled(page);
 
     await expect(page).toHaveScreenshot(['modern', 'settings-commands.png']);
+  });
+
+  test('the Panels settings section looks the same', async ({ page }) => {
+    await openBrowse(page, {}, { settings: panelsSettings() });
+    await openSettings(page);
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Panels' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Panels' })).toBeVisible();
+    await expect(page.getByRole('switch', { name: 'Space moves to the next entry' })).toBeChecked();
+    await expect(page.getByRole('switch', { name: "Space computes a folder's size" })).toBeChecked();
+    await settled(page);
+
+    await expect(page).toHaveScreenshot(['modern', 'settings-panels.png']);
   });
 
   test("a user command's output looks the same", async ({ page }) => {

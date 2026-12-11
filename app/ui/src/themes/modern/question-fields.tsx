@@ -1,7 +1,8 @@
-import { type ReactElement, useId, useLayoutEffect, useRef } from 'react';
+import { type KeyboardEvent, type ReactElement, type RefObject, useId, useLayoutEffect, useRef } from 'react';
 
 import type { FieldModel } from '../../logic/models';
 
+import { useI18n } from '../../i18n';
 import { SettingControl } from './setting-control';
 
 type FieldOf<Kind extends FieldModel['kind']> = Extract<FieldModel, { readonly kind: Kind }>;
@@ -80,6 +81,58 @@ function OptionField({
   );
 }
 
+/** The texts a field offers, under it: a click, Enter or Space puts one in the field; the arrows move between them. */
+function Suggestions({
+  disabled,
+  inputRef,
+  listRef,
+  pick,
+  suggestions,
+}: {
+  readonly disabled: boolean;
+  readonly inputRef: RefObject<HTMLInputElement | null>;
+  readonly listRef: RefObject<HTMLUListElement | null>;
+  readonly pick: (text: string) => void;
+  readonly suggestions: readonly string[];
+}): ReactElement {
+  const { t } = useI18n();
+  const move = (event: KeyboardEvent<HTMLButtonElement>): void => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
+      return;
+    }
+    event.preventDefault();
+    const buttons = Array.from(listRef.current?.querySelectorAll('button') ?? []);
+    const at = buttons.indexOf(event.currentTarget) + (event.key === 'ArrowDown' ? 1 : -1);
+
+    if (at < 0) {
+      inputRef.current?.focus();
+    } else {
+      buttons[Math.min(at, buttons.length - 1)]?.focus();
+    }
+  };
+
+  return (
+    <ul aria-label={t('ui.question.suggestions')} className="mk-field-suggestions" ref={listRef}>
+      {suggestions.map((text) => (
+        <li key={text}>
+          <button
+            className="mk-field-suggestion"
+            disabled={disabled}
+            onClick={() => {
+              pick(text);
+              inputRef.current?.focus();
+            }}
+            onKeyDown={move}
+            type="button"
+          >
+            {text}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function TextInput({
   disabled,
   field,
@@ -95,6 +148,7 @@ function TextInput({
   // The core's selection is applied the first time the field takes the focus, on open.
   const selectedRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const secret = field.kind === 'secret' ? field.value : null;
 
   // A secret is set as the input's property only: React would mirror a controlled value into the `value` attribute.
@@ -125,11 +179,26 @@ function TextInput({
             event.currentTarget.setSelectionRange(field.selection[0], field.selection[1]);
           }
         }}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown' && field.kind === 'text' && field.suggestions.length > 0) {
+            event.preventDefault();
+            listRef.current?.querySelector('button')?.focus();
+          }
+        }}
         ref={inputRef}
         {...(field.kind === 'text'
           ? { placeholder: field.placeholder ?? undefined, type: 'text', value: field.value }
           : { autoComplete: 'off', type: 'password' })}
       />
+      {field.kind === 'text' && field.suggestions.length > 0 ? (
+        <Suggestions
+          disabled={disabled}
+          inputRef={inputRef}
+          listRef={listRef}
+          pick={field.change}
+          suggestions={field.suggestions}
+        />
+      ) : null}
       {field.hint === null ? null : (
         <p className="mk-field-hint" id={hintId}>
           {field.hint}

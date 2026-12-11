@@ -5,6 +5,7 @@ use crate::mask_question::MaskMode;
 use crate::menu::{ContextPlace, MenuId, MenuPlace};
 use crate::module::Applies;
 use crate::panel::CursorMove;
+use crate::selection::{SelectHow, SizeScope};
 use crate::text::Text;
 use crate::texts::{self, CoreKey, core_text};
 
@@ -171,6 +172,141 @@ pub fn core_commands() -> Vec<CoreCommand> {
             context: vec![ContextPlace::Background],
         },
         CoreCommand {
+            id: "select-moving-previous",
+            command: KeyCommand::Select { how: SelectHow::Sweep { to: CursorMove::Previous } },
+            name: texts::COMMAND_SELECT_MOVING_PREVIOUS_NAME,
+            description: texts::COMMAND_SELECT_MOVING_PREVIOUS_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: None,
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "select-moving-next",
+            command: KeyCommand::Select { how: SelectHow::Sweep { to: CursorMove::Next } },
+            name: texts::COMMAND_SELECT_MOVING_NEXT_NAME,
+            description: texts::COMMAND_SELECT_MOVING_NEXT_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: None,
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "select-all",
+            command: KeyCommand::Select { how: SelectHow::All },
+            name: texts::COMMAND_SELECT_ALL_NAME,
+            description: texts::COMMAND_SELECT_ALL_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Selection, 2, 0)),
+            context: vec![ContextPlace::Background],
+        },
+        CoreCommand {
+            id: "unselect-all",
+            command: KeyCommand::Select { how: SelectHow::None },
+            name: texts::COMMAND_UNSELECT_ALL_NAME,
+            description: texts::COMMAND_UNSELECT_ALL_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Selection, 2, 1)),
+            context: vec![ContextPlace::Background],
+        },
+        CoreCommand {
+            id: "invert-selection",
+            command: KeyCommand::Select { how: SelectHow::Invert },
+            name: texts::COMMAND_INVERT_SELECTION_NAME,
+            description: texts::COMMAND_INVERT_SELECTION_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Selection, 2, 2)),
+            context: vec![ContextPlace::Background],
+        },
+        CoreCommand {
+            id: "select-same-extension",
+            command: KeyCommand::Select { how: SelectHow::SameExtension },
+            name: texts::COMMAND_SELECT_SAME_EXTENSION_NAME,
+            description: texts::COMMAND_SELECT_SAME_EXTENSION_DESCRIPTION,
+            applies: Applies::Entry,
+            menu: Some(MenuPlace::new(MenuId::Selection, 2, 3)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "restore-selection",
+            command: KeyCommand::Select { how: SelectHow::Restore },
+            name: texts::COMMAND_RESTORE_SELECTION_NAME,
+            description: texts::COMMAND_RESTORE_SELECTION_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Selection, 2, 4)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "compare-panels",
+            command: KeyCommand::ComparePanels,
+            name: texts::COMMAND_COMPARE_PANELS_NAME,
+            description: texts::COMMAND_COMPARE_PANELS_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Selection, 3, 0)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "save-selection",
+            command: KeyCommand::SaveSelection,
+            name: texts::COMMAND_SAVE_SELECTION_NAME,
+            description: texts::COMMAND_SAVE_SELECTION_DESCRIPTION,
+            applies: Applies::Selection,
+            menu: Some(MenuPlace::new(MenuId::Selection, 4, 0)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "load-selection",
+            command: KeyCommand::LoadSelection,
+            name: texts::COMMAND_LOAD_SELECTION_NAME,
+            description: texts::COMMAND_LOAD_SELECTION_DESCRIPTION,
+            applies: Applies::Entry,
+            menu: Some(MenuPlace::new(MenuId::Selection, 4, 1)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "size-selected-folders",
+            command: KeyCommand::SizeFolders { which: SizeScope::Selection },
+            name: texts::COMMAND_SIZE_SELECTED_FOLDERS_NAME,
+            description: texts::COMMAND_SIZE_SELECTED_FOLDERS_DESCRIPTION,
+            applies: Applies::Selection,
+            menu: Some(MenuPlace::new(MenuId::View, 1, 0)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "size-all-folders",
+            command: KeyCommand::SizeFolders { which: SizeScope::All },
+            name: texts::COMMAND_SIZE_ALL_FOLDERS_NAME,
+            description: texts::COMMAND_SIZE_ALL_FOLDERS_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::View, 1, 1)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "count-entries",
+            command: KeyCommand::CountEntries,
+            name: texts::COMMAND_COUNT_ENTRIES_NAME,
+            description: texts::COMMAND_COUNT_ENTRIES_DESCRIPTION,
+            applies: Applies::Selection,
+            menu: Some(MenuPlace::new(MenuId::View, 1, 2)),
+            context: vec![ContextPlace::Entry, ContextPlace::Selection],
+        },
+        CoreCommand {
+            id: "show-breakdown",
+            command: KeyCommand::ShowBreakdown,
+            name: texts::COMMAND_SHOW_BREAKDOWN_NAME,
+            description: texts::COMMAND_SHOW_BREAKDOWN_DESCRIPTION,
+            applies: Applies::Entry,
+            menu: Some(MenuPlace::new(MenuId::View, 1, 3)),
+            context: vec![ContextPlace::Entry],
+        },
+        CoreCommand {
+            id: "cancel-sizing",
+            command: KeyCommand::CancelSizing,
+            name: texts::COMMAND_CANCEL_SIZING_NAME,
+            description: texts::COMMAND_CANCEL_SIZING_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: None,
+            context: Vec::new(),
+        },
+        CoreCommand {
             id: "open-settings",
             command: KeyCommand::OpenSettings,
             name: texts::COMMAND_OPEN_SETTINGS_NAME,
@@ -284,7 +420,7 @@ mod tests {
         }
 
         #[test]
-        fn the_core_commands_are_the_twenty_in_order() {
+        fn the_core_commands_are_the_thirty_five_in_order() {
             let ids: Vec<&str> = core_commands().iter().map(|command| command.id).collect();
             assert_eq!(
                 ids,
@@ -301,6 +437,21 @@ mod tests {
                     "toggle-select",
                     "select-by-mask",
                     "unselect-by-mask",
+                    "select-moving-previous",
+                    "select-moving-next",
+                    "select-all",
+                    "unselect-all",
+                    "invert-selection",
+                    "select-same-extension",
+                    "restore-selection",
+                    "compare-panels",
+                    "save-selection",
+                    "load-selection",
+                    "size-selected-folders",
+                    "size-all-folders",
+                    "count-entries",
+                    "show-breakdown",
+                    "cancel-sizing",
                     "open-settings",
                     "show-keys",
                     "user-menu",
@@ -341,6 +492,43 @@ mod tests {
             assert_eq!(by_id("select-by-mask").context, [ContextPlace::Background]);
             assert_eq!(by_id("unselect-by-mask").context, [ContextPlace::Background]);
             assert_eq!(by_id("quit").context.len(), 0);
+            let selection = [
+                ("select-all", 2, 0),
+                ("unselect-all", 2, 1),
+                ("invert-selection", 2, 2),
+                ("select-same-extension", 2, 3),
+                ("restore-selection", 2, 4),
+                ("compare-panels", 3, 0),
+                ("save-selection", 4, 0),
+                ("load-selection", 4, 1),
+            ];
+            for (id, group, order) in selection {
+                assert_eq!(place(id), Some((MenuId::Selection, group, order)), "{id}");
+            }
+            let view =
+                [("size-selected-folders", 0), ("size-all-folders", 1), ("count-entries", 2), ("show-breakdown", 3)];
+            for (id, order) in view {
+                assert_eq!(place(id), Some((MenuId::View, 1, order)), "{id}");
+            }
+            for none in ["select-moving-previous", "select-moving-next", "cancel-sizing"] {
+                assert_eq!(place(none), None, "{none}");
+            }
+            for id in ["select-all", "unselect-all", "invert-selection"] {
+                assert_eq!(by_id(id).context, [ContextPlace::Background], "{id}");
+            }
+            assert_eq!(by_id("count-entries").context, [ContextPlace::Entry, ContextPlace::Selection]);
+            assert_eq!(by_id("show-breakdown").context, [ContextPlace::Entry]);
+            for id in
+                ["select-same-extension", "restore-selection", "compare-panels", "save-selection", "load-selection"]
+            {
+                assert!(by_id(id).context.is_empty(), "{id}");
+            }
+            assert_eq!(by_id("select-same-extension").applies, Applies::Entry);
+            assert_eq!(by_id("save-selection").applies, Applies::Selection);
+            assert_eq!(by_id("size-selected-folders").applies, Applies::Selection);
+            assert_eq!(by_id("count-entries").applies, Applies::Selection);
+            assert_eq!(by_id("load-selection").applies, Applies::Entry);
+            assert_eq!(by_id("show-breakdown").applies, Applies::Entry);
             assert_eq!(by_id("open").described().menu, by_id("open").menu);
         }
 

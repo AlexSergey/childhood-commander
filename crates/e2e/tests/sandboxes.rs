@@ -32,10 +32,10 @@ use run::{case_files_folder, check_expected, judge, root_reads_a_locked_folder, 
 use support::assert_golden;
 
 /// The features whose case files this test runs.
-const TESTED: [&str; 6] = ["commands", "demo", "file-operations", "hotkeys", "panels", "select-by-mask"];
+const TESTED: [&str; 7] = ["commands", "demo", "file-operations", "hotkeys", "panels", "select-by-mask", "selection"];
 
 /// The core's features with a case file of their own; a later plan adds to it.
-const CORE_FEATURES: &[&str] = &["panels", "select-by-mask"];
+const CORE_FEATURES: &[&str] = &["panels", "select-by-mask", "selection"];
 
 /// The registered modules without a case file, by id, in the modules' order.
 fn missing_case_files(modules: &[ModuleId], features: &[String]) -> Vec<String> {
@@ -94,6 +94,7 @@ fn form() -> QuestionView {
                 placeholder: None,
                 select: Selection::All,
                 rule: TextRule::NewName { taken: NameSet::new([]) },
+                suggestions: Vec::new(),
             },
         ),
         field(
@@ -234,6 +235,22 @@ mod negative {
         let features = ["demo".to_owned(), "panels".to_owned(), "stray".to_owned()];
 
         assert_eq!(unknown_case_files(&modules, &features), ["stray"]);
+    }
+
+    #[test]
+    fn a_save_whose_panel_left_the_folder_ends_its_step() {
+        let text = "feature = \"selection\"\n[[case]]\nname = \"left\"\nkind = \"negative\"\n\
+                    [[case.dir]]\npath = \"home/docs\"\n[[case.file]]\npath = \"home/a.txt\"\n\
+                    [[case.step]]\ndo = \"select\"\npanel = \"left\"\nnames = [\"a.txt\"]\n\
+                    [[case.step]]\ndo = \"command\"\npanel = \"left\"\ncommand = \"save-selection\"\n\
+                    [[case.step]]\ndo = \"open\"\npanel = \"left\"\nname = \"docs\"\n\
+                    [[case.step]]\ndo = \"answer\"\nanswer = \"confirm\"\n[case.expect]\n";
+        let file = CaseFile::parse("selection", text).unwrap();
+
+        let (lines, _) = run_case(&file, &file.cases[0]).unwrap();
+
+        let answered = lines.iter().position(|line| line.contains("step 4 answer confirm")).unwrap();
+        assert!(lines.iter().skip(answered).all(|line| !line.contains("operation-started")), "{lines:#?}");
     }
 
     #[test]
@@ -451,6 +468,15 @@ mod positive {
     #[test]
     fn the_select_by_mask_cases_hold() {
         assert_feature("select-by-mask");
+    }
+
+    #[test]
+    fn the_selection_cases_hold() {
+        if root_reads_a_locked_folder() {
+            println!("skipped: root reads a folder of mode 000");
+            return;
+        }
+        assert_feature("selection");
     }
 
     #[test]

@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react';
 
-import type { KeyBinding, KeyChord, KeyCommand, Modifier, PanelId, Snapshot } from '../ipc/bindings.generated';
+import type { EntryId, KeyBinding, KeyChord, KeyCommand, Modifier, PanelId, Snapshot } from '../ipc/bindings.generated';
 import type { CoreState } from '../state/core-state';
 import type { CoreSignal } from '../state/store';
 import type { NativeMenuApi } from './use-native-menu';
@@ -8,14 +8,21 @@ import type { NativeMenuApi } from './use-native-menu';
 import {
   activatePanel,
   askQuit,
+  breakdown,
+  cancelSizing,
+  comparePanels,
   contextMenu,
+  countEntries,
+  loadSelection,
   moveCursor,
   openEntry,
   openParent,
   runAction,
   runUserCommand,
+  saveSelection,
+  select,
   selectByMask,
-  toggleSelect,
+  sizeFolders,
   updateSetting,
 } from '../ipc';
 import { send } from '../state/connect';
@@ -48,12 +55,25 @@ export const isTextField = (target: EventTarget | null): boolean =>
   target instanceof HTMLSelectElement ||
   (target instanceof HTMLElement && target.isContentEditable);
 
+// A key pressed inside a dialog is the dialog's: Escape closes it and never reaches a command.
+const isInDialog = (target: EventTarget | null): boolean =>
+  target instanceof Element && target.closest('dialog') !== null;
+
 // Enter and Space on a focused button activate that button: the keymap leaves them to it.
 const isButtonActivation = (event: KeyboardEvent): boolean =>
   event.target instanceof HTMLButtonElement && (event.key === 'Enter' || event.key === ' ');
 
+/** Whether a key press is the app's (the keymap's or the open breakdown's): none of a text field, of a dialog, nor
+ * Enter or Space on a focused button. */
+export const isAppKey = (event: KeyboardEvent): boolean =>
+  !isTextField(event.target) && !isInDialog(event.target) && !isButtonActivation(event);
+
 export type KeymapApi = {
-  /** Runs a command as its key would: nothing while paused, while a module view is open or before the snapshot. */
+  /**
+   * Runs a command as its key would: nothing while paused, while a module view is open or before the snapshot. With
+   * the breakdown open (a command from the menu bar, the context menu, the palette or the button bar) it closes the
+   * breakdown first, then runs.
+   */
   readonly runCommand: (command: KeyCommand) => void;
 };
 
@@ -67,12 +87,18 @@ type KeymapOptions = {
   readonly paused: boolean;
 };
 
-// The snapshot a command runs on, or null when none may run: paused, a module view open (it does not stop `keydown`
-// from reaching `window`), or no snapshot yet.
-const runnable = (state: CoreState, paused: boolean): null | Snapshot =>
+/**
+ * The snapshot a command runs on, or null when none may run: paused, a module view open (it does not stop `keydown`
+ * from reaching `window`), or no snapshot yet.
+ */
+export const runnable = (state: CoreState, paused: boolean): null | Snapshot =>
   paused || state.views.length > 0 ? null : state.snapshot;
 
 const other = (panel: PanelId): PanelId => (panel === 'left' ? 'right' : 'left');
+
+// A command that acts on the entry under the cursor: null when there is none.
+const onCursor = (cursor: EntryId | null, run: (entry: EntryId) => Promise<void>): (() => Promise<void>) | null =>
+  cursor === null ? null : (): Promise<void> => run(cursor);
 
 // The command to send for a bound key, or null when it has nothing to act on (no cursor).
 const commandFor = (
@@ -84,16 +110,28 @@ const commandFor = (
   const cursor = snapshot[active].cursor?.entry ?? null;
 
   switch (command.kind) {
+    case 'cancel-sizing': {
+      return (): Promise<void> => cancelSizing(active);
+    }
+    case 'compare-panels': {
+      return (): Promise<void> => comparePanels();
+    }
     case 'context-menu': {
       return async (): Promise<void> => {
         handlers.menu.popup(await contextMenu(active, cursor), cursorAnchor(active));
       };
     }
+    case 'count-entries': {
+      return (): Promise<void> => countEntries(active);
+    }
+    case 'load-selection': {
+      return onCursor(cursor, (entry) => loadSelection(active, entry));
+    }
     case 'move-cursor': {
       return (): Promise<void> => moveCursor(active, command.to);
     }
     case 'open': {
-      return cursor === null ? null : (): Promise<void> => openEntry(active, cursor);
+      return onCursor(cursor, (entry) => openEntry(active, entry));
     }
     case 'open-palette': {
       return (): Promise<void> => {
@@ -121,8 +159,17 @@ const commandFor = (
     case 'run-user-command': {
       return (): Promise<void> => runUserCommand(command.command, active);
     }
+    case 'save-selection': {
+      return (): Promise<void> => saveSelection(active);
+    }
+    case 'select': {
+      return (): Promise<void> => select(active, command.how);
+    }
     case 'select-by-mask': {
       return (): Promise<void> => selectByMask(active, command.mode);
+    }
+    case 'show-breakdown': {
+      return (): Promise<void> => breakdown({ kind: 'show', panel: active });
     }
     case 'show-keys': {
       return (): Promise<void> => {
@@ -138,6 +185,9 @@ const commandFor = (
         return Promise.resolve();
       };
     }
+    case 'size-folders': {
+      return (): Promise<void> => sizeFolders(active, command.which);
+    }
     case 'switch-panel': {
       return (): Promise<void> => activatePanel(other(active));
     }
@@ -147,7 +197,7 @@ const commandFor = (
       return setting === '' ? null : (): Promise<void> => updateSetting({ key: setting, value: !shown });
     }
     case 'toggle-select': {
-      return cursor === null ? null : (): Promise<void> => toggleSelect(active, cursor);
+      return onCursor(cursor, (entry) => select(active, { entry, kind: 'toggle-by-key' }));
     }
     case 'user-menu': {
       const items = snapshot.menu.user;
@@ -168,7 +218,8 @@ const commandFor = (
 };
 
 /**
- * Binds a `keydown` listener on `window`; a matched chord sends its command on the active panel. Listens
+ * Binds a `keydown` listener on `window`; a matched chord sends its command on the active panel (none while the
+ * breakdown is open: the keys are its own). Listens
  * (`store.listen`) for `menu-activated` and runs `menu.commandOf(item)` through `runCommand` (an unknown id, or any
  * while paused, runs nothing).
  */
@@ -185,9 +236,19 @@ export const useKeymap = ({ menu, onOpenPalette, onOpenSettings, onShowKeys, pau
 
       const run = commandFor(command, snapshot, { menu, onOpenPalette, onOpenSettings, onShowKeys });
 
-      if (run !== null) {
-        void send(store, run);
+      if (run === null) {
+        return;
       }
+
+      void send(
+        store,
+        snapshot.breakdown === null
+          ? run
+          : async (): Promise<void> => {
+              await breakdown({ kind: 'close' });
+              await run();
+            },
+      );
     },
     [menu, onOpenPalette, onOpenSettings, onShowKeys, paused, store],
   );
@@ -196,7 +257,8 @@ export const useKeymap = ({ menu, onOpenPalette, onOpenSettings, onShowKeys, pau
     const onKeyDown = (event: KeyboardEvent): void => {
       const snapshot = runnable(store.getState(), paused);
 
-      if (snapshot === null || isTextField(event.target) || isButtonActivation(event)) {
+      // While the breakdown is open the keys are its own (`useBreakdown`).
+      if (snapshot?.breakdown !== null || !isAppKey(event)) {
         return;
       }
 

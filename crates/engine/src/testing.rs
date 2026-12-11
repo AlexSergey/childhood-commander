@@ -12,8 +12,8 @@ use commander_core::{
     SettingKind, SettingValue, SettingsStore, Shape, Structured, Target, UserCommands,
 };
 use commander_testing::{
-    FakeClock, FakeFolderSource, FakePrograms, FakeZones, FixedKeyboard, Gate, MemorySelectionList,
-    MemorySettingsStore, Node, RecordingOperations, startup_disk,
+    FakeClock, FakeContent, FakeFolderSource, FakePrograms, FakeZones, FixedKeyboard, Gate, MemoryRecent,
+    MemorySelectionList, MemorySettingsStore, Node, RecordingOperations, startup_disk,
 };
 
 use crate::engine::SHUTDOWN_LIMIT;
@@ -57,7 +57,7 @@ pub(crate) fn engine_with_settings(
     store: MemorySettingsStore,
 ) -> Setup {
     let ports = (Arc::new(FakeClock::at(0)), Arc::new(RecordingOperations::new()));
-    assemble(tree, modules, SHUTDOWN_LIMIT, ports.0, ports.1, Arc::new(store))
+    assemble(tree_source(tree), modules, SHUTDOWN_LIMIT, ports.0, ports.1, Arc::new(store), None)
 }
 
 /// `engine_on` over the given clock and operations port.
@@ -75,6 +75,19 @@ pub(crate) fn engine_with_shutdown_limit(tree: &[Node<'_>], limit: Duration) -> 
     build(tree, Vec::new(), limit, Arc::new(FakeClock::at(0)), Arc::new(RecordingOperations::new()))
 }
 
+/// `engine_on` with no modules whose list files are read from `content`.
+pub(crate) fn engine_over_content(tree: &[Node<'_>], content: Arc<FakeContent>) -> Setup {
+    let (clock, operations) = (Arc::new(FakeClock::at(0)), Arc::new(RecordingOperations::new()));
+    let store = Arc::new(MemorySettingsStore::new());
+    assemble(tree_source(tree), Vec::new(), SHUTDOWN_LIMIT, clock, operations, store, Some(content))
+}
+
+/// `engine_on` with no modules over `source`, the startup disk's source (built at `root()`).
+pub(crate) fn engine_over_source(source: FakeFolderSource) -> Setup {
+    let (clock, operations) = (Arc::new(FakeClock::at(0)), Arc::new(RecordingOperations::new()));
+    assemble(source, Vec::new(), SHUTDOWN_LIMIT, clock, operations, Arc::new(MemorySettingsStore::new()), None)
+}
+
 fn build(
     tree: &[Node<'_>],
     modules: Vec<Box<dyn Module>>,
@@ -82,18 +95,23 @@ fn build(
     clock: Arc<dyn Clock>,
     operations: Arc<dyn Operations>,
 ) -> Setup {
-    assemble(tree, modules, limit, clock, operations, Arc::new(MemorySettingsStore::new()))
+    assemble(tree_source(tree), modules, limit, clock, operations, Arc::new(MemorySettingsStore::new()), None)
+}
+
+fn tree_source(tree: &[Node<'_>]) -> FakeFolderSource {
+    FakeFolderSource::new(&root(), tree).expect("a fake tree")
 }
 
 fn assemble(
-    tree: &[Node<'_>],
+    source: FakeFolderSource,
     modules: Vec<Box<dyn Module>>,
     limit: Duration,
     clock: Arc<dyn Clock>,
     operations: Arc<dyn Operations>,
     store: Arc<MemorySettingsStore>,
+    content: Option<Arc<FakeContent>>,
 ) -> Setup {
-    let (source, gate) = FakeFolderSource::new(&root(), tree).expect("a fake tree").held();
+    let (source, gate) = source.held();
     let source = Arc::new(source);
     let zones = Arc::new(FakeZones::new().with(startup_disk(&root(), "Disk"), Arc::clone(&source) as _));
     let ports = Ports {
@@ -104,6 +122,8 @@ fn assemble(
         programs: Arc::new(FakePrograms::new()),
         selection_list: Arc::new(MemorySelectionList::new()),
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
+        recent: Arc::new(MemoryRecent::new()),
+        content: content.unwrap_or_default(),
     };
     let mut registry = Registry::new().expect("a registry");
     for module in modules {

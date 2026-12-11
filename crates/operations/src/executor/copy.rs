@@ -14,7 +14,7 @@ use commander_core::{
     REPORT_FAILED_EXISTS, REPORT_SKIPPED_CHANGED, REPORT_SKIPPED_KIND_DIFFERS, Text, Transfer,
 };
 
-pub(super) use file::kept_at;
+pub(super) use file::{kept_at, put_away_old};
 use rustix::fs::{Mode, OFlags, mkdirat, open};
 use rustix::io::Errno;
 
@@ -166,7 +166,7 @@ pub(crate) fn act(
     };
     let mut open: Vec<OpenFolder> = Vec::new();
     let mut left_out: Vec<PathBuf> = Vec::new();
-    let mut top_done: Option<bool> = None;
+    let mut top_done: Option<(bool, PathBuf)> = None;
     for (index, planned) in plan.acts.iter().enumerate() {
         while let Some(folder) = open.pop_if(|folder| !planned.source.path.starts_with(&folder.source)) {
             if !finish_folder(run, &acting, &folder) {
@@ -174,7 +174,7 @@ pub(crate) fn act(
             }
         }
         if planned.top {
-            count_top(run, top_done.replace(true));
+            count_top(run, top_done.replace((true, planned.source.path.clone())));
         }
         if left_out.iter().any(|folder| planned.source.path.starts_with(folder)) {
             continue;
@@ -260,17 +260,20 @@ fn landing(planned: &PlannedAct, folder: Option<&OpenFolder>) -> PlannedAct {
 }
 
 /// An item failed or a folder's source was kept: every open folder (each holds it) and its top item are not whole.
-fn not_whole(open: &mut [OpenFolder], top_done: &mut Option<bool>) {
+fn not_whole(open: &mut [OpenFolder], top: &mut Option<(bool, PathBuf)>) {
     for folder in open {
         folder.whole = false;
     }
-    *top_done = Some(false);
+    if let Some((whole, _)) = top {
+        *whole = false;
+    }
 }
 
-/// A top item whose content was all copied counts as done.
-fn count_top(run: &mut Run<'_>, done: Option<bool>) {
-    if done == Some(true) {
+/// A top item whose content was all copied counts as done and is named in the report.
+fn count_top(run: &mut Run<'_>, top: Option<(bool, PathBuf)>) {
+    if let Some((true, source)) = top {
         run.report.items_done += 1;
+        run.report.done.push(source);
     }
 }
 
@@ -358,7 +361,12 @@ fn finish_folder(run: &mut Run<'_>, acting: &Acting<'_>, folder: &OpenFolder) ->
 }
 
 /// Every open folder finished, the innermost first.
-fn finish_all(run: &mut Run<'_>, acting: &Acting<'_>, open: &mut Vec<OpenFolder>, top_done: &mut Option<bool>) {
+fn finish_all(
+    run: &mut Run<'_>,
+    acting: &Acting<'_>,
+    open: &mut Vec<OpenFolder>,
+    top_done: &mut Option<(bool, PathBuf)>,
+) {
     while let Some(folder) = open.pop() {
         if !finish_folder(run, acting, &folder) {
             not_whole(open, top_done);

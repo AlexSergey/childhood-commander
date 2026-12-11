@@ -14,8 +14,14 @@ const COMMANDS: &[&str] = &[
     "open_ancestor",
     "move_cursor",
     "show_rows",
-    "toggle_select",
+    "select",
     "select_by_mask",
+    "size_folders",
+    "cancel_sizing",
+    "count_entries",
+    "compare_panels",
+    "load_selection",
+    "save_selection",
     "ask_quit",
     "activate_panel",
     "run_action",
@@ -31,6 +37,7 @@ const COMMANDS: &[&str] = &[
     "edit_user_commands",
     "run_user_command",
     "find_commands",
+    "breakdown",
 ];
 
 fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {

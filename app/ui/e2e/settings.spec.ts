@@ -202,7 +202,7 @@ test.describe('positive cases', () => {
     await expect(gear(page)).toBeFocused();
     await settled(page);
     expect(await commandNames(page)).not.toContain('open_entry');
-    expect(await commandNames(page)).not.toContain('toggle_select');
+    expect(await commandNames(page)).not.toContain('select');
 
     await page.keyboard.press('ArrowDown');
 

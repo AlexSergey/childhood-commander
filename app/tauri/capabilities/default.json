@@ -16,8 +16,14 @@
     "allow-open-ancestor",
     "allow-move-cursor",
     "allow-show-rows",
-    "allow-toggle-select",
+    "allow-select",
     "allow-select-by-mask",
+    "allow-size-folders",
+    "allow-cancel-sizing",
+    "allow-count-entries",
+    "allow-compare-panels",
+    "allow-load-selection",
+    "allow-save-selection",
     "allow-ask-quit",
     "allow-activate-panel",
     "allow-run-action",
@@ -33,6 +39,7 @@
     "allow-edit-user-commands",
     "allow-run-user-command",
     "allow-find-commands",
+    "allow-breakdown",
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize"
   ]

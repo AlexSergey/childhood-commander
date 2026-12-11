@@ -10,6 +10,7 @@ import type {
   Text,
 } from '../../src/ipc/bindings.generated';
 
+import { bytes } from '../../src/test/fixtures';
 import { browseSnapshot, DOCUMENTS, entry, HOME, NOTES, panelView, PHOTOS, README, text } from './browse';
 import { HUGE, hugeRow } from './huge-folder';
 
@@ -26,9 +27,9 @@ const RIGHT_TO_LEFT = `${'מסמך חשוב מאוד '.repeat(6)}.txt`;
 
 /** Names that do not fit a row: a 255-character name, one with emoji, a right-to-left one. */
 export const LONG_NAMES = [
-  entry(31, 'file', LONGEST, { extension: 'txt', modified: 1_700_000_000, size: 10 }),
-  entry(32, 'file', EMOJI, { extension: 'png', modified: 1_700_000_000, size: 2048 }),
-  entry(33, 'file', RIGHT_TO_LEFT, { extension: 'txt', modified: 1_700_000_000, size: 4096 }),
+  entry(31, 'file', LONGEST, { extension: 'txt', modified: 1_700_000_000, size: bytes(10) }),
+  entry(32, 'file', EMOJI, { extension: 'png', modified: 1_700_000_000, size: bytes(2048) }),
+  entry(33, 'file', RIGHT_TO_LEFT, { extension: 'txt', modified: 1_700_000_000, size: bytes(4096) }),
 ];
 
 /** A path of 30 folders, deeper than the panel's row holds. */
@@ -79,6 +80,25 @@ export const selection = (): Snapshot => {
     left: panelView({ cursor: DOCUMENTS.id, entries: chosen, status }),
     right: panelView({ cursor: NOTES.id, entries: [DOCUMENTS, PHOTOS, NOTES, README], zone: 2 }),
   });
+};
+
+/**
+ * The left panel while sizing: `Documents` counting, `Photos` counted but partial and selected, the status at least.
+ */
+export const countingSizes = (): Snapshot => {
+  const entries = [
+    { ...DOCUMENTS, size: { kind: 'counting' as const } },
+    { ...PHOTOS, selected: true, size: { bytes: 2_048_000, kind: 'counted' as const, partial: true } },
+    NOTES,
+    README,
+  ];
+  const status = text('core.panel.summary.at-least', {
+    count: { kind: 'count', value: entries.length },
+    selected: { kind: 'count', value: 1 },
+    size: { kind: 'size', value: 2_048_000 },
+  });
+
+  return browseSnapshot({ left: { ...panelView({ cursor: DOCUMENTS.id, entries, status }), selected: 1 } });
 };
 
 // The operations of the screens: a copy of eight items, operation 3, its events as the core sends them.

@@ -72,6 +72,13 @@ setup (plan 001) and adapted to a file manager, to be confirmed by the user.
   is the name of a copy under a new name taken right before its act; a change of case only (`rename_case`) renames
   only onto the same item under another case of its name (the same device and inode, checked right before the
   rename), anything else there is a taken name (`crates/operations/src/executor/transfer.rs`).
+  A move into a new folder (`MoveToNewFolder`) makes its folder exclusively (`mkdirat`; a name taken meanwhile is
+  asked again under the name field), so nothing is moved onto an existing item; the items then move into the empty
+  folder as a move does, each admitted and checked unchanged right before its act
+  (`crates/operations/src/executor/make.rs`).
+  A saved selection list (`WriteText`) is written to a hidden temporary file and renamed into place exclusively; an
+  existing file of its name is replaced only after the conflict question (the protected question first), swapped
+  through the single deletion point as the copy's Replace is (`crates/operations/src/executor/write.rs`).
 
 ## Never follow a link out
 
@@ -88,6 +95,9 @@ setup (plan 001) and adapted to a file manager, to be confirmed by the user.
   copy a link as a link (`readlinkat`, `symlinkat`, its dates set on the link itself), every path admitted again right
   before its act. A move within one volume renames a link as itself; across volumes it is copied as a link and the
   link itself removed.
+  Sizing, counting and the breakdown never follow a link either: the walk (`crates/engine/src/walk.rs`) counts a link
+  as itself and never lists it, tested by `a_link_to_a_folder_is_counted_as_itself_and_never_followed`. A selection
+  list is read with `O_NOFOLLOW` (`crates/system/src/content.rs`), so a link is refused, never read through.
 
 ## Never into the source itself
 
@@ -154,6 +164,12 @@ setup (plan 001) and adapted to a file manager, to be confirmed by the user.
   folder takes its real name at once (an empty folder is no half item), made `0700` while filled. Tests:
   `crates/operations/tests/copy.rs` and `conflict.rs` end each case, and `transfer.rs` each move across volumes, by
   checking that no `.ccpart-` name is left.
+- **A written list** (`WriteText`, `crates/operations/src/executor/write.rs`) follows the same rule: its text is written
+  and synced under a temporary name created exclusively (`O_EXCL | O_NOFOLLOW`) in its folder opened as itself, then
+  takes its name by `rename_new`. It replaces an existing file only after the conflict question (and, for a locked,
+  read-only or another user's file, the protected question first) answered Replace, by `swap`, the old file then put
+  away through the single deletion point as a copy's is. A folder or a link at the name refuses the run; the link is
+  never followed. Tests: `crates/operations/tests/write_text.rs`.
 
 ## A move across volumes removes a source only after its copy is checked
 

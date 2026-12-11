@@ -218,6 +218,19 @@
       }
     },
     {
+      "id": "file-operations.move-to-new-folder",
+      "applies": "selection",
+      "keys": [],
+      "name": {
+        "key": "file-operations.action.move-to-new-folder.name",
+        "args": {}
+      },
+      "description": {
+        "key": "file-operations.action.move-to-new-folder.description",
+        "args": {}
+      }
+    },
+    {
       "id": "demo.peek",
       "applies": "entry",
       "keys": [],
@@ -386,6 +399,18 @@
     },
     {
       "chord": {
+        "key": "=",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "add"
+      }
+    },
+    {
+      "chord": {
         "key": "+",
         "modifiers": []
       },
@@ -409,6 +434,18 @@
     {
       "chord": {
         "key": "-",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select-by-mask",
+        "mode": "remove"
+      }
+    },
+    {
+      "chord": {
+        "key": "-",
         "modifiers": []
       },
       "command": {
@@ -426,6 +463,148 @@
       "command": {
         "kind": "select-by-mask",
         "mode": "remove"
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowUp",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "sweep",
+          "to": {
+            "kind": "previous"
+          }
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowDown",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "sweep",
+          "to": {
+            "kind": "next"
+          }
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "a",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "all"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "a",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "none"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "i",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "invert"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "*",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "invert"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "=",
+        "modifiers": [
+          "control",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "same-extension"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "r",
+        "modifiers": [
+          "control",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "select",
+        "how": {
+          "kind": "restore"
+        }
+      }
+    },
+    {
+      "chord": {
+        "key": "Enter",
+        "modifiers": [
+          "option",
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "size-folders",
+        "which": "all"
+      }
+    },
+    {
+      "chord": {
+        "key": "Escape",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "cancel-sizing"
       }
     },
     {
@@ -718,7 +897,9 @@
       {
         "name": "..",
         "kind": "parent",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": null,
         "hidden": false,
         "extension": null
@@ -726,7 +907,9 @@
       {
         "name": ".Trash",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": true,
         "extension": null
@@ -734,7 +917,9 @@
       {
         "name": "n1",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -742,7 +927,9 @@
       {
         "name": "n2",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -750,7 +937,9 @@
       {
         "name": "n3",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -758,7 +947,9 @@
       {
         "name": "n4",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -766,7 +957,9 @@
       {
         "name": "p1",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -774,7 +967,9 @@
       {
         "name": "p2",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -782,7 +977,9 @@
       {
         "name": "p3",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -790,7 +987,9 @@
       {
         "name": "p4",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -798,7 +997,9 @@
       {
         "name": "p5",
         "kind": "folder",
-        "size": null,
+        "size": {
+          "kind": "unknown"
+        },
         "modified": 1700000000,
         "hidden": false,
         "extension": null
@@ -814,7 +1015,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -978,6 +1181,18 @@
                 },
                 {
                   "chord": {
+                    "key": "=",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select-by-mask",
+                    "mode": "add"
+                  }
+                },
+                {
+                  "chord": {
                     "key": "+",
                     "modifiers": []
                   },
@@ -1001,6 +1216,18 @@
                 {
                   "chord": {
                     "key": "-",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select-by-mask",
+                    "mode": "remove"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "-",
                     "modifiers": []
                   },
                   "command": {
@@ -1018,6 +1245,136 @@
                   "command": {
                     "kind": "select-by-mask",
                     "mode": "remove"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowUp",
+                    "modifiers": [
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "sweep",
+                      "to": {
+                        "kind": "previous"
+                      }
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "sweep",
+                      "to": {
+                        "kind": "next"
+                      }
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "a",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "all"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "a",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "none"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "i",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "invert"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "=",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "same-extension"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "r",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "restore"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "Enter",
+                    "modifiers": [
+                      "option",
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "size-folders",
+                    "which": "all"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "Escape",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "cancel-sizing"
                   }
                 },
                 {
@@ -1345,6 +1702,19 @@
                   }
                 },
                 {
+                  "id": "file-operations.move-to-new-folder",
+                  "applies": "selection",
+                  "keys": [],
+                  "name": {
+                    "key": "file-operations.action.move-to-new-folder.name",
+                    "args": {}
+                  },
+                  "description": {
+                    "key": "file-operations.action.move-to-new-folder.description",
+                    "args": {}
+                  }
+                },
+                {
                   "id": "demo.peek",
                   "applies": "entry",
                   "keys": [
@@ -1589,6 +1959,20 @@
                         "checked": null
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "run-action",
+                          "action": "file-operations.move-to-new-folder"
+                        },
+                        "title": {
+                          "key": "file-operations.action.move-to-new-folder.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
                         "kind": "separator"
                       },
                       {
@@ -1705,8 +2089,10 @@
                           "args": {}
                         },
                         "chord": {
-                          "key": "+",
-                          "modifiers": []
+                          "key": "=",
+                          "modifiers": [
+                            "command"
+                          ]
                         },
                         "enabled": true,
                         "checked": null
@@ -1723,9 +2109,168 @@
                         },
                         "chord": {
                           "key": "-",
-                          "modifiers": []
+                          "modifiers": [
+                            "command"
+                          ]
                         },
                         "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "all"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.select-all.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "a",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "none"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.unselect-all.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "a",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "invert"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.invert-selection.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "i",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "same-extension"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.select-same-extension.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "=",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "restore"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.restore-selection.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "r",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "compare-panels"
+                        },
+                        "title": {
+                          "key": "core.command.compare-panels.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "save-selection"
+                        },
+                        "title": {
+                          "key": "core.command.save-selection.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "load-selection"
+                        },
+                        "title": {
+                          "key": "core.command.load-selection.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
                         "checked": null
                       }
                     ]
@@ -1796,6 +2341,69 @@
                         "chord": null,
                         "enabled": true,
                         "checked": false
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "size-folders",
+                          "which": "selection"
+                        },
+                        "title": {
+                          "key": "core.command.size-selected-folders.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "size-folders",
+                          "which": "all"
+                        },
+                        "title": {
+                          "key": "core.command.size-all-folders.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "Enter",
+                          "modifiers": [
+                            "option",
+                            "shift"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "count-entries"
+                        },
+                        "title": {
+                          "key": "core.command.count-entries.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-breakdown"
+                        },
+                        "title": {
+                          "key": "core.command.show-breakdown.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
                       },
                       {
                         "kind": "separator"
@@ -1921,7 +2529,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -1929,7 +2539,10 @@
           {
             "name": "a.txt",
             "kind": "file",
-            "size": 1,
+            "size": {
+              "kind": "bytes",
+              "bytes": 1
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -2109,7 +2722,8 @@
                       "selection": {
                         "start": 80,
                         "end": 80
-                      }
+                      },
+                      "suggestions": []
                     }
                   },
                   {
@@ -2182,7 +2796,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -2190,7 +2806,10 @@
           {
             "name": "keep.txt",
             "kind": "file",
-            "size": 4,
+            "size": {
+              "kind": "bytes",
+              "bytes": 4
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -2380,6 +2999,18 @@
                 },
                 {
                   "chord": {
+                    "key": "=",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select-by-mask",
+                    "mode": "add"
+                  }
+                },
+                {
+                  "chord": {
                     "key": "+",
                     "modifiers": []
                   },
@@ -2403,6 +3034,18 @@
                 {
                   "chord": {
                     "key": "-",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select-by-mask",
+                    "mode": "remove"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "-",
                     "modifiers": []
                   },
                   "command": {
@@ -2420,6 +3063,148 @@
                   "command": {
                     "kind": "select-by-mask",
                     "mode": "remove"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowUp",
+                    "modifiers": [
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "sweep",
+                      "to": {
+                        "kind": "previous"
+                      }
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "sweep",
+                      "to": {
+                        "kind": "next"
+                      }
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "a",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "all"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "a",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "none"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "i",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "invert"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "*",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "invert"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "=",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "same-extension"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "r",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "restore"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "Enter",
+                    "modifiers": [
+                      "option",
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "size-folders",
+                    "which": "all"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "Escape",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "cancel-sizing"
                   }
                 },
                 {
@@ -2910,6 +3695,19 @@
                   }
                 },
                 {
+                  "id": "file-operations.move-to-new-folder",
+                  "applies": "selection",
+                  "keys": [],
+                  "name": {
+                    "key": "file-operations.action.move-to-new-folder.name",
+                    "args": {}
+                  },
+                  "description": {
+                    "key": "file-operations.action.move-to-new-folder.description",
+                    "args": {}
+                  }
+                },
+                {
                   "id": "demo.peek",
                   "applies": "entry",
                   "keys": [],
@@ -3139,6 +3937,20 @@
                         "checked": null
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "run-action",
+                          "action": "file-operations.move-to-new-folder"
+                        },
+                        "title": {
+                          "key": "file-operations.action.move-to-new-folder.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
                         "kind": "separator"
                       },
                       {
@@ -3252,8 +4064,10 @@
                           "args": {}
                         },
                         "chord": {
-                          "key": "+",
-                          "modifiers": []
+                          "key": "=",
+                          "modifiers": [
+                            "command"
+                          ]
                         },
                         "enabled": true,
                         "checked": null
@@ -3270,8 +4084,167 @@
                         },
                         "chord": {
                           "key": "-",
-                          "modifiers": []
+                          "modifiers": [
+                            "command"
+                          ]
                         },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "all"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.select-all.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "a",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "none"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.unselect-all.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "a",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "invert"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.invert-selection.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "i",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "same-extension"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.select-same-extension.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "=",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "restore"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.restore-selection.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "r",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "compare-panels"
+                        },
+                        "title": {
+                          "key": "core.command.compare-panels.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "save-selection"
+                        },
+                        "title": {
+                          "key": "core.command.save-selection.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "load-selection"
+                        },
+                        "title": {
+                          "key": "core.command.load-selection.name",
+                          "args": {}
+                        },
+                        "chord": null,
                         "enabled": true,
                         "checked": null
                       }
@@ -3340,6 +4313,69 @@
                         "chord": null,
                         "enabled": true,
                         "checked": false
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "size-folders",
+                          "which": "selection"
+                        },
+                        "title": {
+                          "key": "core.command.size-selected-folders.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "size-folders",
+                          "which": "all"
+                        },
+                        "title": {
+                          "key": "core.command.size-all-folders.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "Enter",
+                          "modifiers": [
+                            "option",
+                            "shift"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "count-entries"
+                        },
+                        "title": {
+                          "key": "core.command.count-entries.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-breakdown"
+                        },
+                        "title": {
+                          "key": "core.command.show-breakdown.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
                       },
                       {
                         "kind": "separator"
@@ -3463,7 +4499,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -3653,6 +4691,18 @@
                 },
                 {
                   "chord": {
+                    "key": "=",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select-by-mask",
+                    "mode": "add"
+                  }
+                },
+                {
+                  "chord": {
                     "key": "+",
                     "modifiers": []
                   },
@@ -3676,6 +4726,18 @@
                 {
                   "chord": {
                     "key": "-",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select-by-mask",
+                    "mode": "remove"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "-",
                     "modifiers": []
                   },
                   "command": {
@@ -3693,6 +4755,148 @@
                   "command": {
                     "kind": "select-by-mask",
                     "mode": "remove"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowUp",
+                    "modifiers": [
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "sweep",
+                      "to": {
+                        "kind": "previous"
+                      }
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "sweep",
+                      "to": {
+                        "kind": "next"
+                      }
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "a",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "all"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "a",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "none"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "i",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "invert"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "*",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "invert"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "=",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "same-extension"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "r",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "restore"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "Enter",
+                    "modifiers": [
+                      "option",
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "size-folders",
+                    "which": "all"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "Escape",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "cancel-sizing"
                   }
                 },
                 {
@@ -4215,6 +5419,19 @@
                   }
                 },
                 {
+                  "id": "file-operations.move-to-new-folder",
+                  "applies": "selection",
+                  "keys": [],
+                  "name": {
+                    "key": "file-operations.action.move-to-new-folder.name",
+                    "args": {}
+                  },
+                  "description": {
+                    "key": "file-operations.action.move-to-new-folder.description",
+                    "args": {}
+                  }
+                },
+                {
                   "id": "demo.peek",
                   "applies": "entry",
                   "keys": [],
@@ -4444,6 +5661,20 @@
                         "checked": null
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "run-action",
+                          "action": "file-operations.move-to-new-folder"
+                        },
+                        "title": {
+                          "key": "file-operations.action.move-to-new-folder.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
                         "kind": "separator"
                       },
                       {
@@ -4557,8 +5788,10 @@
                           "args": {}
                         },
                         "chord": {
-                          "key": "+",
-                          "modifiers": []
+                          "key": "=",
+                          "modifiers": [
+                            "command"
+                          ]
                         },
                         "enabled": true,
                         "checked": null
@@ -4575,9 +5808,168 @@
                         },
                         "chord": {
                           "key": "-",
-                          "modifiers": []
+                          "modifiers": [
+                            "command"
+                          ]
                         },
                         "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "all"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.select-all.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "a",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "none"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.unselect-all.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "a",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "invert"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.invert-selection.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "i",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "same-extension"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.select-same-extension.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "=",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "restore"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.restore-selection.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "r",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "compare-panels"
+                        },
+                        "title": {
+                          "key": "core.command.compare-panels.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "save-selection"
+                        },
+                        "title": {
+                          "key": "core.command.save-selection.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "load-selection"
+                        },
+                        "title": {
+                          "key": "core.command.load-selection.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
                         "checked": null
                       }
                     ]
@@ -4645,6 +6037,69 @@
                         "chord": null,
                         "enabled": true,
                         "checked": false
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "size-folders",
+                          "which": "selection"
+                        },
+                        "title": {
+                          "key": "core.command.size-selected-folders.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "size-folders",
+                          "which": "all"
+                        },
+                        "title": {
+                          "key": "core.command.size-all-folders.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "Enter",
+                          "modifiers": [
+                            "option",
+                            "shift"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "count-entries"
+                        },
+                        "title": {
+                          "key": "core.command.count-entries.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-breakdown"
+                        },
+                        "title": {
+                          "key": "core.command.show-breakdown.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
                       },
                       {
                         "kind": "separator"
@@ -4759,7 +6214,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -4876,7 +6333,8 @@
                       "selection": {
                         "start": 0,
                         "end": 10
-                      }
+                      },
+                      "suggestions": []
                     }
                   }
                 ],
@@ -4948,7 +6406,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -4956,7 +6416,9 @@
                 {
                   "name": "Reports",
                   "kind": "folder",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": null
@@ -4975,7 +6437,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -4983,7 +6447,10 @@
           {
             "name": "notes.txt",
             "kind": "file",
-            "size": 5,
+            "size": {
+              "kind": "bytes",
+              "bytes": 5
+            },
             "modified": 1700000000,
             "hidden": false,
             "extension": "txt"
@@ -5110,7 +6577,8 @@
                       "selection": {
                         "start": 0,
                         "end": 5
-                      }
+                      },
+                      "suggestions": []
                     }
                   }
                 ],
@@ -5182,7 +6650,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -5190,7 +6660,10 @@
                 {
                   "name": "memo.txt",
                   "kind": "file",
-                  "size": 5,
+                  "size": {
+                    "kind": "bytes",
+                    "bytes": 5
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": "txt"
@@ -5209,7 +6682,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -5373,6 +6848,18 @@
                 },
                 {
                   "chord": {
+                    "key": "=",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select-by-mask",
+                    "mode": "add"
+                  }
+                },
+                {
+                  "chord": {
                     "key": "+",
                     "modifiers": []
                   },
@@ -5396,6 +6883,18 @@
                 {
                   "chord": {
                     "key": "-",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select-by-mask",
+                    "mode": "remove"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "-",
                     "modifiers": []
                   },
                   "command": {
@@ -5413,6 +6912,136 @@
                   "command": {
                     "kind": "select-by-mask",
                     "mode": "remove"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowUp",
+                    "modifiers": [
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "sweep",
+                      "to": {
+                        "kind": "previous"
+                      }
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "sweep",
+                      "to": {
+                        "kind": "next"
+                      }
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "a",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "all"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "a",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "none"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "i",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "invert"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "=",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "same-extension"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "r",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "restore"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "Enter",
+                    "modifiers": [
+                      "option",
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "size-folders",
+                    "which": "all"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "Escape",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "cancel-sizing"
                   }
                 },
                 {
@@ -5740,6 +7369,19 @@
                   }
                 },
                 {
+                  "id": "file-operations.move-to-new-folder",
+                  "applies": "selection",
+                  "keys": [],
+                  "name": {
+                    "key": "file-operations.action.move-to-new-folder.name",
+                    "args": {}
+                  },
+                  "description": {
+                    "key": "file-operations.action.move-to-new-folder.description",
+                    "args": {}
+                  }
+                },
+                {
                   "id": "demo.peek",
                   "applies": "entry",
                   "keys": [
@@ -5984,6 +7626,20 @@
                         "checked": null
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "run-action",
+                          "action": "file-operations.move-to-new-folder"
+                        },
+                        "title": {
+                          "key": "file-operations.action.move-to-new-folder.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
                         "kind": "separator"
                       },
                       {
@@ -6100,8 +7756,10 @@
                           "args": {}
                         },
                         "chord": {
-                          "key": "+",
-                          "modifiers": []
+                          "key": "=",
+                          "modifiers": [
+                            "command"
+                          ]
                         },
                         "enabled": true,
                         "checked": null
@@ -6118,9 +7776,168 @@
                         },
                         "chord": {
                           "key": "-",
-                          "modifiers": []
+                          "modifiers": [
+                            "command"
+                          ]
                         },
                         "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "all"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.select-all.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "a",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "none"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.unselect-all.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "a",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "invert"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.invert-selection.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "i",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "same-extension"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.select-same-extension.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "=",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "restore"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.restore-selection.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "r",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "compare-panels"
+                        },
+                        "title": {
+                          "key": "core.command.compare-panels.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "save-selection"
+                        },
+                        "title": {
+                          "key": "core.command.save-selection.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "load-selection"
+                        },
+                        "title": {
+                          "key": "core.command.load-selection.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
                         "checked": null
                       }
                     ]
@@ -6191,6 +8008,69 @@
                         "chord": null,
                         "enabled": true,
                         "checked": false
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "size-folders",
+                          "which": "selection"
+                        },
+                        "title": {
+                          "key": "core.command.size-selected-folders.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "size-folders",
+                          "which": "all"
+                        },
+                        "title": {
+                          "key": "core.command.size-all-folders.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "Enter",
+                          "modifiers": [
+                            "option",
+                            "shift"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "count-entries"
+                        },
+                        "title": {
+                          "key": "core.command.count-entries.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-breakdown"
+                        },
+                        "title": {
+                          "key": "core.command.show-breakdown.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
                       },
                       {
                         "kind": "separator"
@@ -6401,7 +8281,8 @@
                       "selection": {
                         "start": 0,
                         "end": 10
-                      }
+                      },
+                      "suggestions": []
                     }
                   }
                 ],
@@ -6473,7 +8354,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -6481,7 +8364,9 @@
                 {
                   "name": "Reports",
                   "kind": "folder",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": null
@@ -6500,7 +8385,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -6692,6 +8579,18 @@
                 },
                 {
                   "chord": {
+                    "key": "=",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select-by-mask",
+                    "mode": "add"
+                  }
+                },
+                {
+                  "chord": {
                     "key": "+",
                     "modifiers": []
                   },
@@ -6715,6 +8614,18 @@
                 {
                   "chord": {
                     "key": "-",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select-by-mask",
+                    "mode": "remove"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "-",
                     "modifiers": []
                   },
                   "command": {
@@ -6732,6 +8643,148 @@
                   "command": {
                     "kind": "select-by-mask",
                     "mode": "remove"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowUp",
+                    "modifiers": [
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "sweep",
+                      "to": {
+                        "kind": "previous"
+                      }
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "sweep",
+                      "to": {
+                        "kind": "next"
+                      }
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "a",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "all"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "a",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "none"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "i",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "invert"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "*",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "invert"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "=",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "same-extension"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "r",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "restore"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "Enter",
+                    "modifiers": [
+                      "option",
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "size-folders",
+                    "which": "all"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "Escape",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "cancel-sizing"
                   }
                 },
                 {
@@ -7256,6 +9309,19 @@
                   }
                 },
                 {
+                  "id": "file-operations.move-to-new-folder",
+                  "applies": "selection",
+                  "keys": [],
+                  "name": {
+                    "key": "file-operations.action.move-to-new-folder.name",
+                    "args": {}
+                  },
+                  "description": {
+                    "key": "file-operations.action.move-to-new-folder.description",
+                    "args": {}
+                  }
+                },
+                {
                   "id": "demo.peek",
                   "applies": "entry",
                   "keys": [],
@@ -7485,6 +9551,20 @@
                         "checked": null
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "run-action",
+                          "action": "file-operations.move-to-new-folder"
+                        },
+                        "title": {
+                          "key": "file-operations.action.move-to-new-folder.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
                         "kind": "separator"
                       },
                       {
@@ -7598,8 +9678,10 @@
                           "args": {}
                         },
                         "chord": {
-                          "key": "+",
-                          "modifiers": []
+                          "key": "=",
+                          "modifiers": [
+                            "command"
+                          ]
                         },
                         "enabled": true,
                         "checked": null
@@ -7616,9 +9698,168 @@
                         },
                         "chord": {
                           "key": "-",
-                          "modifiers": []
+                          "modifiers": [
+                            "command"
+                          ]
                         },
                         "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "all"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.select-all.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "a",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "none"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.unselect-all.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "a",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "invert"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.invert-selection.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "i",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "same-extension"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.select-same-extension.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "=",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "restore"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.restore-selection.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "r",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "compare-panels"
+                        },
+                        "title": {
+                          "key": "core.command.compare-panels.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "save-selection"
+                        },
+                        "title": {
+                          "key": "core.command.save-selection.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "load-selection"
+                        },
+                        "title": {
+                          "key": "core.command.load-selection.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
                         "checked": null
                       }
                     ]
@@ -7686,6 +9927,69 @@
                         "chord": null,
                         "enabled": true,
                         "checked": false
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "size-folders",
+                          "which": "selection"
+                        },
+                        "title": {
+                          "key": "core.command.size-selected-folders.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "size-folders",
+                          "which": "all"
+                        },
+                        "title": {
+                          "key": "core.command.size-all-folders.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "Enter",
+                          "modifiers": [
+                            "option",
+                            "shift"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "count-entries"
+                        },
+                        "title": {
+                          "key": "core.command.count-entries.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-breakdown"
+                        },
+                        "title": {
+                          "key": "core.command.show-breakdown.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
                       },
                       {
                         "kind": "separator"
@@ -7894,7 +10198,8 @@
                       "selection": {
                         "start": 0,
                         "end": 10
-                      }
+                      },
+                      "suggestions": []
                     }
                   }
                 ],
@@ -7966,7 +10271,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -7974,7 +10281,9 @@
                 {
                   "name": "Reports",
                   "kind": "folder",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": null
@@ -7993,7 +10302,9 @@
           {
             "name": "..",
             "kind": "parent",
-            "size": null,
+            "size": {
+              "kind": "unknown"
+            },
             "modified": null,
             "hidden": false,
             "extension": null
@@ -8175,6 +10486,18 @@
                 },
                 {
                   "chord": {
+                    "key": "=",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select-by-mask",
+                    "mode": "add"
+                  }
+                },
+                {
+                  "chord": {
                     "key": "+",
                     "modifiers": []
                   },
@@ -8198,6 +10521,18 @@
                 {
                   "chord": {
                     "key": "-",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select-by-mask",
+                    "mode": "remove"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "-",
                     "modifiers": []
                   },
                   "command": {
@@ -8215,6 +10550,148 @@
                   "command": {
                     "kind": "select-by-mask",
                     "mode": "remove"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowUp",
+                    "modifiers": [
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "sweep",
+                      "to": {
+                        "kind": "previous"
+                      }
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "sweep",
+                      "to": {
+                        "kind": "next"
+                      }
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "a",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "all"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "a",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "none"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "i",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "invert"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "*",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "invert"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "=",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "same-extension"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "r",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "restore"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "Enter",
+                    "modifiers": [
+                      "option",
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "size-folders",
+                    "which": "all"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "Escape",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "cancel-sizing"
                   }
                 },
                 {
@@ -8705,6 +11182,19 @@
                   }
                 },
                 {
+                  "id": "file-operations.move-to-new-folder",
+                  "applies": "selection",
+                  "keys": [],
+                  "name": {
+                    "key": "file-operations.action.move-to-new-folder.name",
+                    "args": {}
+                  },
+                  "description": {
+                    "key": "file-operations.action.move-to-new-folder.description",
+                    "args": {}
+                  }
+                },
+                {
                   "id": "demo.peek",
                   "applies": "entry",
                   "keys": [],
@@ -8937,6 +11427,20 @@
                         "checked": null
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "run-action",
+                          "action": "file-operations.move-to-new-folder"
+                        },
+                        "title": {
+                          "key": "file-operations.action.move-to-new-folder.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
                         "kind": "separator"
                       },
                       {
@@ -9050,8 +11554,10 @@
                           "args": {}
                         },
                         "chord": {
-                          "key": "+",
-                          "modifiers": []
+                          "key": "=",
+                          "modifiers": [
+                            "command"
+                          ]
                         },
                         "enabled": true,
                         "checked": null
@@ -9068,9 +11574,168 @@
                         },
                         "chord": {
                           "key": "-",
-                          "modifiers": []
+                          "modifiers": [
+                            "command"
+                          ]
                         },
                         "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "all"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.select-all.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "a",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "none"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.unselect-all.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "a",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "invert"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.invert-selection.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "i",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "same-extension"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.select-same-extension.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "=",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "restore"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.restore-selection.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "r",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "compare-panels"
+                        },
+                        "title": {
+                          "key": "core.command.compare-panels.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "save-selection"
+                        },
+                        "title": {
+                          "key": "core.command.save-selection.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "load-selection"
+                        },
+                        "title": {
+                          "key": "core.command.load-selection.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
                         "checked": null
                       }
                     ]
@@ -9138,6 +11803,69 @@
                         "chord": null,
                         "enabled": true,
                         "checked": false
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "size-folders",
+                          "which": "selection"
+                        },
+                        "title": {
+                          "key": "core.command.size-selected-folders.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "size-folders",
+                          "which": "all"
+                        },
+                        "title": {
+                          "key": "core.command.size-all-folders.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "Enter",
+                          "modifiers": [
+                            "option",
+                            "shift"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "count-entries"
+                        },
+                        "title": {
+                          "key": "core.command.count-entries.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-breakdown"
+                        },
+                        "title": {
+                          "key": "core.command.show-breakdown.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
                       },
                       {
                         "kind": "separator"
@@ -9395,6 +12123,18 @@
                 },
                 {
                   "chord": {
+                    "key": "=",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select-by-mask",
+                    "mode": "add"
+                  }
+                },
+                {
+                  "chord": {
                     "key": "+",
                     "modifiers": []
                   },
@@ -9418,6 +12158,18 @@
                 {
                   "chord": {
                     "key": "-",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select-by-mask",
+                    "mode": "remove"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "-",
                     "modifiers": []
                   },
                   "command": {
@@ -9435,6 +12187,148 @@
                   "command": {
                     "kind": "select-by-mask",
                     "mode": "remove"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowUp",
+                    "modifiers": [
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "sweep",
+                      "to": {
+                        "kind": "previous"
+                      }
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "sweep",
+                      "to": {
+                        "kind": "next"
+                      }
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "a",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "all"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "a",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "none"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "i",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "invert"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "*",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "invert"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "=",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "same-extension"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "r",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "select",
+                    "how": {
+                      "kind": "restore"
+                    }
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "Enter",
+                    "modifiers": [
+                      "option",
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "size-folders",
+                    "which": "all"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "Escape",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "cancel-sizing"
                   }
                 },
                 {
@@ -9939,6 +12833,19 @@
                   }
                 },
                 {
+                  "id": "file-operations.move-to-new-folder",
+                  "applies": "selection",
+                  "keys": [],
+                  "name": {
+                    "key": "file-operations.action.move-to-new-folder.name",
+                    "args": {}
+                  },
+                  "description": {
+                    "key": "file-operations.action.move-to-new-folder.description",
+                    "args": {}
+                  }
+                },
+                {
                   "id": "demo.peek",
                   "applies": "entry",
                   "keys": [],
@@ -10168,6 +13075,20 @@
                         "checked": null
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "run-action",
+                          "action": "file-operations.move-to-new-folder"
+                        },
+                        "title": {
+                          "key": "file-operations.action.move-to-new-folder.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
                         "kind": "separator"
                       },
                       {
@@ -10281,8 +13202,10 @@
                           "args": {}
                         },
                         "chord": {
-                          "key": "+",
-                          "modifiers": []
+                          "key": "=",
+                          "modifiers": [
+                            "command"
+                          ]
                         },
                         "enabled": true,
                         "checked": null
@@ -10299,9 +13222,168 @@
                         },
                         "chord": {
                           "key": "-",
-                          "modifiers": []
+                          "modifiers": [
+                            "command"
+                          ]
                         },
                         "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "all"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.select-all.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "a",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "none"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.unselect-all.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "a",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "invert"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.invert-selection.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "i",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "same-extension"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.select-same-extension.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "=",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "select",
+                          "how": {
+                            "kind": "restore"
+                          }
+                        },
+                        "title": {
+                          "key": "core.command.restore-selection.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "r",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "compare-panels"
+                        },
+                        "title": {
+                          "key": "core.command.compare-panels.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "save-selection"
+                        },
+                        "title": {
+                          "key": "core.command.save-selection.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "load-selection"
+                        },
+                        "title": {
+                          "key": "core.command.load-selection.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
                         "checked": null
                       }
                     ]
@@ -10369,6 +13451,69 @@
                         "chord": null,
                         "enabled": true,
                         "checked": false
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "size-folders",
+                          "which": "selection"
+                        },
+                        "title": {
+                          "key": "core.command.size-selected-folders.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "size-folders",
+                          "which": "all"
+                        },
+                        "title": {
+                          "key": "core.command.size-all-folders.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "Enter",
+                          "modifiers": [
+                            "option",
+                            "shift"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "count-entries"
+                        },
+                        "title": {
+                          "key": "core.command.count-entries.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-breakdown"
+                        },
+                        "title": {
+                          "key": "core.command.show-breakdown.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": false,
+                        "checked": null
                       },
                       {
                         "kind": "separator"
@@ -10574,7 +13719,8 @@
                       "selection": {
                         "start": 0,
                         "end": 10
-                      }
+                      },
+                      "suggestions": []
                     }
                   }
                 ],
@@ -10646,7 +13792,9 @@
                 {
                   "name": "..",
                   "kind": "parent",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": null,
                   "hidden": false,
                   "extension": null
@@ -10654,7 +13802,9 @@
                 {
                   "name": "Reports",
                   "kind": "folder",
-                  "size": null,
+                  "size": {
+                    "kind": "unknown"
+                  },
                   "modified": 1700000000,
                   "hidden": false,
                   "extension": null

@@ -15,8 +15,8 @@ use commander_core::{
 };
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_testing::{
-    FakeClock, FakeFolderSource, FakePrograms, FakeZones, FixedKeyboard, MemorySelectionList, MemorySettingsStore,
-    Node, RecordingOperations, startup_disk,
+    FakeClock, FakeContent, FakeFolderSource, FakePrograms, FakeZones, FixedKeyboard, MemoryRecent,
+    MemorySelectionList, MemorySettingsStore, Node, RecordingOperations, startup_disk,
 };
 
 /// How long `next_event` waits before the test fails: a guard, never a timing assumption.
@@ -44,6 +44,10 @@ pub(crate) struct Setup {
     pub(crate) programs: Arc<FakePrograms>,
     /// The selection list file.
     pub(crate) list: Arc<MemorySelectionList>,
+    /// The remembered lists.
+    pub(crate) recent: Arc<MemoryRecent>,
+    /// The content of the files lists are loaded from.
+    pub(crate) content: Arc<FakeContent>,
 }
 
 /// The ports over `zones`, with a `FakeClock`, `RecordingOperations`, an empty `MemorySettingsStore` and the
@@ -66,6 +70,8 @@ fn ports_over(zones: &Arc<FakeZones>, store: Arc<MemorySettingsStore>, operation
         programs: Arc::new(FakePrograms::new()),
         selection_list: Arc::new(MemorySelectionList::new()),
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
+        recent: Arc::new(MemoryRecent::new()),
+        content: Arc::new(FakeContent::new()),
     }
 }
 
@@ -108,7 +114,39 @@ pub(crate) fn engine_running(
     let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
     let programs = Arc::new(programs);
     let list = Arc::new(list);
-    engine_with_programs(source, modules, store, (Arc::new(RecordingOperations::new()), keyboard), (programs, list))
+    let runs = (programs, list, Arc::new(MemoryRecent::new()));
+    engine_with_programs(
+        source,
+        modules,
+        store,
+        (Arc::new(RecordingOperations::new()), keyboard),
+        (runs, FakeContent::new()),
+    )
+}
+
+/// `engine_on` without a module over `content`, the content of the files lists are loaded from.
+pub(crate) fn engine_with_content(tree: &[Node<'_>], content: FakeContent) -> Setup {
+    let source = FakeFolderSource::new(&root(), tree).expect("a fake tree");
+    let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
+    let runs = (Arc::new(FakePrograms::new()), Arc::new(MemorySelectionList::new()), Arc::new(MemoryRecent::new()));
+    let operations = Arc::new(RecordingOperations::new());
+    engine_with_programs(source, Vec::new(), MemorySettingsStore::new(), (operations, keyboard), (runs, content))
+}
+
+/// `engine_on` without a module, an empty settings store and `recent` as the remembered lists.
+pub(crate) fn engine_with_recent(tree: &[Node<'_>], recent: MemoryRecent) -> Setup {
+    let source = FakeFolderSource::new(&root(), tree).expect("a fake tree");
+    let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
+    let runs = (Arc::new(FakePrograms::new()), Arc::new(MemorySelectionList::new()));
+    let operations = Arc::new(RecordingOperations::new());
+    let store = MemorySettingsStore::new();
+    engine_with_programs(
+        source,
+        Vec::new(),
+        store,
+        (operations, keyboard),
+        ((runs.0, runs.1, Arc::new(recent)), FakeContent::new()),
+    )
 }
 
 /// `engine_with_settings` whose function-key preference is read from `keyboard`.
@@ -129,6 +167,12 @@ pub(crate) fn engine_denying(tree: &[Node<'_>], denied: &[&str]) -> Setup {
     engine_over(source, Vec::new(), MemorySettingsStore::new(), Arc::new(RecordingOperations::new()), keyboard)
 }
 
+/// An engine without a module over `source`, the startup disk's source (built at `root()`).
+pub(crate) fn engine_with_source(source: FakeFolderSource) -> Setup {
+    let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
+    engine_over(source, Vec::new(), MemorySettingsStore::new(), Arc::new(RecordingOperations::new()), keyboard)
+}
+
 fn engine_over(
     source: FakeFolderSource,
     modules: Vec<Box<dyn Module>>,
@@ -136,16 +180,19 @@ fn engine_over(
     operations: Arc<RecordingOperations>,
     keyboard: Arc<FixedKeyboard>,
 ) -> Setup {
-    let runs = (Arc::new(FakePrograms::new()), Arc::new(MemorySelectionList::new()));
-    engine_with_programs(source, modules, store, (operations, keyboard), runs)
+    let runs = (Arc::new(FakePrograms::new()), Arc::new(MemorySelectionList::new()), Arc::new(MemoryRecent::new()));
+    engine_with_programs(source, modules, store, (operations, keyboard), (runs, FakeContent::new()))
 }
+
+/// The programs, the list file and the remembered lists an engine runs on.
+type Runs = (Arc<FakePrograms>, Arc<MemorySelectionList>, Arc<MemoryRecent>);
 
 fn engine_with_programs(
     source: FakeFolderSource,
     modules: Vec<Box<dyn Module>>,
     store: MemorySettingsStore,
     (operations, keyboard): (Arc<RecordingOperations>, Arc<FixedKeyboard>),
-    (programs, list): (Arc<FakePrograms>, Arc<MemorySelectionList>),
+    ((programs, list, recent), content): (Runs, FakeContent),
 ) -> Setup {
     let store = Arc::new(store);
     let (source, gate) = source.held();
@@ -155,16 +202,19 @@ fn engine_with_programs(
     for module in modules {
         registry.register(module).expect("a registrable module");
     }
+    let content = Arc::new(content);
     let ports = Ports {
+        content: Arc::clone(&content) as _,
         keyboard,
         programs: Arc::clone(&programs) as _,
         selection_list: Arc::clone(&list) as _,
+        recent: Arc::clone(&recent) as _,
         ..ports_over(&zones, Arc::clone(&store), operations)
     };
     let engine = Engine::new(registry, ports, EngineConfig { home: home() }).expect("an engine");
     let events = engine.subscribe();
     gate.open();
-    Setup { engine, events, zones, store, programs, list }
+    Setup { engine, events, zones, store, programs, list, recent, content }
 }
 
 /// Waits for the first event that `wanted` accepts, skipping the others; fails the test after `GUARD`.

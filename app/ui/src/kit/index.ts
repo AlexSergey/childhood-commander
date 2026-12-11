@@ -1,5 +1,6 @@
 export type {
   ActionBarProps,
+  BreakdownProps,
   ButtonBarProps,
   CommandsEditorProps,
   DialogProps,

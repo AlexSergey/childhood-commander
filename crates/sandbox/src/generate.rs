@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use commander_core::{SANDBOX_MARKER, SANDBOX_MARKER_LIMIT, SandboxMarker, Timestamp};
 
 use crate::careful_fs::{Content, Made, lock, make_fifo, make_folders, make_link, set_mode, set_time, write_file};
-use crate::case_file::{Case, CaseFile};
+use crate::case_file::{Case, CaseFile, hex_bytes};
 use crate::case_path::{HOME, TRASH, moment};
 use crate::checklist::checklist;
 
@@ -177,10 +177,12 @@ impl Run {
             self.folder(Path::new(&dir.path))?;
         }
         for file in &case.files {
-            let content = match (&file.text, file.size) {
-                (Some(text), _) => Content::Text(text),
-                (None, Some(size)) => Content::Size(size),
-                (None, None) => Content::Empty,
+            let bytes = file.hex.as_deref().and_then(hex_bytes);
+            let content = match (&file.text, file.size, &bytes) {
+                (Some(text), ..) => Content::Text(text),
+                (None, Some(size), _) => Content::Size(size),
+                (None, None, Some(bytes)) => Content::Bytes(bytes),
+                (None, None, None) => Content::Empty,
             };
             self.file(Path::new(&file.path), content)?;
         }

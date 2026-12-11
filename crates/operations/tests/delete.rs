@@ -16,7 +16,7 @@ use commander_core::{
     REPORT_SKIPPED_CHANGED, REPORT_TRASH_UNAVAILABLE, Reply, ReportLine, TextArg, Unanswered, core_text,
     delete_question, no_trash_question,
 };
-use commander_operations::{DiskPorts, SandboxTrash};
+use commander_operations::{DiskPorts, RefusingTrash, SandboxTrash};
 use commander_testing::{FakeTrash, FakeVolumes, Node, ScriptedQuestions, ScriptedReply, TreeSnapshot, apfs_volume};
 use helpers::*;
 use support::{Meanwhile, Sandbox, confirm, fakes, run, run_cancelling, sandbox};
@@ -126,6 +126,33 @@ mod helpers {
 
 mod negative {
     use super::*;
+
+    #[test]
+    fn an_item_after_the_no_trash_cancel_is_not_done() {
+        let sandbox = sandbox(&[Node::File("a.txt", 1), Node::File("b.txt", 1)]);
+        let (ports, _) = ports_unavailable_for(&sandbox, &[sandbox.home("b.txt")], "no Trash here");
+        let questions = ScriptedQuestions::new(vec![confirm(&[]), key(AnswerKey::Cancel)]);
+
+        let ran = run(&sandbox.executor(ports), &delete(&sandbox, &["a.txt", "b.txt"], DeleteMode::Trash), &questions);
+
+        assert_eq!(cancelled(ran.result).done, [sandbox.home("a.txt")]);
+    }
+
+    #[test]
+    fn an_item_the_trash_refused_is_not_done() {
+        let sandbox = sandbox(&[Node::File("a.txt", 1)]);
+        let (ports, _, _) = fakes(&sandbox);
+        let ports = DiskPorts { trash: Arc::new(RefusingTrash), ..ports };
+        let questions = ScriptedQuestions::new(vec![confirm(&[])]);
+
+        let ran = run(&sandbox.executor(ports), &delete(&sandbox, &["a.txt"], DeleteMode::Trash), &questions);
+
+        let report = ran.result.unwrap();
+        assert_eq!(report.done, Vec::<PathBuf>::new());
+        assert_eq!(report.lines.len(), 1);
+        assert_eq!(report.lines[0].kind, LineKind::Failed);
+        assert!(exists(&sandbox.home("a.txt")));
+    }
 
     #[test]
     fn cancel_on_the_question_changes_nothing() {
@@ -380,6 +407,29 @@ mod negative {
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn the_trash_names_each_item_it_took() {
+        let sandbox = sandbox(&[Node::File("a.txt", 1), Node::File("docs/b.txt", 1)]);
+        let (ports, _, _) = fakes(&sandbox);
+        let questions = ScriptedQuestions::new(vec![confirm(&[])]);
+
+        let ran = run(&sandbox.executor(ports), &delete(&sandbox, &["a.txt", "docs"], DeleteMode::Trash), &questions);
+
+        assert_eq!(ran.result.unwrap().done, [sandbox.home("a.txt"), sandbox.home("docs")]);
+    }
+
+    #[test]
+    fn a_permanent_delete_names_each_root_removed() {
+        let sandbox = sandbox(&[Node::File("a.txt", 1), Node::File("docs/b.txt", 1)]);
+        let (ports, _, _) = fakes(&sandbox);
+        let questions = ScriptedQuestions::new(vec![confirm(&[])]);
+
+        let ran =
+            run(&sandbox.executor(ports), &delete(&sandbox, &["a.txt", "docs"], DeleteMode::Permanent), &questions);
+
+        assert_eq!(ran.result.unwrap().done, [sandbox.home("a.txt"), sandbox.home("docs")]);
+    }
 
     #[test]
     fn moves_items_to_the_trash() {

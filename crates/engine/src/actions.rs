@@ -12,7 +12,7 @@ use commander_core::{
 
 use crate::engine::Inner;
 use crate::listing::{Arrival, prepare_listing, spawn_listing};
-use crate::operations::{self, Launch};
+use crate::operations::{self, Launch, Requester};
 use crate::questions::{Asker, EngineQuestions};
 
 /// The name of every action thread.
@@ -153,7 +153,12 @@ fn finish(
                         }
                     }
                     Outcome::Request(operation) => {
-                        launches.extend(operations::request(state, action, panel, operation));
+                        launches.extend(operations::request(
+                            state,
+                            &Requester::Action(action.clone()),
+                            panel,
+                            operation,
+                        ));
                     }
                 }
             }
@@ -179,8 +184,8 @@ mod tests {
 
     use commander_core::{
         Applies, CommandError, CursorMove, Entry, EntryKind, Event, ListItem, ListingState, Locales, Location,
-        ModuleDescriptor, ModuleId, ModuleView, PanelId, ProgressView, SettingDescriptor, SettingKey, SettingKind,
-        SettingValue, TextKey, ViewBody, ViewId, ZoneId, ZoneInfo, ZoneKey, ZoneKind,
+        ModuleDescriptor, ModuleId, ModuleView, PanelId, ProgressView, SelectRequest, SettingDescriptor, SettingKey,
+        SettingKind, SettingValue, TextKey, ViewBody, ViewId, ZoneId, ZoneInfo, ZoneKey, ZoneKind,
     };
     use commander_testing::{FakeFolderSource, Node};
 
@@ -452,7 +457,7 @@ mod tests {
             setup.engine.move_cursor(PanelId::Left, CursorMove::Next).unwrap();
             let left = setup.engine.snapshot().unwrap().left;
             let file = left.rows.entries.iter().find(|entry| entry.name == "a.txt").unwrap().id;
-            setup.engine.toggle_select(PanelId::Left, file).unwrap();
+            setup.engine.select(PanelId::Left, SelectRequest::Toggle { entry: file }).unwrap();
 
             setup.engine.run_action(&action("demo.peek"), PanelId::Left).unwrap();
             let target = received.recv_timeout(GUARD).unwrap();

@@ -29,10 +29,14 @@ A file manager sees every folder the user opens. These rules keep what it sees o
 
 ## Local data only
 
-- **Rule:** the app's own data (settings, panel state) is stored only in its own folder under
-  `~/Library/Application Support/`. Logs never contain file contents.
+- **Rule:** the app's own data (settings, panel state, the masks the user typed in `recent.json`) is stored only in
+  its own folder under `~/Library/Application Support/`, on the Mac only, never sent. Logs never contain file
+  contents. A selection list file is read only on the user's command (load a selection) and never sent.
 - **Why:** the user's data stays on the user's Mac, in one place the user can find and remove.
 - **Enforced by:** review today; the `commander-store` crate is the only one that touches the app's data folder.
+- **Lists the user loads:** a list that selects entries is read only on the user's command, from the file the user
+  points at (at most 1 MiB, never through a link), and its content stays on the Mac: only the names it matches are
+  used, nothing is stored or sent.
 
 ## The dry run's log
 

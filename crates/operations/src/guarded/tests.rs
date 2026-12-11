@@ -92,6 +92,25 @@ mod negative {
     }
 
     #[test]
+    fn write_text_outside_the_sandbox_is_refused() {
+        let sandbox = test_sandbox();
+        let outside = sandbox.root.path().with_file_name("outside");
+        fs::create_dir(&outside).unwrap();
+        let (operations, executor) = in_sandbox(&sandbox);
+        let write = Operation::WriteText {
+            parent: at(outside.clone()),
+            name: "selection.txt".to_owned(),
+            lines: vec!["a.txt".to_owned()],
+        };
+
+        let result = run(&operations, &write);
+
+        assert_eq!(result, refused(&ReachError::OutsideSandbox { path: outside.join("selection.txt") }));
+        assert_eq!(executor.recorded(), Vec::new());
+        assert!(!outside.join("selection.txt").exists());
+    }
+
+    #[test]
     fn a_sandbox_refuses_a_name_given_outside_and_never_calls_the_executor() {
         let sandbox = test_sandbox();
         let outside = sandbox.root.path().with_file_name("outside");
@@ -151,6 +170,39 @@ mod negative {
         let nameless = WouldBe { act: OperationKind::Rename, from: Some(PathBuf::from("/")), to: None };
 
         let result = each_path(&nameless, |_, _| Ok(()));
+
+        assert_eq!(result, Err(ReachError::NotPlain { path: PathBuf::from("/") }));
+    }
+
+    #[test]
+    fn a_move_to_a_new_folder_whose_name_is_a_link_is_refused() {
+        let sandbox = test_sandbox();
+        symlink(sandbox.path("home/docs"), sandbox.path("home/batch")).unwrap();
+        let (operations, executor) = in_sandbox(&sandbox);
+        let into_new = Operation::MoveToNewFolder {
+            items: vec![at(sandbox.path("home/a.txt"))],
+            parent: at(sandbox.path("home")),
+            name: "batch".to_owned(),
+        };
+
+        let result = run(&operations, &into_new);
+
+        let link = sandbox.path("home/batch");
+        assert_eq!(result, refused(&ReachError::ThroughLink { path: link.join("a.txt"), link }));
+        assert_eq!(executor.recorded(), Vec::new());
+        assert!(sandbox.path("home/a.txt").exists());
+    }
+
+    #[test]
+    fn a_move_to_a_new_folder_of_an_item_with_no_name_is_not_plain() {
+        let into_new = Operation::MoveToNewFolder {
+            items: vec![at(PathBuf::from("/"))],
+            parent: at(PathBuf::from("/h")),
+            name: "batch".to_owned(),
+        };
+        let acts = crate::would_be_acts(&into_new);
+
+        let result = acts.iter().try_for_each(|act| each_path(act, |_, _| Ok(())));
 
         assert_eq!(result, Err(ReachError::NotPlain { path: PathBuf::from("/") }));
     }
@@ -316,6 +368,44 @@ mod positive {
 
         assert!(result.is_ok(), "{result:?}");
         assert_eq!(executor.recorded(), vec![make]);
+    }
+
+    #[test]
+    fn a_sandbox_hands_a_move_to_a_new_folder_to_the_executor() {
+        let sandbox = test_sandbox();
+        let (operations, executor) = in_sandbox(&sandbox);
+        let into_new = Operation::MoveToNewFolder {
+            items: vec![at(sandbox.path("home/a.txt")), at(sandbox.path("home/docs"))],
+            parent: at(sandbox.path("home")),
+            name: "batch".to_owned(),
+        };
+
+        let result = run(&operations, &into_new);
+
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(executor.recorded(), vec![into_new]);
+    }
+
+    #[test]
+    fn a_dry_run_checks_every_act_of_a_move_to_a_new_folder_ok() {
+        let sandbox = test_sandbox();
+        let (operations, executor, log) = dry_run(&sandbox);
+        let into_new = Operation::MoveToNewFolder {
+            items: vec![at(sandbox.path("home/a.txt")), at(sandbox.path("home/docs"))],
+            parent: at(sandbox.path("home")),
+            name: "batch".to_owned(),
+        };
+
+        let result = run(&operations, &into_new);
+
+        assert_eq!(result, Ok(OperationReport { dry_run: true, ..OperationReport::default() }));
+        assert_eq!(executor.recorded(), Vec::new());
+        let text = fs::read_to_string(log).unwrap();
+        let record: serde_json::Value = serde_json::from_str(text.trim_end()).unwrap();
+        assert_eq!(record["operation"], "move-to-new-folder");
+        let checks: Vec<&serde_json::Value> =
+            record["acts"].as_array().unwrap().iter().map(|act| &act["check"]).collect();
+        assert_eq!(checks, [&serde_json::Value::from("ok"); 3]);
     }
 
     #[test]

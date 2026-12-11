@@ -303,6 +303,44 @@
   outline: none;
 }
 
+[data-theme='modern'] .mk-field-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-theme='modern'] .mk-field-suggestion {
+  appearance: none;
+  box-sizing: border-box;
+  padding-block: var(--space-1);
+  padding-inline: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-4);
+  background-color: var(--surface-window);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-2) var(--ease-standard),
+    border-color var(--duration-2) var(--ease-standard);
+}
+
+[data-theme='modern'] .mk-field-suggestion:hover:not(:disabled) {
+  background-color: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+[data-theme='modern'] .mk-field-suggestion:focus-visible {
+  border-color: var(--accent-text);
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
 [data-theme='modern'] .mk-field-hint {
   color: var(--text-secondary);
 }

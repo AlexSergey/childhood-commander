@@ -2,7 +2,7 @@
 
 use commander_core::{
     ActionId, CursorMove, DescriptorError, KeyBinding, KeyChord, KeyCommand, KeyContext, Keymap, MaskMode, Modifier,
-    Preset,
+    Preset, SelectHow, SizeScope,
 };
 
 pub(crate) const CLASSIC: &str = "classic";
@@ -17,6 +17,7 @@ const CONTROL: &[Modifier] = &[Modifier::Control];
 const SHIFT_COMMAND: &[Modifier] = &[Modifier::Shift, Modifier::Command];
 const CONTROL_COMMAND: &[Modifier] = &[Modifier::Control, Modifier::Command];
 const OPTION_COMMAND: &[Modifier] = &[Modifier::Option, Modifier::Command];
+const OPTION_SHIFT: &[Modifier] = &[Modifier::Option, Modifier::Shift];
 
 /// One command and the keys each layout binds to it.
 struct Row {
@@ -35,6 +36,10 @@ fn go(to: CursorMove) -> KeyCommand {
 
 fn mask(mode: MaskMode) -> KeyCommand {
     KeyCommand::SelectByMask { mode }
+}
+
+fn select(how: SelectHow) -> KeyCommand {
+    KeyCommand::Select { how }
 }
 
 /// A file operation's action; the id is a literal of this crate's table, so a refusal names it.
@@ -62,8 +67,25 @@ fn table() -> Result<Vec<Row>, DescriptorError> {
         row(KeyCommand::OpenParent, &[("Backspace", &[]), ("ArrowUp", COMMAND)], &[("ArrowUp", COMMAND)]),
         row(KeyCommand::SwitchPanel, &[("Tab", &[])], &[("Tab", &[])]),
         row(KeyCommand::ToggleSelect, &[("Space", &[]), ("Insert", &[])], &[("Space", &[])]),
-        row(mask(MaskMode::Add), &[("+", &[]), ("+", SHIFT)], &[("+", &[]), ("+", SHIFT)]),
-        row(mask(MaskMode::Remove), &[("-", &[]), ("-", SHIFT)], &[("-", &[]), ("-", SHIFT)]),
+        row(
+            mask(MaskMode::Add),
+            &[("=", COMMAND), ("+", &[]), ("+", SHIFT)],
+            &[("=", COMMAND), ("+", &[]), ("+", SHIFT)],
+        ),
+        row(
+            mask(MaskMode::Remove),
+            &[("-", COMMAND), ("-", &[]), ("-", SHIFT)],
+            &[("-", COMMAND), ("-", &[]), ("-", SHIFT)],
+        ),
+        row(select(SelectHow::Sweep { to: CursorMove::Previous }), &[("ArrowUp", SHIFT)], &[("ArrowUp", SHIFT)]),
+        row(select(SelectHow::Sweep { to: CursorMove::Next }), &[("ArrowDown", SHIFT)], &[("ArrowDown", SHIFT)]),
+        row(select(SelectHow::All), &[("a", COMMAND)], &[("a", COMMAND)]),
+        row(select(SelectHow::None), &[("a", SHIFT_COMMAND)], &[("a", SHIFT_COMMAND)]),
+        row(select(SelectHow::Invert), &[("i", SHIFT_COMMAND), ("*", &[])], &[("i", SHIFT_COMMAND)]),
+        row(select(SelectHow::SameExtension), &[("=", CONTROL_COMMAND)], &[("=", CONTROL_COMMAND)]),
+        row(select(SelectHow::Restore), &[("r", CONTROL_COMMAND)], &[("r", CONTROL_COMMAND)]),
+        row(KeyCommand::SizeFolders { which: SizeScope::All }, &[("Enter", OPTION_SHIFT)], &[("Enter", OPTION_SHIFT)]),
+        row(KeyCommand::CancelSizing, &[("Escape", &[])], &[("Escape", &[])]),
         row(KeyCommand::OpenSettings, &[(",", COMMAND)], &[(",", COMMAND)]),
         row(KeyCommand::UserMenu, &[("F2", &[]), ("u", SHIFT_COMMAND)], &[("u", SHIFT_COMMAND)]),
         row(operation("make-file")?, &[("F4", SHIFT), ("n", CONTROL_COMMAND)], &[("n", CONTROL_COMMAND)]),
@@ -197,10 +219,22 @@ mod tests {
                 pair("Tab", &KeyCommand::SwitchPanel),
                 pair("Space", &KeyCommand::ToggleSelect),
                 pair("Insert", &KeyCommand::ToggleSelect),
+                pair("⌘=", &add),
                 pair("+", &add),
                 pair("⇧+", &add),
+                pair("⌘-", &remove),
                 pair("-", &remove),
                 pair("⇧-", &remove),
+                pair("⇧ArrowUp", &select(SelectHow::Sweep { to: CursorMove::Previous })),
+                pair("⇧ArrowDown", &select(SelectHow::Sweep { to: CursorMove::Next })),
+                pair("⌘A", &select(SelectHow::All)),
+                pair("⇧⌘A", &select(SelectHow::None)),
+                pair("⇧⌘I", &select(SelectHow::Invert)),
+                pair("*", &select(SelectHow::Invert)),
+                pair("⌃⌘=", &select(SelectHow::SameExtension)),
+                pair("⌃⌘R", &select(SelectHow::Restore)),
+                pair("⌥⇧Enter", &KeyCommand::SizeFolders { which: SizeScope::All }),
+                pair("Escape", &KeyCommand::CancelSizing),
                 pair("⌘,", &KeyCommand::OpenSettings),
                 pair("F2", &KeyCommand::UserMenu),
                 pair("⇧⌘U", &KeyCommand::UserMenu),
@@ -247,10 +281,21 @@ mod tests {
                 pair("⌘ArrowUp", &KeyCommand::OpenParent),
                 pair("Tab", &KeyCommand::SwitchPanel),
                 pair("Space", &KeyCommand::ToggleSelect),
+                pair("⌘=", &add),
                 pair("+", &add),
                 pair("⇧+", &add),
+                pair("⌘-", &remove),
                 pair("-", &remove),
                 pair("⇧-", &remove),
+                pair("⇧ArrowUp", &select(SelectHow::Sweep { to: CursorMove::Previous })),
+                pair("⇧ArrowDown", &select(SelectHow::Sweep { to: CursorMove::Next })),
+                pair("⌘A", &select(SelectHow::All)),
+                pair("⇧⌘A", &select(SelectHow::None)),
+                pair("⇧⌘I", &select(SelectHow::Invert)),
+                pair("⌃⌘=", &select(SelectHow::SameExtension)),
+                pair("⌃⌘R", &select(SelectHow::Restore)),
+                pair("⌥⇧Enter", &KeyCommand::SizeFolders { which: SizeScope::All }),
+                pair("Escape", &KeyCommand::CancelSizing),
                 pair("⌘,", &KeyCommand::OpenSettings),
                 pair("⇧⌘U", &KeyCommand::UserMenu),
                 pair("⌃⌘N", &run("make-file")),
@@ -265,6 +310,13 @@ mod tests {
                 pair("⇧⌘P", &KeyCommand::OpenPalette),
             ];
             assert_eq!(pairs(&mac().unwrap()), expected);
+        }
+
+        #[test]
+        fn no_preset_binds_a_plain_slash() {
+            for preset in [classic().unwrap(), mac().unwrap()] {
+                assert!(bindings(&preset).iter().all(|binding| binding.chord.label() != "/"), "{} binds /", preset.id);
+            }
         }
 
         #[test]

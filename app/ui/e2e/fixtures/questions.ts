@@ -3,6 +3,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import type { Dictionary, Event, QuestionView, Refusal } from '../../src/ipc/bindings.generated';
 
 import {
+  compareQuestion,
   conflictVariants,
   copyQuestion,
   copyRefusedQuestion,
@@ -15,6 +16,7 @@ import {
   programQuestion,
   protectedQuestion,
   quitQuestion,
+  saveQuestion,
   trashQuestion,
 } from '../../src/test/questions';
 import { pushEvent } from '../core-mock';
@@ -52,6 +54,7 @@ const moveQuestion: QuestionView = {
 
 /** Every question the core can ask, each in the states the screenshots show. */
 export const questions = {
+  comparePanels: compareQuestion(),
   conflict: conflictVariants.incomingNewer(),
   conflictDateUnknown: conflictVariants.dateUnknown(),
   conflictEveryAnswer: conflictVariants.everyAnswer(),
@@ -70,7 +73,9 @@ export const questions = {
   protectedLocked: protectedQuestion('locked'),
   protectedReadOnly: protectedQuestion('read-only'),
   quit: quitQuestion(),
+  saveSelection: saveQuestion(),
   selectByMask: maskQuestion('add', '*.txt'),
+  selectByMaskRecent: maskQuestion('add', '*.txt', 1, ['*.md', '*.jpg']),
   trash: trashQuestion(['Photos', 'notes.txt']),
   trashMany: trashQuestion(names(MANY)),
 } as const satisfies Record<string, QuestionView>;
@@ -86,6 +91,7 @@ export const nameTaken: Refusal = {
 
 /** The dialog titles of the questions above, as the dictionaries word them. */
 export const titles = {
+  comparePanels: 'Compare the panels',
   conflict: '“notes.txt” already exists',
   copy: 'Copy 2 items?',
   deletePermanent: 'Delete 1 item permanently?',
@@ -99,6 +105,7 @@ export const titles = {
   protectedLocked: '“notes.txt” is locked. Replace it anyway?',
   protectedReadOnly: '“notes.txt” is read-only. Replace it anyway?',
   quit: 'Quit Childhood Commander?',
+  saveSelection: 'Save the selection',
   selectByMask: 'Select by mask',
   trash: 'Move 2 items to the Trash?',
   trashMany: 'Move 42 items to the Trash?',

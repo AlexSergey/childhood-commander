@@ -125,6 +125,7 @@ const transferFields: readonly FieldView[] = [
       kind: 'text',
       placeholder: null,
       selection: { end: DESTINATION.length, start: DESTINATION.length },
+      suggestions: [],
       value: DESTINATION,
     },
     label: said('core.field.destination.label'),
@@ -351,7 +352,7 @@ export const nameQuestion = (purpose: NamePurpose, id = 1): QuestionView => {
       {
         hint: null,
         id: 'name',
-        kind: { kind: 'text', placeholder: null, selection, value },
+        kind: { kind: 'text', placeholder: null, selection, suggestions: [], value },
         label: said('core.field.name.label'),
       },
     ],
@@ -370,7 +371,7 @@ export const formQuestion = (id = 1): QuestionView => ({
     {
       hint: null,
       id: 'name',
-      kind: { kind: 'text', placeholder: null, selection: { end: 0, start: 0 }, value: '' },
+      kind: { kind: 'text', placeholder: null, selection: { end: 0, start: 0 }, suggestions: [], value: '' },
       label: said('demo.ask.name.label'),
     },
     {
@@ -399,8 +400,16 @@ const MASKED: Readonly<Record<MaskMode, { readonly answer: string; readonly titl
   remove: { answer: 'unselect', title: 'unselect-by-mask' },
 };
 
-/** The mask dialog: one `mask` field with the proposal selected whole, Confirm by the mode's word (no letter), Cancel. */
-export const maskQuestion = (mode: MaskMode, proposal: string, id = 1): QuestionView => {
+/**
+ * The mask dialog: the `mask` field with the proposal selected whole and the remembered masks as suggestions, then the
+ * `folders` check box (off); Confirm by the mode's word (no letter), Cancel.
+ */
+export const maskQuestion = (
+  mode: MaskMode,
+  proposal: string,
+  id = 1,
+  suggestions: readonly string[] = [],
+): QuestionView => {
   const { answer, title } = MASKED[mode];
 
   return {
@@ -412,14 +421,95 @@ export const maskQuestion = (mode: MaskMode, proposal: string, id = 1): Question
       {
         hint: said('core.field.mask.hint'),
         id: 'mask',
-        kind: { kind: 'text', placeholder: null, selection: { end: proposal.length, start: 0 }, value: proposal },
+        kind: {
+          kind: 'text',
+          placeholder: null,
+          selection: { end: proposal.length, start: 0 },
+          suggestions: [...suggestions],
+          value: proposal,
+        },
         label: said('core.field.mask.label'),
       },
+      { hint: null, id: 'folders', kind: { kind: 'check', on: false }, label: said('core.field.mask-folders.label') },
     ],
     id,
     title: said(`core.question.${title}.title`),
   };
 };
+
+const compareCheck = (id: string, label: string, on: boolean): FieldView => ({
+  hint: null,
+  id,
+  kind: { kind: 'check', on },
+  label: said(label),
+});
+
+/**
+ * The compare form, as `compare_question(default)` gives it: the choice `differ` on "the newer file", the check boxes
+ * `folders` (off) and `ignore-case` (on); Compare (no letter), Cancel.
+ */
+export const compareQuestion = (id = 1): QuestionView => ({
+  ...base,
+  answers: [{ key: 'confirm', label: said('core.answer.compare.label'), letter: null, tone: 'normal' }, cancel],
+  body: { kind: 'form' },
+  default: 'confirm',
+  fields: [
+    {
+      hint: null,
+      id: 'differ',
+      kind: {
+        kind: 'choice',
+        options: ['none', 'size', 'date', 'newer'].map((value) => ({
+          label: said(`core.field.differ.option.${value}`),
+          value,
+        })),
+        selected: 'newer',
+      },
+      label: said('core.field.differ.label'),
+    },
+    compareCheck('folders', 'core.field.folders-too.label', false),
+    compareCheck('ignore-case', 'core.field.ignore-case.label', true),
+  ],
+  id,
+  title: said('core.question.compare.title'),
+});
+
+/**
+ * The save form, as `save_question()` gives it: the text field `file` (`selection.txt`, its stem selected) and the
+ * choice `form` (`names` selected, or `paths`); Save (no letter, the default), Cancel.
+ */
+export const saveQuestion = (id = 1): QuestionView => ({
+  ...base,
+  answers: [{ key: 'confirm', label: said('core.answer.save.label'), letter: null, tone: 'normal' }, cancel],
+  body: { kind: 'form' },
+  default: 'confirm',
+  fields: [
+    {
+      hint: null,
+      id: 'file',
+      kind: {
+        kind: 'text',
+        placeholder: null,
+        selection: { end: 9, start: 0 },
+        suggestions: [],
+        value: 'selection.txt',
+      },
+      label: said('core.field.file.label'),
+    },
+    {
+      hint: null,
+      id: 'form',
+      kind: {
+        kind: 'choice',
+        options: ['names', 'paths'].map((value) => ({ label: said(`core.field.list-form.option.${value}`), value })),
+        selected: 'names',
+      },
+      label: said('core.field.list-form.label'),
+    },
+  ],
+  id,
+  title: said('core.question.save-selection.title'),
+});
 
 /** "Quit Childhood Commander?": a form without fields, Quit with its letter (the default) and Cancel. */
 export const quitQuestion = (id = 1): QuestionView => ({
@@ -459,6 +549,7 @@ export const programQuestion = (id = 1): QuestionView => ({
 export const questionDictionary: Dictionary = {
   ...demoWords,
   'core.answer.cancel.label': 'Cancel',
+  'core.answer.compare.label': 'Compare',
   'core.answer.copy.key': 'C',
   'core.answer.copy.label': 'Copy',
   'core.answer.delete.key': 'D',
@@ -481,6 +572,7 @@ export const questionDictionary: Dictionary = {
   'core.answer.retry.label': 'Retry',
   'core.answer.run.key': 'R',
   'core.answer.run.label': 'Run',
+  'core.answer.save.label': 'Save',
   'core.answer.select.label': 'Select',
   'core.answer.skip-all.key': 'A',
   'core.answer.skip-all.label': 'Skip all',
@@ -490,14 +582,32 @@ export const questionDictionary: Dictionary = {
   'core.answer.trash.label': 'Move to the Trash',
   'core.answer.unselect.label': 'Unselect',
   'core.field.destination.label': 'To',
+  'core.field.differ.label': 'Also select',
+  'core.field.differ.option.date': 'Files of another date',
+  'core.field.differ.option.newer': 'The newer file',
+  'core.field.differ.option.none': 'Nothing more',
+  'core.field.differ.option.size': 'Files of another size',
+  'core.field.file.label': 'File',
+  'core.field.folders-too.label': 'Folders too',
+  'core.field.ignore-case.label': 'Ignore case',
+  'core.field.list-form.label': 'Write',
+  'core.field.list-form.option.names': 'Names',
+  'core.field.list-form.option.paths': 'Full paths',
+  'core.field.mask-folders.label': 'Folders too',
   'core.field.mask.hint':
     'Masks such as *.txt; separate them with “;”, exclude with “|”, end one with “/” for folders.',
   'core.field.mask.label': 'Mask',
   'core.field.problem.too-long': 'The name is too long.',
   'core.field.verify.label': 'Verify each file after copying',
+  'core.panel.compared.none': 'Nothing differs from the other panel',
+  'core.panel.compared.one': '{count} entry differs from the other panel',
+  'core.panel.compared.other': '{count} entries differ from the other panel',
   'core.panel.mask.matched.one': '“{mask}” matches {count} entry, {selected} selected',
   'core.panel.mask.matched.other': '“{mask}” matches {count} entries, {selected} selected',
   'core.panel.mask.none': 'Nothing matches “{mask}”, {selected} selected',
+  'core.panel.save.unlistable':
+    'A selected name holds a line break or is not plain text, so the list cannot be written. Nothing was saved.',
+  'core.question.compare.title': 'Compare the panels',
   'core.question.conflict.title': '“{name}” already exists',
   'core.question.copy.title.one': 'Copy {count} item?',
   'core.question.copy.title.other': 'Copy {count} items?',
@@ -523,6 +633,7 @@ export const questionDictionary: Dictionary = {
   'core.question.protected.yes.key': 'Y',
   'core.question.protected.yes.label': 'Yes, replace',
   'core.question.quit.title': 'Quit Childhood Commander?',
+  'core.question.save-selection.title': 'Save the selection',
   'core.question.select-by-mask.title': 'Select by mask',
   'core.question.size': '{size} in all',
   'core.question.transfer.conflicts.one': '{count} item already exists there; you will be asked about it',
@@ -539,4 +650,5 @@ export const questionDictionary: Dictionary = {
   'ui.question.incoming': 'Incoming',
   'ui.question.newer': 'Newer',
   'ui.question.size-unknown': 'Size unknown',
+  'ui.question.suggestions': 'Recent',
 };

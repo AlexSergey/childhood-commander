@@ -24,6 +24,10 @@ pub const LOCALE_SETTING: &str = "core.ui.locale";
 /// The core setting that keeps the divider's position, per mille of the window's width; not listed on the settings
 /// screen.
 pub const DIVIDER_SETTING: &str = "core.ui.divider";
+/// Space moves the cursor to the next row after it toggles (a toggle, on by default).
+pub const SPACE_ADVANCES_SETTING: &str = "core.panels.space-advances";
+/// Space on a folder of unknown size also sizes it (a toggle, on by default).
+pub const SPACE_SIZES_FOLDER_SETTING: &str = "core.panels.space-sizes-folder";
 /// The theme used until the user picks another.
 pub const DEFAULT_THEME: &str = "modern";
 /// The locale value meaning "follow the system".

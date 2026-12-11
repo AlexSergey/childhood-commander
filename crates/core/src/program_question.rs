@@ -58,6 +58,7 @@ pub fn asked_question(name: &str, prompts: &[&str]) -> Question {
                 placeholder: None,
                 select: Selection::All,
                 rule: TextRule::Any,
+                suggestions: Vec::new(),
             },
         })
         .collect();

@@ -11,15 +11,15 @@ use std::sync::mpsc::Receiver;
 
 use commander_core::{
     CursorMove, EntryId, Event, FunctionKeys, KeyChord, KeyCommand, ListingState, MenuBar, MenuItem, Modifier, PanelId,
-    SettingUpdate, SettingValue,
+    SelectRequest, SettingUpdate, SettingValue,
 };
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_module_file_operations::FileOperationsModule;
 use commander_module_hotkeys::HotkeysModule;
-use commander_system::LocalFolderSource;
+use commander_system::{LocalContent, LocalFolderSource};
 use commander_testing::{
-    FakeClock, FakePrograms, FakeZones, FixedKeyboard, FixtureTree, MemorySelectionList, MemorySettingsStore, Node,
-    RecordingOperations, startup_disk,
+    FakeClock, FakePrograms, FakeZones, FixedKeyboard, FixtureTree, MemoryRecent, MemorySelectionList,
+    MemorySettingsStore, Node, RecordingOperations, startup_disk,
 };
 use support::{settle, wait_for};
 
@@ -45,6 +45,8 @@ fn settled(tree: &[Node<'_>]) -> Setup {
         programs: Arc::new(FakePrograms::new()),
         selection_list: Arc::new(MemorySelectionList::new()),
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
+        recent: Arc::new(MemoryRecent::new()),
+        content: Arc::new(LocalContent),
     };
     let mut registry = Registry::new().unwrap();
     registry.register(Box::new(HotkeysModule::new().unwrap())).unwrap();
@@ -156,7 +158,10 @@ mod positive {
     #[test]
     fn selecting_sends_menu_changed_after_the_panel_changed() {
         let setup = settled(TREE);
-        setup.engine.toggle_select(PanelId::Left, entry(&setup, PanelId::Left, "a.txt")).unwrap();
+        setup
+            .engine
+            .select(PanelId::Left, SelectRequest::Toggle { entry: entry(&setup, PanelId::Left, "a.txt") })
+            .unwrap();
         let seen = events_until(&setup.events, menu_changed);
         assert!(matches!(seen.as_slice(), [Event::PanelChanged { .. }, Event::MenuChanged { .. }]), "{seen:?}");
         let Some(Event::MenuChanged { menu }) = seen.into_iter().last() else { unreachable!("MenuChanged ends it") };

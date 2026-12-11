@@ -3,9 +3,10 @@
 #![expect(clippy::needless_pass_by_value, reason = "Tauri passes state and inputs by value")]
 
 use commander_core::{
-    ActionId, AnswerKey, AppInfo, BuildMode, CommandError, CursorMove, Dictionary, EntryId, Event, FieldAnswer,
-    KeyEditorView, KeymapEdit, MaskMode, MenuItem, OperationId, PaletteEntry, PanelId, QuestionId, Refusal,
-    SettingUpdate, SettingsView, Snapshot, UserCommandId, UserCommandsEdit, UserCommandsView, ViewId, ZoneId,
+    ActionId, AnswerKey, AppInfo, BreakdownRequest, BuildMode, CommandError, CursorMove, Dictionary, EntryId, Event,
+    FieldAnswer, KeyEditorView, KeymapEdit, MaskMode, MenuItem, OperationId, PaletteEntry, PanelId, QuestionId,
+    Refusal, SelectRequest, SettingUpdate, SettingsView, SizeScope, Snapshot, UserCommandId, UserCommandsEdit,
+    UserCommandsView, ViewId, ZoneId,
 };
 use commander_engine::Engine;
 use tauri::State;
@@ -88,10 +89,28 @@ pub(crate) fn show_rows(engine: State<'_, Engine>, panel: PanelId, first: u32, c
     engine.show_rows(panel, first, count).map_err(|error| error.refusal())
 }
 
-/// Selects or unselects `entry` of `panel`.
+/// Changes `panel`'s selection as `request` says.
 #[tauri::command(async)]
-pub(crate) fn toggle_select(engine: State<'_, Engine>, panel: PanelId, entry: EntryId) -> Result<(), Refusal> {
-    engine.toggle_select(panel, entry).map_err(|error| error.refusal())
+pub(crate) fn select(engine: State<'_, Engine>, panel: PanelId, request: SelectRequest) -> Result<(), Refusal> {
+    engine.select(panel, request).map_err(|error| error.refusal())
+}
+
+/// Asks the compare form; its answer selects in both panels what differs.
+#[tauri::command(async)]
+pub(crate) fn compare_panels(engine: State<'_, Engine>) -> Result<(), Refusal> {
+    engine.compare_panels().map_err(|error| error.refusal())
+}
+
+/// Selects in `panel` the entries the list file `entry` names.
+#[tauri::command(async)]
+pub(crate) fn load_selection(engine: State<'_, Engine>, panel: PanelId, entry: EntryId) -> Result<(), Refusal> {
+    engine.load_selection(panel, entry).map_err(|error| error.refusal())
+}
+
+/// Asks the save form; its answer writes the selection of `panel` to a list file.
+#[tauri::command(async)]
+pub(crate) fn save_selection(engine: State<'_, Engine>, panel: PanelId) -> Result<(), Refusal> {
+    engine.save_selection(panel).map_err(|error| error.refusal())
 }
 
 /// Asks whether to quit (F10).
@@ -104,6 +123,24 @@ pub(crate) fn ask_quit(engine: State<'_, Engine>) -> Result<(), Refusal> {
 #[tauri::command(async)]
 pub(crate) fn select_by_mask(engine: State<'_, Engine>, panel: PanelId, mode: MaskMode) -> Result<(), Refusal> {
     engine.select_by_mask(panel, mode).map_err(|error| error.refusal())
+}
+
+/// Computes the sizes of `panel`'s selected folders (the cursor's when none is selected) or of every folder.
+#[tauri::command(async)]
+pub(crate) fn size_folders(engine: State<'_, Engine>, panel: PanelId, which: SizeScope) -> Result<(), Refusal> {
+    engine.size_folders(panel, which).map_err(|error| error.refusal())
+}
+
+/// Stops every sizing and counting of `panel`.
+#[tauri::command(async)]
+pub(crate) fn cancel_sizing(engine: State<'_, Engine>, panel: PanelId) -> Result<(), Refusal> {
+    engine.cancel_sizing(panel).map_err(|error| error.refusal())
+}
+
+/// Counts what `panel`'s selection, or its cursor's entry, holds.
+#[tauri::command(async)]
+pub(crate) fn count_entries(engine: State<'_, Engine>, panel: PanelId) -> Result<(), Refusal> {
+    engine.count_entries(panel).map_err(|error| error.refusal())
 }
 
 /// The context menu of `entry` (`None`: the background) in `panel`; the cursor moves to it first.
@@ -193,6 +230,12 @@ pub(crate) fn find_commands(engine: State<'_, Engine>, query: String) -> Result<
     engine.find_commands(&query).map_err(|error| error.refusal())
 }
 
+/// Opens, enters, leaves or closes the breakdown.
+#[tauri::command(async)]
+pub(crate) fn breakdown(engine: State<'_, Engine>, request: BreakdownRequest) -> Result<(), Refusal> {
+    engine.breakdown(request).map_err(|error| error.refusal())
+}
+
 #[cfg(test)]
 mod tests {
     use commander_core::{Event, ListingState, PanelView, Snapshot, TextArg};
@@ -265,14 +308,41 @@ mod tests {
     mod negative {
         use commander_core::{
             ActionId, AnswerKey, CursorMove, EntryId, KeyChord, KeyCommand, KeyContext, KeymapEdit, OperationId,
-            PanelId, QuestionId, SettingUpdate, SettingValue, UserCommandsEdit, ViewId,
+            PanelId, QuestionId, SelectRequest, SettingUpdate, SettingValue, UserCommandsEdit, ViewId,
         };
 
         use super::*;
         use crate::commands::{
             answer_question, cancel_operation, close_view, edit_keymap, edit_user_commands, get_dictionary,
-            move_cursor, open_entry, run_action, run_user_command, toggle_select, update_setting,
+            move_cursor, open_entry, run_action, run_user_command, select, update_setting,
         };
+
+        #[test]
+        fn breakdown_into_without_one_is_refused_unknown_line() {
+            use commander_core::BreakdownRequest;
+
+            let setup = setup();
+
+            let refusal = crate::commands::breakdown(setup.app.state::<Engine>(), BreakdownRequest::Into { line: 0 })
+                .unwrap_err();
+
+            assert_eq!(refusal.code, "unknown-line");
+        }
+
+        #[test]
+        fn cancel_sizing_with_nothing_running_changes_nothing() {
+            use crate::commands::cancel_sizing;
+
+            let setup = setup();
+            let before = ready_snapshot(&setup);
+
+            cancel_sizing(setup.app.state::<Engine>(), PanelId::Left).unwrap();
+
+            let after = hello(setup.app.state::<Engine>(), english()).unwrap();
+            // The free space is the disk's, which moves on its own: the rows and the status are what cancelling
+            // touches.
+            assert_eq!((after.left.rows, after.left.status), (before.left.rows, before.left.status));
+        }
 
         #[test]
         fn a_bad_action_id_is_refused_as_unknown() {
@@ -299,13 +369,27 @@ mod tests {
             let stale = EntryId::new(u32::MAX);
 
             let opened = open_entry(setup.app.state::<Engine>(), PanelId::Left, stale).unwrap_err();
-            let toggled = toggle_select(setup.app.state::<Engine>(), PanelId::Left, stale).unwrap_err();
+            let toggled =
+                select(setup.app.state::<Engine>(), PanelId::Left, SelectRequest::Toggle { entry: stale }).unwrap_err();
             let moved =
                 move_cursor(setup.app.state::<Engine>(), PanelId::Left, CursorMove::To { entry: stale }).unwrap_err();
 
             assert_eq!(opened.code, "unknown-entry");
             assert_eq!(toggled.code, "unknown-entry");
             assert_eq!(moved.code, "unknown-entry");
+        }
+
+        #[test]
+        fn load_selection_of_a_stale_entry_is_refused() {
+            use crate::commands::load_selection;
+
+            let setup = setup();
+            ready_snapshot(&setup);
+
+            let refusal =
+                load_selection(setup.app.state::<Engine>(), PanelId::Left, EntryId::new(u32::MAX)).unwrap_err();
+
+            assert_eq!(refusal.code, "unknown-entry");
         }
 
         #[test]
@@ -415,8 +499,9 @@ mod tests {
 
     mod positive {
         use commander_core::{
-            ActionId, AnswerKey, BuildMode, CursorMove, FieldAnswer, FieldValue, KeyChord, KeyCommand, KeyContext,
-            KeymapEdit, Modifier, PanelId, QuestionId, SettingUpdate, SettingValue, UserCommandId, UserCommandsEdit,
+            ActionId, AnswerKey, BuildMode, CursorMove, EntryKind, FieldAnswer, FieldValue, KeyChord, KeyCommand,
+            KeyContext, KeymapEdit, Modifier, PanelId, QuestionId, SelectRequest, SettingUpdate, SettingValue,
+            UserCommandId, UserCommandsEdit,
         };
         #[cfg(debug_assertions)]
         use commander_core::{FieldId, Secret};
@@ -424,7 +509,7 @@ mod tests {
         use super::*;
         use crate::commands::{
             app_info, edit_keymap, edit_user_commands, get_key_editor, get_settings, get_user_commands, move_cursor,
-            open_entry, open_parent, show_rows, update_setting,
+            open_entry, open_parent, select, show_rows, update_setting,
         };
 
         /// The four parameters of `answer_question`, read the way Tauri reads the arguments the UI sends.
@@ -435,6 +520,15 @@ mod tests {
             answer: AnswerKey,
             for_all: bool,
             values: Vec<FieldAnswer>,
+        }
+
+        #[test]
+        fn breakdown_close_without_one_is_ok() {
+            use commander_core::BreakdownRequest;
+
+            let setup = setup();
+
+            crate::commands::breakdown(setup.app.state::<Engine>(), BreakdownRequest::Close).unwrap();
         }
 
         #[test]
@@ -605,6 +699,74 @@ mod tests {
         }
 
         #[test]
+        fn size_folders_sizes_the_cursors_folder() {
+            use commander_core::{SizeScope, SizeView};
+
+            use crate::commands::size_folders;
+
+            let setup = setup();
+            let snapshot = ready_snapshot(&setup);
+            let projects = snapshot.left.rows.entries.iter().find(|entry| entry.name == "projects").unwrap().id;
+            move_cursor(setup.app.state::<Engine>(), PanelId::Left, CursorMove::To { entry: projects }).unwrap();
+            let events = setup.app.state::<Engine>().subscribe();
+
+            size_folders(setup.app.state::<Engine>(), PanelId::Left, SizeScope::Selection).unwrap();
+
+            loop {
+                let event = events.recv_timeout(GUARD).unwrap();
+                if let Event::PanelChanged { panel: PanelId::Left, view } = event
+                    && view
+                        .rows
+                        .entries
+                        .iter()
+                        .any(|entry| entry.name == "projects" && matches!(entry.size, SizeView::Counted { .. }))
+                {
+                    break;
+                }
+            }
+        }
+
+        #[test]
+        fn count_entries_says_the_tally() {
+            use commander_core::{ByteSize, TextArg};
+
+            use crate::commands::count_entries;
+
+            let setup = setup();
+            let snapshot = ready_snapshot(&setup);
+            let notes = snapshot.left.rows.entries.iter().find(|entry| entry.name == "notes.txt").unwrap().id;
+            move_cursor(setup.app.state::<Engine>(), PanelId::Left, CursorMove::To { entry: notes }).unwrap();
+
+            let events = setup.app.state::<Engine>().subscribe();
+
+            count_entries(setup.app.state::<Engine>(), PanelId::Left).unwrap();
+
+            let status = loop {
+                let event = events.recv_timeout(GUARD).unwrap();
+                if let Event::PanelChanged { panel: PanelId::Left, view } = event
+                    && view.status.key().as_str() == "core.panel.counted"
+                {
+                    break view.status;
+                }
+            };
+            assert_eq!(status.args().get("files"), Some(&TextArg::Count(1)));
+            assert_eq!(status.args().get("size"), Some(&TextArg::Size(ByteSize::new(3))));
+        }
+
+        #[test]
+        fn select_all_selects_every_entry() {
+            let setup = setup();
+            let before = ready_snapshot(&setup);
+
+            select(setup.app.state::<Engine>(), PanelId::Left, SelectRequest::All).unwrap();
+
+            let after = hello(setup.app.state::<Engine>(), english()).unwrap();
+            let without_parent =
+                before.left.rows.entries.iter().filter(|entry| entry.kind != EntryKind::Parent).count();
+            assert_eq!(after.left.selected as usize, without_parent);
+        }
+
+        #[test]
         fn show_rows_publishes_the_panel() {
             let setup = setup();
             ready_snapshot(&setup);
@@ -626,7 +788,7 @@ mod tests {
 
         #[test]
         fn select_by_mask_asks_the_mask_question() {
-            use commander_core::{FieldId, MASK_FIELD, MaskMode};
+            use commander_core::{FieldId, MASK_FIELD, MASK_FOLDERS_FIELD, MaskMode};
 
             use crate::commands::select_by_mask;
 
@@ -638,7 +800,39 @@ mod tests {
             let snapshot = hello(setup.app.state::<Engine>(), english()).unwrap();
             let question = snapshot.question.unwrap();
             let fields: Vec<&FieldId> = question.fields.iter().map(|field| &field.id).collect();
-            assert_eq!(fields, [&FieldId::new(MASK_FIELD).unwrap()]);
+            let (mask, folders) = (FieldId::new(MASK_FIELD).unwrap(), FieldId::new(MASK_FOLDERS_FIELD).unwrap());
+            assert_eq!(fields, [&mask, &folders]);
+        }
+
+        #[test]
+        fn save_selection_asks_the_save_form() {
+            use crate::commands::save_selection;
+
+            let setup = setup();
+            ready_snapshot(&setup);
+            move_cursor(setup.app.state::<Engine>(), PanelId::Left, CursorMove::Last).unwrap();
+
+            save_selection(setup.app.state::<Engine>(), PanelId::Left).unwrap();
+
+            let snapshot = hello(setup.app.state::<Engine>(), english()).unwrap();
+            let question = snapshot.question.unwrap();
+            let fields: Vec<&str> = question.fields.iter().map(|field| field.id.as_str()).collect();
+            assert_eq!(fields, ["file", "form"]);
+        }
+
+        #[test]
+        fn compare_panels_asks_the_compare_form() {
+            use crate::commands::compare_panels;
+
+            let setup = setup();
+            ready_snapshot(&setup);
+
+            compare_panels(setup.app.state::<Engine>()).unwrap();
+
+            let snapshot = hello(setup.app.state::<Engine>(), english()).unwrap();
+            let question = snapshot.question.unwrap();
+            let fields: Vec<&str> = question.fields.iter().map(|field| field.id.as_str()).collect();
+            assert_eq!(fields, ["differ", "folders", "ignore-case"]);
         }
 
         #[test]

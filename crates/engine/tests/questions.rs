@@ -57,6 +57,7 @@ mod helpers {
             placeholder: None,
             select: Selection::End,
             rule: TextRule::Required,
+            suggestions: Vec::new(),
         };
         field("name", "ask.form.name", kind)
     }
@@ -142,6 +143,7 @@ mod helpers {
             placeholder: None,
             select: Selection::End,
             rule: TextRule::Required,
+            suggestions: Vec::new(),
         };
         let fields = vec![field("destination", "ask.form.name", kind)];
         transfer_question(Transfer::Copy, 1, None, vec!["docs".to_owned()], fields, TransferFacts::default()).unwrap()

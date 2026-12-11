@@ -46,6 +46,7 @@ const listing = (total: number, cursorIndex: null | number = null): Partial<Pane
 const panelModel = (over: Partial<PanelModel>): PanelModel => ({
   activate: vi.fn(),
   active: true,
+  breakdown: null,
   contextMenu: vi.fn(),
   cursorIndex: null,
   empty: false,
@@ -250,6 +251,28 @@ describe('the modern panel', () => {
 
       expect(notPrevented).toBe(false);
       expect(panel.contextMenu).toHaveBeenCalledExactlyOnceWith(null, { x: 7, y: 9 });
+    });
+
+    it('draws the breakdown in place of the rows and the rows come back with a fresh list', () => {
+      const breakdown = {
+        back: null,
+        close: vi.fn(),
+        focusKey: {},
+        lines: [],
+        note: null,
+        others: null,
+        title: 'Where the space goes in “docs”',
+        total: '1 kB in all',
+      };
+      const rerender = show(panelModel({ ...listing(3), breakdown }));
+
+      expect(screen.getByRole('region', { name: 'Where the space goes' })).toBeInTheDocument();
+      expect(screen.queryByRole('listbox', { name: 'Files' })).not.toBeInTheDocument();
+
+      rerender(panelModel(listing(3)));
+
+      expect(screen.queryByRole('region', { name: 'Where the space goes' })).not.toBeInTheDocument();
+      expect(screen.getAllByRole('option')).toHaveLength(3);
     });
 
     it('the panel carries data-panel', () => {

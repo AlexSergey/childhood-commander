@@ -299,3 +299,29 @@ after = [
   { path = "home/p5/docs", folder = true },
   { path = "home/p5/pics", folder = true },
 ]
+
+[[case]]
+name = "with Folders too a file mask takes a folder"
+kind = "positive"
+[[case.dir]]
+path = "home/p6/old.txt"
+[[case.file]]
+path = "home/p6/b.txt"
+text = "b.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p6"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "b.txt"
+[[case.step]]
+do = "select-by-mask"
+panel = "left"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { folders = true }
+[case.expect]
+after = [{ path = "home/p6/b.txt", text = "b.txt" }, { path = "home/p6/old.txt", folder = true }]

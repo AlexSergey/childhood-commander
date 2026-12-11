@@ -15,5 +15,5 @@ export const hugeRow = (index: number): EntryView => ({
   modified: 1_700_000_000,
   name: `file-${String(index).padStart(6, '0')}.txt`,
   selected: false,
-  size: index * 1024,
+  size: { bytes: index * 1024, kind: 'bytes' },
 });

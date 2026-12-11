@@ -1,8 +1,8 @@
 //! The core's own settings: the theme, the language, the divider's position and the confirmations a user may skip.
 
 use super::{
-    CoreSection, DEFAULT_THEME, DIVIDER_SETTING, LOCALE_SETTING, SYSTEM_LOCALE, SettingDescriptor, SettingKey,
-    SettingKind, SettingValue, THEME_SETTING,
+    CoreSection, DEFAULT_THEME, DIVIDER_SETTING, LOCALE_SETTING, SPACE_ADVANCES_SETTING, SPACE_SIZES_FOLDER_SETTING,
+    SYSTEM_LOCALE, SettingDescriptor, SettingKey, SettingKind, SettingValue, THEME_SETTING,
 };
 use crate::confirmations::Confirmation;
 use crate::locale::shipped_locales;
@@ -14,7 +14,8 @@ pub const THEMES: &[&str] = &["modern"];
 const DEFAULT_DIVIDER: u32 = 500;
 
 /// `core.ui.theme` (a choice of `THEMES`, default `modern`), `core.ui.locale` (`system` and every shipped locale,
-/// default `system`), `core.ui.divider` (a number from 200 to 800, default 500, not shown on the settings screen) and
+/// default `system`), `core.ui.divider` (a number from 200 to 800, default 500, not shown on the settings screen),
+/// the two toggles `core.panels.space-advances` and `core.panels.space-sizes-folder` (on by default, in `Panels`) and
 /// the four toggles `core.confirm.trash|copy|move|drop` (on by default, in `Confirmations`).
 pub fn core_settings() -> Vec<SettingDescriptor> {
     let choice = |key: &str, options: Vec<String>, default: &str| {
@@ -32,6 +33,12 @@ pub fn core_settings() -> Vec<SettingDescriptor> {
             .ok()
             .map(|descriptor| descriptor.in_section(CoreSection::Panels).hidden())
     });
+    let space = |key: &str| {
+        let key = SettingKey::new(key).ok()?;
+        SettingDescriptor::new(key, SettingKind::Toggle, SettingValue::Toggle(true))
+            .ok()
+            .map(|descriptor| descriptor.in_section(CoreSection::Panels))
+    };
     let confirmation = |confirmation: Confirmation| {
         let key = SettingKey::new(confirmation.setting()?).ok()?;
         SettingDescriptor::new(key, SettingKind::Toggle, SettingValue::Toggle(true))
@@ -39,11 +46,17 @@ pub fn core_settings() -> Vec<SettingDescriptor> {
             .map(|descriptor| descriptor.in_section(CoreSection::Confirmations))
     };
     let confirmations = [Confirmation::Trash, Confirmation::Copy, Confirmation::Move, Confirmation::Drop];
-    [choice(THEME_SETTING, themes, DEFAULT_THEME), choice(LOCALE_SETTING, locales.collect(), SYSTEM_LOCALE), divider]
-        .into_iter()
-        .chain(confirmations.map(confirmation))
-        .flatten()
-        .collect()
+    [
+        choice(THEME_SETTING, themes, DEFAULT_THEME),
+        choice(LOCALE_SETTING, locales.collect(), SYSTEM_LOCALE),
+        divider,
+        space(SPACE_ADVANCES_SETTING),
+        space(SPACE_SIZES_FOLDER_SETTING),
+    ]
+    .into_iter()
+    .chain(confirmations.map(confirmation))
+    .flatten()
+    .collect()
 }
 
 #[cfg(test)]
@@ -77,6 +90,8 @@ mod tests {
                     THEME_SETTING,
                     LOCALE_SETTING,
                     DIVIDER_SETTING,
+                    SPACE_ADVANCES_SETTING,
+                    SPACE_SIZES_FOLDER_SETTING,
                     "core.confirm.trash",
                     "core.confirm.copy",
                     "core.confirm.move",
@@ -98,6 +113,17 @@ mod tests {
         #[test]
         fn the_divider_is_in_panels() {
             assert_eq!(section_of(DIVIDER_SETTING), Some(CoreSection::Panels));
+        }
+
+        #[test]
+        fn the_space_settings_are_shown_toggles_in_panels_on_by_default() {
+            for key in [SPACE_ADVANCES_SETTING, SPACE_SIZES_FOLDER_SETTING] {
+                let setting = core_settings().into_iter().find(|d| d.key().as_str() == key).unwrap();
+                assert_eq!(setting.kind(), &SettingKind::Toggle, "{key}");
+                assert_eq!(setting.default(), &SettingValue::Toggle(true), "{key}");
+                assert_eq!(setting.section(), Some(CoreSection::Panels), "{key}");
+                assert!(setting.shown(), "{key}");
+            }
         }
 
         #[test]

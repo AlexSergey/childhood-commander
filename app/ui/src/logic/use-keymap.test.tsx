@@ -7,7 +7,7 @@ import type { NativeMenuApi } from './use-native-menu';
 import { calls, mockCore, refuse } from '../ipc/mock';
 import { type CoreStore, createCoreStore } from '../state/store';
 import { coreWrapper, storeWith } from '../test/core-wrapper';
-import { FOLDER_ENTRY, leftPanel, openView, snapshot } from '../test/fixtures';
+import { breakdownView, FOLDER_ENTRY, leftPanel, openView, snapshot } from '../test/fixtures';
 import { matches, useKeymap } from './use-keymap';
 
 const keymap: readonly KeyBinding[] = [
@@ -24,6 +24,15 @@ const keymap: readonly KeyBinding[] = [
   { chord: { key: '+', modifiers: ['shift'] }, command: { kind: 'select-by-mask', mode: 'add' } },
   { chord: { key: '-', modifiers: [] }, command: { kind: 'select-by-mask', mode: 'remove' } },
   { chord: { key: '-', modifiers: ['shift'] }, command: { kind: 'select-by-mask', mode: 'remove' } },
+  {
+    chord: { key: 'ArrowDown', modifiers: ['shift'] },
+    command: { how: { kind: 'sweep', to: { kind: 'next' } }, kind: 'select' },
+  },
+  { chord: { key: 'a', modifiers: ['command'] }, command: { how: { kind: 'all' }, kind: 'select' } },
+  { chord: { key: '*', modifiers: [] }, command: { how: { kind: 'invert' }, kind: 'select' } },
+  { chord: { key: 'r', modifiers: ['control', 'command'] }, command: { how: { kind: 'restore' }, kind: 'select' } },
+  { chord: { key: 'Enter', modifiers: ['option', 'shift'] }, command: { kind: 'size-folders', which: 'all' } },
+  { chord: { key: 'Escape', modifiers: [] }, command: { kind: 'cancel-sizing' } },
   { chord: { key: 'F9', modifiers: [] }, command: { kind: 'show-menu' } },
   { chord: { key: 'F1', modifiers: [] }, command: { kind: 'show-keys' } },
   { chord: { key: 'F10', modifiers: [] }, command: { kind: 'quit' } },
@@ -61,10 +70,12 @@ const onOpenSettings = vi.fn();
 const onShowKeys = vi.fn();
 
 const peek: KeyCommand = { action: 'demo.peek', kind: 'run-action' };
+const selectAll: KeyCommand = { how: { kind: 'all' }, kind: 'select' };
 
-// The native menu's ids as `useNativeMenu` gives them: `m1` runs the peek action, any other id is unknown.
+// The native menu's ids as `useNativeMenu` gives them: `m1` runs the peek action, `m2` selects all, any other id is
+// unknown.
 const menu: NativeMenuApi = {
-  commandOf: (id) => (id === 'm1' ? peek : null),
+  commandOf: (id) => ({ m1: peek, m2: selectAll })[id] ?? null,
   popup,
   showBar,
 };
@@ -72,13 +83,20 @@ const menu: NativeMenuApi = {
 const answers = {
   activatePanel: (): null => null,
   askQuit: (): null => null,
+  breakdown: (): null => null,
+  cancelSizing: (): null => null,
+  comparePanels: (): null => null,
   contextMenu: (): never[] => [],
+  countEntries: (): null => null,
+  loadSelection: (): null => null,
   moveCursor: (): null => null,
   openEntry: (): null => null,
   openParent: (): null => null,
   runAction: (): null => null,
+  saveSelection: (): null => null,
+  select: (): null => null,
   selectByMask: (): null => null,
-  toggleSelect: (): null => null,
+  sizeFolders: (): null => null,
 };
 
 const setup = (overrides: Partial<typeof snapshot> = {}): CoreStore => {
@@ -116,8 +134,11 @@ afterEach(() => {
 const lastCall = (): unknown => calls().at(-1);
 
 // The hook on a store with the keymap, paused or not; its `runCommand` and the store.
-const mount = (paused: boolean): { readonly run: (command: KeyCommand) => void; readonly store: CoreStore } => {
-  const store = storeWith({ ...snapshot, keymap: [...keymap] });
+const mount = (
+  paused: boolean,
+  overrides: Partial<typeof snapshot> = {},
+): { readonly run: (command: KeyCommand) => void; readonly store: CoreStore } => {
+  const store = storeWith({ ...snapshot, keymap: [...keymap], ...overrides });
   const { result } = renderHook(() => useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused }), {
     wrapper: coreWrapper(store),
   });
@@ -229,11 +250,97 @@ describe('useKeymap', () => {
       expect(calls()).toEqual([]);
     });
 
+    it('sends nothing for Escape while paused (a question is shown)', () => {
+      mockCore(answers);
+      renderHook(
+        () => {
+          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: true });
+        },
+        { wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [...keymap] })) },
+      );
+
+      const notPrevented = fireEvent.keyDown(window, { key: 'Escape' });
+
+      expect(notPrevented).toBe(true);
+      expect(calls()).toEqual([]);
+    });
+
+    it('sends nothing for Escape in a text field', () => {
+      mockCore(answers);
+      setup();
+      const field = document.createElement('input');
+
+      attach(field);
+      const notPrevented = fireEvent.keyDown(field, { key: 'Escape' });
+
+      expect(notPrevented).toBe(true);
+      expect(calls()).toEqual([]);
+    });
+
+    it('sends nothing for Escape inside a dialog', () => {
+      mockCore(answers);
+      setup();
+      const dialog = document.createElement('dialog');
+      const button = document.createElement('button');
+
+      dialog.append(button);
+      attach(dialog);
+      const notPrevented = fireEvent.keyDown(button, { key: 'Escape' });
+
+      expect(notPrevented).toBe(true);
+      expect(calls()).toEqual([]);
+    });
+
     it('toggle-select without a cursor sends nothing', () => {
       mockCore(answers);
       setup({ left: { ...leftPanel, cursor: null } });
 
       fireEvent.keyDown(window, { key: ' ' });
+
+      expect(calls()).toEqual([]);
+    });
+
+    it('Meta+A in a text field sends nothing and leaves the key to the field', () => {
+      mockCore(answers);
+      setup();
+      const field = document.createElement('input');
+
+      attach(field);
+      const notPrevented = fireEvent.keyDown(field, { key: 'a', metaKey: true });
+
+      expect(notPrevented).toBe(true);
+      expect(calls()).toEqual([]);
+    });
+
+    it('a select key while paused sends nothing', () => {
+      mockCore(answers);
+      renderHook(
+        () => {
+          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: true });
+        },
+        { wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [...keymap] })) },
+      );
+
+      const notPrevented = fireEvent.keyDown(window, { key: 'a', metaKey: true });
+
+      expect(notPrevented).toBe(true);
+      expect(calls()).toEqual([]);
+    });
+
+    it('runs nothing for load-selection without a cursor', () => {
+      mockCore(answers);
+      const { run } = mount(false, { left: { ...leftPanel, cursor: null } });
+
+      run({ kind: 'load-selection' });
+
+      expect(calls()).toEqual([]);
+    });
+
+    it('runs nothing for save-selection while paused', () => {
+      mockCore(answers);
+      const { run } = mount(true);
+
+      run({ kind: 'save-selection' });
 
       expect(calls()).toEqual([]);
     });
@@ -480,6 +587,15 @@ describe('useKeymap', () => {
       expect(calls()).toEqual([]);
     });
 
+    it('runs nothing for compare-panels while paused', () => {
+      mockCore(answers);
+      const { run } = mount(true);
+
+      run({ kind: 'compare-panels' });
+
+      expect(calls()).toEqual([]);
+    });
+
     it('a menu activation of an unknown id runs nothing', () => {
       mockCore(answers);
       const { store } = mount(false);
@@ -488,6 +604,16 @@ describe('useKeymap', () => {
         store.dispatch({ item: 'm9', type: 'menu-activated' });
       });
 
+      expect(calls()).toEqual([]);
+    });
+
+    it('a key while the breakdown is open is left to the breakdown', () => {
+      mockCore(answers);
+      setup({ breakdown: breakdownView });
+
+      const notPrevented = fireEvent.keyDown(window, { key: 'Backspace' });
+
+      expect(notPrevented).toBe(true);
       expect(calls()).toEqual([]);
     });
 
@@ -691,6 +817,82 @@ describe('useKeymap', () => {
       });
     });
 
+    it('Space sends select toggle-by-key with the cursor', async () => {
+      mockCore(answers);
+      setup();
+
+      fireEvent.keyDown(window, { key: ' ' });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([
+          {
+            args: { panel: 'left', request: { entry: FOLDER_ENTRY.id, kind: 'toggle-by-key' } },
+            command: 'select',
+          },
+        ]);
+      });
+    });
+
+    it('Meta+A outside a field sends select all once and takes the key', async () => {
+      mockCore(answers);
+      setup();
+
+      const notPrevented = fireEvent.keyDown(window, { key: 'a', metaKey: true });
+
+      expect(notPrevented).toBe(false);
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { panel: 'left', request: { kind: 'all' } }, command: 'select' }]);
+      });
+    });
+
+    it('a choice of the Selection menu item select all sends select all once', async () => {
+      mockCore(answers);
+      const { store } = mount(false);
+
+      act(() => {
+        store.dispatch({ item: 'm2', type: 'menu-activated' });
+      });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { panel: 'left', request: { kind: 'all' } }, command: 'select' }]);
+      });
+    });
+
+    it('Shift+ArrowDown sends select sweep next', async () => {
+      mockCore(answers);
+      setup({ active: 'right' });
+
+      fireEvent.keyDown(window, { key: 'ArrowDown', shiftKey: true });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([
+          { args: { panel: 'right', request: { kind: 'sweep', to: { kind: 'next' } } }, command: 'select' },
+        ]);
+      });
+    });
+
+    it('keypad * sends select invert', async () => {
+      mockCore(answers);
+      setup();
+
+      fireEvent.keyDown(window, { key: '*' });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { panel: 'left', request: { kind: 'invert' } }, command: 'select' }]);
+      });
+    });
+
+    it('Control+Meta+R sends select restore', async () => {
+      mockCore(answers);
+      setup();
+
+      fireEvent.keyDown(window, { ctrlKey: true, key: 'r', metaKey: true });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { panel: 'left', request: { kind: 'restore' } }, command: 'select' }]);
+      });
+    });
+
     it('moves the cursor and toggles the selection on the active panel', async () => {
       mockCore(answers);
       setup();
@@ -699,7 +901,7 @@ describe('useKeymap', () => {
       fireEvent.keyDown(window, { key: ' ' });
 
       await waitFor(() => {
-        expect(calls().map((call) => call.command)).toEqual(['move_cursor', 'toggle_select']);
+        expect(calls().map((call) => call.command)).toEqual(['move_cursor', 'select']);
       });
     });
 
@@ -742,6 +944,72 @@ describe('useKeymap', () => {
       });
     });
 
+    it('sends size_folders all for Option Shift Enter', async () => {
+      mockCore(answers);
+      setup();
+
+      fireEvent.keyDown(window, { altKey: true, key: 'Enter', shiftKey: true });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { panel: 'left', which: 'all' }, command: 'size_folders' }]);
+      });
+    });
+
+    it('sends cancel_sizing for Escape', async () => {
+      mockCore(answers);
+      setup({ active: 'right' });
+
+      fireEvent.keyDown(window, { key: 'Escape' });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { panel: 'right' }, command: 'cancel_sizing' }]);
+      });
+    });
+
+    it("sends compare_panels for the menu's compare-panels", async () => {
+      mockCore(answers);
+      const { run } = mount(false);
+
+      run({ kind: 'compare-panels' });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: {}, command: 'compare_panels' }]);
+      });
+    });
+
+    it("sends load_selection with the cursor for the menu's load-selection", async () => {
+      mockCore(answers);
+      const { run } = mount(false);
+
+      run({ kind: 'load-selection' });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { entry: FOLDER_ENTRY.id, panel: 'left' }, command: 'load_selection' }]);
+      });
+    });
+
+    it("sends save_selection for the menu's save-selection", async () => {
+      mockCore(answers);
+      const { run } = mount(false);
+
+      run({ kind: 'save-selection' });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { panel: 'left' }, command: 'save_selection' }]);
+      });
+    });
+
+    it('runs count_entries from the menu', async () => {
+      mockCore(answers);
+      const { run } = mount(false);
+
+      run({ kind: 'count-entries' });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { panel: 'left' }, command: 'count_entries' }]);
+      });
+    });
+
     it('sends select_by_mask remove for -', async () => {
       mockCore(answers);
       setup();
@@ -750,6 +1018,33 @@ describe('useKeymap', () => {
 
       await waitFor(() => {
         expect(lastCall()).toEqual({ args: { mode: 'remove', panel: 'left' }, command: 'select_by_mask' });
+      });
+    });
+
+    it('show-breakdown sends breakdown show on the active panel', async () => {
+      mockCore(answers);
+      const { run } = mount(false);
+
+      run({ kind: 'show-breakdown' });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { request: { kind: 'show', panel: 'left' } }, command: 'breakdown' }]);
+      });
+    });
+
+    it('a menu activation while the breakdown is open closes it, then runs', async () => {
+      mockCore(answers);
+      const { store } = mount(false, { breakdown: breakdownView });
+
+      act(() => {
+        store.dispatch({ item: 'm1', type: 'menu-activated' });
+      });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([
+          { args: { request: { kind: 'close' } }, command: 'breakdown' },
+          { args: { action: 'demo.peek', panel: 'left' }, command: 'run_action' },
+        ]);
       });
     });
 
