@@ -10,7 +10,8 @@ is the standard for the setup).
   and step inside the global plan (`NNN/NN`) is committed to that branch, each commit through the git hooks.
 - **One squash-merge per global plan**: when the global plan is done (its conclusions written, the user has looked at
   the result), the branch is squash-merged into `main` as ONE Conventional Commit naming the plan.
-- Before the squash-merge, the pre-push checks pass on the branch's last commit (`npm run pre-push`).
+- Before the squash-merge, the full pre-push checks pass on the branch's last commit (`npm run pre-push`); the hook
+  itself runs only the tests the changes can break (`npm run pre-push:affected`, [`quality.md`](./quality.md)).
 - **No pull requests for local development**: the squash-merge is done locally with `git merge --squash`; a pull
   request is opened only when the user asks for one.
 - **Small changes outside any plan** (an idea, the README, a rule, a doc fix) are committed **straight to `main`**, one

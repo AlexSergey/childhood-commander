@@ -154,7 +154,11 @@ running script.
 
 ## Open questions
 
-None left.
+1. **How `commander-content` is split** (the user, 2026-12-11, by the rule of
+   [`../../architecture/README.md`](../../architecture/README.md), "Rules of the layout"): a crate per part with a heavy
+   dependency or a large suite of its own — for example detection and the line index, text and hex, Markdown
+   (`pulldown-cmark`), HTML (`lol_html`), the structured views (CSV, JSON, XML) — or fewer. Video and audio are drawn by
+   Quick Look and get no crate until the idea of a media player is planned. Decided when the plan is approved.
 
 ## Decisions
 

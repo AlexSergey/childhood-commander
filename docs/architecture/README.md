@@ -97,6 +97,12 @@ Rules of the layout:
   ([`../restrictions/deletion-safety.md`](../restrictions/deletion-safety.md)): `crates/operations/src/deletion.rs`.
 - The home folder is looked up once, in the app's setup (`clippy.toml`); everything else gets its roots injected, so a
   test never reaches the real home.
+- **A part of a feature gets a crate of its own when it brings a heavy dependency of its own or a large suite of tests
+  of its own** (a Markdown parser, an HTML sanitiser, an archive format), so a change to it builds and tests only it and
+  the crates that depend on it (the pre-push hook runs only those, `scripts/test-affected.ts`). A part without either
+  stays a module of its crate: every crate costs a test binary to link, a row in the table above and in
+  [`../dependencies.md`](../dependencies.md). A change to `commander-core` runs every crate, whatever the split (the
+  user, 2026-12-11).
 
 ## The core's model
 

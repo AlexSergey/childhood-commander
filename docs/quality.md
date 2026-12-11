@@ -134,7 +134,13 @@ Claude or Anthropic), then commitlint (`.commitlintrc.cjs`) enforces Conventiona
 
 ## Layer 5. Pre-push and CI
 
-`.husky/pre-push` runs `npm run pre-push`:
+`.husky/pre-push` runs `npm run pre-push:affected`: the checks below, with step 6 limited to what the changes can
+break (`npm run test:affected`, [`scripts/test-affected.ts`](../scripts/test-affected.ts)). The changes are taken
+since where HEAD left `origin/main` (or `AFFECTED_BASE`, when set; no base means a full run): a changed crate runs with
+every crate that depends on it, dev-dependencies included; a workspace-wide file (`Cargo.toml`, `Cargo.lock`, the
+toolchain, `clippy.toml`, `.config/`, `.cargo/`, `fixtures/`) runs every crate; a change under `app/ui/` or to the npm
+manifests runs the UI's tests. Each part keeps its coverage floor. `npm run pre-push` is the full run, used before a
+squash-merge and, step for step, by CI:
 
 1. `npm run lint` — `cargo fmt --check`, Clippy, `tsc` (root and UI), ESLint
 2. `npm run check:crate-deps` (the crate dependencies, `unsafe`, the modules' sources and the deletion point's
