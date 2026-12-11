@@ -20,8 +20,11 @@ is the standard for the setup).
 
 ## Worktrees
 
-- A global plan's branch may be worked in a sibling worktree (`git worktree add ../childhood-commander-NNN -b
-  feat/NNN-<name>`), so `main` stays free for small changes while the plan is built.
+- A global plan's branch may be worked in a sibling worktree, so `main` stays free for small changes while the plan
+  is built: `npm run worktree -- add NNN <name>` makes the branch `feat/NNN-<name>` and the worktree
+  `../childhood-commander-NNN`, links `node_modules` and installs the hooks there (what the next two points ask), and
+  prints the `CARGO_TARGET_DIR` line below; `npm run worktree -- remove NNN` unlocks the sandboxes' locked copies and
+  removes it, keeping the branch ([`scripts/worktree.ts`](../scripts/worktree.ts)).
 - The git hooks run the Node tools, so a new worktree needs `node_modules`: run `npm ci` in it, or link the main
   checkout's folder (`ln -s ../childhood-commander/node_modules node_modules`; the link is ignored by git).
 - The hooks themselves live in the git-ignored `.husky/_`, which a new worktree lacks: run `npx husky` in it once, or
@@ -30,8 +33,8 @@ is the standard for the setup).
   (`CARGO_TARGET_DIR=../childhood-commander/target`, an absolute path in agents' briefs): two checkouts building into
   one `target/` at the same time overwrite each other's crates. Otherwise the worktree uses its own `target/`, removed
   with the worktree.
-- A plan's worktree is removed right after its squash-merge (`git worktree remove ../childhood-commander-NNN`); only
-  the branch is kept (the user's decision of 2026-12-06).
+- A plan's worktree is removed right after its squash-merge (`npm run worktree -- remove NNN`); only the branch is
+  kept (the user's decision of 2026-12-06).
 
 ## Pushing
 
@@ -44,6 +47,10 @@ is the standard for the setup).
   separate files or crates. Each subagent gets a clear brief (goal, files, what is already decided, what to return).
 - Work that depends on another result stays sequential; two agents never edit the same files at once.
 - The main session keeps the decisions, reviews what the subagents return and verifies it before reporting.
+- **Planning is scaled to the plan** (the user, 2026-12-11): a small plan (one or two plans, up to about eight steps)
+  is split into its steps by one writer and checked by one cross-check; a large one gets the full round: one agent
+  writes the design's "Implementation", several writers split its plans in parallel, each with its list of contract
+  gaps, and one cross-check applies the rulings and checks every step's inputs against the steps that produce them.
 
 ## End of work
 
