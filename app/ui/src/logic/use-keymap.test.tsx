@@ -37,6 +37,9 @@ const keymap: readonly KeyBinding[] = [
   { chord: { key: 'F1', modifiers: [] }, command: { kind: 'show-keys' } },
   { chord: { key: 'F10', modifiers: [] }, command: { kind: 'quit' } },
   { chord: { key: 'F11', modifiers: [] }, command: { kind: 'toggle-button-bar' } },
+  { chord: { key: '1', modifiers: ['control', 'option', 'command'] }, command: { key: 'name', kind: 'sort-by' } },
+  { chord: { key: '6', modifiers: ['control', 'option', 'command'] }, command: { key: 'size', kind: 'sort-by' } },
+  { chord: { key: '6', modifiers: [] }, command: { kind: 'open-parent' } },
   { chord: { key: 'F10', modifiers: ['shift'] }, command: { kind: 'context-menu' } },
 ];
 
@@ -97,6 +100,8 @@ const answers = {
   select: (): null => null,
   selectByMask: (): null => null,
   sizeFolders: (): null => null,
+  sortBy: (): null => null,
+  toggleFoldersFirst: (): null => null,
 };
 
 const setup = (overrides: Partial<typeof snapshot> = {}): CoreStore => {
@@ -400,6 +405,64 @@ describe('useKeymap', () => {
 
       fireEvent.keyDown(window, { key: 'F11' });
 
+      expect(calls()).toEqual([]);
+    });
+
+    it('sends nothing for ⌃⌥⌘6 while paused', () => {
+      mockCore(answers);
+      renderHook(
+        () => {
+          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: true });
+        },
+        { wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [...keymap] })) },
+      );
+
+      fireEvent.keyDown(window, { altKey: true, code: 'Digit6', ctrlKey: true, key: '¶', metaKey: true });
+
+      expect(calls()).toEqual([]);
+    });
+
+    it('6 alone is not ⌃⌥⌘6', async () => {
+      mockCore(answers);
+      setup();
+
+      fireEvent.keyDown(window, { code: 'Digit6', key: '6' });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { panel: 'left' }, command: 'open_parent' }]);
+      });
+    });
+
+    it('sends nothing for a repeated ⌃⌥⌘6 but still takes the key', () => {
+      mockCore(answers);
+      setup();
+
+      const notPrevented = fireEvent.keyDown(window, {
+        altKey: true,
+        code: 'Digit6',
+        ctrlKey: true,
+        key: '¶',
+        metaKey: true,
+        repeat: true,
+      });
+
+      expect(notPrevented).toBe(false);
+      expect(calls()).toEqual([]);
+    });
+
+    it('sends nothing for a repeated key bound to toggle-folders-first but still takes the key', () => {
+      mockCore({ ...answers, toggleFoldersFirst: () => null });
+      const binding: KeyBinding = { chord: { key: 'F12', modifiers: [] }, command: { kind: 'toggle-folders-first' } };
+      renderHook(
+        () => {
+          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: false });
+        },
+        { wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [binding] })) },
+      );
+
+      const notPrevented = fireEvent.keyDown(window, { key: 'F12', repeat: true });
+
+      expect(notPrevented).toBe(false);
       expect(calls()).toEqual([]);
     });
 
@@ -952,6 +1015,43 @@ describe('useKeymap', () => {
 
       await waitFor(() => {
         expect(calls()).toEqual([{ args: { panel: 'left', which: 'all' }, command: 'size_folders' }]);
+      });
+    });
+
+    it('sends sort_by size for ⌃⌥⌘6', async () => {
+      mockCore(answers);
+      setup({ active: 'right' });
+
+      fireEvent.keyDown(window, { altKey: true, code: 'Digit6', ctrlKey: true, key: '¶', metaKey: true });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { key: 'size', panel: 'right' }, command: 'sort_by' }]);
+      });
+    });
+
+    it('sends sort_by name for ⌃⌥⌘1 whatever character Option types', async () => {
+      mockCore(answers);
+      setup();
+
+      fireEvent.keyDown(window, { altKey: true, code: 'Digit1', ctrlKey: true, key: '¡', metaKey: true });
+      fireEvent.keyDown(window, { altKey: true, code: 'Digit1', ctrlKey: true, key: '1', metaKey: true });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([
+          { args: { key: 'name', panel: 'left' }, command: 'sort_by' },
+          { args: { key: 'name', panel: 'left' }, command: 'sort_by' },
+        ]);
+      });
+    });
+
+    it("sends toggle_folders_first from the menu's item", async () => {
+      mockCore(answers);
+      const { run } = mount(false);
+
+      run({ kind: 'toggle-folders-first' });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: {}, command: 'toggle_folders_first' }]);
       });
     });
 

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { windowed } from './core-mock';
+import { answering, inSequence, windowed } from './core-mock';
 import { browseSnapshot, DOCUMENTS, documentsView, panelView, PARENT, PHOTOS } from './fixtures/browse';
 import { HUGE } from './fixtures/huge-folder';
 import { hugeFolder, hugeView } from './fixtures/screens';
@@ -25,6 +25,33 @@ test.describe('negative cases', () => {
     expect(names).not.toContain('move_cursor');
     expect(names).not.toContain('open_entry');
     expect(names).not.toContain('select');
+  });
+
+  test('a double click whose rows moved between its clicks opens nothing', async ({ page }) => {
+    const moved = panelView({ cursor: DOCUMENTS.id, entries: [PHOTOS, DOCUMENTS] });
+    await openBrowse(page, {
+      activatePanel: null,
+      moveCursor: inSequence(
+        answering(null, [{ panel: 'left', type: 'panel-changed', view: moved }]),
+        answering(null, []),
+      ),
+      openEntry: null,
+    });
+    const rows = page.getByRole('region', { name: 'Left panel' }).getByRole('option');
+    await rows.filter({ hasText: 'Documents' }).hover();
+
+    await page.mouse.down({ clickCount: 1 });
+    await page.mouse.up({ clickCount: 1 });
+    await expect(rows).toHaveText([/\.\./u, /Photos/u, /Documents/u]);
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+
+    // A whole double click on the same row is the only one that opens.
+    await rows.filter({ hasText: 'Photos' }).dblclick();
+    await expect.poll(() => argsOf(page, 'open_entry')).toEqual([{ ...LEFT, entry: PHOTOS.id }]);
+    expect(await argsOf(page, 'move_cursor')).toEqual(
+      [DOCUMENTS, PHOTOS, PHOTOS, PHOTOS].map(({ id }) => ({ ...LEFT, to: { entry: id, kind: 'to' } })),
+    );
   });
 });
 

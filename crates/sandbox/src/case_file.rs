@@ -970,7 +970,7 @@ value = true
             let features = CaseFile::features(&folder).unwrap();
             assert_eq!(
                 features,
-                ["commands", "demo", "file-operations", "hotkeys", "panels", "select-by-mask", "selection"]
+                ["commands", "demo", "file-operations", "hotkeys", "panels", "select-by-mask", "selection", "sorting"]
             );
             for feature in &features {
                 CaseFile::read(&folder, feature).unwrap();

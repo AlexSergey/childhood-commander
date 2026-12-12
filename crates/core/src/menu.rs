@@ -85,7 +85,7 @@ impl MenuPlace {
     }
 }
 
-/// Where a right-click lands. A column header (plan 007) and a zone tab (plan 022) are added by their plans.
+/// Where a right-click lands. A column header (plan 018) and a zone tab (plan 022) are added by their plans.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
 pub enum ContextPlace {

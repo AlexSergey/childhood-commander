@@ -69,7 +69,7 @@ export const keysSettings = (): SettingsView => {
   };
 };
 
-/** The settings with the Panels section: the two toggles of the Space key, on. */
+/** The settings with the Panels section: the Space key's two toggles and "Folders before files", on. */
 export const panelsSettings = (): SettingsView => {
   const settings = settingsWithDivider(500);
   const toggle = (key: string): SettingsView['settings'][number] => ({
@@ -100,7 +100,12 @@ export const panelsSettings = (): SettingsView => {
       },
       ...others,
     ],
-    settings: [...settings.settings, toggle('core.panels.space-advances'), toggle('core.panels.space-sizes-folder')],
+    settings: [
+      ...settings.settings,
+      toggle('core.panels.space-advances'),
+      toggle('core.panels.space-sizes-folder'),
+      toggle('core.panels.folders-first'),
+    ],
   };
 };
 

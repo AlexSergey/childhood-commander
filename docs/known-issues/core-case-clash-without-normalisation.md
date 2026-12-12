@@ -1,6 +1,6 @@
 # Two incoming names that differ only in Unicode normalisation are not found as a case clash
 
-**Status:** open · **Updated:** 2026-12-08
+**Status:** open · **Updated:** 2026-12-12
 
 ## Symptom
 
@@ -31,3 +31,7 @@ conflict whatever its normalisation.
   `docs/dependencies.md`, checked by `cargo deny`).
 - Ask the destination itself: create the names under temporary names in a scratch folder of the destination and see
   which collide (IO in the plan, and a write before the question).
+
+Not an option: the order of names (plan [007](../plans/007-sorting-tabs/00-design.md)) reads both forms of a letter
+alike, by a table of its own (`base_letter`, `crates/core/src/order.rs`). It takes the accents away, so `é` would clash
+with `e`; it is not a normaliser and does not fix this.

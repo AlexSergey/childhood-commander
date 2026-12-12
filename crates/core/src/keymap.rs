@@ -5,7 +5,7 @@ use ts_rs::TS;
 
 use crate::ids::ActionId;
 use crate::mask_question::MaskMode;
-use crate::panel::CursorMove;
+use crate::panel::{CursorMove, SortKey};
 use crate::selection::{SelectHow, SizeScope};
 use crate::user_command::UserCommandId;
 
@@ -171,6 +171,13 @@ pub enum KeyCommand {
     },
     /// Stops the sizing of the active panel's folders.
     CancelSizing,
+    /// Sorts the active panel by a column; again, the other way round.
+    SortBy {
+        /// The column.
+        key: SortKey,
+    },
+    /// Lists folders before files in both panels, or sorts them together.
+    ToggleFoldersFirst,
     /// Counts what the selection (or the cursor's entry) holds.
     CountEntries,
     /// Lists what the folder under the cursor holds, the largest first.
@@ -267,6 +274,11 @@ mod tests {
         fn a_chord_with_whitespace_does_not_deserialize() {
             let result = serde_json::from_str::<KeyChord>(r#"{"key":"a b","modifiers":[]}"#);
             assert!(result.is_err());
+        }
+
+        #[test]
+        fn a_sort_by_without_its_key_does_not_deserialize() {
+            assert!(serde_json::from_str::<KeyCommand>(r#"{"kind":"sort-by"}"#).is_err());
         }
 
         #[test]
@@ -425,6 +437,8 @@ mod tests {
                 KeyCommand::Select { how: SelectHow::All },
                 KeyCommand::SizeFolders { which: SizeScope::Selection },
                 KeyCommand::CancelSizing,
+                KeyCommand::SortBy { key: SortKey::Modified },
+                KeyCommand::ToggleFoldersFirst,
                 KeyCommand::CountEntries,
                 KeyCommand::ShowBreakdown,
                 KeyCommand::ComparePanels,
@@ -446,6 +460,13 @@ mod tests {
                 r#"{"kind":"size-folders","which":"all"}"#
             );
             assert_eq!(json(KeyCommand::CancelSizing), r#"{"kind":"cancel-sizing"}"#);
+        }
+
+        #[test]
+        fn the_sort_commands_are_tagged_on_the_wire() {
+            let json = |command: KeyCommand| serde_json::to_string(&command).unwrap();
+            assert_eq!(json(KeyCommand::SortBy { key: SortKey::Size }), r#"{"kind":"sort-by","key":"size"}"#);
+            assert_eq!(json(KeyCommand::ToggleFoldersFirst), r#"{"kind":"toggle-folders-first"}"#);
         }
 
         #[test]

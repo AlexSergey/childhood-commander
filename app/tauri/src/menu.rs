@@ -4,7 +4,7 @@
 
 mod accelerator;
 
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::sync::{Mutex, PoisonError};
 
 use commander_core::{CommandError, MenuId, NativeItem, NativeMenu, NativeMenuBar, Refusal, SystemItem};
@@ -13,10 +13,16 @@ use tauri::{AppHandle, LogicalPosition, Manager, State, Wry};
 
 use crate::menu::accelerator::accelerator;
 
+/// The bar and the built menu, as last applied.
+type Applied = Option<(NativeMenuBar, Menu<Wry>)>;
+
 /// The last bar built and the built menu, kept by Tauri as state.
 #[derive(Default)]
 pub(crate) struct MenuState {
-    built: Mutex<Option<(NativeMenuBar, Menu<Wry>)>>,
+    built: Mutex<Applied>,
+    /// The same, set on the main thread by each applied bar and read there by `restore_check`; never held while
+    /// waiting for the main thread, so a menu event can never wait for `set_menu`.
+    last: Arc<Mutex<Applied>>,
 }
 
 /// An item as the shell builds it.
@@ -159,13 +165,56 @@ pub(crate) fn set_menu(app: AppHandle, state: State<'_, MenuState>, menu: Native
     let previous = built.take();
     let (sender, receiver) = mpsc::channel();
     let handle = app.clone();
+    let last = Arc::clone(&state.last);
     app.run_on_main_thread(move || {
-        let _ = sender.send(apply(&handle, previous, menu));
+        let applied = apply(&handle, previous, menu);
+        if let Ok((bar, menu)) = &applied {
+            *last.lock().unwrap_or_else(PoisonError::into_inner) = Some((bar.clone(), menu.clone()));
+        }
+        let _ = sender.send(applied);
     })
     .map_err(internal)?;
     let applied = receiver.recv().map_err(|_| CommandError::Internal.refusal())?.map_err(internal)?;
     *built = Some(applied);
     Ok(())
+}
+
+/// What the bar says the check of the command `id` is: `None` for an id the bar does not hold and for a command that
+/// is not a check.
+pub(crate) fn checked_in(bar: &NativeMenuBar, id: &str) -> Option<bool> {
+    bar.menus.iter().find_map(|menu| checked_among(&menu.items, id))
+}
+
+fn checked_among(items: &[NativeItem], id: &str) -> Option<bool> {
+    items.iter().find_map(|item| match item {
+        NativeItem::Command { id: item_id, checked, .. } if item_id == id => *checked,
+        NativeItem::Submenu { items, .. } => checked_among(items, id),
+        _ => None,
+    })
+}
+
+/// After a choice: the menu library has flipped a check item itself, and only the core says what the check is, so the
+/// chosen item is set back to the last bar's. Runs on the main thread, in the order the bars are applied: the last
+/// bar always wins. A choice the core acts on arrives as a bar of its own.
+pub(crate) fn restore_check(app: &AppHandle, id: String) {
+    let last = Arc::clone(&app.state::<MenuState>().last);
+    let _ = app.run_on_main_thread(move || {
+        let applied = last.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let Some((bar, menu)) = applied else {
+            return;
+        };
+        let Some(checked) = checked_in(&bar, &id) else {
+            return;
+        };
+        let Ok(items) = menu.items() else {
+            return;
+        };
+        for item in find_all(&items, &id).unwrap_or_default() {
+            if let Some(check) = item.as_check_menuitem() {
+                let _ = check.set_checked(checked);
+            }
+        }
+    });
 }
 
 /// On the main thread: the bar updated in place when only its states changed, else built and set anew.

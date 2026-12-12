@@ -1,11 +1,13 @@
 //! The core's own settings: the theme, the language, the divider's position and the confirmations a user may skip.
 
 use super::{
-    CoreSection, DEFAULT_THEME, DIVIDER_SETTING, LOCALE_SETTING, SPACE_ADVANCES_SETTING, SPACE_SIZES_FOLDER_SETTING,
-    SYSTEM_LOCALE, SettingDescriptor, SettingKey, SettingKind, SettingValue, THEME_SETTING,
+    CoreSection, DEFAULT_THEME, DIVIDER_SETTING, FOLDERS_FIRST_SETTING, LEFT_SORT_SETTING, LOCALE_SETTING,
+    RIGHT_SORT_SETTING, SPACE_ADVANCES_SETTING, SPACE_SIZES_FOLDER_SETTING, SYSTEM_LOCALE, SettingDescriptor,
+    SettingKey, SettingKind, SettingValue, THEME_SETTING,
 };
 use crate::confirmations::Confirmation;
 use crate::locale::shipped_locales;
+use crate::panel::{Sort, SortDirection, SortKey};
 
 /// The shipped themes, in the order the settings screen lists them.
 pub const THEMES: &[&str] = &["modern"];
@@ -15,8 +17,10 @@ const DEFAULT_DIVIDER: u32 = 500;
 
 /// `core.ui.theme` (a choice of `THEMES`, default `modern`), `core.ui.locale` (`system` and every shipped locale,
 /// default `system`), `core.ui.divider` (a number from 200 to 800, default 500, not shown on the settings screen),
-/// the two toggles `core.panels.space-advances` and `core.panels.space-sizes-folder` (on by default, in `Panels`) and
-/// the four toggles `core.confirm.trash|copy|move|drop` (on by default, in `Confirmations`).
+/// the three toggles `core.panels.space-advances`, `core.panels.space-sizes-folder` and `core.panels.folders-first` (on
+/// by default, in `Panels`), each panel's sort `core.panels.left-sort|right-sort` (a choice of the stored sorts, by name
+/// ascending by default, not shown) and the four toggles `core.confirm.trash|copy|move|drop` (on by default, in
+/// `Confirmations`).
 pub fn core_settings() -> Vec<SettingDescriptor> {
     let choice = |key: &str, options: Vec<String>, default: &str| {
         let key = SettingKey::new(key).ok()?;
@@ -33,11 +37,15 @@ pub fn core_settings() -> Vec<SettingDescriptor> {
             .ok()
             .map(|descriptor| descriptor.in_section(CoreSection::Panels).hidden())
     });
-    let space = |key: &str| {
+    let panels_toggle = |key: &str| {
         let key = SettingKey::new(key).ok()?;
         SettingDescriptor::new(key, SettingKind::Toggle, SettingValue::Toggle(true))
             .ok()
             .map(|descriptor| descriptor.in_section(CoreSection::Panels))
+    };
+    let sort = |key: &str| {
+        choice(key, stored_sorts(), &Sort::default().stored())
+            .map(|descriptor| descriptor.in_section(CoreSection::Panels).hidden())
     };
     let confirmation = |confirmation: Confirmation| {
         let key = SettingKey::new(confirmation.setting()?).ok()?;
@@ -50,13 +58,25 @@ pub fn core_settings() -> Vec<SettingDescriptor> {
         choice(THEME_SETTING, themes, DEFAULT_THEME),
         choice(LOCALE_SETTING, locales.collect(), SYSTEM_LOCALE),
         divider,
-        space(SPACE_ADVANCES_SETTING),
-        space(SPACE_SIZES_FOLDER_SETTING),
+        panels_toggle(SPACE_ADVANCES_SETTING),
+        panels_toggle(SPACE_SIZES_FOLDER_SETTING),
+        panels_toggle(FOLDERS_FIRST_SETTING),
+        sort(LEFT_SORT_SETTING),
+        sort(RIGHT_SORT_SETTING),
     ]
     .into_iter()
     .chain(confirmations.map(confirmation))
     .flatten()
     .collect()
+}
+
+/// The stored form of every sort, each column ascending, then descending.
+fn stored_sorts() -> Vec<String> {
+    SortKey::ALL
+        .into_iter()
+        .flat_map(|key| [SortDirection::Ascending, SortDirection::Descending].map(|direction| Sort { key, direction }))
+        .map(Sort::stored)
+        .collect()
 }
 
 #[cfg(test)]
@@ -68,6 +88,14 @@ mod tests {
         fn the_divider_is_not_shown() {
             let divider = core_settings().into_iter().find(|d| d.key().as_str() == DIVIDER_SETTING);
             assert_eq!(divider.map(|d| d.shown()), Some(false));
+        }
+
+        #[test]
+        fn the_remembered_sorts_are_not_shown() {
+            for key in [LEFT_SORT_SETTING, RIGHT_SORT_SETTING] {
+                let sort = core_settings().into_iter().find(|d| d.key().as_str() == key).unwrap();
+                assert!(!sort.shown(), "{key}");
+            }
         }
     }
 
@@ -92,6 +120,9 @@ mod tests {
                     DIVIDER_SETTING,
                     SPACE_ADVANCES_SETTING,
                     SPACE_SIZES_FOLDER_SETTING,
+                    FOLDERS_FIRST_SETTING,
+                    LEFT_SORT_SETTING,
+                    RIGHT_SORT_SETTING,
                     "core.confirm.trash",
                     "core.confirm.copy",
                     "core.confirm.move",
@@ -123,6 +154,38 @@ mod tests {
                 assert_eq!(setting.default(), &SettingValue::Toggle(true), "{key}");
                 assert_eq!(setting.section(), Some(CoreSection::Panels), "{key}");
                 assert!(setting.shown(), "{key}");
+            }
+        }
+
+        #[test]
+        fn folders_first_is_a_shown_toggle_in_panels_on_by_default() {
+            let setting = core_settings().into_iter().find(|d| d.key().as_str() == FOLDERS_FIRST_SETTING).unwrap();
+            assert_eq!(setting.kind(), &SettingKind::Toggle);
+            assert_eq!(setting.default(), &SettingValue::Toggle(true));
+            assert_eq!(setting.section(), Some(CoreSection::Panels));
+            assert!(setting.shown());
+        }
+
+        #[test]
+        fn every_stored_sort_is_an_option() {
+            for key in [LEFT_SORT_SETTING, RIGHT_SORT_SETTING] {
+                assert_eq!(
+                    options(key),
+                    [
+                        "name-ascending",
+                        "name-descending",
+                        "extension-ascending",
+                        "extension-descending",
+                        "size-ascending",
+                        "size-descending",
+                        "modified-ascending",
+                        "modified-descending",
+                    ],
+                    "{key}"
+                );
+                let setting = core_settings().into_iter().find(|d| d.key().as_str() == key).unwrap();
+                assert_eq!(setting.default(), &SettingValue::Text("name-ascending".to_owned()), "{key}");
+                assert_eq!(setting.section(), Some(CoreSection::Panels), "{key}");
             }
         }
 

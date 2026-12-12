@@ -11,7 +11,7 @@ pub use schema::{ResolvedSettings, SchemaError, SettingsSchema};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::ids::{ModuleId, is_kebab_case};
+use crate::ids::{ModuleId, PanelId, is_kebab_case};
 use crate::keymaps::KeyChange;
 use crate::text::TextKey;
 use crate::texts;
@@ -28,10 +28,24 @@ pub const DIVIDER_SETTING: &str = "core.ui.divider";
 pub const SPACE_ADVANCES_SETTING: &str = "core.panels.space-advances";
 /// Space on a folder of unknown size also sizes it (a toggle, on by default).
 pub const SPACE_SIZES_FOLDER_SETTING: &str = "core.panels.space-sizes-folder";
+/// Folders are listed before files in both panels (a toggle, on by default).
+pub const FOLDERS_FIRST_SETTING: &str = "core.panels.folders-first";
+/// The left panel's sort, as `Sort::stored` gives it; not listed on the settings screen.
+pub const LEFT_SORT_SETTING: &str = "core.panels.left-sort";
+/// The right panel's sort, as `Sort::stored` gives it; not listed on the settings screen.
+pub const RIGHT_SORT_SETTING: &str = "core.panels.right-sort";
 /// The theme used until the user picks another.
 pub const DEFAULT_THEME: &str = "modern";
 /// The locale value meaning "follow the system".
 pub const SYSTEM_LOCALE: &str = "system";
+
+/// The hidden setting that remembers `panel`'s sort.
+pub fn sort_setting(panel: PanelId) -> &'static str {
+    match panel {
+        PanelId::Left => LEFT_SORT_SETTING,
+        PanelId::Right => RIGHT_SORT_SETTING,
+    }
+}
 
 /// A setting key: `<module>.<name>[.<more>]`, kebab-case segments (`core.ui.theme`, `demo.show-hidden`).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]

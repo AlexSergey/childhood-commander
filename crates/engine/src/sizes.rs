@@ -5,11 +5,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use commander_core::{
-    ByteSize, CancelToken, CommandError, EntryId, EntryKind, PANEL_COUNTING, PanelId, SizeScope, SizeView, Tally, Text,
-    TextArg, ZoneKey, core_text,
+    ByteSize, CancelToken, CommandError, EntryId, EntryKind, PANEL_COUNTING, PanelId, SizeScope, SizeView, SortKey,
+    Tally, Text, TextArg, ZoneKey, core_text,
 };
 
 use crate::engine::Inner;
+use crate::sorting::{SortJob, prepare_sort, run_sorts, spawn_sorts};
 use crate::state::State;
 use crate::walk::walk;
 
@@ -115,20 +116,37 @@ fn size_each(inner: &Arc<Inner>, sizing: &Sizing, done: &mut usize) {
 }
 
 /// The worker's end: unless its token was cancelled, the folders from `done` on go back to `Unknown` (none when every
-/// folder was stored) and the panel is queued; the token is cancelled and dropped from `state.sizings`; then the
-/// events are sent.
+/// folder was stored) and the panel is queued or, by size, sorted; the token is cancelled and dropped from
+/// `state.sizings`; then the events are sent.
 fn end(inner: &Arc<Inner>, sizing: &Sizing, done: usize) {
     let mut state = inner.state.lock_lenient();
+    let mut sort = None;
     if !sizing.cancel.is_cancelled() {
         let shown = state.panels.get_mut(sizing.panel);
         for (entry, _) in sizing.folders.iter().skip(done) {
             shown.set_size(*entry, SizeView::Unknown);
         }
-        state.queue_panel(sizing.panel);
+        sort = queue_or_sort(&mut state, sizing.panel);
     }
     finish_token(&mut state, sizing.panel, &sizing.cancel);
     drop(state);
     inner.send_events();
+    run_sorts(inner, sort.as_slice());
+}
+
+/// Under the lock, once the sizes of the rows are final: the sort of a panel asked by size, which publishes it in one
+/// event with its rows in place; any other panel is queued as it is.
+fn queue_or_sort(state: &mut State, panel: PanelId) -> Option<SortJob> {
+    let sort = sort_by_size(state, panel);
+    if sort.is_none() {
+        state.queue_panel(panel);
+    }
+    sort
+}
+
+/// Under the lock: the sort that takes the sizes of `panel`'s folders in; `None` when it is not asked by size.
+fn sort_by_size(state: &mut State, panel: PanelId) -> Option<SortJob> {
+    (state.panels.get(panel).asked().sort.key == SortKey::Size).then(|| prepare_sort(state, panel))
 }
 
 /// Under the lock: a worker's own token is done; it is cancelled and `state.sizings[panel]` keeps only the tokens not
@@ -144,14 +162,19 @@ fn finish_token(state: &mut State, panel: PanelId, own: &CancelToken) {
 }
 
 /// Under the lock: cancels every sizing and counting of `panel` (the tokens are taken out of `state.sizings`) and sets
-/// its `Counting` rows `Unknown`; returns whether a token was cancelled or a row changed.
+/// its `Counting` rows `Unknown`; when a token was cancelled or a row changed, a listed panel says its summary again
+/// and `true` is returned.
 pub(crate) fn cancel_sizings(state: &mut State, panel: PanelId) -> bool {
     let tokens = state.sizings.remove(&panel).unwrap_or_default();
     for token in &tokens {
         token.cancel();
     }
-    let forgot = state.panels.get_mut(panel).forget_counting();
-    !tokens.is_empty() || forgot
+    let shown = state.panels.get_mut(panel);
+    let cancelled = shown.forget_counting() || !tokens.is_empty();
+    if cancelled && shown.is_ready() {
+        shown.refresh_status();
+    }
+    cancelled
 }
 
 /// `Engine::size_folders`.
@@ -171,18 +194,19 @@ pub(crate) fn size_folders(inner: &Arc<Inner>, panel: PanelId, which: SizeScope)
     Ok(())
 }
 
-/// `Engine::cancel_sizing`.
+/// `Engine::cancel_sizing`: the folders already sized then take their places in a panel sorted by size.
 pub(crate) fn cancel_sizing(inner: &Arc<Inner>, panel: PanelId) -> Result<(), CommandError> {
     let mut state = inner.state.lock()?;
+    let mut sort = None;
     if cancel_sizings(&mut state, panel) {
-        let shown = state.panels.get_mut(panel);
-        if shown.is_ready() {
-            shown.refresh_status();
-        }
         state.queue_panel(panel);
+        if !state.shut_down {
+            sort = sort_by_size(&mut state, panel);
+        }
     }
     drop(state);
     inner.send_events();
+    spawn_sorts(inner, sort.into_iter().collect());
     Ok(())
 }
 
@@ -291,9 +315,11 @@ fn count_each(inner: &Arc<Inner>, job: &Counting) -> Option<Tally> {
 }
 
 /// The count's end: unless its token was cancelled, the tally is said (or, without one, the summary comes back) and
-/// the panel queued; the token is cancelled and dropped from `state.sizings`; then the events are sent.
+/// the panel queued or, by size, sorted; the token is cancelled and dropped from `state.sizings`; then the events are
+/// sent.
 fn finish_counting(inner: &Arc<Inner>, job: &Counting, tally: Option<Tally>) {
     let mut state = inner.state.lock_lenient();
+    let mut sort = None;
     if !job.cancel.is_cancelled() {
         let shown = state.panels.get_mut(job.panel);
         match tally {
@@ -301,11 +327,12 @@ fn finish_counting(inner: &Arc<Inner>, job: &Counting, tally: Option<Tally>) {
             None if shown.is_ready() => shown.refresh_status(),
             None => {}
         }
-        state.queue_panel(job.panel);
+        sort = queue_or_sort(&mut state, job.panel);
     }
     finish_token(&mut state, job.panel, &job.cancel);
     drop(state);
     inner.send_events();
+    run_sorts(inner, sort.as_slice());
 }
 
 #[cfg(test)]

@@ -23,9 +23,12 @@ import {
   select,
   selectByMask,
   sizeFolders,
+  sortBy,
+  toggleFoldersFirst,
   updateSetting,
 } from '../ipc';
 import { send } from '../state/connect';
+import { pressedKey } from './chord-of';
 import { cursorAnchor, panelAnchor } from './panel-anchor';
 import { useCoreStore } from './use-send';
 
@@ -45,7 +48,7 @@ const sameKey = (pressed: string, chord: string): boolean => {
 
 /** Whether the key press is exactly the chord: its key (`Space` is the space bar) and its modifiers, no more. */
 export const matches = (event: KeyboardEvent, chord: KeyChord): boolean =>
-  sameKey(event.key, chord.key) &&
+  sameKey(pressedKey(event), chord.key) &&
   (Object.keys(HELD) as Modifier[]).every((modifier) => HELD[modifier](event) === chord.modifiers.includes(modifier));
 
 /** Whether the key goes into a field that types: an input, a text area, a select or an editable text. */
@@ -93,6 +96,9 @@ type KeymapOptions = {
  */
 export const runnable = (state: CoreState, paused: boolean): null | Snapshot =>
   paused || state.views.length > 0 ? null : state.snapshot;
+
+// Held, each of these would turn the order over and save the settings file on every repeat.
+const ONCE_PER_PRESS: ReadonlySet<KeyCommand['kind']> = new Set(['sort-by', 'toggle-folders-first']);
 
 const other = (panel: PanelId): PanelId => (panel === 'left' ? 'right' : 'left');
 
@@ -188,6 +194,9 @@ const commandFor = (
     case 'size-folders': {
       return (): Promise<void> => sizeFolders(active, command.which);
     }
+    case 'sort-by': {
+      return (): Promise<void> => sortBy(active, command.key);
+    }
     case 'switch-panel': {
       return (): Promise<void> => activatePanel(other(active));
     }
@@ -195,6 +204,9 @@ const commandFor = (
       const { setting, shown } = snapshot.buttons;
 
       return setting === '' ? null : (): Promise<void> => updateSetting({ key: setting, value: !shown });
+    }
+    case 'toggle-folders-first': {
+      return (): Promise<void> => toggleFoldersFirst();
     }
     case 'toggle-select': {
       return onCursor(cursor, (entry) => select(active, { entry, kind: 'toggle-by-key' }));
@@ -269,6 +281,11 @@ export const useKeymap = ({ menu, onOpenPalette, onOpenSettings, onShowKeys, pau
       }
 
       event.preventDefault();
+
+      if (event.repeat && ONCE_PER_PRESS.has(binding.command.kind)) {
+        return;
+      }
+
       runCommand(binding.command);
     };
 

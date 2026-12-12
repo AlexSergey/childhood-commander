@@ -28,6 +28,7 @@ const listTexts = [
   '--list-text',
   '--list-text-secondary',
   '--list-text-hidden',
+  '--list-header-active-text',
   '--list-header-text',
   '--list-selected-text',
 ];

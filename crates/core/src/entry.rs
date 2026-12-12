@@ -1,11 +1,11 @@
 //! An entry of a folder as a panel lists it, and the panel's default order.
 
-use std::cmp::Ordering;
 use std::ffi::{OsStr, OsString};
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::order::name_key;
 use crate::size::Timestamp;
 
 /// What an entry of a folder is.
@@ -95,17 +95,10 @@ pub(crate) fn split_extension(name: &str, kind: EntryKind) -> (&str, Option<&str
 }
 
 /// Sorts entries the way a panel lists them by default: folders first, then everything else; within each group by
-/// name, case ignored, with the exact name breaking a tie so the order never depends on the input's.
+/// name (`name_key`: case ignored, numbers by value, accents as their base letter, the exact bytes last), computed once
+/// per entry, so the order never depends on the input's.
 pub fn sort_for_panel(entries: &mut [Entry]) {
-    entries.sort_by(panel_order);
-}
-
-fn panel_order(left: &Entry, right: &Entry) -> Ordering {
-    let is_folder = |entry: &Entry| entry.kind == EntryKind::Folder;
-    is_folder(right)
-        .cmp(&is_folder(left))
-        .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
-        .then_with(|| left.name.cmp(&right.name))
+    entries.sort_by_cached_key(|entry| (entry.kind != EntryKind::Folder, name_key(&entry.name, entry.os_name())));
 }
 
 #[cfg(test)]

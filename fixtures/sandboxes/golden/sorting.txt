@@ -1,0 +1,203 @@
+feature sorting
+case 1 negative: the parent row stays first whatever the order
+  step 1 open left s1
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. s14] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/s1 total=5 rows=0..5 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=4, selected=0)
+  step 2 command left sort-by-name
+    SettingChanged { key: "core.panels.left-sort", value: Text("name-descending") }
+    panel-changed panel=Left folder=/home/s1 total=5 rows=0..5 [.. .. a.txt] cursor=..@0 selected=0 sort=name-descending listing=Ready status=core.panel.summary(count=4, selected=0)
+    order left .., music, docs, b.txt, a.txt
+  step 3 command left sort-by-size
+    SettingChanged { key: "core.panels.left-sort", value: Text("size-descending") }
+    panel-changed panel=Left folder=/home/s1 total=5 rows=0..5 [.. .. a.txt] cursor=..@0 selected=0 sort=size-descending listing=Ready status=core.panel.summary(count=4, selected=0)
+    order left .., docs, music, b.txt, a.txt
+  step 4 command left sort-by-size
+    SettingChanged { key: "core.panels.left-sort", value: Text("size-ascending") }
+    panel-changed panel=Left folder=/home/s1 total=5 rows=0..5 [.. .. b.txt] cursor=..@0 selected=0 sort=size-ascending listing=Ready status=core.panel.summary(count=4, selected=0)
+    order left .., docs, music, a.txt, b.txt
+  tree unchanged
+case 2 negative: folders stay before files when the order is turned round
+  step 1 open left s2
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. s14] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/s2 total=5 rows=0..5 [.. .. omega.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=4, selected=0)
+  step 2 command left sort-by-name
+    SettingChanged { key: "core.panels.left-sort", value: Text("name-descending") }
+    panel-changed panel=Left folder=/home/s2 total=5 rows=0..5 [.. .. beta.txt] cursor=..@0 selected=0 sort=name-descending listing=Ready status=core.panel.summary(count=4, selected=0)
+    order left .., zeta, alpha, omega.txt, beta.txt
+  tree unchanged
+case 3 negative: a folder not sized stays after the sized ones both ways
+  step 1 open left s3
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. s14] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/s3 total=6 rows=0..6 [.. .. f.bin] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=5, selected=0)
+  step 2 cursor left big
+    panel-changed panel=Left folder=/home/s3 total=6 rows=0..6 [.. .. f.bin] cursor=big@2 selected=0 listing=Ready status=core.panel.summary(count=5, selected=0)
+  step 3 command left size-selected-folders
+    panel-changed panel=Left folder=/home/s3 total=6 rows=0..6 [.. .. f.bin] cursor=big@2 selected=0 listing=Ready status=core.panel.summary(count=5, selected=0)
+    panel-changed panel=Left folder=/home/s3 total=6 rows=0..6 [.. .. f.bin] cursor=big@2 selected=0 listing=Ready status=core.panel.summary(count=5, selected=0)
+  step 4 cursor left small
+    panel-changed panel=Left folder=/home/s3 total=6 rows=0..6 [.. .. f.bin] cursor=small@3 selected=0 listing=Ready status=core.panel.summary(count=5, selected=0)
+  step 5 command left size-selected-folders
+    panel-changed panel=Left folder=/home/s3 total=6 rows=0..6 [.. .. f.bin] cursor=small@3 selected=0 listing=Ready status=core.panel.summary(count=5, selected=0)
+    panel-changed panel=Left folder=/home/s3 total=6 rows=0..6 [.. .. f.bin] cursor=small@3 selected=0 listing=Ready status=core.panel.summary(count=5, selected=0)
+  step 6 command left sort-by-size
+    SettingChanged { key: "core.panels.left-sort", value: Text("size-descending") }
+    panel-changed panel=Left folder=/home/s3 total=6 rows=0..6 [.. .. f.bin] cursor=small@2 selected=0 sort=size-descending listing=Ready status=core.panel.summary(count=5, selected=0)
+    order left .., big, small, aaa, zzz, f.bin
+  step 7 command left sort-by-size
+    SettingChanged { key: "core.panels.left-sort", value: Text("size-ascending") }
+    panel-changed panel=Left folder=/home/s3 total=6 rows=0..6 [.. .. f.bin] cursor=small@1 selected=0 sort=size-ascending listing=Ready status=core.panel.summary(count=5, selected=0)
+    order left .., small, big, aaa, zzz, f.bin
+  tree unchanged
+case 4 negative: a file without an extension stays last both ways
+  step 1 open left s4
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. s14] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/s4 total=6 rows=0..6 [.. .. d.zip] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=5, selected=0)
+  step 2 command left sort-by-extension
+    SettingChanged { key: "core.panels.left-sort", value: Text("extension-ascending") }
+    panel-changed panel=Left folder=/home/s4 total=6 rows=0..6 [.. .. Aaa] cursor=..@0 selected=0 sort=extension-ascending listing=Ready status=core.panel.summary(count=5, selected=0)
+    order left .., docs, b.md, c.txt, d.zip, Aaa
+  step 3 command left sort-by-extension
+    SettingChanged { key: "core.panels.left-sort", value: Text("extension-descending") }
+    panel-changed panel=Left folder=/home/s4 total=6 rows=0..6 [.. .. Aaa] cursor=..@0 selected=0 sort=extension-descending listing=Ready status=core.panel.summary(count=5, selected=0)
+    order left .., docs, d.zip, c.txt, b.md, Aaa
+  tree unchanged
+case 5 negative: the cursor and the selection stay on their entries
+  step 1 open left s5
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. s14] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/s5 total=5 rows=0..5 [.. .. d.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=4, selected=0)
+  step 2 select left b.txt, d.txt
+    panel-changed panel=Left folder=/home/s5 total=5 rows=0..5 [.. .. d.txt] cursor=..@0 selected=1 listing=Ready status=core.panel.summary.sized(count=4, selected=1, size=2B)
+    panel-changed panel=Left folder=/home/s5 total=5 rows=0..5 [.. .. d.txt] cursor=..@0 selected=2 listing=Ready status=core.panel.summary.sized(count=4, selected=2, size=6B)
+  step 3 cursor left c.txt
+    panel-changed panel=Left folder=/home/s5 total=5 rows=0..5 [.. .. d.txt] cursor=c.txt@3 selected=2 listing=Ready status=core.panel.summary.sized(count=4, selected=2, size=6B)
+  step 4 command left sort-by-size
+    SettingChanged { key: "core.panels.left-sort", value: Text("size-descending") }
+    panel-changed panel=Left folder=/home/s5 total=5 rows=0..5 [.. .. a.txt] cursor=c.txt@2 selected=2 sort=size-descending listing=Ready status=core.panel.summary.sized(count=4, selected=2, size=6B)
+    order left .., d.txt, c.txt, b.txt, a.txt
+  tree unchanged
+case 6 negative: sorting one panel leaves the other
+  step 1 open left s6
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. s14] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/s6 total=4 rows=0..4 [.. .. c.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 2 open right s6
+    panel-changed panel=Right folder=/home total=16 rows=0..16 [.. .. s14] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/s6 total=4 rows=0..4 [.. .. c.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 3 command left sort-by-modified
+    SettingChanged { key: "core.panels.left-sort", value: Text("modified-descending") }
+    panel-changed panel=Left folder=/home/s6 total=4 rows=0..4 [.. .. a.txt] cursor=..@0 selected=0 sort=modified-descending listing=Ready status=core.panel.summary(count=3, selected=0)
+    order left .., b.txt, c.txt, a.txt
+  step 4 cursor right b.txt
+    panel-changed panel=Right folder=/home/s6 total=4 rows=0..4 [.. .. c.txt] cursor=b.txt@2 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  tree unchanged
+case 7 positive: numbers sort by value, case and accents ignored
+  step 1 open left s7
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. s14] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/s7 total=7 rows=0..7 [.. .. zoo] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=6, selected=0)
+  step 2 command left sort-by-name
+    SettingChanged { key: "core.panels.left-sort", value: Text("name-descending") }
+    panel-changed panel=Left folder=/home/s7 total=7 rows=0..7 [.. .. éclair] cursor=..@0 selected=0 sort=name-descending listing=Ready status=core.panel.summary(count=6, selected=0)
+    order left .., zoo, File 10, file 2, file 02, Eden, éclair
+  step 3 command left sort-by-name
+    SettingChanged { key: "core.panels.left-sort", value: Text("name-ascending") }
+    panel-changed panel=Left folder=/home/s7 total=7 rows=0..7 [.. .. zoo] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=6, selected=0)
+    order left .., éclair, Eden, file 02, file 2, File 10, zoo
+  tree unchanged
+case 8 positive: by extension, then by name
+  step 1 open left s8
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. s14] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/s8 total=7 rows=0..7 [.. .. Makefile] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=6, selected=0)
+  step 2 command left sort-by-extension
+    SettingChanged { key: "core.panels.left-sort", value: Text("extension-ascending") }
+    panel-changed panel=Left folder=/home/s8 total=7 rows=0..7 [.. .. Makefile] cursor=..@0 selected=0 sort=extension-ascending listing=Ready status=core.panel.summary(count=6, selected=0)
+    order left .., docs, c.md, a.txt, b.txt, d.zip, Makefile
+  tree unchanged
+case 9 positive: by size, the largest first, then the smallest
+  step 1 open left s9
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. s14] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/s9 total=6 rows=0..6 [.. .. twin.bin] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=5, selected=0)
+  step 2 command left sort-by-size
+    SettingChanged { key: "core.panels.left-sort", value: Text("size-descending") }
+    panel-changed panel=Left folder=/home/s9 total=6 rows=0..6 [.. .. small.bin] cursor=..@0 selected=0 sort=size-descending listing=Ready status=core.panel.summary(count=5, selected=0)
+    order left .., docs, big.bin, mid.bin, twin.bin, small.bin
+  step 3 command left sort-by-size
+    SettingChanged { key: "core.panels.left-sort", value: Text("size-ascending") }
+    panel-changed panel=Left folder=/home/s9 total=6 rows=0..6 [.. .. big.bin] cursor=..@0 selected=0 sort=size-ascending listing=Ready status=core.panel.summary(count=5, selected=0)
+    order left .., docs, small.bin, mid.bin, twin.bin, big.bin
+  tree unchanged
+case 10 positive: by date, the newest first, then the oldest
+  step 1 open left s10
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. s14] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/s10 total=7 rows=0..7 [.. .. twin.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=6, selected=0)
+  step 2 command left sort-by-modified
+    SettingChanged { key: "core.panels.left-sort", value: Text("modified-descending") }
+    panel-changed panel=Left folder=/home/s10 total=7 rows=0..7 [.. .. old.txt] cursor=..@0 selected=0 sort=modified-descending listing=Ready status=core.panel.summary(count=6, selected=0)
+    order left .., zeta, docs, new.txt, mid.txt, twin.txt, old.txt
+  step 3 command left sort-by-modified
+    SettingChanged { key: "core.panels.left-sort", value: Text("modified-ascending") }
+    panel-changed panel=Left folder=/home/s10 total=7 rows=0..7 [.. .. new.txt] cursor=..@0 selected=0 sort=modified-ascending listing=Ready status=core.panel.summary(count=6, selected=0)
+    order left .., docs, zeta, old.txt, mid.txt, twin.txt, new.txt
+  tree unchanged
+case 11 positive: a folder sized while sorted by size takes its place
+  step 1 open left s11
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. s14] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/s11 total=5 rows=0..5 [.. .. f.bin] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=4, selected=0)
+  step 2 command left sort-by-size
+    SettingChanged { key: "core.panels.left-sort", value: Text("size-descending") }
+    panel-changed panel=Left folder=/home/s11 total=5 rows=0..5 [.. .. f.bin] cursor=..@0 selected=0 sort=size-descending listing=Ready status=core.panel.summary(count=4, selected=0)
+    order left .., a-small, b-big, c-empty, f.bin
+  step 3 command left size-all-folders
+    panel-changed panel=Left folder=/home/s11 total=5 rows=0..5 [.. .. f.bin] cursor=..@0 selected=0 sort=size-descending listing=Ready status=core.panel.summary(count=4, selected=0)
+    panel-changed panel=Left folder=/home/s11 total=5 rows=0..5 [.. .. f.bin] cursor=..@0 selected=0 sort=size-descending listing=Ready status=core.panel.summary(count=4, selected=0)
+    order left .., b-big, a-small, c-empty, f.bin
+  tree unchanged
+case 12 positive: folders and files together, then apart
+  step 1 open left s12
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. s14] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/s12 total=4 rows=0..4 [.. .. z.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 2 open right s12
+    panel-changed panel=Right folder=/home total=16 rows=0..16 [.. .. s14] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/s12 total=4 rows=0..4 [.. .. z.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 3 setting core.panels.folders-first false
+    SettingChanged { key: "core.panels.folders-first", value: Toggle(false) }
+    panel-changed panel=Left folder=/home/s12 total=4 rows=0..4 [.. .. z.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+    panel-changed panel=Right folder=/home/s12 total=4 rows=0..4 [.. .. z.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+    order left .., a.txt, mid, z.txt
+    order right .., a.txt, mid, z.txt
+  step 4 command left toggle-folders-first
+    SettingChanged { key: "core.panels.folders-first", value: Toggle(true) }
+    panel-changed panel=Left folder=/home/s12 total=4 rows=0..4 [.. .. z.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+    panel-changed panel=Right folder=/home/s12 total=4 rows=0..4 [.. .. z.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+    order left .., mid, a.txt, z.txt
+    order right .., mid, a.txt, z.txt
+  tree unchanged
+case 13 positive: another folder opens in the panel's order
+  step 1 open left s13
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. s14] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/s13 total=2 rows=0..2 [.. .. inner] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 command left sort-by-size
+    SettingChanged { key: "core.panels.left-sort", value: Text("size-descending") }
+    panel-changed panel=Left folder=/home/s13 total=2 rows=0..2 [.. .. inner] cursor=..@0 selected=0 sort=size-descending listing=Ready status=core.panel.summary(count=1, selected=0)
+    order left .., inner
+  step 3 open left inner
+    panel-changed panel=Left folder=/home/s13 total=2 rows=0..2 [.. .. inner] cursor=..@0 selected=0 sort=size-descending listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/s13/inner total=3 rows=0..3 [.. .. a.bin] cursor=..@0 selected=0 sort=size-descending listing=Ready status=core.panel.summary(count=2, selected=0)
+  tree unchanged
+case 14 positive: the keys of both layouts sort
+  step 1 open left s14
+    panel-changed panel=Left folder=/home total=16 rows=0..16 [.. .. s14] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/s14 total=3 rows=0..3 [.. .. b.bin] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 setting hotkeys.preset mac
+    SettingChanged { key: "hotkeys.preset", value: Text("mac") }
+    keymap-changed bindings=44 actions=11
+  step 3 key left ⌃⌥⌘6
+    SettingChanged { key: "core.panels.left-sort", value: Text("size-descending") }
+    panel-changed panel=Left folder=/home/s14 total=3 rows=0..3 [.. .. a.bin] cursor=..@0 selected=0 sort=size-descending listing=Ready status=core.panel.summary(count=2, selected=0)
+    order left .., b.bin, a.bin
+  step 4 setting hotkeys.preset classic
+    SettingChanged { key: "hotkeys.preset", value: Text("classic") }
+    keymap-changed bindings=58 actions=11
+  step 5 key left ⌃⌥⌘6
+    SettingChanged { key: "core.panels.left-sort", value: Text("size-ascending") }
+    panel-changed panel=Left folder=/home/s14 total=3 rows=0..3 [.. .. b.bin] cursor=..@0 selected=0 sort=size-ascending listing=Ready status=core.panel.summary(count=2, selected=0)
+    order left .., a.bin, b.bin
+  tree unchanged

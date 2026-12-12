@@ -18,6 +18,8 @@ const COMMANDS: &[&str] = &[
     "select_by_mask",
     "size_folders",
     "cancel_sizing",
+    "sort_by",
+    "toggle_folders_first",
     "count_entries",
     "compare_panels",
     "load_selection",

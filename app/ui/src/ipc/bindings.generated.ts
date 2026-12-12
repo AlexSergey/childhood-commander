@@ -308,9 +308,9 @@ hidden: boolean,
 selected: boolean, };
 
 /**
- * What a panel is ordered by. Only the name exists until plan 007 adds the others.
+ * What a panel is ordered by.
  */
-export type SortKey = "name";
+export type SortKey = "name" | "extension" | "size" | "modified";
 
 /**
  * Which way a panel is ordered.
@@ -491,7 +491,11 @@ how: SelectHow, } | { "kind": "size-folders",
 /**
  * Which folders.
  */
-which: SizeScope, } | { "kind": "cancel-sizing" } | { "kind": "count-entries" } | { "kind": "show-breakdown" } | { "kind": "compare-panels" } | { "kind": "save-selection" } | { "kind": "load-selection" } | { "kind": "run-user-command", 
+which: SizeScope, } | { "kind": "cancel-sizing" } | { "kind": "sort-by", 
+/**
+ * The column.
+ */
+key: SortKey, } | { "kind": "toggle-folders-first" } | { "kind": "count-entries" } | { "kind": "show-breakdown" } | { "kind": "compare-panels" } | { "kind": "save-selection" } | { "kind": "load-selection" } | { "kind": "run-user-command", 
 /**
  * The command to run.
  */

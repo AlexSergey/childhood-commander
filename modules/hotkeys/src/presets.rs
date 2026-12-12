@@ -2,7 +2,7 @@
 
 use commander_core::{
     ActionId, CursorMove, DescriptorError, KeyBinding, KeyChord, KeyCommand, KeyContext, Keymap, MaskMode, Modifier,
-    Preset, SelectHow, SizeScope,
+    Preset, SelectHow, SizeScope, SortKey,
 };
 
 pub(crate) const CLASSIC: &str = "classic";
@@ -16,6 +16,7 @@ const COMMAND: &[Modifier] = &[Modifier::Command];
 const CONTROL: &[Modifier] = &[Modifier::Control];
 const SHIFT_COMMAND: &[Modifier] = &[Modifier::Shift, Modifier::Command];
 const CONTROL_COMMAND: &[Modifier] = &[Modifier::Control, Modifier::Command];
+const CONTROL_OPTION_COMMAND: &[Modifier] = &[Modifier::Control, Modifier::Option, Modifier::Command];
 const OPTION_COMMAND: &[Modifier] = &[Modifier::Option, Modifier::Command];
 const OPTION_SHIFT: &[Modifier] = &[Modifier::Option, Modifier::Shift];
 
@@ -86,6 +87,26 @@ fn table() -> Result<Vec<Row>, DescriptorError> {
         row(select(SelectHow::Restore), &[("r", CONTROL_COMMAND)], &[("r", CONTROL_COMMAND)]),
         row(KeyCommand::SizeFolders { which: SizeScope::All }, &[("Enter", OPTION_SHIFT)], &[("Enter", OPTION_SHIFT)]),
         row(KeyCommand::CancelSizing, &[("Escape", &[])], &[("Escape", &[])]),
+        row(
+            KeyCommand::SortBy { key: SortKey::Name },
+            &[("1", CONTROL_OPTION_COMMAND)],
+            &[("1", CONTROL_OPTION_COMMAND)],
+        ),
+        row(
+            KeyCommand::SortBy { key: SortKey::Extension },
+            &[("2", CONTROL_OPTION_COMMAND)],
+            &[("2", CONTROL_OPTION_COMMAND)],
+        ),
+        row(
+            KeyCommand::SortBy { key: SortKey::Size },
+            &[("6", CONTROL_OPTION_COMMAND)],
+            &[("6", CONTROL_OPTION_COMMAND)],
+        ),
+        row(
+            KeyCommand::SortBy { key: SortKey::Modified },
+            &[("5", CONTROL_OPTION_COMMAND)],
+            &[("5", CONTROL_OPTION_COMMAND)],
+        ),
         row(KeyCommand::OpenSettings, &[(",", COMMAND)], &[(",", COMMAND)]),
         row(KeyCommand::UserMenu, &[("F2", &[]), ("u", SHIFT_COMMAND)], &[("u", SHIFT_COMMAND)]),
         row(operation("make-file")?, &[("F4", SHIFT), ("n", CONTROL_COMMAND)], &[("n", CONTROL_COMMAND)]),
@@ -150,6 +171,10 @@ mod tests {
         (label.to_owned(), command.clone())
     }
 
+    fn sort(key: SortKey) -> KeyCommand {
+        KeyCommand::SortBy { key }
+    }
+
     fn run(name: &str) -> KeyCommand {
         operation(name).unwrap()
     }
@@ -187,12 +212,13 @@ mod tests {
         }
 
         #[test]
-        fn no_preset_binds_an_option_letter_chord() {
+        fn no_preset_binds_option_with_a_character_that_is_not_a_digit() {
             for preset in presets() {
                 for binding in bindings(&preset) {
-                    let letter = binding.chord.key().chars().count() == 1;
+                    let mut key = binding.chord.key().chars();
+                    let typed = matches!((key.next(), key.next()), (Some(only), None) if !only.is_ascii_digit());
                     let option = binding.chord.modifiers().contains(&Modifier::Option);
-                    assert!(!(letter && option), "{} binds {}", preset.id, binding.chord.label());
+                    assert!(!(typed && option), "{} binds {}", preset.id, binding.chord.label());
                 }
             }
         }
@@ -235,6 +261,10 @@ mod tests {
                 pair("⌃⌘R", &select(SelectHow::Restore)),
                 pair("⌥⇧Enter", &KeyCommand::SizeFolders { which: SizeScope::All }),
                 pair("Escape", &KeyCommand::CancelSizing),
+                pair("⌃⌥⌘1", &sort(SortKey::Name)),
+                pair("⌃⌥⌘2", &sort(SortKey::Extension)),
+                pair("⌃⌥⌘6", &sort(SortKey::Size)),
+                pair("⌃⌥⌘5", &sort(SortKey::Modified)),
                 pair("⌘,", &KeyCommand::OpenSettings),
                 pair("F2", &KeyCommand::UserMenu),
                 pair("⇧⌘U", &KeyCommand::UserMenu),
@@ -296,6 +326,10 @@ mod tests {
                 pair("⌃⌘R", &select(SelectHow::Restore)),
                 pair("⌥⇧Enter", &KeyCommand::SizeFolders { which: SizeScope::All }),
                 pair("Escape", &KeyCommand::CancelSizing),
+                pair("⌃⌥⌘1", &sort(SortKey::Name)),
+                pair("⌃⌥⌘2", &sort(SortKey::Extension)),
+                pair("⌃⌥⌘6", &sort(SortKey::Size)),
+                pair("⌃⌥⌘5", &sort(SortKey::Modified)),
                 pair("⌘,", &KeyCommand::OpenSettings),
                 pair("⇧⌘U", &KeyCommand::UserMenu),
                 pair("⌃⌘N", &run("make-file")),

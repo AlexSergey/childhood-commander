@@ -609,6 +609,62 @@
     },
     {
       "chord": {
+        "key": "1",
+        "modifiers": [
+          "control",
+          "option",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "sort-by",
+        "key": "name"
+      }
+    },
+    {
+      "chord": {
+        "key": "2",
+        "modifiers": [
+          "control",
+          "option",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "sort-by",
+        "key": "extension"
+      }
+    },
+    {
+      "chord": {
+        "key": "6",
+        "modifiers": [
+          "control",
+          "option",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "sort-by",
+        "key": "size"
+      }
+    },
+    {
+      "chord": {
+        "key": "5",
+        "modifiers": [
+          "control",
+          "option",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "sort-by",
+        "key": "modified"
+      }
+    },
+    {
+      "chord": {
         "key": ",",
         "modifiers": [
           "command"
@@ -925,86 +981,6 @@
         "extension": null
       },
       {
-        "name": "n10",
-        "kind": "folder",
-        "size": {
-          "kind": "unknown"
-        },
-        "modified": 1700000000,
-        "hidden": false,
-        "extension": null
-      },
-      {
-        "name": "n11",
-        "kind": "folder",
-        "size": {
-          "kind": "unknown"
-        },
-        "modified": 1700000000,
-        "hidden": false,
-        "extension": null
-      },
-      {
-        "name": "n12",
-        "kind": "folder",
-        "size": {
-          "kind": "unknown"
-        },
-        "modified": 1700000000,
-        "hidden": false,
-        "extension": null
-      },
-      {
-        "name": "n13",
-        "kind": "folder",
-        "size": {
-          "kind": "unknown"
-        },
-        "modified": 1700000000,
-        "hidden": false,
-        "extension": null
-      },
-      {
-        "name": "n14",
-        "kind": "folder",
-        "size": {
-          "kind": "unknown"
-        },
-        "modified": 1700000000,
-        "hidden": false,
-        "extension": null
-      },
-      {
-        "name": "n15",
-        "kind": "folder",
-        "size": {
-          "kind": "unknown"
-        },
-        "modified": 1700000000,
-        "hidden": false,
-        "extension": null
-      },
-      {
-        "name": "n16",
-        "kind": "folder",
-        "size": {
-          "kind": "unknown"
-        },
-        "modified": 1700000000,
-        "hidden": false,
-        "extension": null
-      },
-      {
-        "name": "n17",
-        "kind": "folder",
-        "size": {
-          "kind": "unknown"
-        },
-        "modified": 1700000000,
-        "hidden": false,
-        "extension": null
-      },
-      {
         "name": "n2",
         "kind": "folder",
         "size": {
@@ -1085,7 +1061,167 @@
         "extension": null
       },
       {
+        "name": "n10",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "n11",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "n12",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "n13",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "n14",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "n15",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "n16",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "n17",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
         "name": "p1",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "p2",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "p3",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "p4",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "p5",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "p6",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "p7",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "p8",
+        "kind": "folder",
+        "size": {
+          "kind": "unknown"
+        },
+        "modified": 1700000000,
+        "hidden": false,
+        "extension": null
+      },
+      {
+        "name": "p9",
         "kind": "folder",
         "size": {
           "kind": "unknown"
@@ -1195,87 +1331,7 @@
         "extension": null
       },
       {
-        "name": "p2",
-        "kind": "folder",
-        "size": {
-          "kind": "unknown"
-        },
-        "modified": 1700000000,
-        "hidden": false,
-        "extension": null
-      },
-      {
         "name": "p20",
-        "kind": "folder",
-        "size": {
-          "kind": "unknown"
-        },
-        "modified": 1700000000,
-        "hidden": false,
-        "extension": null
-      },
-      {
-        "name": "p3",
-        "kind": "folder",
-        "size": {
-          "kind": "unknown"
-        },
-        "modified": 1700000000,
-        "hidden": false,
-        "extension": null
-      },
-      {
-        "name": "p4",
-        "kind": "folder",
-        "size": {
-          "kind": "unknown"
-        },
-        "modified": 1700000000,
-        "hidden": false,
-        "extension": null
-      },
-      {
-        "name": "p5",
-        "kind": "folder",
-        "size": {
-          "kind": "unknown"
-        },
-        "modified": 1700000000,
-        "hidden": false,
-        "extension": null
-      },
-      {
-        "name": "p6",
-        "kind": "folder",
-        "size": {
-          "kind": "unknown"
-        },
-        "modified": 1700000000,
-        "hidden": false,
-        "extension": null
-      },
-      {
-        "name": "p7",
-        "kind": "folder",
-        "size": {
-          "kind": "unknown"
-        },
-        "modified": 1700000000,
-        "hidden": false,
-        "extension": null
-      },
-      {
-        "name": "p8",
-        "kind": "folder",
-        "size": {
-          "kind": "unknown"
-        },
-        "modified": 1700000000,
-        "hidden": false,
-        "extension": null
-      },
-      {
-        "name": "p9",
         "kind": "folder",
         "size": {
           "kind": "unknown"

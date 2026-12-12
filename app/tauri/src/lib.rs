@@ -46,6 +46,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         if let Some(forwarder) = handle.try_state::<EventForwarder>() {
             forwarder.send(Event::MenuActivated { item: event.id().0.clone() });
         }
+        menu::restore_check(handle, event.id().0.clone());
     });
     Ok(())
 }
@@ -115,6 +116,8 @@ pub fn run() -> Result<(), tauri::Error> {
             commands::select_by_mask,
             commands::size_folders,
             commands::cancel_sizing,
+            commands::sort_by,
+            commands::toggle_folders_first,
             commands::count_entries,
             commands::compare_panels,
             commands::load_selection,

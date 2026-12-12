@@ -28,6 +28,7 @@ mod registry;
 mod selection;
 mod settings;
 mod sizes;
+mod sorting;
 mod state;
 #[cfg(test)]
 mod testing;

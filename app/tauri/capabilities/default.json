@@ -20,6 +20,8 @@
     "allow-select-by-mask",
     "allow-size-folders",
     "allow-cancel-sizing",
+    "allow-sort-by",
+    "allow-toggle-folders-first",
     "allow-count-entries",
     "allow-compare-panels",
     "allow-load-selection",

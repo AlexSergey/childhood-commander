@@ -125,6 +125,7 @@
   --list-text: var(--text-primary);
   --list-text-secondary: var(--text-secondary);
   --list-text-hidden: var(--text-tertiary);
+  --list-header-active-text: var(--text-primary);
   --list-header-text: var(--text-tertiary);
   --list-row-hover: var(--surface-row-hover);
   --list-row-stripe: var(--p-white-a2);

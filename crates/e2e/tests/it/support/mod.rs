@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-use commander_core::{Event, FunctionKeys, ListingState, PanelId, Snapshot};
+use commander_core::{Event, FunctionKeys, ListingState, PanelId, PanelView, Snapshot};
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_module_demo::DemoModule;
 use commander_store::{DataFolder, FileSettingsStore};
@@ -58,6 +58,14 @@ pub(crate) fn settle(engine: &Engine, events: &Receiver<Event>) -> Snapshot {
     engine.activate_panel(PanelId::Left).expect("the left panel activates");
     wait_for(events, |event| matches!(event, Event::ActivePanelChanged { .. }));
     engine.snapshot().expect("a snapshot")
+}
+
+/// What `panel` shows in `snapshot`.
+pub(crate) fn view_of(snapshot: &Snapshot, panel: PanelId) -> &PanelView {
+    match panel {
+        PanelId::Left => &snapshot.left,
+        PanelId::Right => &snapshot.right,
+    }
 }
 
 /// The first event `wanted` accepts, skipping the others; fails the test after the guard.

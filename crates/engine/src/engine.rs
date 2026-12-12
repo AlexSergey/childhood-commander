@@ -11,9 +11,9 @@ use commander_core::{
     ActionId, AnswerKey, BreakdownRequest, CancelToken, Clock, CommandError, ContentSource, CursorMove, Dictionary,
     EntryId, Event, FieldAnswer, KeyEditorView, KeyboardSettings, KeymapEdit, Locale, Location, MaskMode, MenuItem,
     OperationId, Operations, PaletteEntry, PanelId, Programs, QuestionId, RecentStore, SelectRequest, SelectionList,
-    SettingUpdate, SettingValue, SettingsSchema, SettingsStore, SettingsView, SizeScope, Snapshot, SourceError,
-    Structured, UserCommandId, UserCommandsEdit, UserCommandsView, ViewId, ZoneId, ZoneKey, Zones, core_dictionary,
-    shipped_locales,
+    SettingUpdate, SettingValue, SettingsSchema, SettingsStore, SettingsView, SizeScope, Snapshot, SortKey,
+    SourceError, Structured, UserCommandId, UserCommandsEdit, UserCommandsView, ViewId, ZoneId, ZoneKey, Zones,
+    core_dictionary, shipped_locales,
 };
 
 use crate::actions::start_action;
@@ -39,6 +39,7 @@ use crate::registry::Registry;
 use crate::selection;
 use crate::settings::{self, SettingsState};
 use crate::sizes;
+use crate::sorting;
 use crate::state::{SharedState, State};
 use crate::workers::Workers;
 use crate::zones::ZoneTable;
@@ -163,7 +164,8 @@ impl Engine {
         let disk = zones.info(startup).ok_or(EngineError::NoStartupDisk)?;
         let (key, root) = (disk.key.clone(), disk.root.clone());
         let home = Location { zone: startup, path: config.home.clone() };
-        let panels = Panels::new(Panel::loading(home.clone(), root.clone()), Panel::loading(home.clone(), root));
+        let loading = |panel| Panel::loading(home.clone(), root.clone()).with_order(loaded.order(panel));
+        let panels = Panels::new(loading(PanelId::Left), loading(PanelId::Right));
         let keys = Keys { merged: keys::merged_keymap(&registry, &loaded) };
         let function_keys = ports.keyboard.function_keys();
         let mut state = State::new(zones, zone_ids, panels, config.home.clone(), loaded, keys, function_keys);
@@ -348,6 +350,19 @@ impl Engine {
             shown.show_rows(first, count);
             Ok(())
         })
+    }
+
+    /// Sorts `panel` by `key`, or reverses it when it is sorted by `key`; the panel is published once sorted, and the
+    /// sort is remembered (a save that fails is silent). After shutdown nothing starts.
+    pub fn sort_by(&self, panel: PanelId, key: SortKey) -> Result<(), CommandError> {
+        sorting::sort_by(&self.inner, panel, key)
+    }
+
+    /// Turns "Folders before files" over for both panels, saved as `update_setting` saves: `SettingsReadOnly` when the
+    /// file may not be written. The panels are published once sorted, the left one first. After shutdown nothing
+    /// starts.
+    pub fn toggle_folders_first(&self) -> Result<(), CommandError> {
+        sorting::toggle_folders_first(&self.inner)
     }
 
     /// Changes `panel`'s selection and publishes the panel (`ToggleByKey` may also start a sizing and move the

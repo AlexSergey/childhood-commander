@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use crate::support::{
     Setup, assert_no_event_before_the_barrier, engine_on, engine_running, events_until, next_event,
-    store_with_commands, stored_commands, wait_both_ready,
+    store_with_commands, stored_commands, until_listed_again, wait_both_ready,
 };
 use commander_core::{
     ActionId, AnswerKey, Arg, CommandError, CursorMove, Definition, EntryId, Event, FieldAnswer, FieldId, FieldValue,
@@ -129,27 +129,6 @@ mod helpers {
         setup.engine.answer_question(question.id, AnswerKey::Cancel, false, Vec::new()).unwrap();
         let closed = next_event(&setup.events, |event| matches!(event, Event::QuestionClosed { .. }));
         assert_eq!(closed, Event::QuestionClosed { question: question.id });
-    }
-
-    /// Every event until both panels were shown loading and then ready again: the end of a run that did not end
-    /// quietly.
-    pub(crate) fn until_listed_again(setup: &Setup) -> Vec<Event> {
-        let mut loading = [false, false];
-        let mut ready = [false, false];
-        let mut seen = Vec::new();
-        while ready != [true, true] {
-            let event = next_event(&setup.events, |_| true);
-            if let Event::PanelChanged { panel, view } = &event {
-                let at = usize::from(*panel == PanelId::Right);
-                match view.listing {
-                    ListingState::Loading => loading[at] = true,
-                    ListingState::Ready if loading[at] => ready[at] = true,
-                    _ => {}
-                }
-            }
-            seen.push(event);
-        }
-        seen
     }
 
     pub(crate) fn failure_of(events: &[Event]) -> Option<(UserCommandId, Text)> {

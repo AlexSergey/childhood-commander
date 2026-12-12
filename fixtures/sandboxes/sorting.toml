@@ -1,0 +1,456 @@
+feature = "sorting"
+
+[[case]]
+name = "the parent row stays first whatever the order"
+kind = "negative"
+[[case.dir]]
+path = "home/s1/docs"
+[[case.dir]]
+path = "home/s1/music"
+[[case.file]]
+path = "home/s1/a.txt"
+size = 1
+[[case.file]]
+path = "home/s1/b.txt"
+size = 3
+[[case.step]]
+do = "open"
+panel = "left"
+name = "s1"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "sort-by-name"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "sort-by-size"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "sort-by-size"
+[case.expect]
+
+[[case]]
+name = "folders stay before files when the order is turned round"
+kind = "negative"
+[[case.dir]]
+path = "home/s2/alpha"
+[[case.dir]]
+path = "home/s2/zeta"
+[[case.file]]
+path = "home/s2/beta.txt"
+size = 1
+[[case.file]]
+path = "home/s2/omega.txt"
+size = 1
+[[case.step]]
+do = "open"
+panel = "left"
+name = "s2"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "sort-by-name"
+[case.expect]
+
+[[case]]
+name = "a folder not sized stays after the sized ones both ways"
+kind = "negative"
+[[case.dir]]
+path = "home/s3/aaa"
+[[case.dir]]
+path = "home/s3/big"
+[[case.dir]]
+path = "home/s3/small"
+[[case.dir]]
+path = "home/s3/zzz"
+[[case.file]]
+path = "home/s3/big/b.bin"
+size = 3000
+[[case.file]]
+path = "home/s3/small/s.bin"
+size = 100
+[[case.file]]
+path = "home/s3/f.bin"
+size = 50
+[[case.step]]
+do = "open"
+panel = "left"
+name = "s3"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "big"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "size-selected-folders"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "small"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "size-selected-folders"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "sort-by-size"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "sort-by-size"
+[case.expect]
+
+[[case]]
+name = "a file without an extension stays last both ways"
+kind = "negative"
+[[case.dir]]
+path = "home/s4/docs"
+[[case.file]]
+path = "home/s4/Aaa"
+size = 1
+[[case.file]]
+path = "home/s4/b.md"
+size = 1
+[[case.file]]
+path = "home/s4/c.txt"
+size = 1
+[[case.file]]
+path = "home/s4/d.zip"
+size = 1
+[[case.step]]
+do = "open"
+panel = "left"
+name = "s4"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "sort-by-extension"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "sort-by-extension"
+[case.expect]
+
+[[case]]
+name = "the cursor and the selection stay on their entries"
+kind = "negative"
+[[case.file]]
+path = "home/s5/a.txt"
+size = 1
+[[case.file]]
+path = "home/s5/b.txt"
+size = 2
+[[case.file]]
+path = "home/s5/c.txt"
+size = 3
+[[case.file]]
+path = "home/s5/d.txt"
+size = 4
+[[case.step]]
+do = "open"
+panel = "left"
+name = "s5"
+[[case.step]]
+do = "select"
+panel = "left"
+names = ["b.txt", "d.txt"]
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "c.txt"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "sort-by-size"
+[case.expect]
+
+[[case]]
+name = "sorting one panel leaves the other"
+kind = "negative"
+[[case.file]]
+path = "home/s6/a.txt"
+size = 1
+age = "3d"
+[[case.file]]
+path = "home/s6/b.txt"
+size = 1
+age = "1d"
+[[case.file]]
+path = "home/s6/c.txt"
+size = 1
+age = "2d"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "s6"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "s6"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "sort-by-modified"
+[[case.step]]
+do = "cursor"
+panel = "right"
+name = "b.txt"
+[case.expect]
+
+[[case]]
+name = "numbers sort by value, case and accents ignored"
+kind = "positive"
+[[case.file]]
+path = "home/s7/File 10"
+size = 1
+[[case.file]]
+path = "home/s7/file 2"
+size = 1
+[[case.file]]
+path = "home/s7/file 02"
+size = 1
+[[case.file]]
+path = "home/s7/éclair"
+size = 1
+[[case.file]]
+path = "home/s7/Eden"
+size = 1
+[[case.file]]
+path = "home/s7/zoo"
+size = 1
+[[case.step]]
+do = "open"
+panel = "left"
+name = "s7"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "sort-by-name"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "sort-by-name"
+[case.expect]
+
+[[case]]
+name = "by extension, then by name"
+kind = "positive"
+[[case.dir]]
+path = "home/s8/docs"
+[[case.file]]
+path = "home/s8/Makefile"
+size = 1
+[[case.file]]
+path = "home/s8/a.txt"
+size = 1
+[[case.file]]
+path = "home/s8/b.txt"
+size = 1
+[[case.file]]
+path = "home/s8/c.md"
+size = 1
+[[case.file]]
+path = "home/s8/d.zip"
+size = 1
+[[case.step]]
+do = "open"
+panel = "left"
+name = "s8"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "sort-by-extension"
+[case.expect]
+
+[[case]]
+name = "by size, the largest first, then the smallest"
+kind = "positive"
+[[case.dir]]
+path = "home/s9/docs"
+[[case.file]]
+path = "home/s9/small.bin"
+size = 10
+[[case.file]]
+path = "home/s9/big.bin"
+size = 3000
+[[case.file]]
+path = "home/s9/mid.bin"
+size = 200
+[[case.file]]
+path = "home/s9/twin.bin"
+size = 200
+[[case.step]]
+do = "open"
+panel = "left"
+name = "s9"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "sort-by-size"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "sort-by-size"
+[case.expect]
+
+[[case]]
+name = "by date, the newest first, then the oldest"
+kind = "positive"
+[[case.dir]]
+path = "home/s10/docs"
+age = "5d"
+[[case.dir]]
+path = "home/s10/zeta"
+age = "1d"
+[[case.file]]
+path = "home/s10/old.txt"
+size = 1
+age = "3d"
+[[case.file]]
+path = "home/s10/new.txt"
+size = 1
+age = "1h"
+[[case.file]]
+path = "home/s10/mid.txt"
+size = 1
+age = "2d"
+[[case.file]]
+path = "home/s10/twin.txt"
+size = 1
+age = "2d"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "s10"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "sort-by-modified"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "sort-by-modified"
+[case.expect]
+
+[[case]]
+name = "a folder sized while sorted by size takes its place"
+kind = "positive"
+[[case.dir]]
+path = "home/s11/c-empty"
+[[case.dir]]
+path = "home/s11/a-small"
+[[case.dir]]
+path = "home/s11/b-big"
+[[case.file]]
+path = "home/s11/a-small/x.bin"
+size = 10
+[[case.file]]
+path = "home/s11/b-big/y.bin"
+size = 5000
+[[case.file]]
+path = "home/s11/f.bin"
+size = 100
+[[case.step]]
+do = "open"
+panel = "left"
+name = "s11"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "sort-by-size"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "size-all-folders"
+[case.expect]
+
+[[case]]
+name = "folders and files together, then apart"
+kind = "positive"
+[[case.dir]]
+path = "home/s12/mid"
+[[case.file]]
+path = "home/s12/a.txt"
+size = 1
+[[case.file]]
+path = "home/s12/z.txt"
+size = 1
+[[case.step]]
+do = "open"
+panel = "left"
+name = "s12"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "s12"
+[[case.step]]
+do = "setting"
+key = "core.panels.folders-first"
+value = false
+[[case.step]]
+do = "command"
+panel = "left"
+command = "toggle-folders-first"
+[case.expect]
+
+[[case]]
+name = "another folder opens in the panel's order"
+kind = "positive"
+[[case.dir]]
+path = "home/s13/inner"
+[[case.file]]
+path = "home/s13/inner/a.bin"
+size = 10
+[[case.file]]
+path = "home/s13/inner/b.bin"
+size = 500
+[[case.step]]
+do = "open"
+panel = "left"
+name = "s13"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "sort-by-size"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "inner"
+[case.expect]
+
+[[case]]
+name = "the keys of both layouts sort"
+kind = "positive"
+[[case.file]]
+path = "home/s14/a.bin"
+size = 10
+[[case.file]]
+path = "home/s14/b.bin"
+size = 500
+[[case.step]]
+do = "open"
+panel = "left"
+name = "s14"
+[[case.step]]
+do = "setting"
+key = "hotkeys.preset"
+value = "mac"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "6"
+modifiers = ["control", "option", "command"]
+[[case.step]]
+do = "setting"
+key = "hotkeys.preset"
+value = "classic"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "6"
+modifiers = ["control", "option", "command"]
+[case.expect]

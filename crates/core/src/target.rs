@@ -33,7 +33,7 @@ pub struct Target {
     pub other_folder: Location,
     /// The entry under the cursor, if any.
     pub cursor: Option<EntryRef>,
-    /// The selected entries.
+    /// The selected entries, in the order the panel shows them.
     pub selected: Vec<EntryRef>,
 }
 

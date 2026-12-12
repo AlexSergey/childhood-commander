@@ -56,6 +56,8 @@ pub(crate) struct State {
     /// The window's questions: one shown, the others waiting.
     pub(crate) questions: QuestionQueue,
     pub(crate) question_ids: IdCounter,
+    /// The number of the next sort; none is ever used again, so an overtaken sort is known by its number.
+    pub(crate) next_sort: u64,
     /// Set by `shutdown`: no new work starts.
     pub(crate) shut_down: bool,
     /// The commands run through `run_action` and `run_user_command`, newest first, at most `RECENT_RUNS`; in memory
@@ -105,6 +107,7 @@ impl State {
             views: BTreeSet::new(),
             questions: QuestionQueue::default(),
             question_ids: IdCounter::new(),
+            next_sort: 0,
             shut_down: false,
             recent: Vec::new(),
             recent_lists: RecentLists::default(),

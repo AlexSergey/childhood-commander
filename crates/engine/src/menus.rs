@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use commander_core::{
-    Availability, ButtonBarView, CommandError, CursorMove, EntryId, Event, KeyCommand, MenuBar, MenuItem, PanelId,
-    context_menu, menu_bar, user_menu,
+    Availability, ButtonBarView, CommandError, CursorMove, EntryId, Event, FOLDERS_FIRST_SETTING, KeyCommand, MenuBar,
+    MenuItem, PanelId, context_menu, menu_bar, user_menu,
 };
 
 use crate::buttons::{button_bar_shown, buttons_view};
@@ -27,11 +27,17 @@ pub(crate) fn availability(state: &State) -> Availability {
     state.panels.get(state.panels.active()).availability()
 }
 
-/// The bar now, with the user menu of the provider's commands; only the button bar toggle is checkable, checked from
-/// `commands.button-bar`.
+/// The bar now, with the user menu of the provider's commands; two items are checkable: the button bar toggle, checked
+/// from `commands.button-bar`, and "folders before files", checked from its setting. The sort lines have no check: a
+/// panel's order is shown by its column headers, and each panel has its own.
 pub(crate) fn menu_bar_of(registry: &Registry, state: &State) -> MenuBar {
     let shown = button_bar_shown(registry, state);
-    let checked = |command: &KeyCommand| (*command == KeyCommand::ToggleButtonBar).then_some(shown);
+    let folders_first = state.settings.is_on(FOLDERS_FIRST_SETTING);
+    let checked = |command: &KeyCommand| match command {
+        KeyCommand::ToggleButtonBar => Some(shown),
+        KeyCommand::ToggleFoldersFirst => Some(folders_first),
+        _ => None,
+    };
     let (bindings, at) = (&state.keys.merged.bindings, availability(state));
     let user = user_menu(&user_commands_of(registry, state), bindings, at);
     menu_bar(&registry.described(), &user, bindings, at, &checked)
@@ -57,9 +63,12 @@ pub(crate) fn check_availability(registry: &Registry, state: &mut State) {
     }
 }
 
-/// After a setting changed: the View menu's check follows `commands.button-bar`, so its `MenuChanged` is queued.
+/// After a setting changed: the View menu's checks follow `commands.button-bar` and the folders-first setting, so a
+/// `MenuChanged` is queued when either changed.
 pub(crate) fn refresh_check(registry: &Registry, state: &mut State, key: &str) {
-    if registry.user_commands().is_some_and(|(_, provision)| provision.button_bar_setting.as_str() == key) {
+    let button_bar =
+        registry.user_commands().is_some_and(|(_, provision)| provision.button_bar_setting.as_str() == key);
+    if button_bar || key == FOLDERS_FIRST_SETTING {
         let menu = menu_bar_of(registry, state);
         state.queue(Event::MenuChanged { menu });
     }
@@ -97,14 +106,14 @@ pub(crate) fn context_menu_of(
 mod tests {
     use commander_core::{
         ActionDescriptor, Applies, CursorMove, Entry, EntryKind, FunctionKeys, KeyChord, Location, MenuId, MenuItem,
-        MenuPlace, ModuleDescriptor, PanelId, SettingsSchema, ZoneId, merge_keymap,
+        MenuPlace, ModuleDescriptor, Order, PanelId, SettingsSchema, ZoneId, merge_keymap,
     };
     use commander_testing::MemorySettingsStore;
 
     use super::*;
     use crate::ids::IdCounter;
     use crate::keys::Keys;
-    use crate::panels::{Panel, Panels};
+    use crate::panels::{Panel, Panels, SortedListing};
     use crate::settings::SettingsState;
     use crate::testing::{TestModule, descriptor};
     use crate::zones::ZoneTable;
@@ -130,7 +139,7 @@ mod tests {
         let path = if below_root { "/root/a" } else { "/root" };
         let mut left = Panel::loading(Location { zone: ZoneId::new(1), path: path.into() }, "/root".into());
         let listed = entries.iter().map(|(name, kind)| Entry::new(*name, *kind, 1)).collect();
-        left.listed(listed, &mut IdCounter::new(), None).unwrap();
+        left.listed(SortedListing::new(listed, Order::default()), &mut IdCounter::new(), None).unwrap();
         let right = Panel::loading(Location { zone: ZoneId::new(1), path: "/root".into() }, "/root".into());
         let schema = SettingsSchema::new(&registry.settings()).unwrap();
         let settings = SettingsState::load(&schema, &MemorySettingsStore::new());
@@ -149,6 +158,17 @@ mod tests {
     fn entry_named(state: &State, name: &str) -> EntryId {
         let rows = state.panels.get(PanelId::Left).view(None, None).rows.entries;
         rows.into_iter().find(|entry| entry.name == name).unwrap().id
+    }
+
+    fn checked_of(bar: &MenuBar, wanted: &KeyCommand) -> Option<bool> {
+        bar.menus
+            .iter()
+            .flat_map(|menu| &menu.items)
+            .find_map(|item| match item {
+                MenuItem::Command { command, checked, .. } if command == wanted => Some(*checked),
+                _ => None,
+            })
+            .flatten()
     }
 
     fn peek_item(bar: &MenuBar) -> (Option<KeyChord>, bool) {
@@ -187,7 +207,21 @@ mod tests {
     }
 
     mod positive {
+        use commander_core::{FOLDERS_FIRST_SETTING, SettingValue};
+
         use super::*;
+
+        #[test]
+        fn folders_before_files_is_checked_as_its_setting() {
+            let registry = registry();
+            let mut state = state_with(&registry, &[("f.txt", EntryKind::File)], false);
+            let sorts = |state: &State| checked_of(&menu_bar_of(&registry, state), &KeyCommand::ToggleFoldersFirst);
+            assert_eq!(sorts(&state), Some(true));
+            state.settings.apply(FOLDERS_FIRST_SETTING, SettingValue::Toggle(false), &[]);
+            assert_eq!(sorts(&state), Some(false));
+            let by_name = KeyCommand::SortBy { key: commander_core::SortKey::Name };
+            assert_eq!(checked_of(&menu_bar_of(&registry, &state), &by_name), None);
+        }
 
         #[test]
         fn a_cursor_on_a_file_allows_entry_commands() {

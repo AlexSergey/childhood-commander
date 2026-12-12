@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { fireEvent, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { EntryView, MenuItem, PathView } from '../ipc/bindings.generated';
@@ -20,6 +20,13 @@ const popup = vi.fn();
 
 const sent = (): readonly string[] => calls().map((call) => call.command);
 
+/** What a kit's rows call for a double click: each click points at the entry under it, then the last one opens. */
+const doubleClick = (model: null | PanelModel, first: number, second: number): void => {
+  model?.moveCursorTo(first);
+  model?.moveCursorTo(second);
+  model?.open(second);
+};
+
 describe('usePanel', () => {
   describe('negative cases', () => {
     it("carries no breakdown when none is open or it is the other panel's", () => {
@@ -30,6 +37,19 @@ describe('usePanel', () => {
 
       expect(view.result.current?.breakdown).toBeNull();
       expect(utils.result.current?.breakdown).toBeNull();
+    });
+
+    it('a column the panel is not sorted by has no direction', () => {
+      const left = { ...leftPanel, sort: { direction: 'descending', key: 'size' } } as const;
+      const { result } = renderHook(() => usePanel('left', popup, false), {
+        wrapper: coreWrapper(storeWith({ ...snapshot, left })),
+      });
+
+      expect(result.current?.columns.filter((column) => column.sorted === null).map((column) => column.id)).toEqual([
+        'name',
+        'extension',
+        'modified',
+      ]);
     });
 
     it('is null before the snapshot', () => {
@@ -117,14 +137,29 @@ describe('usePanel', () => {
     });
 
     it('a refused command shows in the state, not as an exception', async () => {
-      mockCore({ openEntry: () => refuse('not-openable') });
+      mockCore({ moveCursor: () => null, openEntry: () => refuse('not-openable') });
       const store = storeWith(snapshot);
       const { result } = renderHook(() => usePanel('left', popup, false), { wrapper: coreWrapper(store) });
 
-      result.current?.open(FOLDER_ENTRY.id);
+      doubleClick(result.current, FOLDER_ENTRY.id, FOLDER_ENTRY.id);
 
       await waitFor(() => {
         expect(store.getState().refusal?.code).toBe('not-openable');
+      });
+    });
+
+    it('a double click whose rows moved between its clicks opens nothing', async () => {
+      mockCore({ moveCursor: () => null, openEntry: () => null });
+      const { result } = renderHook(() => usePanel('left', popup, false), {
+        wrapper: coreWrapper(storeWith(snapshot)),
+      });
+
+      // An earlier click on the second row does not count for the double click that began on the first.
+      result.current?.moveCursorTo(6);
+      doubleClick(result.current, 5, 6);
+
+      await waitFor(() => {
+        expect(sent()).toEqual(['move_cursor', 'move_cursor', 'move_cursor']);
       });
     });
 
@@ -162,6 +197,40 @@ describe('usePanel', () => {
   });
 
   describe('positive cases', () => {
+    it('the columns come in the order shown with the sorted one marked', () => {
+      const left = { ...leftPanel, sort: { direction: 'descending', key: 'modified' } } as const;
+      const { result } = renderHook(() => usePanel('left', popup, false), {
+        wrapper: coreWrapper(storeWith({ ...snapshot, left })),
+      });
+
+      expect(result.current?.columns.map(({ id, label, sorted }) => ({ id, label, sorted }))).toEqual([
+        { id: 'name', label: 'Name', sorted: null },
+        { id: 'extension', label: 'Ext', sorted: null },
+        { id: 'size', label: 'Size', sorted: null },
+        { id: 'modified', label: 'Modified', sorted: 'descending' },
+      ]);
+    });
+
+    it('sorting a column sends sort_by for its panel', async () => {
+      mockCore({ sortBy: () => null });
+      const { result } = renderHook(() => usePanel('right', popup, false), {
+        wrapper: coreWrapper(storeWith(snapshot)),
+      });
+
+      result.current?.columns.forEach((column) => {
+        column.sort();
+      });
+
+      await waitFor(() => {
+        expect(calls()).toEqual(
+          ['name', 'extension', 'size', 'modified'].map((key) => ({
+            args: { key, panel: 'right' },
+            command: 'sort_by',
+          })),
+        );
+      });
+    });
+
     it('the panel model marks the cursor and the selection', () => {
       const entries = leftPanel.rows.entries.map((entry) => ({ ...entry, selected: entry.id === FILE_ENTRIES[0]?.id }));
       const left = { ...leftPanel, rows: { ...leftPanel.rows, entries }, selected: 1 };
@@ -380,18 +449,49 @@ describe('usePanel', () => {
       });
     });
 
+    it('a double click whose first click never reached the page opens its entry', async () => {
+      mockCore({ moveCursor: () => null, openEntry: () => null });
+      const { result } = renderHook(() => usePanel('left', popup, false), {
+        wrapper: coreWrapper(storeWith(snapshot)),
+      });
+
+      // The first click only activated the window.
+      result.current?.moveCursorTo(5);
+      result.current?.open(5);
+
+      await waitFor(() => {
+        expect(sent()).toEqual(['move_cursor', 'open_entry']);
+      });
+    });
+
+    it('a click from before the window lost the focus does not refuse a double click', async () => {
+      mockCore({ moveCursor: () => null, openEntry: () => null });
+      const { result } = renderHook(() => usePanel('left', popup, false), {
+        wrapper: coreWrapper(storeWith(snapshot)),
+      });
+
+      result.current?.moveCursorTo(6);
+      fireEvent.blur(window);
+      result.current?.moveCursorTo(5);
+      result.current?.open(5);
+
+      await waitFor(() => {
+        expect(sent()).toEqual(['move_cursor', 'move_cursor', 'open_entry']);
+      });
+    });
+
     it('activates, opens and toggles through the core', async () => {
-      mockCore({ activatePanel: () => null, openEntry: () => null, select: () => null });
+      mockCore({ activatePanel: () => null, moveCursor: () => null, openEntry: () => null, select: () => null });
       const { result } = renderHook(() => usePanel('right', popup, false), {
         wrapper: coreWrapper(storeWith(snapshot)),
       });
 
       result.current?.activate();
-      result.current?.open(5);
+      doubleClick(result.current, 5, 5);
       result.current?.toggleSelect(6);
 
       await waitFor(() => {
-        expect(sent()).toEqual(['activate_panel', 'open_entry', 'select']);
+        expect(sent()).toEqual(['activate_panel', 'move_cursor', 'move_cursor', 'open_entry', 'select']);
       });
     });
   });

@@ -86,6 +86,7 @@ const answers: Partial<CoreAnswers> = {
   runAction: () => undefined,
   select: () => undefined,
   showRows: () => undefined,
+  sortBy: () => undefined,
 };
 
 // What a kit sent to the core after the start: the loading commands and the native bar are the same for every kit and
@@ -399,6 +400,20 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
           name: 'demo.label',
         }),
       ).toHaveAttribute('max', '2');
+    });
+
+    it('a click on the Size header sends sort_by', async () => {
+      await show(kit);
+      const right = screen.getByRole('region', { name: 'Right panel' });
+
+      fireEvent.click(within(right).getByRole('button', { name: 'Size' }));
+
+      await waitFor(() => {
+        expect(sent()).toEqual([
+          { args: { key: 'size', panel: 'right' }, command: 'sort_by' },
+          { args: { panel: 'right' }, command: 'activate_panel' },
+        ]);
+      });
     });
 
     it('a module view pushed by the core is drawn and closed', async () => {

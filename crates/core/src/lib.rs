@@ -40,6 +40,7 @@ mod name_pattern;
 mod name_question;
 mod names;
 mod operation;
+mod order;
 mod palette;
 mod panel;
 mod program_question;
@@ -126,6 +127,7 @@ pub use operation::{
     CopyOptions, DeleteMode, LineKind, Operation, OperationError, OperationKind, OperationOutcome, OperationProgress,
     OperationReport, Operations, OutcomeDisplay, Phase, ProgressSink, ReportLine,
 };
+pub use order::{Order, RowKeys, arranged};
 pub use palette::{PaletteEntry, Ranked, rank};
 pub use panel::{CursorAt, CursorMove, EntryView, ListingState, PanelView, RowWindow, Sort, SortDirection, SortKey};
 pub use program_question::{asked_field, asked_question, program_question};
@@ -147,10 +149,11 @@ pub use sandbox_marker::{
 pub use secret::Secret;
 pub use selection::{SelectHow, SelectRequest, SizeScope, Tally};
 pub use settings::{
-    CoreSection, DEFAULT_THEME, DIVIDER_SETTING, LOCALE_SETTING, ModuleSettings, ResolvedSettings,
-    SPACE_ADVANCES_SETTING, SPACE_SIZES_FOLDER_SETTING, SYSTEM_LOCALE, SchemaError, SettingDescriptor, SettingError,
-    SettingKey, SettingKind, SettingProblem, SettingSection, SettingValue, SettingsSchema, SettingsStore, Shape,
-    StoreError, StoredSettings, Structured, THEME_SETTING, THEMES, core_settings,
+    CoreSection, DEFAULT_THEME, DIVIDER_SETTING, FOLDERS_FIRST_SETTING, LEFT_SORT_SETTING, LOCALE_SETTING,
+    ModuleSettings, RIGHT_SORT_SETTING, ResolvedSettings, SPACE_ADVANCES_SETTING, SPACE_SIZES_FOLDER_SETTING,
+    SYSTEM_LOCALE, SchemaError, SettingDescriptor, SettingError, SettingKey, SettingKind, SettingProblem,
+    SettingSection, SettingValue, SettingsSchema, SettingsStore, Shape, StoreError, StoredSettings, Structured,
+    THEME_SETTING, THEMES, core_settings, sort_setting,
 };
 pub use size::{ByteSize, Timestamp};
 pub use size_view::SizeView;

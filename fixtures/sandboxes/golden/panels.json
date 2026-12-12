@@ -609,6 +609,62 @@
     },
     {
       "chord": {
+        "key": "1",
+        "modifiers": [
+          "control",
+          "option",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "sort-by",
+        "key": "name"
+      }
+    },
+    {
+      "chord": {
+        "key": "2",
+        "modifiers": [
+          "control",
+          "option",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "sort-by",
+        "key": "extension"
+      }
+    },
+    {
+      "chord": {
+        "key": "6",
+        "modifiers": [
+          "control",
+          "option",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "sort-by",
+        "key": "size"
+      }
+    },
+    {
+      "chord": {
+        "key": "5",
+        "modifiers": [
+          "control",
+          "option",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "sort-by",
+        "key": "modified"
+      }
+    },
+    {
+      "chord": {
         "key": ",",
         "modifiers": [
           "command"

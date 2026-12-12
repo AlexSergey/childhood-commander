@@ -484,6 +484,9 @@ mod tests {
                     DIVIDER_SETTING,
                     "core.panels.space-advances",
                     "core.panels.space-sizes-folder",
+                    "core.panels.folders-first",
+                    "core.panels.left-sort",
+                    "core.panels.right-sort",
                     "core.confirm.trash",
                     "core.confirm.copy",
                     "core.confirm.move",
@@ -491,9 +494,9 @@ mod tests {
                     "demo.flag"
                 ]
             );
-            assert_eq!(views[9].value, SettingValue::Toggle(true));
-            assert_eq!(views[9].label.key().as_str(), "demo.flag.label");
-            assert_eq!(views[9].problem.as_ref().map(|problem| problem.code.as_str()), Some("wrong-type"));
+            assert_eq!(views[12].value, SettingValue::Toggle(true));
+            assert_eq!(views[12].label.key().as_str(), "demo.flag.label");
+            assert_eq!(views[12].problem.as_ref().map(|problem| problem.code.as_str()), Some("wrong-type"));
             assert_eq!(views[0].problem, None);
         }
 
@@ -513,7 +516,7 @@ mod tests {
             let module = [toggle("demo.flag", true)];
             let schema = SettingsSchema::new(&[&module]).unwrap();
             let views = schema.resolve(&StoredSettings::default()).views(&schema);
-            assert!(views[2].options.is_empty() && views[9].options.is_empty());
+            assert!(views[2].options.is_empty() && views[12].options.is_empty());
             assert_eq!(views[2].key, DIVIDER_SETTING);
         }
 
@@ -552,7 +555,7 @@ mod tests {
             let module = [toggle("demo.flag", true)];
             let schema = SettingsSchema::new(&[&module]).unwrap();
             let views = schema.resolve(&stored(&[("demo.flag", text("yes"))])).views(&schema);
-            let problem = views[9].problem.as_ref().unwrap();
+            let problem = views[12].problem.as_ref().unwrap();
             assert_eq!(problem.code, "wrong-type");
             assert_eq!(problem.text.key().as_str(), "core.setting.problem.wrong-type");
         }

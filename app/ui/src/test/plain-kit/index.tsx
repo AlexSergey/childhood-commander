@@ -435,6 +435,25 @@ export const plainKit = {
           ))}
         </p>
         {panel.breakdown === null ? (
+          <div aria-label={t('ui.kit.columns')} role="table">
+            <div role="row">
+              {panel.columns.map((column) => (
+                <span aria-sort={column.sorted ?? undefined} key={column.id} role="columnheader">
+                  <button
+                    onClick={column.sort}
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                    }}
+                    type="button"
+                  >
+                    {column.label}
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        {panel.breakdown === null ? (
           <ul aria-label={t('ui.kit.entries')} role="listbox">
             {Array.from({ length: panel.total }, (_, index) => {
               const entry = panel.rowAt(index);

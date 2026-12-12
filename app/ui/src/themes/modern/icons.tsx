@@ -8,6 +8,7 @@ export type IconName =
   | 'chevron-down'
   | 'chevron-left'
   | 'chevron-right'
+  | 'chevron-up'
   | 'close'
   | 'copy'
   | 'file'
@@ -37,6 +38,7 @@ const shapes: Record<IconName, ReactElement> = {
   'chevron-down': <path d="M4 6l4 4 4-4" />,
   'chevron-left': <path d="M10 3.5l-4.5 4.5 4.5 4.5" />,
   'chevron-right': <path d="M6 3.5l4.5 4.5L6 12.5" />,
+  'chevron-up': <path d="M4 10l4-4 4 4" />,
   close: <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />,
   copy: (
     <>

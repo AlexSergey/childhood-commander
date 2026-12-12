@@ -2,7 +2,7 @@ use commander_core::{KeyChord, MenuId, Modifier, Module, NativeItem, NativeMenu,
 use commander_module_hotkeys::HotkeysModule;
 
 use super::accelerator::accelerator;
-use super::{Planned, plan_bar, plan_items, same_shape};
+use super::{Planned, checked_in, plan_bar, plan_items, same_shape};
 
 fn chord(key: &str, modifiers: &[Modifier]) -> KeyChord {
     KeyChord::new(key, modifiers).unwrap()
@@ -46,6 +46,10 @@ const EXPECTED: &[(&str, Option<&str>)] = &[
     ("⌃⌘=", Some("Ctrl+Cmd+Equal")),
     ("⌃⌘R", Some("Ctrl+Cmd+R")),
     ("⌥⇧Enter", None),
+    ("⌃⌥⌘1", Some("Ctrl+Alt+Cmd+1")),
+    ("⌃⌥⌘2", Some("Ctrl+Alt+Cmd+2")),
+    ("⌃⌥⌘6", Some("Ctrl+Alt+Cmd+6")),
+    ("⌃⌥⌘5", Some("Ctrl+Alt+Cmd+5")),
     ("⌘,", Some("Cmd+Comma")),
     ("F2", Some("F2")),
     ("⇧⌘U", Some("Shift+Cmd+U")),
@@ -75,6 +79,24 @@ const EXPECTED: &[(&str, Option<&str>)] = &[
 
 mod negative {
     use super::*;
+
+    #[test]
+    fn a_command_that_is_no_check_has_no_state_to_restore() {
+        assert_eq!(checked_in(&bar("Open", true, true), "m1"), None);
+    }
+
+    #[test]
+    fn an_item_the_bar_does_not_hold_has_no_state_to_restore() {
+        let bar = bar("Open", true, true);
+
+        assert_eq!(checked_in(&bar, "p:1"), None);
+        assert_eq!(checked_in(&bar, ""), None);
+    }
+
+    #[test]
+    fn a_system_item_has_no_state_to_restore() {
+        assert_eq!(checked_in(&bar("Open", true, true), "Window"), None);
+    }
 
     #[test]
     fn a_popup_plans_no_window_or_help_menu() {
@@ -148,6 +170,17 @@ mod negative {
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn a_check_is_what_the_last_bar_says() {
+        let nested =
+            NativeItem::Submenu { title: "More".to_owned(), items: vec![command("m4", "Wrap", true, Some(false))] };
+        let mut bar = bar("Open", true, true);
+        bar.menus[0].items.push(nested);
+
+        assert_eq!(checked_in(&bar, "m2"), Some(true));
+        assert_eq!(checked_in(&bar, "m4"), Some(false));
+    }
 
     #[test]
     fn a_popup_plans_its_items_as_the_bar_does() {

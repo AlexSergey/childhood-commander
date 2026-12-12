@@ -14,5 +14,6 @@ mod questions;
 mod select_by_mask;
 mod selection;
 mod sizes;
+mod sorting;
 mod support;
 mod user_commands;

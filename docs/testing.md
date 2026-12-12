@@ -71,7 +71,14 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
 - **`fixtures/sandboxes/`** holds the case files (`<feature>.toml`), their golden reports (`golden/<feature>.txt`)
   and the core's answers the UI plays (`golden/<feature>.json`), see "Sandboxes".
 - **Property tests**: `crates/core/src/entry.rs` holds that `sort_for_panel` gives the same order whatever the input
-  order (proptest).
+  order (proptest); `crates/core/src/order/tests.rs` holds that different names have different keys and that numbers
+  sort as numbers.
+- **Measurements** are `#[ignore]`d tests, run by hand in release and never by a hook; they print times on 100 000
+  generated entries and assert none: `measures_the_order_of_100_000_names` (`crates/core/src/order/tests.rs`, sorting by
+  name) and `measures_the_lock_of_a_100_000_row_sort` (`crates/engine/src/panels/sort_tests.rs`, `Panel::listed` and
+  `arrange`, which run under the engine's lock). `cargo nextest run --release -p commander-engine --run-ignored only
+  --no-capture measures`; the numbers are in plan [007/01](./plans/007-sorting-tabs/01-the-order/readme.md)'s
+  conclusions.
 - **`crates/testing`** (`commander-testing`) — shared test helpers, a dev dependency only:
   - `FixtureTree::build(&[Node::Folder("a"), Node::File("a/b.bin", size)])` builds a tree in a new temporary folder,
     removed when dropped. A file is written sparse, so a large size costs no disk. A path must be relative and made of
@@ -83,7 +90,7 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
     `file <path> <size>`, `link <path>`), each folder's entries in the panel's order; links are listed, never
     followed.
   - `FakeClock::at(secs)` — a `Clock` that moves only on `set` and `advance`; `Gate` — opens a held fake, which
-    also wakes on a cancel.
+    also wakes on a cancel; `wait_until_reached()` waits for the fake to come to it.
   - `FakeFolderSource::new(root, &nodes)` — an in-memory `FolderSource` built from the same `Node`s (pages, links,
     capabilities, `held()`, `disappear()`, a count of listings).
   - `FakeZones` and `startup_disk(root, name)` — an in-memory `Zones` that calls its watcher on `add` and `remove`.
@@ -172,7 +179,8 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   `window.__coreCalls`. Two projects:
   `webkit` (the reference engine: the app runs in WebKit on macOS) and `chromium`, both at 1200 × 760, in the time
   zone `UTC` and the locale `en-US`, so the date column is the same on every Mac. The specs: `smoke`, `demo`,
-  `navigation` (keys, paging, going up), `mouse` (clicks, the path, the tabs, the divider), `settings` (the settings
+  `navigation` (keys, paging, going up), `mouse` (clicks, a double click whose rows moved between its
+  clicks, the path, the tabs, the divider), `settings` (the settings
   screen: opened by the gear and `⌘,`, closed by Back and `Escape`, `Escape` clearing a query first, the focus given
   back, the panels as they were, the keys and `show_rows` held while it is open; the search, its marks and `Enter`; a
   read-only and a broken settings file; the 900 × 600 window) and `screens` (every screen in the new look: the main
@@ -205,8 +213,11 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   nothing, the Mac preset that moves New folder's key in the bar and leaves F7 unbound) and `one-keymap` (F7, the menu
   item, the button and the palette's line send the same `run_action`; a greyed button and a greyed line send nothing);
   `selection.spec.ts` (the selection's keys, ⌘A in the mask field and outside it, the status line's size, the compare
-  form) and `breakdown.spec.ts` (the breakdown's keys wherever the focus is, its clicks, a menu's command that closes it
-  first, and the focus it gives back); they share `e2e/open-browse.ts`, the settings fixtures of
+  form), `breakdown.spec.ts` (the breakdown's keys wherever the focus is, its clicks, a menu's command that closes it
+  first, and the focus it gives back) and `sorting.spec.ts` (negative cases first: a refused sort leaves the header, no
+  sort under a question; then a click and a second click on a header, Enter after a click, Enter and Space on a header
+  reached by the keyboard, a held Enter that sorts once, the other panel's header, a column's key, the cursor's row kept
+  in view); they share `e2e/open-browse.ts`, the settings fixtures of
   `e2e/fixtures/browse.ts` and the questions of `e2e/fixtures/questions.ts` (`holding()` in `e2e/core-mock.ts` is an
   answer that never comes, so a test sees a question in flight). The WebKit screenshots of
   `screens`, `settings` and `demo` are the release's mockups ([`mockups/`](./mockups/README.md)). Screenshots live in
@@ -342,6 +353,19 @@ Development only; the app never depends on it.
   save, no operation id is left), as soon as the events the answer sent are written; a Cancel ends in the question's
   close (n7 cancels once, then saves). n3 lays out a folder of mode `0o000` and is skipped, as the panels' cases are,
   where root reads it. The UI replays n1, p1, p2, p3 and p4; the others hold a `command` step and are skipped.
+- **The sorting**: `sorting.toml`, 6 negative and 8 positive cases, each in its own folder and proving the four sorts,
+  their reversing (`..` first, folders before files, equal keys by name, a missing value last), the folders' setting and
+  the keys ⌃⌥⌘1, 2, 5 and 6 of both layouts. A `sort-by-*` command or key ends at `End::Sorted`, the next
+  `panel-changed` of its panel; the folders' setting (the command `toggle-folders-first`, or an accepted `setting` step
+  of `core.panels.folders-first`) ends at the right panel's, the last of the two sorted. After the step's events the
+  report holds the order line `    order left .., docs, a.txt`, the names of the panel's rows from the snapshot: for the
+  panel of a sort, for both panels (left first) of the folders' setting, and for the panel of a sizing or a count when
+  its sort is not the default, so no other feature's golden holds one. A `panel-changed` line ends ` selected=<n>` with
+  ` sort=<key>-<direction>` (`Sort::stored`) only when the sort is not the default. Every case holds a `command` or
+  a `setting` step, so the UI replays none of them and reports them skipped; `sorting.spec.ts` is the flow on screen.
+  The sort is written to the data folder, which the runner leaves out of the tree it compares.
+  `crates/e2e/tests/it/sorting.rs` runs the real settings file: a damaged stored sort starts by name and is kept, each
+  panel's sort and the mixed folders survive a restart.
 - **The operations**: `file-operations.toml` proves every operation of the module `file-operations` on real files, 17
   negative and 20 positive cases, each in its own folder (`home/n<k>/`, `home/p<k>/`), the right panel being the
   destination. A `run` step whose events bring an `operation-started`, and an `answer` step while an operation runs,
@@ -363,10 +387,10 @@ Development only; the app never depends on it.
   offer (Resume on a file that is not a prefix) has no button and is not played, the core's refusal being the golden's.
   The spec's viewport is tall enough for every row of `home`.
 - **The rule**: every module the app registers (`commander_app::module_ids()`) and every feature of the core with
-  behaviour a person can try (`CORE_FEATURES` in `sandboxes.rs`, now `panels`, `select-by-mask` and `selection`) has
-  its case file. `missing_case_files` lists the registered modules without one, `unknown_case_files` the case files of
-  a feature that is neither a module nor in `CORE_FEATURES`; the test `every_registered_module_has_a_case_file` fails
-  for either.
+  behaviour a person can try (`CORE_FEATURES` in `sandboxes.rs`, now `panels`, `select-by-mask`, `selection` and
+  `sorting`) has its case file. `missing_case_files` lists the registered modules without one, `unknown_case_files` the
+  case files of a feature that is neither a module nor in `CORE_FEATURES`; the test
+  `every_registered_module_has_a_case_file` fails for either.
 
 ## Golden files and generated bindings
 

@@ -13,10 +13,11 @@ use std::sync::mpsc::Receiver;
 use commander_app::{Host, Mode, Paths, compose};
 use commander_core::{
     ActionId, ActionView, AnswerKey, Arg, CaseRule, CommandError, CursorMove, DestinationLimits, Dictionary, EntryId,
-    EntryKind, EntryView, Event, FolderArg, FunctionKeys, KeyBinding, KeyChord, KeyCommand, KeyContext, KeymapEdit,
-    ListingState, MaskMode, Modifier, OperationKind, OperationOutcome, Output, PANEL_COUNTING, PANEL_SAVE_UNLISTABLE,
-    PanelId, PanelView, Phase, Placeholder, QuestionView, Refusal, SelectHow, SelectRequest, SettingUpdate, SizeScope,
-    SizeView, Text, TextArg, Timestamp, UserCommandDraft, UserCommandsEdit, VolumeFacts, Volumes, core_commands,
+    EntryKind, EntryView, Event, FOLDERS_FIRST_SETTING, FolderArg, FunctionKeys, KeyBinding, KeyChord, KeyCommand,
+    KeyContext, KeymapEdit, ListingState, MaskMode, Modifier, OperationKind, OperationOutcome, Output, PANEL_COUNTING,
+    PANEL_SAVE_UNLISTABLE, PanelId, PanelView, Phase, Placeholder, QuestionView, Refusal, SelectHow, SelectRequest,
+    SettingUpdate, SizeScope, SizeView, Sort, SortKey, Text, TextArg, Timestamp, UserCommandDraft, UserCommandsEdit,
+    VolumeFacts, Volumes, core_commands,
 };
 use commander_engine::Engine;
 use commander_macos::{is_locked, set_flags};
@@ -30,7 +31,7 @@ use serde::Serialize;
 use crate::lines::{Names, SANDBOX_PATH, event_line, remember, text_line};
 use crate::probe::Probe;
 use crate::sandboxes::answer::{answer_words, key, masked, secrets, typed};
-use crate::support::{GUARD, settle};
+use crate::support::{GUARD, settle, view_of};
 
 /// The sandbox's "now", the generator's and the clock's.
 pub(crate) const NOW: u64 = 1_700_000_000;
@@ -473,6 +474,8 @@ enum CoreCall<'a> {
     ComparePanels,
     LoadSelection,
     SaveSelection,
+    SortBy(SortKey),
+    ToggleFoldersFirst,
 }
 
 /// The core call of a key's command; `None` for a command that is the UI's own, for which the runner calls nothing.
@@ -492,6 +495,8 @@ fn core_call(command: &KeyCommand) -> Option<CoreCall<'_>> {
         KeyCommand::ComparePanels => CoreCall::ComparePanels,
         KeyCommand::LoadSelection => CoreCall::LoadSelection,
         KeyCommand::SaveSelection => CoreCall::SaveSelection,
+        KeyCommand::SortBy { key } => CoreCall::SortBy(*key),
+        KeyCommand::ToggleFoldersFirst => CoreCall::ToggleFoldersFirst,
         _ => return None,
     })
 }
@@ -559,6 +564,9 @@ enum End {
     /// it returns: when none of them is an end and no operation was started, nothing more comes (the panel left the
     /// folder, nothing was left to save, or the operation ids ran out) and the step ends there.
     Saved { panel: PanelId },
+    /// A sort's end: the next `panel-changed` of `panel`. The folders' setting sorts the left panel, then the right
+    /// one, so it waits for the right.
+    Sorted { panel: PanelId },
 }
 
 impl End {
@@ -603,6 +611,7 @@ impl End {
                 }
                 _ => false,
             },
+            End::Sorted { panel } => matches!(event, Event::PanelChanged { panel: changed, .. } if changed == panel),
         }
     }
 }
@@ -710,7 +719,12 @@ impl Player<'_> {
             Step::Key { panel, key, modifiers } => self.press(*panel, key, modifiers),
             Step::Setting { key, value } => {
                 let result = self.engine.update_setting(SettingUpdate { key: key.clone(), value: value.clone() });
-                self.finish(result, &End::Nothing)
+                if key != FOLDERS_FIRST_SETTING {
+                    return self.finish(result, &End::Nothing);
+                }
+                let accepted = result.is_ok();
+                self.finish(result, &End::Sorted { panel: PanelId::Right })?;
+                self.order_lines_if(accepted, &[PanelId::Left, PanelId::Right])
             }
             Step::Bind { chord, command } => {
                 let command = command_named(command)?;
@@ -860,8 +874,26 @@ impl Player<'_> {
             CoreCall::Select(how) => self.select(panel, how.clone().into()),
             CoreCall::SelectByMask(mode) => self.ask_mask(side, mode),
             CoreCall::RunAction(action) => self.run_action(panel, action),
-            CoreCall::SizeFolders(which) => self.settled_by(panel, |engine| engine.size_folders(panel, which)),
-            CoreCall::CountEntries => self.settled_by(panel, |engine| engine.count_entries(panel)),
+            CoreCall::SizeFolders(which) => {
+                self.settled_by(panel, |engine| engine.size_folders(panel, which))?;
+                self.order_line_if_sorted(panel)
+            }
+            CoreCall::CountEntries => {
+                self.settled_by(panel, |engine| engine.count_entries(panel))?;
+                self.order_line_if_sorted(panel)
+            }
+            CoreCall::SortBy(key) => {
+                let result = self.engine.sort_by(panel, key);
+                let accepted = result.is_ok();
+                self.finish(result, &End::Sorted { panel })?;
+                self.order_lines_if(accepted, &[panel])
+            }
+            CoreCall::ToggleFoldersFirst => {
+                let result = self.engine.toggle_folders_first();
+                let accepted = result.is_ok();
+                self.finish(result, &End::Sorted { panel: PanelId::Right })?;
+                self.order_lines_if(accepted, &[PanelId::Left, PanelId::Right])
+            }
             CoreCall::CancelSizing => {
                 let result = self.engine.cancel_sizing(panel);
                 self.finish(result, &End::Nothing)
@@ -900,13 +932,36 @@ impl Player<'_> {
         finished
     }
 
+    /// `order_lines`, when the command that was played was accepted.
+    fn order_lines_if(&mut self, accepted: bool, panels: &[PanelId]) -> Result<(), String> {
+        if accepted { self.order_lines(panels) } else { Ok(()) }
+    }
+
+    /// A line `order <panel> <name>, <name> ..` for each of `panels`: the names of its rows, in the order shown.
+    fn order_lines(&mut self, panels: &[PanelId]) -> Result<(), String> {
+        let snapshot = self.engine.snapshot().map_err(|error| error.to_string())?;
+        for panel in panels {
+            let view = view_of(&snapshot, *panel);
+            let names: Vec<&str> = view.rows.entries.iter().map(|entry| entry.name.as_str()).collect();
+            self.lines.push(format!("    order {} {}", panel_word(*panel), names.join(", ")));
+        }
+        Ok(())
+    }
+
+    /// The order line of `panel` when its sort is not the default, so no other feature's golden holds one.
+    fn order_line_if_sorted(&mut self, panel: PanelId) -> Result<(), String> {
+        let snapshot = self.engine.snapshot().map_err(|error| error.to_string())?;
+        let view = view_of(&snapshot, panel);
+        if view.sort == Sort::default() {
+            return Ok(());
+        }
+        self.order_lines(&[panel])
+    }
+
     /// The entry under `panel`'s cursor, if any.
     fn cursor_entry(&self, panel: PanelId) -> Result<Option<EntryId>, String> {
         let snapshot = self.engine.snapshot().map_err(|error| error.to_string())?;
-        let view = match panel {
-            PanelId::Left => snapshot.left,
-            PanelId::Right => snapshot.right,
-        };
+        let view = view_of(&snapshot, panel);
         Ok(view.cursor.map(|at| at.entry))
     }
 
@@ -940,10 +995,7 @@ impl Player<'_> {
     /// The id of `name` in `panel`'s current rows.
     fn entry(&self, panel: PanelId, name: &str) -> Result<EntryId, String> {
         let snapshot = self.engine.snapshot().map_err(|error| error.to_string())?;
-        let view = match panel {
-            PanelId::Left => snapshot.left,
-            PanelId::Right => snapshot.right,
-        };
+        let view = view_of(&snapshot, panel);
         view.rows
             .entries
             .iter()
@@ -963,11 +1015,8 @@ impl Player<'_> {
     /// The folder `panel` shows now, by its segments below the zone's root.
     fn folder(&self, panel: PanelId) -> Result<Vec<String>, String> {
         let snapshot = self.engine.snapshot().map_err(|error| error.to_string())?;
-        let view = match panel {
-            PanelId::Left => snapshot.left,
-            PanelId::Right => snapshot.right,
-        };
-        Ok(view.folder.segments)
+        let view = view_of(&snapshot, panel);
+        Ok(view.folder.segments.clone())
     }
 
     /// A refused command is its line; otherwise the step's end is awaited. Then the barrier: every event before it
@@ -1109,10 +1158,7 @@ impl Player<'_> {
         if matches!(kind, OperationKind::Copy | OperationKind::Move) {
             return both;
         }
-        let folder = |panel: PanelId| match panel {
-            PanelId::Left => &snapshot.left.folder,
-            PanelId::Right => &snapshot.right.folder,
-        };
+        let folder = |panel: PanelId| &view_of(&snapshot, panel).folder;
         both.into_iter().filter(|panel| *panel == acting || folder(*panel) == folder(acting)).collect()
     }
 

@@ -7,9 +7,10 @@ use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use commander_core::{
-    ActionDescriptor, ActionId, Applies, Clock, Event, FunctionKeys, KeyChord, Keymaps, Locales, Module, ModuleContext,
-    ModuleDescriptor, ModuleError, ModuleId, Operations, Outcome, Outcomes, Preset, SettingDescriptor, SettingKey,
-    SettingKind, SettingValue, SettingsStore, Shape, Structured, Target, UserCommands,
+    ActionDescriptor, ActionId, Applies, Clock, Entry, EntryKind, Event, FunctionKeys, KeyChord, Keymaps, Locales,
+    Location, Module, ModuleContext, ModuleDescriptor, ModuleError, ModuleId, Operations, Order, Outcome, Outcomes,
+    Preset, SettingDescriptor, SettingKey, SettingKind, SettingValue, SettingsSchema, SettingsStore, Shape, Structured,
+    Target, UserCommands, ZoneId,
 };
 use commander_testing::{
     FakeClock, FakeContent, FakeFolderSource, FakePrograms, FakeZones, FixedKeyboard, Gate, MemoryRecent,
@@ -17,6 +18,12 @@ use commander_testing::{
 };
 
 use crate::engine::SHUTDOWN_LIMIT;
+use crate::ids::IdCounter;
+use crate::keys::Keys;
+use crate::panels::{Panel, Panels, SortedListing};
+use crate::settings::SettingsState;
+use crate::state::State;
+use crate::zones::ZoneTable;
 use crate::{Engine, EngineConfig, Ports, Registry};
 
 /// How long `next_event` waits before the test fails: a guard, never a timing assumption.
@@ -30,6 +37,46 @@ pub(crate) fn root() -> PathBuf {
 /// The home folder both panels start in: `home` under the root.
 pub(crate) fn home() -> PathBuf {
     root().join("home")
+}
+
+/// The folder both panels of `listed_state` show, below the zone's root.
+pub(crate) fn listed_folder() -> Location {
+    Location { zone: ZoneId::new(1), path: "/root/a".into() }
+}
+
+/// A state with no engine, both panels listing `listed_folder` by name: `..`, the folders `docs` and `pics`, `a.jpg`
+/// (2), `b.jpg` (3) and `c.jpg` (1).
+pub(crate) fn listed_state() -> State {
+    let panel = || {
+        let entries = vec![
+            Entry::new("a.jpg", EntryKind::File, 2),
+            Entry::new("b.jpg", EntryKind::File, 3),
+            Entry::new("c.jpg", EntryKind::File, 1),
+            Entry::new("docs", EntryKind::Folder, 0),
+            Entry::new("pics", EntryKind::Folder, 0),
+        ];
+        let mut panel = Panel::loading(listed_folder(), "/root".into());
+        let listing = SortedListing::new(entries, Order::default());
+        panel.listed(listing, &mut IdCounter::new(), None).expect("a listed panel");
+        panel
+    };
+    let schema = SettingsSchema::new(&[]).expect("the core's settings");
+    State::new(
+        ZoneTable::default(),
+        IdCounter::new(),
+        Panels::new(panel(), panel()),
+        "/Users/me".into(),
+        SettingsState::load(&schema, &MemorySettingsStore::new()),
+        Keys::default(),
+        FunctionKeys::Standard,
+    )
+}
+
+/// Every event queued in `state` since the last call, taken as one batch.
+pub(crate) fn queued(state: &mut State) -> Vec<Event> {
+    let events = state.take_outbox().unwrap_or_default();
+    assert_eq!(state.next_outbox(), None);
+    events
 }
 
 /// An engine and the fakes it runs on.

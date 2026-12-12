@@ -6,7 +6,7 @@ use std::path::Path;
 
 use commander_core::{
     AnswerKey, CancelShown, EntryId, EntryView, Event, FieldViewKind, ModuleView, OperationOutcome, OperationProgress,
-    OutcomeDisplay, PanelView, QuestionBody, QuestionView, Text, TextArg, ViewBody,
+    OutcomeDisplay, PanelView, QuestionBody, QuestionView, Sort, Text, TextArg, ViewBody,
 };
 use serde::Serialize;
 
@@ -35,9 +35,11 @@ pub(crate) fn event_line(event: &Event, names: &Names, root: &Path) -> String {
             let cursor = view.cursor.as_ref().map_or("none".to_owned(), |at| {
                 format!("{}@{}", names.get(&at.entry).map_or("?", String::as_str), at.index)
             });
+            let sort =
+                if view.sort == Sort::default() { String::new() } else { format!(" sort={}", view.sort.stored()) };
             format!(
                 "panel-changed panel={panel:?} folder=/{} total={} rows={first}..{end} [{} .. {}] cursor={cursor} \
-                 selected={} listing={:?} status={}",
+                 selected={}{sort} listing={:?} status={}",
                 view.folder.segments.join("/"),
                 view.total,
                 edge(view.rows.entries.first()),

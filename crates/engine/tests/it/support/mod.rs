@@ -252,6 +252,27 @@ pub(crate) fn wait_both_ready(setup: &Setup) {
     }
 }
 
+/// Every event until both panels were shown loading and then ready again: the end of a run that did not end
+/// quietly.
+pub(crate) fn until_listed_again(setup: &Setup) -> Vec<Event> {
+    let mut loading = [false, false];
+    let mut ready = [false, false];
+    let mut seen = Vec::new();
+    while ready != [true, true] {
+        let event = next_event(&setup.events, |_| true);
+        if let Event::PanelChanged { panel, view } = &event {
+            let at = usize::from(*panel == PanelId::Right);
+            match view.listing {
+                ListingState::Loading => loading[at] = true,
+                ListingState::Ready if loading[at] => ready[at] = true,
+                _ => {}
+            }
+        }
+        seen.push(event);
+    }
+    seen
+}
+
 /// A command that did nothing sent no event: a harmless command's own event is the next one (commands publish in
 /// order, so anything the earlier command sent would come first). The menu bar's availability follows the panels and
 /// is skipped.

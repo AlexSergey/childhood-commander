@@ -67,14 +67,18 @@ This plan takes the catalogue's links and system properties, its attributes (in 
 
 - `Sort { key: Column, direction }` replaces plan 007's four keys; every column sorts. Names compare as plan 007
   says; permissions by their number; owner and group by name; tags by the first tag's name, untagged last; kind by
-  its name; a missing value sorts last in both directions. Folders before files and `..` first hold as in plan 007.
+  its name; a missing value sorts last in both directions, as plan 007 built it for its four keys. Folders before files
+  and `..` first hold as in plan 007.
 - A command `set_columns { panel, columns }` and `resize_column { panel, column, width }`; the engine checks them
   (known columns, `Name` kept, widths within bounds) and sends `PanelChanged`. The UI keeps nothing but the drag in
   progress.
-- The columns and the sort of each panel are kept by the store with the panel's state (plan 007), so each panel has
-  its own between launches.
+- The sort of each panel is kept in plan 007's hidden settings, `core.panels.left-sort` and `core.panels.right-sort`,
+  whose options (`<key>-<direction>`) grow with the columns; an older app reads an option it does not know as the
+  default and keeps it in the file. The columns of each panel are kept beside them, so each panel has its own between
+  launches.
 - The column chooser: a dialog of plan 006's kind listing every column with a check and an order (opened from View
-  and from the header's context menu of plan 021); widths by dragging the header's edges.
+  and from the header's context menu, which starts here: plans 021 and 007 left its place empty); widths by dragging the
+  header's edges.
 
 ### The properties view: module `properties`
 

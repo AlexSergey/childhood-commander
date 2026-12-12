@@ -3,13 +3,14 @@
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
 use commander_core::{
     Availability, ByteSize, CommandError, ContextPlace, CursorAt, CursorMove, Entry, EntryId, EntryKind, EntryRef,
-    EntryView, ListingState, Location, MaskMode, NamePattern, PANEL_LOADING, PANEL_MASK_MATCHED, PANEL_MASK_NONE,
-    PANEL_SUMMARY, PANEL_SUMMARY_AT_LEAST, PANEL_SUMMARY_SIZED, PANEL_ZONE_GONE, PanelId, PanelView, PathStart,
-    PathView, RowWindow, SelectRequest, SizeScope, SizeView, Sort, SourceError, Space, Target, Text, TextArg, ZoneId,
-    core_text, extension_of, fold_name, sort_for_panel,
+    EntryView, ListingState, Location, MaskMode, NamePattern, Order, PANEL_LOADING, PANEL_MASK_MATCHED,
+    PANEL_MASK_NONE, PANEL_SUMMARY, PANEL_SUMMARY_AT_LEAST, PANEL_SUMMARY_SIZED, PANEL_ZONE_GONE, PanelId, PanelView,
+    PathStart, PathView, RowKeys, RowWindow, SelectRequest, SizeScope, SizeView, SortKey, SourceError, Space, Target,
+    Text, TextArg, ZoneId, arranged, core_text, extension_of, fold_name,
 };
 
 use crate::engine::MAX_WINDOW;
@@ -57,6 +58,33 @@ pub(crate) struct Pending {
     pub(crate) arrival: Arrival,
 }
 
+/// A listing sorted before the lock is taken.
+#[derive(Debug)]
+pub(crate) struct SortedListing {
+    entries: Vec<Entry>,
+    keys: RowKeys,
+    order: Order,
+}
+
+impl SortedListing {
+    /// `entries` put in `order`; no folder is sized yet.
+    pub(crate) fn new(entries: Vec<Entry>, order: Order) -> Self {
+        let keys = RowKeys::of(&entries);
+        Self { entries, keys, order }.reordered(order)
+    }
+
+    /// The same listing in another order, its keys kept.
+    pub(crate) fn reordered(self, order: Order) -> Self {
+        let places = self.keys.order(order, &[]);
+        Self { entries: arranged((0..).zip(self.entries), &places), keys: self.keys.arranged(&places), order }
+    }
+
+    /// The order the listing is in.
+    pub(crate) fn order(&self) -> Order {
+        self.order
+    }
+}
+
 /// One panel: the folder it shows (under its zone's root), what was listed there, the cursor and the selection.
 #[derive(Debug)]
 pub(crate) struct Panel {
@@ -76,6 +104,16 @@ pub(crate) struct Panel {
     reselect: Vec<OsString>,
     /// The open waiting for its listing; the panel shows `Loading` over its old rows.
     pending: Option<Pending>,
+    /// The order of the rows shown.
+    order: Order,
+    /// The order last asked for; the rows follow it once a worker has sorted them.
+    asked: Order,
+    /// The keys of the listed entries, by their place when they were listed.
+    keys: Arc<RowKeys>,
+    /// The id of the entry at place 0; the listing's ids are consecutive.
+    first_entry: Option<EntryId>,
+    /// The number of the newest sort of these rows; `None` when none runs.
+    sorting: Option<u64>,
 }
 
 impl Panel {
@@ -94,7 +132,32 @@ impl Panel {
             land_on: None,
             reselect: Vec::new(),
             pending: None,
+            order: Order::default(),
+            asked: Order::default(),
+            keys: Arc::default(),
+            first_entry: None,
+            sorting: None,
         }
+    }
+
+    /// The same panel with `order` as the order shown and asked.
+    pub(crate) fn with_order(self, order: Order) -> Self {
+        Self { order, asked: order, ..self }
+    }
+
+    /// The order last asked for.
+    pub(crate) fn asked(&self) -> Order {
+        self.asked
+    }
+
+    /// Asks for the sort after `key` is pressed, counted from the one last asked for; the rows stay as they are.
+    pub(crate) fn ask_sort(&mut self, key: SortKey) {
+        self.asked.sort = self.asked.sort.pressed(key);
+    }
+
+    /// Asks for folders before files, or both together; the rows stay as they are.
+    pub(crate) fn ask_folders_first(&mut self, folders_first: bool) {
+        self.asked.folders_first = folders_first;
     }
 
     /// A panel moved to `location` because the zone it showed is gone; once listed, its status says so.
@@ -190,17 +253,17 @@ impl Panel {
         &self.location
     }
 
-    /// Sorts with `sort_for_panel`, gives ids, adds the parent row first when the folder is below the zone's root,
-    /// puts the cursor on the entry named `land_on` (else on the first row), selects again the entries named in
-    /// `reselect` (none unless the folder is listed again after an operation that did not complete).
-    /// On an error the panel stays as it was.
+    /// Takes a sorted listing: gives ids in its order, adds the parent row first when the folder is below the zone's
+    /// root, puts the cursor on the entry named `land_on` (else on the first row), selects again the entries named in
+    /// `reselect` (none unless the folder is listed again after an operation that did not complete). A sort of the rows
+    /// replaced is overtaken. On an error the panel stays as it was.
     pub(crate) fn listed(
         &mut self,
-        mut entries: Vec<Entry>,
+        listing: SortedListing,
         ids: &mut IdCounter,
         land_on: Option<&OsStr>,
     ) -> Result<(), CommandError> {
-        sort_for_panel(&mut entries);
+        let SortedListing { entries, keys, order } = listing;
         let mut rows = Vec::with_capacity(entries.len() + 1);
         if let Some(above) = self.location.path.parent().filter(|_| self.depth() > 0) {
             let view = EntryView {
@@ -215,6 +278,7 @@ impl Panel {
             };
             rows.push((view, above.to_path_buf()));
         }
+        let parents = rows.len();
         for entry in entries {
             let path = self.location.path.join(entry.os_name());
             let view = EntryView {
@@ -233,7 +297,11 @@ impl Panel {
             };
             rows.push((view, path));
         }
+        self.first_entry = rows.get(parents).map(|(view, _)| view.id);
         self.entries = rows;
+        self.keys = Arc::new(keys);
+        self.order = order;
+        self.sorting = None;
         let landed = land_on.and_then(|name| {
             self.entries.iter().find(|(view, path)| view.kind != EntryKind::Parent && path.file_name() == Some(name))
         });
@@ -261,14 +329,70 @@ impl Panel {
         Ok(())
     }
 
+    /// Registers `number` as the newest sort of the rows (an earlier one is overtaken) and gives what it reads: the
+    /// keys and, for a sort by size, the folders whose size is known, by place.
+    pub(crate) fn start_sort(&mut self, number: u64) -> (Arc<RowKeys>, Vec<(u32, ByteSize)>) {
+        self.sorting = Some(number);
+        let counted = if self.asked.sort.key == SortKey::Size { self.counted_folders() } else { Vec::new() };
+        (Arc::clone(&self.keys), counted)
+    }
+
+    /// The folders whose size is known, whole or partial, by place.
+    fn counted_folders(&self) -> Vec<(u32, ByteSize)> {
+        self.entries
+            .iter()
+            .filter(|(view, _)| view.kind == EntryKind::Folder)
+            .filter_map(|(view, _)| Some((self.place_of(view.id)?, view.size.sort_bytes()?)))
+            .collect()
+    }
+
+    /// The place `entry` had when the rows were listed, where its key is; `None` for the parent row.
+    fn place_of(&self, entry: EntryId) -> Option<u32> {
+        entry.get().checked_sub(self.first_entry?.get())
+    }
+
+    /// Whether the sort `number` is the newest of these rows and not ended.
+    pub(crate) fn is_sorting(&self, number: u64) -> bool {
+        self.sorting == Some(number)
+    }
+
+    /// Ends the sort `number`: whether it is the newest of these rows; an overtaken one changes nothing.
+    pub(crate) fn end_sort(&mut self, number: u64) -> bool {
+        let newest = self.is_sorting(number);
+        if newest {
+            self.sorting = None;
+        }
+        newest
+    }
+
+    /// Re-arranges the rows: `..` first, then `places`. The cursor, the selection and the status stay.
+    pub(crate) fn arrange(&mut self, order: Order, places: &[u32]) {
+        let before = self.cursor_position();
+        let parents = self.parent_rows();
+        let mut rows = std::mem::take(&mut self.entries);
+        let listed = rows.split_off(parents);
+        let with_places = listed.into_iter().filter_map(|row| Some((self.place_of(row.0.id)?, row)));
+        rows.extend(arranged(with_places, places));
+        self.entries = rows;
+        self.order = order;
+        if let Some(at) = self.cursor_position().filter(|at| Some(*at) != before) {
+            self.keep_cursor_in_window(at);
+        }
+    }
+
     /// The folder could not be read: no entries, and the status says why. A panel moved home because its zone is
     /// gone keeps saying so: that is why it is here at all, and the `Failed` listing shows the home was not read.
+    /// With no rows to sort, the order asked is the order shown.
     pub(crate) fn failed(&mut self, error: SourceError) {
         self.entries.clear();
         self.cursor = None;
         self.selected.clear();
         self.window.first = 0;
         self.pending = None;
+        self.keys = Arc::default();
+        self.first_entry = None;
+        self.sorting = None;
+        self.order = self.asked;
         self.listing = ListingState::Failed;
         self.status = if self.zone_gone { core_text(PANEL_ZONE_GONE) } else { Text::new(error.text()) };
     }
@@ -356,7 +480,7 @@ impl Panel {
         Ok(())
     }
 
-    /// The names of the selected entries, in listing order.
+    /// The names of the selected entries, in the order shown.
     pub(crate) fn selected_names(&self) -> Vec<OsString> {
         self.names_of(|id| self.selected.contains(&id))
     }
@@ -436,7 +560,7 @@ impl Panel {
         };
     }
 
-    /// The rows as listed, the parent row included, each with its path.
+    /// The rows in the order shown, the parent row included, each with its path.
     pub(crate) fn listed_rows(&self) -> &[(EntryView, PathBuf)] {
         &self.entries
     }
@@ -483,7 +607,7 @@ impl Panel {
         self.row(entry).ok().filter(|row| Self::to_size(row)).map(|(view, path)| (view.id, path.clone()))
     }
 
-    /// The folders `which` names whose size is `Unknown`, in listing order: `Selection` the selected folders, or the
+    /// The folders `which` names whose size is `Unknown`, in the order shown: `Selection` the selected folders, or the
     /// cursor's folder when nothing is selected; `All` every folder. Never the parent row; none while an open is
     /// pending.
     pub(crate) fn folders_to_size(&self, which: SizeScope) -> Vec<(EntryId, PathBuf)> {
@@ -575,14 +699,19 @@ impl Panel {
         self.pending.as_ref().map_or(&self.location, |pending| &pending.location)
     }
 
-    /// What an action started in this panel acts on.
+    /// What an action started in this panel acts on; the selection in the order shown.
     pub(crate) fn target(&self, panel: PanelId, other_folder: &Location) -> Target {
         Target {
             panel,
             folder: self.location.clone(),
             other_folder: other_folder.clone(),
             cursor: self.cursor.and_then(|id| self.entry_ref(id)),
-            selected: self.selected.iter().filter_map(|id| self.entry_ref(*id)).collect(),
+            selected: self
+                .entries
+                .iter()
+                .filter(|(view, _)| self.selected.contains(&view.id))
+                .filter_map(|row| self.ref_to(row))
+                .collect(),
         }
     }
 
@@ -606,7 +735,7 @@ impl Panel {
             rows: self.rows(),
             cursor: self.cursor.zip(self.cursor_position()).map(|(entry, at)| CursorAt { entry, index: row_index(at) }),
             selected: row_index(self.selected.len()),
-            sort: Sort::default(),
+            sort: self.order.sort,
             listing: if self.pending.is_some() { ListingState::Loading } else { self.listing },
             status: if self.pending.is_some() { core_text(PANEL_LOADING) } else { self.status.clone() },
         }
@@ -638,12 +767,15 @@ impl Panel {
     }
 
     fn entry_ref(&self, id: EntryId) -> Option<EntryRef> {
-        let (view, path) = self.row(id).ok()?;
+        self.ref_to(self.row(id).ok()?)
+    }
+
+    fn ref_to(&self, (view, path): &(EntryView, PathBuf)) -> Option<EntryRef> {
         if view.kind == EntryKind::Parent {
             return None;
         }
         Some(EntryRef {
-            id,
+            id: view.id,
             location: Location { zone: self.location.zone, path: path.clone() },
             name: view.name.clone(),
             kind: view.kind,
@@ -671,7 +803,7 @@ impl Panel {
         usize::from(self.entries.first().is_some_and(|(view, _)| view.kind == EntryKind::Parent))
     }
 
-    /// What a command on the selection acts on, with paths, in listing order: the selected rows, or the cursor's row
+    /// What a command on the selection acts on, with paths, in the order shown: the selected rows, or the cursor's row
     /// when nothing is selected; never the parent row.
     pub(crate) fn acted_on(&self) -> Vec<(EntryView, PathBuf)> {
         let acted = |view: &EntryView| {
@@ -753,6 +885,9 @@ impl Panels {
 }
 
 #[cfg(test)]
+mod sort_tests;
+
+#[cfg(test)]
 mod tests {
     use std::ffi::{OsStr, OsString};
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
@@ -772,7 +907,7 @@ mod tests {
 
     fn listed(entries: Vec<Entry>) -> Panel {
         let mut panel = panel_at("/root");
-        panel.listed(entries, &mut IdCounter::new(), None).unwrap();
+        panel.listed(SortedListing::new(entries, Order::default()), &mut IdCounter::new(), None).unwrap();
         panel
     }
 
@@ -788,7 +923,10 @@ mod tests {
         let mut panel = panel_at("/root/a");
         panel
             .listed(
-                vec![Entry::new("f.txt", EntryKind::File, 1), Entry::new("docs", EntryKind::Folder, 0)],
+                SortedListing::new(
+                    vec![Entry::new("f.txt", EntryKind::File, 1), Entry::new("docs", EntryKind::Folder, 0)],
+                    Order::default(),
+                ),
                 &mut IdCounter::new(),
                 None,
             )
@@ -805,7 +943,7 @@ mod tests {
             Entry::new("c.txt", EntryKind::File, 3),
             Entry::new("old.txt", EntryKind::Folder, 0),
         ];
-        panel.listed(entries, &mut IdCounter::new(), None).unwrap();
+        panel.listed(SortedListing::new(entries, Order::default()), &mut IdCounter::new(), None).unwrap();
         panel
     }
 
@@ -818,7 +956,7 @@ mod tests {
             Entry::new("c.jpg", EntryKind::Folder, 0),
             Entry::new("README", EntryKind::File, 1),
         ];
-        panel.listed(entries, &mut IdCounter::new(), None).unwrap();
+        panel.listed(SortedListing::new(entries, Order::default()), &mut IdCounter::new(), None).unwrap();
         panel
     }
 
@@ -853,7 +991,7 @@ mod tests {
     fn three_folders() -> Panel {
         let mut panel = panel_at("/root/a");
         let entries = ["c", "d", "e"].map(|name| Entry::new(name, EntryKind::Folder, 0)).to_vec();
-        panel.listed(entries, &mut IdCounter::new(), None).unwrap();
+        panel.listed(SortedListing::new(entries, Order::default()), &mut IdCounter::new(), None).unwrap();
         panel
     }
 
@@ -1187,7 +1325,7 @@ mod tests {
             let mut panel = panel_at("/root/a");
             panel
                 .listed(
-                    vec![Entry::new("other", EntryKind::Folder, 0)],
+                    SortedListing::new(vec![Entry::new("other", EntryKind::Folder, 0)], Order::default()),
                     &mut IdCounter::new(),
                     Some(OsStr::new("gone")),
                 )
@@ -1335,7 +1473,11 @@ mod tests {
             let before = names(&panel);
             let mut spent = IdCounter::starting_at(u32::MAX);
             assert_eq!(
-                panel.listed(vec![Entry::new("x", EntryKind::File, 1)], &mut spent, None),
+                panel.listed(
+                    SortedListing::new(vec![Entry::new("x", EntryKind::File, 1)], Order::default()),
+                    &mut spent,
+                    None
+                ),
                 Err(CommandError::Internal)
             );
             assert_eq!(names(&panel), before);
@@ -1593,7 +1735,9 @@ mod tests {
         fn landing_on_a_folder_puts_the_cursor_and_the_window_on_it() {
             let mut panel = panel_at("/root/a");
             let entries = (0..200).map(|at| Entry::new(format!("d{at:03}"), EntryKind::Folder, 0)).collect();
-            panel.listed(entries, &mut IdCounter::new(), Some(OsStr::new("d150"))).unwrap();
+            panel
+                .listed(SortedListing::new(entries, Order::default()), &mut IdCounter::new(), Some(OsStr::new("d150")))
+                .unwrap();
             let view = panel.view(None, None);
             let at = view.cursor.unwrap();
             assert_eq!(at.index, 151);
@@ -1619,7 +1763,7 @@ mod tests {
             let exact = OsStr::from_bytes(b"a\xff");
             let entries =
                 vec![Entry::from_os(OsStr::new("b"), EntryKind::File, 1), Entry::from_os(exact, EntryKind::File, 1)];
-            panel.listed(entries, &mut IdCounter::new(), Some(exact)).unwrap();
+            panel.listed(SortedListing::new(entries, Order::default()), &mut IdCounter::new(), Some(exact)).unwrap();
             let view = panel.view(None, None);
             let cursor = view.cursor.unwrap();
             assert_eq!(view.rows.entries[cursor.index as usize].name, "a\u{FFFD}");
@@ -1640,7 +1784,7 @@ mod tests {
                 Entry::from_os(OsStr::new("z"), EntryKind::Folder, 0),
                 Entry::from_os(&exact, EntryKind::Folder, 0),
             ];
-            above.listed(entries, &mut IdCounter::new(), Some(&left)).unwrap();
+            above.listed(SortedListing::new(entries, Order::default()), &mut IdCounter::new(), Some(&left)).unwrap();
             let view = above.view(None, None);
             assert_eq!(view.rows.entries[view.cursor.unwrap().index as usize].name, "a\u{FFFD}");
         }
@@ -1722,7 +1866,13 @@ mod tests {
         fn a_new_listing_puts_the_window_on_the_cursor_and_keeps_its_size() {
             let mut panel = numbered(300);
             panel.show_rows(100, 32);
-            panel.listed(vec![Entry::new("x", EntryKind::File, 1)], &mut IdCounter::starting_at(10_000), None).unwrap();
+            panel
+                .listed(
+                    SortedListing::new(vec![Entry::new("x", EntryKind::File, 1)], Order::default()),
+                    &mut IdCounter::starting_at(10_000),
+                    None,
+                )
+                .unwrap();
             assert_eq!((panel.window().first, panel.window().count), (0, 32));
         }
 
@@ -1739,7 +1889,10 @@ mod tests {
             let mut panel = panel_at("/root");
             panel
                 .listed(
-                    vec![Entry::new("b", EntryKind::File, 7), Entry::new("a", EntryKind::Folder, 0)],
+                    SortedListing::new(
+                        vec![Entry::new("b", EntryKind::File, 7), Entry::new("a", EntryKind::Folder, 0)],
+                        Order::default(),
+                    ),
                     &mut ids,
                     None,
                 )
@@ -1750,7 +1903,9 @@ mod tests {
             assert_eq!(found, [("a", SizeView::Unknown), ("b", SizeView::Bytes { bytes: ByteSize::new(7) })]);
             assert_eq!(view.cursor, Some(CursorAt { entry: view.rows.entries[0].id, index: 0 }));
 
-            panel.listed(vec![Entry::new("c", EntryKind::File, 1)], &mut ids, None).unwrap();
+            panel
+                .listed(SortedListing::new(vec![Entry::new("c", EntryKind::File, 1)], Order::default()), &mut ids, None)
+                .unwrap();
             let again = panel.view(None, None);
             assert!(again.rows.entries[0].id > view.rows.entries[1].id);
             assert_eq!(again.selected, 0);
@@ -1853,7 +2008,13 @@ mod tests {
         fn a_panel_moved_home_says_why_until_the_next_command() {
             let mut panel = Panel::moved_home(Location { zone: zone(), path: "/root".into() }, "/root".into());
             assert_eq!(panel.view(None, None).status, core_text(PANEL_LOADING));
-            panel.listed(vec![Entry::new("a", EntryKind::File, 1)], &mut IdCounter::new(), None).unwrap();
+            panel
+                .listed(
+                    SortedListing::new(vec![Entry::new("a", EntryKind::File, 1)], Order::default()),
+                    &mut IdCounter::new(),
+                    None,
+                )
+                .unwrap();
             assert_eq!(panel.view(None, None).status, core_text(PANEL_ZONE_GONE));
             panel.move_cursor(&CursorMove::First).unwrap();
             assert_eq!(

@@ -9,6 +9,8 @@ import type {
   Output,
   PanelId,
   SectionEditor,
+  SortDirection,
+  SortKey,
   Tone,
   UserCommandId,
   Why,
@@ -165,6 +167,16 @@ export type ChordModel = {
   readonly removeLabel: string;
   /** The core's warning on the chord (a reserved one), resolved; `null` when none. */
   readonly warning: null | string;
+};
+
+/** One column header of a panel. */
+export type ColumnModel = {
+  readonly id: SortKey;
+  readonly label: string;
+  /** Sends `sort_by`: the core decides the direction. */
+  readonly sort: () => void;
+  /** The way the panel is sorted by this column; `null` when it is not. */
+  readonly sorted: null | SortDirection;
 };
 
 export type CommandDraftModel = {
@@ -352,6 +364,8 @@ export type PanelModel = {
   readonly active: boolean;
   /** The breakdown open over this panel; `null` when none is. */
   readonly breakdown: BreakdownModel | null;
+  /** The column headers in the order shown: name, extension, size, modified. */
+  readonly columns: readonly ColumnModel[];
   /** Asks the core for the context menu of `entry` (`null`: the background) and pops it up at `point`. */
   readonly contextMenu: (entry: EntryId | null, point: MenuPoint) => void;
   /** The index of the cursor's row in the listing; `null` without a cursor. */
@@ -364,7 +378,9 @@ export type PanelModel = {
   readonly freeSpace: null | string;
   readonly id: PanelId;
   readonly loading: boolean;
+  /** A click on the row of `entry`; every click is told, a double click's two as well. */
   readonly moveCursorTo: (entry: number) => void;
+  /** A double click that ended on the row of `entry`: opens it unless the first was seen on another. */
   readonly open: (entry: number) => void;
   readonly openParent: () => void;
   /** The zone's name and each folder below its root, or the home folder and each folder below it; each opens it. */

@@ -3,15 +3,16 @@
 use std::sync::{Arc, PoisonError};
 
 use commander_core::{
-    CommandError, DEFAULT_THEME, Event, LOCALE_SETTING, Locale, ModuleId, ModuleSettings, ResolvedSettings,
-    SYSTEM_LOCALE, SectionEditor, SettingKind, SettingProblem, SettingUpdate, SettingValue, SettingsFile,
-    SettingsSchema, SettingsStore, SettingsView, StoreError, StoredSettings, THEME_SETTING, always_asked_views,
-    shipped_locales,
+    CommandError, DEFAULT_THEME, Event, FOLDERS_FIRST_SETTING, LOCALE_SETTING, Locale, ModuleId, ModuleSettings, Order,
+    PanelId, ResolvedSettings, SYSTEM_LOCALE, SectionEditor, SettingKind, SettingProblem, SettingUpdate, SettingValue,
+    SettingsFile, SettingsSchema, SettingsStore, SettingsView, Sort, StoreError, StoredSettings, THEME_SETTING,
+    always_asked_views, shipped_locales, sort_setting,
 };
 
 use crate::engine::Inner;
 use crate::keys;
 use crate::locale::resolve_locale;
+use crate::sorting::{after_setting, spawn_sorts};
 use crate::state::State;
 
 /// The resolved values, the file's state and the system's languages, inside the engine's state.
@@ -63,6 +64,15 @@ impl SettingsState {
         self.resolved.problem(key)
     }
 
+    /// `panel`'s order as stored; a value that does not read is the default.
+    pub(crate) fn order(&self, panel: PanelId) -> Order {
+        let sort = match self.resolved.value(sort_setting(panel)) {
+            Some(SettingValue::Text(stored)) => Sort::from_stored(stored).unwrap_or_default(),
+            _ => Sort::default(),
+        };
+        Order { sort, folders_first: self.is_on(FOLDERS_FIRST_SETTING) }
+    }
+
     /// The values under the module's namespace.
     pub(crate) fn module(&self, module: &ModuleId) -> ModuleSettings {
         self.resolved.for_module(module)
@@ -80,9 +90,14 @@ impl SettingsState {
         }
     }
 
+    /// Whether the toggle `key` is on: anything but `Toggle(false)` (a missing value is the default, on).
+    pub(crate) fn is_on(&self, key: &str) -> bool {
+        !matches!(self.resolved.value(key), Some(SettingValue::Toggle(false)))
+    }
+
     /// False only when `setting` resolves to `Toggle(false)`; a missing or damaged value asks.
     pub(crate) fn confirms(&self, setting: &str) -> bool {
-        !matches!(self.resolved.value(setting), Some(SettingValue::Toggle(false)))
+        self.is_on(setting)
     }
 
     /// What the file holds once each key takes its value; nothing changes yet.
@@ -184,7 +199,7 @@ fn save_then_apply(
 }
 
 /// Under the one-at-a-time lock: refuses a read-only file, then what `admit` refuses, then a value the schema
-/// refuses; saves once, takes the values and publishes.
+/// refuses; saves once, takes the values, publishes, and starts the sorts that follow from them.
 fn save_many(
     inner: &Arc<Inner>,
     admit: impl FnOnce(&SettingsSchema) -> Result<(), CommandError>,
@@ -209,15 +224,18 @@ fn save_many(
     };
     inner.ports.settings.save(&stored).map_err(|_| CommandError::Internal)?;
     let mut state = inner.state.lock()?;
+    let mut sorts = Vec::new();
     for (key, value) in values {
         for event in state.settings.apply(&key, value, &shipped_locales()) {
             state.queue(event);
         }
         keys::refresh_keys(&inner.registry, &mut state, &key);
         crate::menus::refresh_check(&inner.registry, &mut state, &key);
+        sorts.extend(after_setting(&mut state, &key));
     }
     drop(state);
     inner.send_events();
+    spawn_sorts(inner, sorts);
     Ok(())
 }
 
@@ -229,8 +247,8 @@ mod tests {
     use std::time::Duration;
 
     use commander_core::{
-        ActionDescriptor, ActionId, Applies, DIVIDER_SETTING, Locales, ModuleDescriptor, PanelId, SettingDescriptor,
-        SettingKey, SettingSectionKind, Shape, Structured,
+        ActionDescriptor, ActionId, Applies, DIVIDER_SETTING, LEFT_SORT_SETTING, Locales, ModuleDescriptor,
+        SettingDescriptor, SettingKey, SettingSectionKind, Shape, Structured,
     };
     use commander_testing::{MemorySettingsStore, Node};
 
@@ -395,6 +413,20 @@ mod tests {
             assert!(view.read_only);
             let title = view.notice.map(|notice| notice.title.key().as_str().to_owned());
             assert_eq!(title.as_deref(), Some("core.setting.file.newer-version.title"));
+        }
+
+        #[test]
+        fn a_damaged_stored_sort_is_by_name_and_kept_in_the_file() {
+            let stored = StoredSettings { values: [(LEFT_SORT_SETTING.to_owned(), text("kind-up"))].into() };
+            let setup = engine_with_settings(&[Node::Folder("home")], Vec::new(), MemorySettingsStore::with(stored));
+            assert_eq!(setup.engine.snapshot().unwrap().left.sort, Sort::default());
+            let problem =
+                SettingProblem::NotAnOption { key: LEFT_SORT_SETTING.to_owned(), value: "kind-up".to_owned() };
+            let inner = setup.engine.inner();
+            assert_eq!(inner.state.lock_lenient().settings.problem(LEFT_SORT_SETTING), Some(&problem));
+
+            setup.engine.update_setting(update(LOCALE_SETTING, text("en"))).unwrap();
+            assert_eq!(setup.store.saved()[0].values.get(LEFT_SORT_SETTING), Some(&text("kind-up")));
         }
 
         #[test]

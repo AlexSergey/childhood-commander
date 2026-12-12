@@ -1,14 +1,35 @@
+import { useEffect, useRef } from 'react';
+
 import type { I18n } from '../i18n/i18n-context';
-import type { EntryView, PanelId, PanelView, PathView, Space } from '../ipc/bindings.generated';
-import type { EntryModel, PanelModel, PathSegmentModel } from './models';
+import type { UiKey } from '../i18n/keys';
+import type { EntryView, PanelId, PanelView, PathView, SortKey, Space } from '../ipc/bindings.generated';
+import type { ColumnModel, EntryModel, PanelModel, PathSegmentModel } from './models';
 import type { NativeMenuApi } from './use-native-menu';
 
 import { formatDateTime, useI18n } from '../i18n';
-import { activatePanel, contextMenu, moveCursor, openAncestor, openEntry, openParent, select, showRows } from '../ipc';
+import {
+  activatePanel,
+  contextMenu,
+  moveCursor,
+  openAncestor,
+  openEntry,
+  openParent,
+  select,
+  showRows,
+  sortBy,
+} from '../ipc';
 import { useCore } from '../state/store';
 import { sizeText } from './size-text';
 import { useBreakdown } from './use-breakdown';
 import { useSend } from './use-send';
+
+// The columns in the order shown, each with its header's word.
+const COLUMNS: readonly { readonly id: SortKey; readonly label: UiKey }[] = [
+  { id: 'name', label: 'ui.kit.column.name' },
+  { id: 'extension', label: 'ui.kit.column.extension' },
+  { id: 'size', label: 'ui.kit.column.size' },
+  { id: 'modified', label: 'ui.kit.column.date' },
+];
 
 const entryModel = (entry: EntryView, view: PanelView, i18n: Pick<I18n, 'locale' | 't'>): EntryModel => ({
   atCursor: view.cursor?.entry === entry.id,
@@ -47,6 +68,21 @@ export const usePanel = (panel: PanelId, popup: NativeMenuApi['popup'], paused: 
   const { locale, t, tText } = useI18n();
   const send = useSend();
   const breakdown = useBreakdown(panel, paused);
+  // The entries under the last two clicks, the older first: those of a double click when one ends; `null`: none seen.
+  const clickedRef = useRef<readonly [null | number, null | number]>([null, null]);
+
+  // The click that brings the window back never reaches the page: an older one must not pass for it.
+  useEffect(() => {
+    const forget = (): void => {
+      clickedRef.current = [null, null];
+    };
+
+    window.addEventListener('blur', forget);
+
+    return (): void => {
+      window.removeEventListener('blur', forget);
+    };
+  }, []);
 
   if (snapshot === null) {
     return null;
@@ -66,6 +102,14 @@ export const usePanel = (panel: PanelId, popup: NativeMenuApi['popup'], paused: 
     },
     active: snapshot.active === panel,
     breakdown,
+    columns: COLUMNS.map(({ id, label }): ColumnModel => ({
+      id,
+      label: t(label),
+      sort: (): void => {
+        send(() => sortBy(panel, id));
+      },
+      sorted: view.sort.key === id ? view.sort.direction : null,
+    })),
     contextMenu: (entry, point): void => {
       send(async () => {
         popup(await contextMenu(panel, entry), point);
@@ -78,9 +122,17 @@ export const usePanel = (panel: PanelId, popup: NativeMenuApi['popup'], paused: 
     id: panel,
     loading: view.listing === 'loading',
     moveCursorTo: (entry): void => {
+      clickedRef.current = [clickedRef.current[1], entry];
       send(() => moveCursor(panel, { entry, kind: 'to' }));
     },
     open: (entry): void => {
+      // A sort moved the rows between the two clicks: the entry now under the pointer is not the one meant.
+      const [first] = clickedRef.current;
+
+      if (first !== null && first !== entry) {
+        return;
+      }
+
       send(() => openEntry(panel, entry));
     },
     openParent: (): void => {

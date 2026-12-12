@@ -4,7 +4,7 @@ use crate::keymap::KeyCommand;
 use crate::mask_question::MaskMode;
 use crate::menu::{ContextPlace, MenuId, MenuPlace};
 use crate::module::Applies;
-use crate::panel::CursorMove;
+use crate::panel::{CursorMove, SortKey};
 use crate::selection::{SelectHow, SizeScope};
 use crate::text::Text;
 use crate::texts::{self, CoreKey, core_text};
@@ -307,6 +307,51 @@ pub fn core_commands() -> Vec<CoreCommand> {
             context: Vec::new(),
         },
         CoreCommand {
+            id: "sort-by-name",
+            command: KeyCommand::SortBy { key: SortKey::Name },
+            name: texts::COMMAND_SORT_BY_NAME_NAME,
+            description: texts::COMMAND_SORT_BY_NAME_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::View, 2, 0)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "sort-by-extension",
+            command: KeyCommand::SortBy { key: SortKey::Extension },
+            name: texts::COMMAND_SORT_BY_EXTENSION_NAME,
+            description: texts::COMMAND_SORT_BY_EXTENSION_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::View, 2, 1)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "sort-by-size",
+            command: KeyCommand::SortBy { key: SortKey::Size },
+            name: texts::COMMAND_SORT_BY_SIZE_NAME,
+            description: texts::COMMAND_SORT_BY_SIZE_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::View, 2, 2)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "sort-by-modified",
+            command: KeyCommand::SortBy { key: SortKey::Modified },
+            name: texts::COMMAND_SORT_BY_MODIFIED_NAME,
+            description: texts::COMMAND_SORT_BY_MODIFIED_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::View, 2, 3)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "toggle-folders-first",
+            command: KeyCommand::ToggleFoldersFirst,
+            name: texts::COMMAND_TOGGLE_FOLDERS_FIRST_NAME,
+            description: texts::COMMAND_TOGGLE_FOLDERS_FIRST_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::View, 2, 4)),
+            context: Vec::new(),
+        },
+        CoreCommand {
             id: "open-settings",
             command: KeyCommand::OpenSettings,
             name: texts::COMMAND_OPEN_SETTINGS_NAME,
@@ -388,7 +433,7 @@ mod tests {
     use crate::locale::Locale;
     use crate::mask_question::MaskMode;
     use crate::module::Applies;
-    use crate::panel::CursorMove;
+    use crate::panel::{CursorMove, SortKey};
     use crate::text::TextKey;
     use crate::texts::core_dictionary;
 
@@ -420,7 +465,7 @@ mod tests {
         }
 
         #[test]
-        fn the_core_commands_are_the_thirty_five_in_order() {
+        fn the_core_commands_are_the_forty_in_order() {
             let ids: Vec<&str> = core_commands().iter().map(|command| command.id).collect();
             assert_eq!(
                 ids,
@@ -452,6 +497,11 @@ mod tests {
                     "count-entries",
                     "show-breakdown",
                     "cancel-sizing",
+                    "sort-by-name",
+                    "sort-by-extension",
+                    "sort-by-size",
+                    "sort-by-modified",
+                    "toggle-folders-first",
                     "open-settings",
                     "show-keys",
                     "user-menu",
@@ -510,6 +560,22 @@ mod tests {
             for (id, order) in view {
                 assert_eq!(place(id), Some((MenuId::View, 1, order)), "{id}");
             }
+            let sorts = [
+                ("sort-by-name", 0, SortKey::Name),
+                ("sort-by-extension", 1, SortKey::Extension),
+                ("sort-by-size", 2, SortKey::Size),
+                ("sort-by-modified", 3, SortKey::Modified),
+            ];
+            for (id, order, key) in sorts {
+                assert_eq!(place(id), Some((MenuId::View, 2, order)), "{id}");
+                assert_eq!(by_id(id).command, KeyCommand::SortBy { key }, "{id}");
+                assert_eq!(by_id(id).applies, Applies::Anywhere, "{id}");
+                assert!(by_id(id).context.is_empty(), "{id}");
+            }
+            assert_eq!(place("toggle-folders-first"), Some((MenuId::View, 2, 4)));
+            assert_eq!(by_id("toggle-folders-first").command, KeyCommand::ToggleFoldersFirst);
+            assert_eq!(by_id("toggle-folders-first").applies, Applies::Anywhere);
+            assert_eq!(by_id("toggle-folders-first").context.len(), 0);
             for none in ["select-moving-previous", "select-moving-next", "cancel-sizing"] {
                 assert_eq!(place(none), None, "{none}");
             }

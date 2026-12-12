@@ -39,7 +39,9 @@ import {
   setMenu,
   showRows,
   sizeFolders,
+  sortBy,
   subscribe,
+  toggleFoldersFirst,
   updateSetting,
 } from '.';
 import { calls, mockCore, pushEvents, refuse } from './mock';
@@ -270,6 +272,22 @@ describe('ipc', () => {
       await sizeFolders(LEFT, 'all');
 
       expect(calls()).toEqual([{ args: { panel: LEFT, which: 'all' }, command: COMMANDS.sizeFolders }]);
+    });
+
+    it('sends sort_by with the panel and the key', async () => {
+      mockCore({ sortBy: () => null });
+
+      await sortBy(LEFT, 'size');
+
+      expect(calls()).toEqual([{ args: { key: 'size', panel: LEFT }, command: COMMANDS.sortBy }]);
+    });
+
+    it('sends toggle_folders_first', async () => {
+      mockCore({ toggleFoldersFirst: () => null });
+
+      await toggleFoldersFirst();
+
+      expect(calls()).toEqual([{ args: {}, command: COMMANDS.toggleFoldersFirst }]);
     });
 
     it('sends cancel_sizing with the panel', async () => {

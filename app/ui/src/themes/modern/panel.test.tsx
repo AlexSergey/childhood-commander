@@ -47,6 +47,12 @@ const panelModel = (over: Partial<PanelModel>): PanelModel => ({
   activate: vi.fn(),
   active: true,
   breakdown: null,
+  columns: [
+    { id: 'name', label: en['ui.kit.column.name'], sort: vi.fn(), sorted: 'ascending' },
+    { id: 'extension', label: en['ui.kit.column.extension'], sort: vi.fn(), sorted: null },
+    { id: 'size', label: en['ui.kit.column.size'], sort: vi.fn(), sorted: null },
+    { id: 'modified', label: en['ui.kit.column.date'], sort: vi.fn(), sorted: null },
+  ],
   contextMenu: vi.fn(),
   cursorIndex: null,
   empty: false,

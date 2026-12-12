@@ -34,17 +34,45 @@ pub struct EntryView {
     pub selected: bool,
 }
 
-/// What a panel is ordered by. Only the name exists until plan 007 adds the others.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+/// What a panel is ordered by.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
 pub enum SortKey {
     /// By name.
     #[default]
     Name,
+    /// By the extension, then the name.
+    Extension,
+    /// By size.
+    Size,
+    /// By the date of the last change.
+    Modified,
+}
+
+impl SortKey {
+    /// The columns, in the order they are shown.
+    pub const ALL: [Self; 4] = [Self::Name, Self::Extension, Self::Size, Self::Modified];
+
+    /// Descending for Size and Modified (the largest, the newest first), else Ascending.
+    pub fn first_direction(self) -> SortDirection {
+        match self {
+            Self::Name | Self::Extension => SortDirection::Ascending,
+            Self::Size | Self::Modified => SortDirection::Descending,
+        }
+    }
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::Extension => "extension",
+            Self::Size => "size",
+            Self::Modified => "modified",
+        }
+    }
 }
 
 /// Which way a panel is ordered.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
 pub enum SortDirection {
     /// Smallest first.
@@ -54,14 +82,59 @@ pub enum SortDirection {
     Descending,
 }
 
+impl SortDirection {
+    /// The other direction.
+    #[must_use]
+    pub fn reversed(self) -> Self {
+        match self {
+            Self::Ascending => Self::Descending,
+            Self::Descending => Self::Ascending,
+        }
+    }
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Ascending => "ascending",
+            Self::Descending => "descending",
+        }
+    }
+}
+
 /// The panel's order; by name, ascending, unless the user chose otherwise.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Sort {
     /// What the panel is ordered by.
     pub key: SortKey,
     /// Which way.
     pub direction: SortDirection,
+}
+
+impl Sort {
+    /// The sort after `key` is pressed: reversed when it is the sort's own key, else `key` in its first direction.
+    #[must_use]
+    pub fn pressed(self, key: SortKey) -> Self {
+        if self.key == key {
+            Self { key, direction: self.direction.reversed() }
+        } else {
+            Self { key, direction: key.first_direction() }
+        }
+    }
+
+    /// `<key>-<direction>`, the stored form: `size-descending`.
+    pub fn stored(self) -> String {
+        format!("{}-{}", self.key.word(), self.direction.word())
+    }
+
+    /// The sort of a stored form: exactly one of the eight `stored` gives, else `None`.
+    pub fn from_stored(stored: &str) -> Option<Self> {
+        SortKey::ALL.into_iter().find_map(|key| {
+            [SortDirection::Ascending, SortDirection::Descending]
+                .into_iter()
+                .map(|direction| Self { key, direction })
+                .find(|sort| sort.stored() == stored)
+        })
+    }
 }
 
 /// How far the panel's listing has come.
@@ -154,6 +227,13 @@ mod tests {
         fn cursor_move_to_needs_an_entry() {
             assert!(serde_json::from_str::<CursorMove>(r#"{ "kind": "to" }"#).is_err());
         }
+
+        #[test]
+        fn an_unknown_stored_sort_is_none() {
+            for stored in ["", "name", "kind-ascending", "name-sideways", "Name-ascending", " name-ascending"] {
+                assert_eq!(Sort::from_stored(stored), None, "{stored:?}");
+            }
+        }
     }
 
     mod positive {
@@ -167,6 +247,59 @@ mod tests {
             let sort = Sort::default();
             assert_eq!(sort.key, SortKey::Name);
             assert_eq!(sort.direction, SortDirection::Ascending);
+        }
+
+        #[test]
+        fn pressing_the_same_key_reverses_it() {
+            let sort = Sort::default().pressed(SortKey::Name);
+            assert_eq!(sort, Sort { key: SortKey::Name, direction: SortDirection::Descending });
+            assert_eq!(sort.pressed(SortKey::Name), Sort::default());
+        }
+
+        #[test]
+        fn pressing_another_key_starts_in_its_first_direction() {
+            let first = |key| Sort::default().pressed(key);
+            assert_eq!(
+                first(SortKey::Extension),
+                Sort { key: SortKey::Extension, direction: SortDirection::Ascending }
+            );
+            assert_eq!(first(SortKey::Size), Sort { key: SortKey::Size, direction: SortDirection::Descending });
+            assert_eq!(first(SortKey::Modified), Sort { key: SortKey::Modified, direction: SortDirection::Descending });
+            assert_eq!(
+                Sort { key: SortKey::Size, direction: SortDirection::Ascending }.pressed(SortKey::Name),
+                Sort::default()
+            );
+        }
+
+        #[test]
+        fn every_sort_comes_back_from_its_stored_form() {
+            let mut stored = Vec::new();
+            for key in SortKey::ALL {
+                for direction in [SortDirection::Ascending, SortDirection::Descending] {
+                    let sort = Sort { key, direction };
+                    assert_eq!(Sort::from_stored(&sort.stored()), Some(sort));
+                    stored.push(sort.stored());
+                }
+            }
+            assert_eq!(
+                stored,
+                [
+                    "name-ascending",
+                    "name-descending",
+                    "extension-ascending",
+                    "extension-descending",
+                    "size-ascending",
+                    "size-descending",
+                    "modified-ascending",
+                    "modified-descending",
+                ]
+            );
+        }
+
+        #[test]
+        fn the_sort_keys_are_kebab_case() {
+            assert_eq!(serde_json::to_string(&SortKey::Modified).unwrap(), r#""modified""#);
+            assert_eq!(serde_json::to_string(&SortKey::Extension).unwrap(), r#""extension""#);
         }
 
         #[test]

@@ -10,11 +10,20 @@ use crate::lock::locked;
 /// How often a waiting fake looks at its cancel token.
 const CANCEL_CHECK: Duration = Duration::from_millis(10);
 
+/// How long `wait_until_reached` waits before it gives up: a guard, never a timing assumption.
+const REACHED_GUARD: Duration = Duration::from_secs(10);
+
 /// Closed when made; `open` lets every waiter through, for good.
 #[derive(Debug, Default)]
 pub struct Gate {
-    open: Mutex<bool>,
+    state: Mutex<State>,
     changed: Condvar,
+}
+
+#[derive(Debug, Default)]
+struct State {
+    open: bool,
+    reached: bool,
 }
 
 impl Gate {
@@ -25,20 +34,29 @@ impl Gate {
 
     /// Opens the gate and wakes every waiter.
     pub fn open(&self) {
-        *locked(&self.open) = true;
+        locked(&self.state).open = true;
         self.changed.notify_all();
     }
 
     /// Waits until the gate opens (`true`) or `cancel` is cancelled (`false`); an open gate answers `true` at once.
     pub fn wait_or_cancel(&self, cancel: &CancelToken) -> bool {
-        let mut open = locked(&self.open);
-        while !*open {
+        let mut state = locked(&self.state);
+        state.reached = true;
+        self.changed.notify_all();
+        while !state.open {
             if cancel.is_cancelled() {
                 return false;
             }
-            open = self.changed.wait_timeout(open, CANCEL_CHECK).unwrap_or_else(PoisonError::into_inner).0;
+            state = self.changed.wait_timeout(state, CANCEL_CHECK).unwrap_or_else(PoisonError::into_inner).0;
         }
         true
+    }
+
+    /// Waits until a fake has come to the gate, so all it did before is done; `false` when none came within the guard.
+    pub fn wait_until_reached(&self) -> bool {
+        let state = locked(&self.state);
+        let waited = self.changed.wait_timeout_while(state, REACHED_GUARD, |state| !state.reached);
+        waited.unwrap_or_else(PoisonError::into_inner).0.reached
     }
 }
 
@@ -89,6 +107,17 @@ mod tests {
 
             gate.open();
 
+            assert!(handle.join().unwrap());
+        }
+
+        #[test]
+        fn a_gate_is_reached_once_a_waiter_came() {
+            let gate = Arc::new(Gate::new());
+            let handle = start_waiter(&gate, &CancelToken::new());
+
+            assert!(gate.wait_until_reached());
+
+            gate.open();
             assert!(handle.join().unwrap());
         }
 

@@ -78,7 +78,7 @@ function Rows({ panel }: { readonly panel: PanelModel }): ReactElement {
 
   return (
     <>
-      <ColumnHeaders />
+      <ColumnHeaders columns={panel.columns} />
       <div aria-hidden className="mk-loading">
         {panel.loading ? <span className="mk-loading-bar" /> : null}
       </div>

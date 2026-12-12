@@ -19,7 +19,7 @@ app/ui (React): ipc → state → logic → kit ← themes/<name>; app/ composes
       │  ▲
       │  └──────── events (one channel, one `Event` union) ─────────┐
       ▼  typed commands (generated types), `Result<_, Refusal>`     │
-app/tauri (commander-app): thirty-six one-line commands, the composition root, the event forwarder, the native bar
+app/tauri (commander-app): thirty-eight one-line commands, the composition root, the event forwarder, the native bar
       │
       ▼
 commander-engine: the module registry, the event bus, the zones and the panels' model, settings in memory,
@@ -134,6 +134,47 @@ paths. A row's path is joined from the system's exact name (`Entry.exact`, set w
 two lossy names never share a path; the displayed name stays lossy. The UI keeps only what changes nothing for a
 command (the scroll offset, the focus ring).
 
+Names are ordered by a byte key computed once per entry (`crates/core/src/order.rs`): case ignored (`fold_name`), a run
+of digits by its value (`file 2` before `file 10`, with no overflow), an accented letter as its base letter in either
+Unicode form, punctuation before digits before letters, a name before the longer names that start with it, and the
+system's exact bytes last, so two names are never equal. It departs from Finder: no locale rules (`ß`, `ø`, `ł` come
+after `z`; `å` and `ö` count as `a` and `o` in every language, `ї` as `і`), punctuation by code point, digits of other
+scripts as letters, and a precomposed letter outside its table is a letter of its own, apart from its decomposed form
+(Korean and Japanese names too).
+
+A panel's order (`Order`, in `order.rs`) is a `Sort` (a key and a direction) and whether folders come first. The keys
+are the name, the extension (a file's own, its tokens, so the case of `.JPG` never splits it from `.jpg`), the size and
+the date; the first direction is ascending for the name and the extension, descending for the size and the date (the
+largest, the newest first). Two rows compare by folder before file (a link is a file), the key in its direction, then
+the name ascending. Reversing turns the key only: `..` stays first, folders stay before files, equal keys stay in name
+order, and a missing value (a file without an extension, a folder not sized yet, an unknown date) stays last in both
+directions. A folder is sized by the size counted for it, once there is one. `RowKeys` holds the keys, computed once per
+listing; `arranged` puts items in the order of the places it gives. Stored, a sort is `<key>-<direction>`.
+
+Each panel has two orders: the one asked (`Panel.asked`), which a key press changes at once, and the one shown
+(`Panel.order`), which is `PanelView.sort`, so the header never says an order the rows do not have. `sort_by` presses a
+key on the order asked, so two quick presses reverse it although the first sort still runs. Nothing is compared under
+the engine's lock: a listing is sorted by its own worker, by the order asked (again when that changed before the rows
+were stored), and `sort_by` starts a worker `commander-sorting` (`crates/engine/src/sorting.rs`). The lock is taken
+three times for a moment: to number the sort and take the keys and the known folder sizes, to ask whether the sort is
+still the newest before it is compared, then to move the rows into place and queue the panel. A sort is applied only
+while its number is the newest of the panel's rows: a later press, a new listing or a panel moved home overtakes it, and
+it changes nothing (nor is it compared, when it is overtaken before it starts). The order asked goes with the panel to
+every folder and zone, and home when its zone is gone.
+
+A sort keeps the cursor and the selection on their entries and leaves the status line as it was. When the cursor's index
+changed, the window shifts only as far as the cursor needs; when it did not, the window stays. Everything that reads the
+rows follows the order shown: Shift with an arrow, the pages, and a `Target`'s selected entries, which an operation, a
+saved list or a program gets in that order.
+
+While the folders of a panel sorted by size are being sized or counted, the sizes fill in where the rows stand and
+nothing moves. When the work ends the panel is sorted once, by the sizing's own worker before its last publish, so the
+end is one `PanelChanged`; `cancel_sizing` publishes the panel and starts a sort that puts the folders already sized in
+their places. An open or a refresh stops the work without a sort, as its rows are replaced; when it fails, the places of
+the rows it leaves are computed while the panel still shows `Loading`, then the panel, its rows in place, and
+`OpenFailed` are queued under one lock, so nothing comes between them and an open cancelled meanwhile says nothing. A
+re-read drops the sizes with the rows, so the folders are by name again.
+
 A row's size is a `SizeView`: `bytes` for a file or a link, from the listing; `unknown` for a folder until it is sized
 and for the parent row; `counting` while a folder is sized; `counted` once it is, with `partial` when a folder below it
 could not be read. `EntryRef.size` is the size only when whole (`SizeView::known`).
@@ -180,9 +221,10 @@ all, none, invert, the same extension (files only, case ignored) and Restore. Th
 accepted operation keeps its panel's selected names with the folder (`State.kept`); Restore selects again those still
 listed, only in that folder.
 
-An open that fails leaves the panel in its folder: while the new folder is read the panel keeps its old rows and
-shows `Loading`, a failed read takes it back to them unchanged and sends `OpenFailed` with the source's text. Only a
-panel with no listing to go back to (the first listing, a zone that is gone) shows `Failed`.
+An open that fails leaves the panel in its folder: while the new folder is read the panel keeps its old rows and shows
+`Loading`, a failed read takes it back to them unchanged (by size, the folders sized meanwhile are put in their places)
+and sends `OpenFailed` with the source's text. Only a panel with no listing to go back to (the first listing, a zone
+that is gone) shows `Failed`.
 
 A folder below its zone's root lists the parent row `..` (`EntryKind::Parent`) first, counted in the total; the panel
 builds it, so no source ever returns it. It cannot be selected and is never part of a `Target`, and the status count
@@ -353,19 +395,20 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
 
 ## Events and commands
 
-- **Commands**: thirty-six, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine
+- **Commands**: thirty-eight, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine
   (but `set_menu` and `popup_menu`, into the shell's own menu in `app/tauri/src/menu.rs`):
   `app_info`, `subscribe`, `hello`, `get_dictionary`, `get_settings`, `update_setting`, `open_zone`, `open_entry`,
   `open_parent`, `open_ancestor`, `move_cursor`, `show_rows`, `select` (`panel`, `request`: `toggle`, `toggle-by-key`,
-  `sweep`, `all`, `none`, `invert`, `same-extension`, `restore`), `select_by_mask` (`panel`, `mode`: it
-  asks for the mask; the mask comes back through `answer_question`), `size_folders` (`panel`, `which`: the selected
-  folders' sizes, the cursor's when none is selected, or every folder's), `cancel_sizing` (`panel`: stops every sizing
-  and counting of the panel), `count_entries` (`panel`: counts what the selection or the cursor's entry holds),
-  `compare_panels` (no argument: it asks the compare form; the answer comes back through `answer_question`),
-  `load_selection` (`panel`, `entry`: selects the entries the list file `entry` names),
-  `save_selection` (`panel`: asks the save form; the answer comes back through `answer_question`),
-  `ask_quit` (F10: it asks whether to quit; Quit
-  comes back through `answer_question`), `activate_panel`, `run_action`, `close_view`,
+  `sweep`, `all`, `none`, `invert`, `same-extension`, `restore`), `select_by_mask` (`panel`, `mode`: it asks for the
+  mask; the mask comes back through `answer_question`), `size_folders` (`panel`, `which`: the selected folders' sizes,
+  the cursor's when none is selected, or every folder's), `cancel_sizing` (`panel`: stops every sizing and counting of
+  the panel), `sort_by` (`panel`, `key`: sorts the panel by a column, or reverses it when it is sorted by that column)
+  and `toggle_folders_first` (no argument: turns "Folders before files" over for both panels), each off the main
+  thread, as each press saves the settings file, `count_entries` (`panel`: counts what the selection or the cursor's
+  entry holds), `compare_panels` (no argument: it asks the compare form; the answer comes back through
+  `answer_question`), `load_selection` (`panel`, `entry`: selects the entries the list file `entry` names),
+  `save_selection` (`panel`: asks the save form; the answer comes back through `answer_question`), `ask_quit` (F10: it
+  asks whether to quit; Quit comes back through `answer_question`), `activate_panel`, `run_action`, `close_view`,
   `cancel_operation`, `answer_question` (`id`, `answer`, `forAll`, `values`), `get_key_editor` (the key editor's
   page: a row per command with its chords, a warning on a reserved one, whether the user changed it, the dropped
   bindings and the function-key notice) and `edit_keymap` (`edit`: bind, unbind or reset; the changes are written to the
@@ -470,12 +513,18 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   reaches the keymap, so their Escape is their own); Space sizes a folder as its setting says. `⌘A` outside a text field
   is the keymap's: it takes the key and sends `select` `all` once, and the Selection menu's item shows it; inside a
   field the keymap leaves it alone and the Edit menu's system Select all selects the field's text. A key may run
-  twenty-four kinds of command (`KeyCommand`): the cursor, selection, opening, panel and settings commands above, a
+  twenty-six kinds of command (`KeyCommand`): the cursor, selection, opening, panel and settings commands above, a
   module's action, a user command, the user menu, the menu bar as one menu, the context menu, the command palette, the
   keys' section of the settings, the button bar's toggle, quit, and the eight of the selection and the sizes (`Select`,
-  `SizeFolders`, `CancelSizing`, `CountEntries`, `ShowBreakdown`, `ComparePanels`, `SaveSelection`, `LoadSelection`).
+  `SizeFolders`, `CancelSizing`, `CountEntries`, `ShowBreakdown`, `ComparePanels`, `SaveSelection`, `LoadSelection`),
+  and the two of the sort (`SortBy { key }`, `ToggleFoldersFirst`). The sort keys are `⌃⌥⌘1` name, `⌃⌥⌘2` extension,
+  `⌃⌥⌘6` size and `⌃⌥⌘5` date in both layouts; `⌃F3`–`⌃F6` are the system's and no layout binds them. Option makes a
+  digit type another character, so with Option held `matches` and `chordOf` read a digit from the key itself
+  (`pressedKey`, `event.code`); a chord stored before with Option and a digit was the character typed and is recorded
+  again. "Folders before files" has no key.
   The core's commands gain the fifteen of the selection and the sizes, named and placed in the Selection and View menus
-  and the context menus. A chord stores a one-letter key lower-case (`N` is `n`) and is checked wherever it is read, so
+  and the context menus, and the five of the sort (View, group 2), forty in all. A chord stores a one-letter key
+  lower-case (`N` is `n`) and is checked wherever it is read, so
   a stored change is validated like a typed one. The keymap's contexts, the presets a module provides and the user's
   changes (`KeyChange`) are the core's data, merged
   by the pure `merge_keymap`; a module declares that it owns the keymap with `ModuleDescriptor::with_keymaps` (the
@@ -512,16 +561,23 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   (`crates/engine/src/menus.rs`): it is in the snapshot and in `KeymapChanged`; whenever the availability differs from
   the one last sent (the cursor, the selection, a listing, another panel made active) the engine queues `MenuChanged`
   after the events of the change, under the lock that takes the outbox, and the snapshot is built with the availability
-  it records. The UI words the bar (`useNativeMenu`: every `Text` resolved in the current locale, each command item's id
-  `m:` and its command's wire form, so a choice made on an older bar still runs what it showed) and sends it with
-  `set_menu`, one at a time and only the newest waiting, once the dictionary is loaded and whenever the bar or the
-  locale changes; the shell builds it natively on the main thread (`app/tauri/src/menu.rs`: a system item is macOS's
-  own, Window and Help are the system's window and help menus) and, for a bar that differs only in what is enabled
-  or checked, only updates those items. A chosen item comes back as `menu-activated` and runs through the keymap's
-  own path (`runCommand`), dropped while the keymap is paused, so a key never runs twice and never under a dialog. A
-  chord is the item's key equivalent only when it cannot take typing from a field: it holds ⌘, or its key is F1–F20 (the
-  core's `KeyChord::is_function_key`) with any modifiers (`menu/accelerator.rs`); any other chord, a ⌃ chord without ⌘
-  included (⌃A, ⌃E, ⌃K are macOS's text-editing keys), is no key equivalent and the menu shows no key for that item.
+  it records. Two items are checked, each from its setting: the button bar's toggle and "Folders before files"
+  (`refresh_check` queues `MenuChanged` when either setting changes); the sort lines have no check, as each panel is
+  sorted on its own and its column headers show it. The UI words the bar (`useNativeMenu`: every `Text` resolved in
+  the current locale, each command item's id `m:` and its command's wire form, so a choice made on an older bar still
+  runs what it showed) and sends it with `set_menu`, one at a time and only the newest waiting, once the dictionary is
+  loaded and whenever the bar or the locale changes; the shell builds it natively on the main thread
+  (`app/tauri/src/menu.rs`: a system item is macOS's own, Window and Help are the system's window and help menus) and,
+  for a bar that differs only in what is enabled or checked, only updates those items. The menu library flips a check
+  item itself on every choice, so on a menu event the shell sets the chosen check item back to the last applied bar's
+  `checked` (`restore_check`, on the main thread, in the order the bars are applied, so the last bar always wins;
+  `checked_in` decides it, without a native menu): a choice that changes nothing (a refused save, a command dropped
+  while the keymap is paused) leaves the check as the core has it, and only a `MenuChanged` moves it. A chosen item
+  comes back as `menu-activated` and runs through the keymap's own path (`runCommand`), dropped while the keymap is
+  paused, so a key never runs twice and never under a dialog. A chord is the item's key equivalent only when it cannot
+  take typing from a field: it holds ⌘, or its key is F1–F20 (the core's `KeyChord::is_function_key`) with any
+  modifiers (`menu/accelerator.rs`); any other chord, a ⌃ chord without ⌘ included (⌃A, ⌃E, ⌃K are macOS's
+  text-editing keys), is no key equivalent and the menu shows no key for that item.
   **Popups**: `popup_menu` shows a menu at a point of the window (`popup_menu_at`) and waits for the build, not for a
   choice; its items are planned and built as the bar's (`plan_items`), `menu.id` and `menu.title` are not shown, and
   a chosen item comes back as `menu-activated`. The UI's `popup(items, point)` leaves out the system items and the
@@ -580,16 +636,25 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   the question's own `check`, so a refused field still shows it), so no executor reads a setting.
   `SettingsView.alwaysAsked` lists the three always-asked questions with their reason, built from `ALWAYS_ASKED` and
   never from the store; the settings screen shows them after the section's switches with "Always asked".
+- **The panels' order is remembered in three keys**: `core.panels.folders-first` (a toggle, on by default, shown in
+  `Panels`) for both panels, and the hidden `core.panels.left-sort` and `core.panels.right-sort` (a choice of the eight
+  `Sort::stored` forms, `name-ascending` by default). The sorts are read at the start and written by `sort_by`, before
+  its panel is sorted and only when the value changes; writing one sorts nothing by itself. That save is silent: when
+  the file cannot be written, the panel is sorted all the same and only the memory is lost. A change of
+  `folders-first`, from the settings screen or `toggle_folders_first`, sorts both panels, the left one first; there a
+  refused save is an error and nothing changes. A file of an older version has no such keys: the defaults. A damaged
+  value, or one of a later version (a column this one does not know), is the default with the usual problem, and stays
+  in the file until the panel is sorted again. An older app keeps the keys it does not know.
 - **Sections and descriptions**: a core setting declares its section, a `CoreSection` (`General`: the theme and the
-  language; `Panels`: the hidden divider; `Confirmations`: the four switches), and the schema refuses one without; a
-  module's settings are listed in the module's own section (`SettingSection::Module`) and may not be placed in a core
-  one. `SettingsSchema::sections` lists the sections that hold a shown setting, the core's in their order and then the
-  modules', so a section with nothing shown (today `Panels`) is not listed. Every setting has a description,
-  `<key>.description`; a module with a shown setting ships `<id>.module.name` and `<id>.module.description` for its
-  section.
+  language; `Panels`: the Space key's two toggles, "Folders before files", the hidden divider and sorts;
+  `Confirmations`: the four switches), and the schema refuses one without; a module's settings are listed in the
+  module's own section (`SettingSection::Module`) and may not be placed in a core one. `SettingsSchema::sections` lists
+  the sections that hold a shown setting, the core's in their order and then the modules', so a section with nothing
+  shown is not listed. Every setting has a description, `<key>.description`; a module with a shown setting ships
+  `<id>.module.name` and `<id>.module.description` for its section.
 - **A setting's view carries its resolved texts**: `get_settings` returns a `SettingView` per setting with its value,
   its label, its description and its options' labels as the core's `Text`, its problem, the id of its section, and
-  whether it is shown. The `SettingsView` carries the ordered sections that list a shown setting (General,
+  whether it is shown. The `SettingsView` carries the ordered sections that list a shown setting (General, Panels,
   Confirmations, then the modules) with their titles and descriptions, `readOnly`, and the file's `notice` in the
   core's words, so the UI lists and words nothing of its own. A file that may not be written (`newer-version`,
   `unreadable`) is `readOnly`, and the settings screen disables every control; a broken one stays editable, its notice
@@ -734,16 +799,17 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
   on the next render, as its key would; a greyed line runs nothing. Escape closes it and the focus goes back to what
   had it.
 - **The breakdown**: `ThemeKit.Breakdown` is drawn by a kit's `Panel` in place of its column headers and list while
-  `PanelModel.breakdown` is set; its list takes the focus when it is drawn, with each view the core sends and on a
-  click inside it. `useBreakdown` (`logic/use-breakdown.ts`) resolves the core's title, total, lines and note (why a
-  folder has no line: empty, or unreadable); the size by `sizeText`, the share by `formatShare` (none while a line is
-  counted): the UI sorts, sums and divides nothing. The highlighted line is the UI's own, kept per folder: Back finds
-  the line it left, a new folder or a line no longer shown highlights the first one. A click highlights a line, a
-  double click goes into its folder. ↑ ↓ (clamped), Home and End move it, Enter on a folder's line sends `breakdown`
-  `into`, Backspace `back`, Escape `close`: these keys are taken on the window wherever the focus is but a text field,
-  a dialog or a focused button (`isAppKey`, the keymap's own rule), and the keymap matches none while it is open. A
-  command from the menu bar, the context menu, the palette or the button bar closes it first, then runs (`runCommand`).
-  The focus goes back to what had it when it closes.
+  `PanelModel.breakdown` is set; its list takes the focus when it is drawn, with each view the core sends and on a click
+  inside it. `useBreakdown` (`logic/use-breakdown.ts`) resolves the core's title, total, lines and note (why a folder
+  has no line: empty, or unreadable); the size by `sizeText`, the share by `formatShare` (none while a line is counted):
+  the UI sorts, sums and divides nothing. The highlighted line is the UI's own, kept per folder: Back finds the line it
+  left, a new folder or a line no longer shown highlights the first one. A click highlights a line, a double click goes
+  into its folder (while the lines still move it may be another's: [known
+  issue](../known-issues/ui-breakdown-double-click-on-moving-lines.md)). ↑ ↓ (clamped), Home and End move it, Enter on a
+  folder's line sends `breakdown` `into`, Backspace `back`, Escape `close`: these keys are taken on the window wherever
+  the focus is but a text field, a dialog or a focused button (`isAppKey`, the keymap's own rule), and the keymap
+  matches none while it is open. A command from the menu bar, the context menu, the palette or the button bar closes it
+  first, then runs (`runCommand`). The focus goes back to what had it when it closes.
 - **The question**: the core's shown question (`CoreState.question`) is drawn by `ThemeKit.Question` in the frame's slot
   `FrameProps.question`, over everything, inside the kit's own `Dialog` (its `DialogProps` take `busy`, `describedBy`,
   `onKeyDown` and the `alertdialog` role; one dialog element, one focus and close logic). `useQuestion`
@@ -781,6 +847,18 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
   names its kind in words (`ui.outcome.kind.*`), so colour is never the only sign, and a failure's or a refusal's
   lines are open without a click (`linesOpen`). The modern kit draws it as a `role="status"` strip with its lines
   under "Details"; Escape does nothing there.
+- **The column headers**: `PanelModel.columns` holds a `ColumnModel` for each of name, extension, size and modified: its
+  word, the direction when the panel is sorted by it (`PanelView.sort`) and `sort`, which sends `sort_by` with the
+  column's key. The UI never sorts and never picks a direction: the rows and the header change with the next
+  `panel-changed`. The rows are a `listbox`, where `aria-sort` is not valid, so a kit draws the headers as a small
+  `table` of their own beside it: one row of `columnheader`s, each holding a button, the sorted one with `aria-sort`;
+  the arrow is hidden from a screen reader. A click on a header activates its panel and leaves the focus where it was
+  (`mousedown` is prevented), so Enter and Space stay the list's. A column that gives way in a narrow panel takes its
+  header with it; its key still sorts. A key held down sorts once: the keymap takes the repeats of a sort's key and of
+  `ToggleFoldersFirst` and sends nothing, and a header with the focus drops the repeats of Enter. A double click on a
+  row opens nothing when its first click was seen on another entry (`usePanel`, for every kit): a sort may move the rows
+  between them. A first click that only brought the window to the front never reaches the page and refuses nothing; the
+  clicks are forgotten when the window loses the focus.
 - **The virtual list**: the panel's list is a scroller with a block of `total` rows' height; it draws only the rows of
   the core's window, shifted into place. `kit/virtual-range.ts` (pure arithmetic every kit may share) turns the scroll
   offset into the range of rows to ask for, and the kit sends `show_rows` on every change of it. Beside it,

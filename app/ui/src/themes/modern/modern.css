@@ -270,6 +270,56 @@
   text-align: end;
 }
 
+/* A header reaches past its text on both sides, so its hover fill and its focus ring do not touch the label. */
+[data-theme='modern'] .mk-columns > span {
+  align-self: stretch;
+  margin-inline: calc(var(--space-1) * -1);
+}
+
+[data-theme='modern'] .mk-column {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-3);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+/* The arrow goes before the label: the label stays above the numbers' end. */
+[data-theme='modern'] .mk-cell-size .mk-column {
+  flex-direction: row-reverse;
+}
+
+[data-theme='modern'] .mk-column:hover {
+  background: var(--list-row-hover);
+}
+
+/* Inset: the cell cuts what is drawn outside it. */
+[data-theme='modern'] .mk-column:focus-visible {
+  box-shadow: inset 0 0 0 var(--size-accent-edge) var(--accent-text);
+}
+
+[data-theme='modern'] [aria-sort] .mk-column {
+  color: var(--list-header-active-text);
+}
+
+[data-theme='modern'] [aria-sort] .mk-column::after {
+  content: '';
+  position: absolute;
+  inset-inline: var(--space-1);
+  bottom: 0;
+  height: var(--size-accent-edge);
+  background: var(--accent-text);
+  pointer-events: none;
+}
+
 [data-theme='modern'] .mk-loading {
   overflow: hidden;
   height: var(--size-loading-bar);

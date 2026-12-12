@@ -12,4 +12,5 @@ mod sandboxes;
 mod selection;
 mod settings;
 mod smoke;
+mod sorting;
 mod support;

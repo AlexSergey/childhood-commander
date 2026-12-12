@@ -5,7 +5,7 @@ import type { Event } from '../src/ipc/bindings.generated';
 import { trashQuestion } from '../src/test/questions';
 import { answering, holding, inSequence, pushEvent, refusing, windowed } from './core-mock';
 import { breakdownSnapshot, COUNTING_BREAKDOWN } from './fixtures/breakdown';
-import { appInfo, openFailed } from './fixtures/browse';
+import { appInfo, browseSnapshot, openFailed, sortedBySize } from './fixtures/browse';
 import { buttonsSnapshot, manyButtonsSnapshot } from './fixtures/buttons';
 import { HUGE } from './fixtures/huge-folder';
 import {
@@ -355,6 +355,14 @@ test.describe('positive cases', () => {
     await expect(page).toHaveScreenshot(['modern', 'main-window.png']);
   });
 
+  test('the panel sorted by size looks the same', async ({ page }) => {
+    await openBrowse(page, {}, { snapshot: browseSnapshot({ left: sortedBySize('descending') }) });
+    await expect(left(page).getByRole('columnheader', { name: 'Size' })).toHaveAttribute('aria-sort', 'descending');
+    await expect(left(page).getByRole('option', { name: /README/u })).toBeVisible();
+
+    await expect(page).toHaveScreenshot(['modern', 'sorted-by-size.png']);
+  });
+
   test('the empty folder looks the same', async ({ page }) => {
     await openBrowse(page, {}, { snapshot: emptyFolder() });
     await expect(left(page).getByText('This folder is empty')).toBeVisible();
@@ -634,6 +642,7 @@ test.describe('questions', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Panels' })).toBeVisible();
     await expect(page.getByRole('switch', { name: 'Space moves to the next entry' })).toBeChecked();
     await expect(page.getByRole('switch', { name: "Space computes a folder's size" })).toBeChecked();
+    await expect(page.getByRole('switch', { name: 'Folders before files' })).toBeChecked();
     await settled(page);
 
     await expect(page).toHaveScreenshot(['modern', 'settings-panels.png']);

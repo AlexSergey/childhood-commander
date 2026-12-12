@@ -23,10 +23,11 @@ use commander_testing::{FixtureTree, Node};
 use run::{case_files_folder, check_expected, judge, root_reads_a_locked_folder, run_case, run_feature, volumes_of};
 
 /// The features whose case files this test runs.
-const TESTED: [&str; 7] = ["commands", "demo", "file-operations", "hotkeys", "panels", "select-by-mask", "selection"];
+const TESTED: [&str; 8] =
+    ["commands", "demo", "file-operations", "hotkeys", "panels", "select-by-mask", "selection", "sorting"];
 
 /// The core's features with a case file of their own; a later plan adds to it.
-const CORE_FEATURES: &[&str] = &["panels", "select-by-mask", "selection"];
+const CORE_FEATURES: &[&str] = &["panels", "select-by-mask", "selection", "sorting"];
 
 /// The registered modules without a case file, by id, in the modules' order.
 fn missing_case_files(modules: &[ModuleId], features: &[String]) -> Vec<String> {
@@ -468,6 +469,11 @@ mod positive {
             return;
         }
         assert_feature("selection");
+    }
+
+    #[test]
+    fn the_sorting_cases_hold() {
+        assert_feature("sorting");
     }
 
     #[test]

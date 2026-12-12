@@ -5,7 +5,7 @@
 use commander_core::{
     ActionId, AnswerKey, AppInfo, BreakdownRequest, BuildMode, CommandError, CursorMove, Dictionary, EntryId, Event,
     FieldAnswer, KeyEditorView, KeymapEdit, MaskMode, MenuItem, OperationId, PaletteEntry, PanelId, QuestionId,
-    Refusal, SelectRequest, SettingUpdate, SettingsView, SizeScope, Snapshot, UserCommandId, UserCommandsEdit,
+    Refusal, SelectRequest, SettingUpdate, SettingsView, SizeScope, Snapshot, SortKey, UserCommandId, UserCommandsEdit,
     UserCommandsView, ViewId, ZoneId,
 };
 use commander_engine::Engine;
@@ -135,6 +135,20 @@ pub(crate) fn size_folders(engine: State<'_, Engine>, panel: PanelId, which: Siz
 #[tauri::command(async)]
 pub(crate) fn cancel_sizing(engine: State<'_, Engine>, panel: PanelId) -> Result<(), Refusal> {
     engine.cancel_sizing(panel).map_err(|error| error.refusal())
+}
+
+/// Sorts `panel` by `key`, or reverses it when it is sorted by `key`; the sorted panel arrives as an event. Off the
+/// main thread: each press saves the settings file.
+#[tauri::command(async)]
+pub(crate) fn sort_by(engine: State<'_, Engine>, panel: PanelId, key: SortKey) -> Result<(), Refusal> {
+    engine.sort_by(panel, key).map_err(|error| error.refusal())
+}
+
+/// Turns "Folders before files" over for both panels; the sorted panels arrive as events. Off the main thread: it
+/// saves the settings file.
+#[tauri::command(async)]
+pub(crate) fn toggle_folders_first(engine: State<'_, Engine>) -> Result<(), Refusal> {
+    engine.toggle_folders_first().map_err(|error| error.refusal())
 }
 
 /// Counts what `panel`'s selection, or its cursor's entry, holds.
@@ -520,6 +534,41 @@ mod tests {
             answer: AnswerKey,
             for_all: bool,
             values: Vec<FieldAnswer>,
+        }
+
+        #[test]
+        fn sort_by_publishes_the_sorted_panel() {
+            use crate::commands::sort_by;
+            use commander_core::{Sort, SortDirection, SortKey};
+
+            let setup = setup();
+            ready_snapshot(&setup);
+            let events = setup.app.state::<Engine>().subscribe();
+
+            sort_by(setup.app.state::<Engine>(), PanelId::Left, SortKey::Size).unwrap();
+
+            let sorted = Sort { key: SortKey::Size, direction: SortDirection::Descending };
+            loop {
+                match events.recv_timeout(GUARD).unwrap() {
+                    Event::PanelChanged { panel: PanelId::Left, view } if view.sort == sorted => break,
+                    _ => {}
+                }
+            }
+        }
+
+        #[test]
+        fn toggle_folders_first_saves_the_setting() {
+            use crate::commands::toggle_folders_first;
+            use commander_core::{FOLDERS_FIRST_SETTING, SettingValue};
+
+            let setup = setup();
+            ready_snapshot(&setup);
+
+            toggle_folders_first(setup.app.state::<Engine>()).unwrap();
+
+            let settings = get_settings(setup.app.state::<Engine>()).unwrap();
+            let folders_first = settings.settings.iter().find(|setting| setting.key == FOLDERS_FIRST_SETTING).unwrap();
+            assert_eq!(folders_first.value, SettingValue::Toggle(false));
         }
 
         #[test]

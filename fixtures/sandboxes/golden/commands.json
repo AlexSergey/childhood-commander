@@ -609,6 +609,62 @@
     },
     {
       "chord": {
+        "key": "1",
+        "modifiers": [
+          "control",
+          "option",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "sort-by",
+        "key": "name"
+      }
+    },
+    {
+      "chord": {
+        "key": "2",
+        "modifiers": [
+          "control",
+          "option",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "sort-by",
+        "key": "extension"
+      }
+    },
+    {
+      "chord": {
+        "key": "6",
+        "modifiers": [
+          "control",
+          "option",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "sort-by",
+        "key": "size"
+      }
+    },
+    {
+      "chord": {
+        "key": "5",
+        "modifiers": [
+          "control",
+          "option",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "sort-by",
+        "key": "modified"
+      }
+    },
+    {
+      "chord": {
         "key": ",",
         "modifiers": [
           "command"
@@ -1476,6 +1532,62 @@
                   },
                   "command": {
                     "kind": "cancel-sizing"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "1",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "name"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "2",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "extension"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "6",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "size"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "5",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "modified"
                   }
                 },
                 {
@@ -2697,6 +2809,106 @@
                         "kind": "separator"
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "name"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-name.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "1",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "extension"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-extension.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "2",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "size"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-size.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "6",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "modified"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-modified.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "5",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-folders-first"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-folders-first.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": true
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
                         "kind": "system",
                         "item": "enter-full-screen"
                       }
@@ -3340,6 +3552,62 @@
                   },
                   "command": {
                     "kind": "cancel-sizing"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "1",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "name"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "2",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "extension"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "6",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "size"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "5",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "modified"
                   }
                 },
                 {
@@ -4561,6 +4829,106 @@
                         "kind": "separator"
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "name"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-name.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "1",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "extension"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-extension.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "2",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "size"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-size.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "6",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "modified"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-modified.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "5",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-folders-first"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-folders-first.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": true
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
                         "kind": "system",
                         "item": "enter-full-screen"
                       }
@@ -5378,6 +5746,62 @@
                   },
                   "command": {
                     "kind": "cancel-sizing"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "1",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "name"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "2",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "extension"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "6",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "size"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "5",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "modified"
                   }
                 },
                 {
@@ -6599,6 +7023,106 @@
                         "kind": "separator"
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "name"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-name.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "1",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "extension"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-extension.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "2",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "size"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-size.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "6",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "modified"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-modified.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "5",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-folders-first"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-folders-first.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": true
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
                         "kind": "system",
                         "item": "enter-full-screen"
                       }
@@ -7413,6 +7937,62 @@
                   },
                   "command": {
                     "kind": "cancel-sizing"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "1",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "name"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "2",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "extension"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "6",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "size"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "5",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "modified"
                   }
                 },
                 {
@@ -8629,6 +9209,106 @@
                         "chord": null,
                         "enabled": false,
                         "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "name"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-name.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "1",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "extension"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-extension.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "2",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "size"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-size.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "6",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "modified"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-modified.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "5",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-folders-first"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-folders-first.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": true
                       },
                       {
                         "kind": "separator"
@@ -9459,6 +10139,62 @@
                 },
                 {
                   "chord": {
+                    "key": "1",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "name"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "2",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "extension"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "6",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "size"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "5",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "modified"
+                  }
+                },
+                {
+                  "chord": {
                     "key": ",",
                     "modifiers": [
                       "command"
@@ -10671,6 +11407,106 @@
                         "chord": null,
                         "enabled": false,
                         "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "name"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-name.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "1",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "extension"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-extension.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "2",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "size"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-size.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "6",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "modified"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-modified.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "5",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-folders-first"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-folders-first.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": true
                       },
                       {
                         "kind": "separator"
@@ -11661,6 +12497,62 @@
                   },
                   "command": {
                     "kind": "cancel-sizing"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "1",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "name"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "2",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "extension"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "6",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "size"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "5",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "modified"
                   }
                 },
                 {
@@ -12882,6 +13774,106 @@
                         "kind": "separator"
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "name"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-name.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "1",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "extension"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-extension.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "2",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "size"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-size.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "6",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "modified"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-modified.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "5",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-folders-first"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-folders-first.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": true
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
                         "kind": "system",
                         "item": "enter-full-screen"
                       }
@@ -13654,6 +14646,62 @@
                   },
                   "command": {
                     "kind": "cancel-sizing"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "1",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "name"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "2",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "extension"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "6",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "size"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "5",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "modified"
                   }
                 },
                 {
@@ -14875,6 +15923,106 @@
                         "kind": "separator"
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "name"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-name.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "1",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "extension"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-extension.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "2",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "size"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-size.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "6",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "modified"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-modified.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "5",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-folders-first"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-folders-first.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": true
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
                         "kind": "system",
                         "item": "enter-full-screen"
                       }
@@ -15724,6 +16872,62 @@
                   },
                   "command": {
                     "kind": "cancel-sizing"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "1",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "name"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "2",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "extension"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "6",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "size"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "5",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "modified"
                   }
                 },
                 {
@@ -16945,6 +18149,106 @@
                         "kind": "separator"
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "name"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-name.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "1",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "extension"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-extension.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "2",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "size"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-size.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "6",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "modified"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-modified.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "5",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-folders-first"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-folders-first.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": true
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
                         "kind": "system",
                         "item": "enter-full-screen"
                       }
@@ -17809,6 +19113,62 @@
                   },
                   "command": {
                     "kind": "cancel-sizing"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "1",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "name"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "2",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "extension"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "6",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "size"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "5",
+                    "modifiers": [
+                      "control",
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "sort-by",
+                    "key": "modified"
                   }
                 },
                 {
@@ -19025,6 +20385,106 @@
                         "chord": null,
                         "enabled": false,
                         "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "name"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-name.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "1",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "extension"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-extension.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "2",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "size"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-size.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "6",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "sort-by",
+                          "key": "modified"
+                        },
+                        "title": {
+                          "key": "core.command.sort-by-modified.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "5",
+                          "modifiers": [
+                            "control",
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-folders-first"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-folders-first.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": true
                       },
                       {
                         "kind": "separator"

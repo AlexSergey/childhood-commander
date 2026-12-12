@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 
-use commander_core::{CommandError, CursorMove, Location, OperationKind, PanelId, SelectRequest, SettingValue};
+use commander_core::{CommandError, CursorMove, Location, OperationKind, PanelId, SelectRequest};
 use commander_core::{SPACE_ADVANCES_SETTING, SPACE_SIZES_FOLDER_SETTING};
 
 use crate::sizes::{Sizing, prepare_sizing};
@@ -44,12 +44,12 @@ pub(crate) fn select(
     state.panels.get_mut(panel).select(request, &kept)?;
     let mut sizing = None;
     if let SelectRequest::ToggleByKey { entry } = request {
-        if is_on(state, SPACE_ADVANCES_SETTING) {
+        if state.settings.is_on(SPACE_ADVANCES_SETTING) {
             state.panels.get_mut(panel).move_cursor(&CursorMove::Next)?;
         }
         // Last, after every fallible step: a prepared sizing is always returned, so its token and rows never leak.
         if !state.shut_down
-            && is_on(state, SPACE_SIZES_FOLDER_SETTING)
+            && state.settings.is_on(SPACE_SIZES_FOLDER_SETTING)
             && state.panels.get(panel).is_selected(*entry)
             && let Some(folder) = state.panels.get(panel).folder_to_size(*entry)
         {
@@ -58,11 +58,6 @@ pub(crate) fn select(
     }
     state.queue_panel(panel);
     Ok(sizing)
-}
-
-/// Whether the toggle `key` is on: anything but `Toggle(false)` (a missing value is the default, on).
-fn is_on(state: &State, key: &str) -> bool {
-    !matches!(state.settings.value(key), Some(SettingValue::Toggle(false)))
 }
 
 /// Under the lock: keeps `panel`'s selected names with the folder it shows, when something is selected and `kind`
@@ -85,10 +80,10 @@ mod tests {
     use super::*;
     use crate::ids::IdCounter;
     use crate::keys::Keys;
-    use crate::panels::{Panel, Panels};
+    use crate::panels::{Panel, Panels, SortedListing};
     use crate::settings::SettingsState;
     use crate::zones::ZoneTable;
-    use commander_core::{Entry, EntryId, EntryKind, FunctionKeys, SettingsSchema, ZoneId};
+    use commander_core::{Entry, EntryId, EntryKind, FunctionKeys, Order, SettingsSchema, ZoneId};
 
     fn folder() -> Location {
         Location { zone: ZoneId::new(1), path: "/root/a".into() }
@@ -99,7 +94,7 @@ mod tests {
         let panel = || {
             let mut panel = Panel::loading(folder(), "/root".into());
             let entries = vec![Entry::new("a.jpg", EntryKind::File, 1), Entry::new("b.jpg", EntryKind::File, 2)];
-            panel.listed(entries, &mut IdCounter::new(), None).unwrap();
+            panel.listed(SortedListing::new(entries, Order::default()), &mut IdCounter::new(), None).unwrap();
             panel
         };
         let settings =

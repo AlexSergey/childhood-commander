@@ -25,6 +25,7 @@ import type {
   SettingUpdate,
   SizeScope,
   Snapshot,
+  SortKey,
   UserCommandId,
   UserCommandsEdit,
   UserCommandsView,
@@ -102,6 +103,10 @@ export const select = (panel: PanelId, request: SelectRequest): Promise<void> =>
 export const selectByMask = (panel: PanelId, mode: MaskMode): Promise<void> => call('selectByMask', { mode, panel });
 
 export const sizeFolders = (panel: PanelId, which: SizeScope): Promise<void> => call('sizeFolders', { panel, which });
+
+export const sortBy = (panel: PanelId, key: SortKey): Promise<void> => call('sortBy', { key, panel });
+
+export const toggleFoldersFirst = (): Promise<void> => call('toggleFoldersFirst');
 
 export const cancelSizing = (panel: PanelId): Promise<void> => call('cancelSizing', { panel });
 

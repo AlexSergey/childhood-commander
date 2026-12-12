@@ -114,6 +114,15 @@ export const panelView = ({
 
 const HOME_ENTRIES = [DOCUMENTS, PHOTOS, NOTES, README];
 
+/** The home folder sorted by size: the folders, not sized, stay before the files. */
+export const sortedBySize = (direction: PanelView['sort']['direction']): PanelView => ({
+  ...panelView({
+    cursor: DOCUMENTS.id,
+    entries: [DOCUMENTS, PHOTOS, ...(direction === 'ascending' ? [NOTES, README] : [README, NOTES])],
+  }),
+  sort: { direction, key: 'size' },
+});
+
 const chord = (key: string, modifiers: KeyBinding['chord']['modifiers'] = []): KeyBinding['chord'] => ({
   key,
   modifiers,
@@ -150,6 +159,10 @@ const KEYMAP: KeyBinding[] = [
   { chord: chord('r', ['control', 'command']), command: { how: { kind: 'restore' }, kind: 'select' } },
   { chord: chord('Enter', ['option', 'shift']), command: { kind: 'size-folders', which: 'all' } },
   { chord: chord('Escape'), command: { kind: 'cancel-sizing' } },
+  { chord: chord('1', ['control', 'option', 'command']), command: { key: 'name', kind: 'sort-by' } },
+  { chord: chord('2', ['control', 'option', 'command']), command: { key: 'extension', kind: 'sort-by' } },
+  { chord: chord('6', ['control', 'option', 'command']), command: { key: 'size', kind: 'sort-by' } },
+  { chord: chord('5', ['control', 'option', 'command']), command: { key: 'modified', kind: 'sort-by' } },
   { chord: chord(',', ['command']), command: { kind: 'open-settings' } },
   { chord: chord('F2'), command: { kind: 'user-menu' } },
   { chord: chord('u', ['shift', 'command']), command: { kind: 'user-menu' } },

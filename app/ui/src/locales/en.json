@@ -67,6 +67,7 @@
   "ui.kit.column.extension": "Ext",
   "ui.kit.column.name": "Name",
   "ui.kit.column.size": "Size",
+  "ui.kit.columns": "Column headers",
   "ui.kit.empty": "This folder is empty",
   "ui.kit.entries": "Files",
   "ui.kit.panel-left": "Left panel",

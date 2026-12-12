@@ -34,7 +34,9 @@ export const COMMANDS = {
   setMenu: 'set_menu',
   showRows: 'show_rows',
   sizeFolders: 'size_folders',
+  sortBy: 'sort_by',
   subscribe: 'subscribe',
+  toggleFoldersFirst: 'toggle_folders_first',
   updateSetting: 'update_setting',
 } as const;
 

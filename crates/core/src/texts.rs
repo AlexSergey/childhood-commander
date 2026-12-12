@@ -224,6 +224,26 @@ catalog! {
     COMMAND_CANCEL_SIZING_NAME = "core.command.cancel-sizing.name";
     /// The description of the core command `cancel-sizing`.
     COMMAND_CANCEL_SIZING_DESCRIPTION = "core.command.cancel-sizing.description";
+    /// The name of the core command `sort-by-name`.
+    COMMAND_SORT_BY_NAME_NAME = "core.command.sort-by-name.name";
+    /// The description of the core command `sort-by-name`.
+    COMMAND_SORT_BY_NAME_DESCRIPTION = "core.command.sort-by-name.description";
+    /// The name of the core command `sort-by-extension`.
+    COMMAND_SORT_BY_EXTENSION_NAME = "core.command.sort-by-extension.name";
+    /// The description of the core command `sort-by-extension`.
+    COMMAND_SORT_BY_EXTENSION_DESCRIPTION = "core.command.sort-by-extension.description";
+    /// The name of the core command `sort-by-size`.
+    COMMAND_SORT_BY_SIZE_NAME = "core.command.sort-by-size.name";
+    /// The description of the core command `sort-by-size`.
+    COMMAND_SORT_BY_SIZE_DESCRIPTION = "core.command.sort-by-size.description";
+    /// The name of the core command `sort-by-modified`.
+    COMMAND_SORT_BY_MODIFIED_NAME = "core.command.sort-by-modified.name";
+    /// The description of the core command `sort-by-modified`.
+    COMMAND_SORT_BY_MODIFIED_DESCRIPTION = "core.command.sort-by-modified.description";
+    /// The name of the core command `toggle-folders-first`.
+    COMMAND_TOGGLE_FOLDERS_FIRST_NAME = "core.command.toggle-folders-first.name";
+    /// The description of the core command `toggle-folders-first`.
+    COMMAND_TOGGLE_FOLDERS_FIRST_DESCRIPTION = "core.command.toggle-folders-first.description";
     /// The name of the core command `open-settings`.
     COMMAND_OPEN_SETTINGS_NAME = "core.command.open-settings.name";
     /// The description of the core command `open-settings`.
