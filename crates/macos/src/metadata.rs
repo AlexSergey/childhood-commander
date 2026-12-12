@@ -13,7 +13,8 @@ use crate::ffi;
 /// The locked flag (`uchg`), `libc::UF_IMMUTABLE`.
 pub const UF_IMMUTABLE: u32 = libc::UF_IMMUTABLE;
 
-/// Copies the ACL of `from` to `to`.
+/// Copies the ACL of `from` to `to`, and with it the quarantine mark (`com.apple.quarantine`), which the system's call
+/// always carries.
 pub fn copy_acl(from: BorrowedFd<'_>, to: BorrowedFd<'_>) -> io::Result<()> {
     ffi::fcopyfile_acl(from, to)
 }

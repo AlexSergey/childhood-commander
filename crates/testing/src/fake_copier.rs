@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use commander_core::{CancelToken, Copier, CopyError, Metadata, MetadataFacts};
+use rustix::fs::{llistxattr, llistxattr_query, lremovexattr};
 
 use crate::lock::locked;
 
@@ -66,7 +67,8 @@ impl FakeCopier {
         }
     }
 
-    /// `copy_metadata` passes `keep` without `metadata` (`Flags`: `copy_flags` does nothing).
+    /// `copy_metadata` passes `keep` without `metadata` and removes its extended attributes from the copy, which the
+    /// inner copier may set unasked (`fcopyfile` carries the quarantine mark); `Flags`: `copy_flags` does nothing.
     #[must_use]
     pub fn losing(mut self, metadata: Metadata) -> FakeCopier {
         self.losing.push(metadata);
@@ -146,7 +148,8 @@ impl Copier for FakeCopier {
     fn copy_metadata(&self, from: &Path, to: &Path, keep: &[Metadata]) -> Result<(), CopyError> {
         self.record(CopierCall::Metadata(from.to_path_buf()));
         let kept: Vec<Metadata> = keep.iter().copied().filter(|metadata| !self.losing.contains(metadata)).collect();
-        self.inner.copy_metadata(from, to, &kept)
+        self.inner.copy_metadata(from, to, &kept)?;
+        remove_attributes(to, &self.losing).map_err(|errno| fake_failure(errno.into()))
     }
 
     fn copy_flags(&self, from: &Path, to: &Path) -> Result<(), CopyError> {
@@ -192,6 +195,21 @@ fn invert_byte(path: &Path, at: u64) -> io::Result<()> {
     file.write_all(&[!byte[0]])
 }
 
+/// Removes from `path` every extended attribute of the kinds `losing`.
+fn remove_attributes(path: &Path, losing: &[Metadata]) -> rustix::io::Result<()> {
+    if losing.is_empty() {
+        return Ok(());
+    }
+    let mut names = vec![0_u8; llistxattr_query(path)?];
+    let length = llistxattr(path, &mut names)?;
+    for name in names[..length].split(|byte| *byte == 0).filter(|name| !name.is_empty()) {
+        if Metadata::of_attribute(&String::from_utf8_lossy(name)).is_some_and(|kind| losing.contains(&kind)) {
+            lremovexattr(path, name)?;
+        }
+    }
+    Ok(())
+}
+
 /// A failure of the fake's own IO, which a test never expects.
 fn fake_failure(_: io::Error) -> CopyError {
     CopyError::Failed { kind: "fake-copier-io".to_owned() }
@@ -206,6 +224,8 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use commander_core::{CancelToken, Copier, CopyError, Metadata, MetadataFacts};
+    use rustix::fs::{XattrFlags, lgetxattr_query, lsetxattr};
+    use rustix::io::Errno;
 
     use crate::lock::locked;
     use crate::{CopierCall, FakeCopier, FixtureTree};
@@ -288,6 +308,7 @@ mod tests {
         #[test]
         fn losing_drops_one_kind_from_keep() {
             let (_tree, from, to) = tree();
+            fs::write(&to, "").unwrap();
             let inner = Arc::new(StdCopier::default());
             let copier =
                 FakeCopier::new(Arc::clone(&inner) as Arc<dyn Copier>).losing(Metadata::Tags).losing(Metadata::Flags);
@@ -299,6 +320,21 @@ mod tests {
                 Metadata::ALL.into_iter().filter(|kind| ![Metadata::Tags, Metadata::Flags].contains(kind)).collect();
             assert_eq!(*locked(&inner.keeps), vec![expected]);
             assert!(locked(&inner.flags).is_empty());
+        }
+
+        #[test]
+        fn losing_removes_an_attribute_set_unasked() {
+            let (_tree, from, to) = tree();
+            fs::write(&to, "").unwrap();
+            for name in ["com.apple.quarantine", "user.note"] {
+                lsetxattr(&to, name, b"0081;5f000000;Test;", XattrFlags::empty()).unwrap();
+            }
+            let copier = FakeCopier::new(Arc::new(StdCopier::default())).losing(Metadata::Quarantine);
+
+            copier.copy_metadata(&from, &to, &Metadata::ALL).unwrap();
+
+            assert_eq!(lgetxattr_query(&to, "com.apple.quarantine"), Err(Errno::NOATTR));
+            assert_eq!(lgetxattr_query(&to, "user.note"), Ok(19));
         }
 
         #[test]

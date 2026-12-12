@@ -60,7 +60,8 @@ pub(crate) fn fpathconf(fd: BorrowedFd<'_>, name: PathConf) -> io::Result<Option
     }
 }
 
-/// Copies the ACL of `from` to `to` (`fcopyfile` with `COPYFILE_ACL` only, no state).
+/// Copies the ACL of `from` to `to` (`fcopyfile` with `COPYFILE_ACL` only, no state). The system also carries the
+/// quarantine mark of `from`, whatever the flags.
 pub(crate) fn fcopyfile_acl(from: BorrowedFd<'_>, to: BorrowedFd<'_>) -> io::Result<()> {
     // SAFETY: both descriptors are borrowed for the call and stay open through it; a null state is allowed and makes
     // the call keep no state.

@@ -12,5 +12,6 @@ workspace = true
 
 [dependencies]
 commander-core = { path = "../core" }
+rustix.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true

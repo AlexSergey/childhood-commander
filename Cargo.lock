@@ -582,6 +582,7 @@ name = "commander-testing"
 version = "0.1.0"
 dependencies = [
  "commander-core",
+ "rustix",
  "tempfile",
  "thiserror 2.0.21",
 ]

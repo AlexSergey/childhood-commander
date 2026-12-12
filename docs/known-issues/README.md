@@ -44,6 +44,7 @@ moves to the table of fixed issues below. Links to it are updated in the same ch
 | [On the real disk, paths under `/tmp`, `/var` and `/etc` are refused](./operations-real-disk-refuses-system-links.md) | operations | parked | the reach walks from `/` and those are links into `/private`; safe, release builds only |
 | [A folder emptied by the destination's limits is still made](./operations-nested-entry-refused-leaves-empty-folder.md) | operations | open | a copy whose nested entry the limits refuse (`x:y.txt` to FAT) leaves that entry's folder made and empty |
 | [A reach refused after a Replace swap leaves the old item hidden with no report line](./operations-replace-refused-leaves-hidden-old.md) | operations | open | `put_away_old`'s line is lost with the report of a `Refused` end; needs the reach to change mid-run |
+| [Copying the ACL carries the quarantine mark too](./macos-acl-copy-carries-quarantine.md) | macos | open | `fcopyfile` copies the mark whatever its flags; the app always keeps the mark, so nothing is lost or misreported |
 
 ## Fixed
 
