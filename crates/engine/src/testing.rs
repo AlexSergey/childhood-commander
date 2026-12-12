@@ -1,4 +1,4 @@
-//! Helpers of the unit tests of this crate; `tests/support/mod.rs` holds the same engine helpers for the
+//! Helpers of the unit tests of this crate; `tests/it/support/mod.rs` holds the same engine helpers for the
 //! integration tests.
 
 use std::path::PathBuf;

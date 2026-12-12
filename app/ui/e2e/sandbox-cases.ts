@@ -20,7 +20,7 @@ import type {
 import { answering, inSequence, type mockCore, refusing, type Scripted, type Sequenced } from './core-mock';
 import { browseSnapshot, panelView } from './fixtures/browse';
 
-// The cases the Rust runner played (crates/e2e/tests/sandboxes.rs) and wrote as `fixtures/sandboxes/golden/*.json`:
+// The cases the Rust runner played (crates/e2e/tests/it/sandboxes.rs) and wrote as `fixtures/sandboxes/golden/*.json`:
 // what the core listed and answered, turned into the answers of the mocked core.
 
 export type SandboxCase = {

@@ -42,7 +42,7 @@ UI unit tests, 24 Playwright tests, 74 tests of the scripts.
 | IPC bindings   | the TypeScript types of the IPC match the Rust types          | `app/tauri/tests/bindings.rs` (ts-rs)   | —                                          |
 | UI e2e         | the user flows of the interface, on a mocked core             | —                                       | Playwright on the Vite build, mocked IPC   |
 | Visual         | the screens did not change unnoticed                          | —                                       | Playwright screenshots, ≤ 50 pixels differ |
-| Sandbox cases  | every case of every case file holds on the real composition   | `crates/e2e/tests/sandboxes.rs`         | `app/ui/e2e/sandboxes.spec.ts`             |
+| Sandbox cases  | every case of every case file holds on the real composition   | `crates/e2e/tests/it/sandboxes.rs`         | `app/ui/e2e/sandboxes.spec.ts`             |
 
 The full app (WebView + Rust) cannot be driven by WebDriver on macOS (`tauri-driver` supports Linux and Windows only),
 so the UI e2e run against the web build with the Tauri IPC mocked, and the core e2e cover the Rust side end to end.
@@ -52,7 +52,11 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
 - **Rust unit tests** sit next to the code: `#[cfg(test)] mod tests { mod negative {…} mod positive {…} }`.
   Integration tests go in each crate's `tests/`; their helpers in a `#[cfg(test)]` module, so Clippy treats them as
   test code (`unwrap`, `expect` and printing are allowed there).
-- **`crates/engine/tests/browsing.rs`** drives the engine through its public API on the fakes of the ports, and the
+  A crate's integration tests are one binary, `tests/it/main.rs`, with one module per file and the helpers in its
+  `support` module: every file of `tests/` is otherwise its own binary, and linking each of them dominated the rebuild
+  after an edit (about 7 s of 9 s for the engine). A new test file is a new module declared in `main.rs`. A crate with
+  a single test file (`app/tauri`'s `bindings.rs` and `config.rs` are two with no shared helpers) gains nothing.
+- **`crates/engine/tests/it/browsing.rs`** drives the engine through its public API on the fakes of the ports, and the
   shell's tests compose the app from a `Paths` of fixture folders: no test reaches the real home or data folder.
 - **`app/ui/src/themes/modern/tokens/`** holds the modern kit's token-use test (`usage.test.ts`: no colour outside
   `primitive.css`, no component reading a primitive, no raw length but the 1 px hairline; every space a step of 4 px,
@@ -116,7 +120,7 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
     `foreign_texts` and `is_inside`, the same functions the engine calls; `run_unchecked` skips that. A listing that
     fails (`.listing_fails(error)`) or a cancelled run (`.cancelled()`) comes back as an `Ok` run whose `result` is
     the module's error.
-- **`crates/operations/tests/`** — the executor's integration tests on the crate's public API: `make.rs`,
+- **`crates/operations/tests/it/`** — the executor's integration tests on the crate's public API: `make.rs`,
   `delete.rs`, `copy_plan.rs`, `copy.rs`, `conflict.rs`, `transfer.rs` and `rename.rs`, each on a sandbox in a fixture
   tree (`support/mod.rs`: `sandbox`, the executor composed with `FakeTrash`, `FakeCopier` over `DiskCopier` and
   `FakeVolumes` by `fakes`, `run` with a recording sink, `run_cancelling` that cancels at the first progress a test
@@ -129,13 +133,13 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   `MacTrash`; it calls no Trash. `npm test` and `npm run pre-push` build in debug and skip it; it runs with
   `cargo nextest run -p commander-app --release`.
 - **`crates/e2e`** (`commander-e2e`) — the core's end-to-end and golden tests, a crate with tests only.
-  `tests/smoke.rs` proves the harness: a fixture tree is built and its report matches `fixtures/golden/smoke.txt`.
-  `tests/selection.rs` sizes folders and opens the breakdown on real trees: a hard link counted twice, a link never
+  `tests/it/smoke.rs` proves the harness: a fixture tree is built and its report matches `fixtures/golden/smoke.txt`.
+  `tests/it/selection.rs` sizes folders and opens the breakdown on real trees: a hard link counted twice, a link never
   followed, an unreadable folder making the size partial, the breakdown's lines largest first, in and back.
-  `tests/demo.rs` runs the engine with the demo module on the real local folder source over a fixture tree: the events
+  `tests/it/demo.rs` runs the engine with the demo module on the real local folder source over a fixture tree: the events
   from the user's first command on (the cursor, `demo.peek`, `close_view`) are written one per line, entries by name,
-  and compared with `fixtures/golden/demo-peek.txt` and `demo-peek-file.txt`. `tests/settings.rs` runs the real
-  settings file in a temporary data folder: it survives a restart, a newer file stays byte for byte. `tests/browse.rs`
+  and compared with `fixtures/golden/demo-peek.txt` and `demo-peek-file.txt`. `tests/it/settings.rs` runs the real
+  settings file in a temporary data folder: it survives a restart, a newer file stays byte for byte. `tests/it/browse.rs`
   browses real folders: the engine on the real local folder source and the real `LocalZones` over a temporary volumes
   folder with a fake probe; going down and up, the path's ancestors, paging a folder of 1 001 rows, a folder of mode
   `000` refused while the panel stays, the zones listed; compared with `fixtures/golden/browse-down-up.txt`,
@@ -229,7 +233,7 @@ Development only; the app never depends on it.
   a case locked a file (`EXPECTED.md` ends with the line to run). Its tests run on temporary folders only.
 - **Trying a feature by hand**: `npm run dev:sandbox -- <feature>` tops the sandbox up and starts the app inside it;
   follow the sandbox's `EXPECTED.md`. A folder path works too when it holds the marker.
-- **Every case, run**: `crates/e2e/tests/sandboxes.rs` runs every case of every case file, each in its own temporary
+- **Every case, run**: `crates/e2e/tests/it/sandboxes.rs` runs every case of every case file, each in its own temporary
   folder holding the sandbox and an outside canary (`outside/canary.txt`). The case file is generated into it, the app
   is composed by `commander_app::compose` in sandbox mode on the fixed `Probe` of the e2e tests and a `FakeClock`, and
   the steps are played through the engine's commands, each entry found by its name in the panel's rows. After each
@@ -377,7 +381,7 @@ variable rewrites it, and the diff is reviewed before it is committed, like code
 | Screenshots                  | `npm run test:e2e:update --workspace app/ui`; look at every new image  |
 
 `fixtures/golden/menu-bar-classic.json` and `menu-bar-mac.json` are the menu bar of the release build's modules
-with each keymap preset (`crates/e2e/tests/menu.rs`), which also holds the one-keymap check: the keymap's chord, File's
+with each keymap preset (`crates/e2e/tests/it/menu.rs`), which also holds the one-keymap check: the keymap's chord, File's
 item, the button's command and the palette's line of one command agree, with a freed chord and a greyed entry action.
 
 Prettier and ESLint skip `*.generated.ts`, so the file stays exactly what ts-rs writes. CI runs the UI e2e with
