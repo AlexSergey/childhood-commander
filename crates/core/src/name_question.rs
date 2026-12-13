@@ -8,7 +8,7 @@ use crate::form::{Field, FieldId, FieldKind, Selection, TextRule};
 use crate::locale::Locale;
 use crate::names::{NameSet, free_name};
 use crate::question::{CancelShown, Question, QuestionBody, QuestionParts};
-use crate::text::TextArg;
+use crate::text::{Text, TextArg};
 use crate::texts::{
     ANSWER_COPY_KEY, ANSWER_COPY_LABEL, ANSWER_CREATE_KEY, ANSWER_CREATE_LABEL, ANSWER_MOVE_KEY, ANSWER_MOVE_LABEL,
     ANSWER_RENAME_KEY, ANSWER_RENAME_LABEL, CoreKey, FIELD_NAME_LABEL, NAME_NEW_FILE, NAME_NEW_FOLDER,
@@ -78,15 +78,15 @@ pub fn name_question(purpose: NamePurpose, value: &str, kind: EntryKind, taken: 
 
 /// The name question of a move into a new folder: `name_question(MoveToNewFolder, value, Folder, taken)` with a
 /// message naming the items: `core.question.name.move-to-new-folder.message` with `count` (plural) and `name`, the
-/// first item's; no message for no item.
-pub fn into_new_folder_question(value: &str, taken: NameSet, items: &[String]) -> Question {
+/// first item's; no message for no item. `danger` says what else the move may take.
+pub fn into_new_folder_question(value: &str, taken: NameSet, items: &[String], danger: Option<Text>) -> Question {
     let message = items.first().map(|first| {
         core_text(QUESTION_NAME_MOVE_TO_NEW_FOLDER_MESSAGE)
             .with("count", TextArg::Count(u64::try_from(items.len()).unwrap_or(u64::MAX)))
             .with("name", TextArg::Text(first.clone()))
     });
     let parts = name_parts(NamePurpose::MoveToNewFolder, value, EntryKind::Folder, taken);
-    Question::built(QuestionParts { message, ..parts })
+    Question::built(QuestionParts { message, danger, ..parts })
 }
 
 /// The name question's parts, no message.
@@ -129,7 +129,7 @@ mod tests {
     use crate::form::{FieldViewKind, TextRange};
     use crate::ids::QuestionId;
     use crate::locale::Locale;
-    use crate::question::QuestionView;
+    use crate::question::{QuestionView, one_file_note};
 
     fn taken(names: &[&str]) -> NameSet {
         NameSet::new(names.iter().map(|name| (*name).to_owned()))
@@ -148,9 +148,17 @@ mod tests {
 
         #[test]
         fn a_move_into_a_new_folder_of_no_item_has_no_message() {
-            let question = into_new_folder_question("batch", NameSet::default(), &[]);
+            let question = into_new_folder_question("batch", NameSet::default(), &[], None);
             assert_eq!(view(&question).message, None);
             assert_eq!(view(&question).title, core_text(QUESTION_NAME_MOVE_TO_NEW_FOLDER_TITLE));
+        }
+
+        #[test]
+        fn a_move_into_a_new_folder_says_what_else_it_may_take() {
+            let note = one_file_note("a.txt", "A.TXT", "My phone");
+            let asked = |danger| view(&into_new_folder_question("b", NameSet::default(), &moved(&["a.txt"]), danger));
+            assert_eq!(asked(Some(note.clone())).danger, Some(note));
+            assert_eq!(asked(None).danger, None);
         }
 
         #[test]
@@ -171,7 +179,7 @@ mod tests {
 
         #[test]
         fn the_move_into_a_new_folder_question_names_its_one_item() {
-            let question = into_new_folder_question("batch", taken(&["a.txt"]), &moved(&["a.txt"]));
+            let question = into_new_folder_question("batch", taken(&["a.txt"]), &moved(&["a.txt"]), None);
             let shown = view(&question);
             let message = shown.message.unwrap();
             assert_eq!(message.key().as_str(), "core.question.name.move-to-new-folder.message");
@@ -194,7 +202,8 @@ mod tests {
 
         #[test]
         fn the_move_into_a_new_folder_question_names_the_count_and_the_first() {
-            let question = into_new_folder_question("New folder", NameSet::default(), &moved(&["b.txt", "a.txt", "c"]));
+            let items = moved(&["b.txt", "a.txt", "c"]);
+            let question = into_new_folder_question("New folder", NameSet::default(), &items, None);
             let message = view(&question).message.unwrap();
             assert_eq!(message.args()["count"], TextArg::Count(3));
             assert_eq!(message.args()["name"], TextArg::Text("b.txt".to_owned()));

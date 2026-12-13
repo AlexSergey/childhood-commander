@@ -9,10 +9,12 @@ use std::sync::Arc;
 use commander_core::{CancelToken, CommandError, Event, Location, Order, PanelId, SortKey, SourceError, Text, ZoneKey};
 
 use crate::engine::{Inner, refresh_zones};
+use crate::lists::apply_waiting;
 use crate::panels::{Panel, Pending, SortedListing};
 use crate::sizes::cancel_sizings;
 use crate::sorting::{SortJob, finish_sort, prepare_sort};
 use crate::state::State;
+use crate::zones::ZoneTable;
 
 /// The name of every listing thread.
 const THREAD_NAME: &str = "commander-listing";
@@ -44,6 +46,90 @@ pub(crate) enum Keep {
     None,
     /// Every selected name still listed but these (the items the run finished).
     AllBut(Vec<OsString>),
+}
+
+impl Keep {
+    /// What stays after both of two runs.
+    fn and(self, later: Keep) -> Keep {
+        match (self, later) {
+            (Keep::AllBut(mut one), Keep::AllBut(other)) => {
+                one.extend(other);
+                Keep::AllBut(one)
+            }
+            _ => Keep::None,
+        }
+    }
+}
+
+/// How the folder a panel shows is listed again after a run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Refresh {
+    /// What stays selected.
+    pub(crate) keep: Keep,
+    /// The name the cursor lands on; none: it stays on its entry's.
+    pub(crate) land_on: Option<OsString>,
+}
+
+impl Refresh {
+    /// The refresh of two runs that ended one after the other.
+    pub(crate) fn and(self, later: Refresh) -> Refresh {
+        Refresh { keep: self.keep.and(later.keep), land_on: later.land_on.or(self.land_on) }
+    }
+}
+
+/// A listing that is prepared (`prepare_listing`), for `spawn_prepared` once the lock is released.
+#[derive(Debug)]
+pub(crate) struct Prepared {
+    panel: PanelId,
+    folder: PathBuf,
+    key: ZoneKey,
+    cancel: CancelToken,
+}
+
+/// Starts a prepared listing. One that cannot start shows its panel failed.
+pub(crate) fn spawn_prepared(inner: &Arc<Inner>, prepared: Prepared) {
+    let Prepared { panel, folder, key, cancel } = prepared;
+    let _ = spawn_listing(inner, panel, folder, &key, &cancel);
+}
+
+/// Under the state lock, at the end of a run that may have changed the folders `is_changed` says: `panel` lists its
+/// folder again as `refresh` says. One that the user is opening another folder in goes on opening it: that listing
+/// begins again when its own folder is a changed one, and the folder shown is listed again only if the open fails.
+pub(crate) fn prepare_refresh(
+    state: &mut State,
+    panel: PanelId,
+    refresh: Refresh,
+    is_changed: &dyn Fn(&ZoneTable, &Location) -> bool,
+) -> Option<Prepared> {
+    let shown = state.panels.get(panel);
+    let folder = shown.location().clone();
+    let opening = shown.user_open().filter(|(location, _)| *location != folder);
+    if let Some((location, arrival)) = opening {
+        if is_changed(&state.zones, &folder) {
+            state.panels.get_mut(panel).put_off(refresh);
+        }
+        if !is_changed(&state.zones, &location) {
+            return None;
+        }
+        let (key, cancel) = prepare_listing(state, panel, &location, arrival).ok()?;
+        return Some(Prepared { panel, folder: location.path, key, cancel });
+    }
+    if !is_changed(&state.zones, &folder) {
+        return None;
+    }
+    list_again(state, panel, folder, refresh)
+}
+
+/// Under the state lock: the folder a panel shows is to be listed again. `None` when its zone is gone: the panel was
+/// moved home already, and there is nothing to list again.
+fn list_again(state: &mut State, panel: PanelId, folder: Location, refresh: Refresh) -> Option<Prepared> {
+    let arrival = Arrival::Refreshed { keep: refresh.keep };
+    let (key, cancel) = prepare_listing(state, panel, &folder, arrival).ok()?;
+    // After the listing is prepared, which may make the panel anew.
+    if let Some(name) = refresh.land_on {
+        state.panels.get_mut(panel).land_on(name);
+    }
+    Some(Prepared { panel, folder: folder.path, key, cancel })
 }
 
 /// Cancels the panel's running listing, shows the panel `Loading` and lists `location` on a thread; the result is
@@ -139,8 +225,8 @@ pub(crate) fn spawn_listing(
 /// What `end_listing` did, or what it needs compared before it can end the listing.
 #[derive(Debug)]
 enum Step {
-    /// The result is stored, its events queued.
-    Ended,
+    /// The result is stored, its events queued; the open that failed leaves a folder to be listed again.
+    Ended(Option<Prepared>),
     /// The listing was cancelled: nothing changed.
     Cancelled,
     /// The order asked changed: the listing is to be sorted by this one.
@@ -153,10 +239,10 @@ enum Step {
 /// lock, the zones after the panel. Every order is compared with the lock released, before the result is stored.
 fn finish(inner: &Arc<Inner>, panel: PanelId, cancel: &CancelToken, mut listed: Result<SortedListing, SourceError>) {
     let mut sorted = None;
-    loop {
+    let again = loop {
         let step = end_listing(&mut inner.state.lock_lenient(), panel, cancel, listed, sorted);
         (listed, sorted) = match step {
-            Step::Ended => break,
+            Step::Ended(again) => break again,
             Step::Cancelled => return,
             Step::Reorder(listing, order) => (Ok(listing.reordered(order)), None),
             Step::Sort(error, job) => {
@@ -164,8 +250,11 @@ fn finish(inner: &Arc<Inner>, panel: PanelId, cancel: &CancelToken, mut listed: 
                 (Err(error), Some((job, places)))
             }
         };
-    }
+    };
     refresh_zones(inner);
+    if let Some(again) = again {
+        spawn_prepared(inner, again);
+    }
 }
 
 /// Under the state lock: stores `listed` in its panel and queues the events, once it is in the order asked. An open that
@@ -183,6 +272,9 @@ fn end_listing(
         return Step::Cancelled;
     }
     let shown = state.panels.get(panel);
+    // A zone that went away meanwhile has no place in the table: what it listed cannot be shown.
+    let is_gone = shown.pending_zone().is_some_and(|zone| state.zones.info(zone).is_none());
+    let listed = if is_gone { listed.and(Err(SourceError::Gone)) } else { listed };
     let asked = shown.asked();
     let by_size = shown.is_opening() && asked.sort.key == SortKey::Size;
     let sorted = sorted.filter(|(job, _)| by_size && job.is_newest_of(shown));
@@ -207,13 +299,23 @@ fn end_listing(
                 state.queue_panel(panel);
             }
             state.queue(Event::OpenFailed { panel, reason: Text::new(error.text()) });
+            // A run ended meanwhile, and the folder the panel is left in may not be as it shows it.
+            let shown = state.panels.get_mut(panel);
+            let folder = shown.location().clone();
+            if let Some(refresh) = shown.take_put_off()
+                && let Some(again) = list_again(state, panel, folder, refresh)
+            {
+                // A list that waits is applied when that listing ends.
+                return Step::Ended(Some(again));
+            }
         }
         Err(error) => {
             shown.failed(error);
             state.queue_panel(panel);
         }
     }
-    Step::Ended
+    apply_waiting(state, panel);
+    Step::Ended(None)
 }
 
 #[cfg(test)]
@@ -256,7 +358,7 @@ mod tests {
                     sorted = Some((job, places));
                 }
                 Step::Reorder(..) => unreachable!("a failed open has no listing"),
-                Step::Ended | Step::Cancelled => return sorts,
+                Step::Ended(_) | Step::Cancelled => return sorts,
             }
         }
     }

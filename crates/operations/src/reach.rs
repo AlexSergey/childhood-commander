@@ -175,7 +175,7 @@ impl Reach {
 const FILE_SYSTEM_ROOT: &str = "/";
 
 /// Absolute, no `..`, and spelled as its own components joined again (so no `.`, `//` or trailing `/`).
-fn plain(path: &Path) -> Result<(), ReachError> {
+pub(crate) fn plain(path: &Path) -> Result<(), ReachError> {
     let rejoined: PathBuf = path.components().collect();
     let plain = path.is_absolute()
         && !path.components().any(|component| component == Component::ParentDir)

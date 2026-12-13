@@ -1,0 +1,5 @@
+# written from the specification
+# The answer to GetObjectHandles, without a container.
+02 00 00 00 # two handles
+01 00 00 00 # DCIM
+02 00 00 00 # DCIM/a.jpg

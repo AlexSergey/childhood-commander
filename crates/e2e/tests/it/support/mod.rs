@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-use commander_core::{Event, FunctionKeys, ListingState, PanelId, PanelView, Snapshot};
+use commander_core::{Event, FunctionKeys, ListingState, NoZoneOperations, PanelId, PanelView, Snapshot};
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_module_demo::DemoModule;
 use commander_store::{DataFolder, FileSettingsStore};
@@ -32,6 +32,7 @@ pub(crate) fn engine_below(root: &Path, home: &Path, data: &Path) -> Engine {
         zones: Arc::new(zones),
         clock: Arc::new(FakeClock::at(0)),
         operations: Arc::new(RecordingOperations::new()),
+        zone_operations: Arc::new(NoZoneOperations),
         settings: Arc::new(FileSettingsStore::new(DataFolder::open(data.to_path_buf()).expect("a data folder"))),
         programs: Arc::new(FakePrograms::new()),
         selection_list: Arc::new(MemorySelectionList::new()),

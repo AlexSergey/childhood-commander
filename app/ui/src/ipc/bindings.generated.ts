@@ -110,6 +110,19 @@ free: ByteSize,
 total: ByteSize, };
 
 /**
+ * The two halves of the name of a zone that is one storage of a device: a tab with little room shortens the device.
+ */
+export type ZoneParts = { 
+/**
+ * What the device is called, the same for all its storages.
+ */
+device: string, 
+/**
+ * What tells this storage from the device's others.
+ */
+storage: string, };
+
+/**
  * A zone as the UI draws it; `name` is the system's name of the place (user data, not a text key).
  */
 export type ZoneView = { 
@@ -126,9 +139,17 @@ kind: ZoneKind,
  */
 name: string, 
 /**
+ * The halves of `name`, when the zone is one storage of a device.
+ */
+parts: ZoneParts | null, 
+/**
  * Free and total space, when the zone knows them.
  */
-space: Space | null, };
+space: Space | null, 
+/**
+ * Why the zone cannot be used now, in the core's words; `None` when it can.
+ */
+notice: Text | null, };
 
 /**
  * Where a folder's path starts: at the home folder when the folder is the home folder or below it on the startup
@@ -745,7 +766,11 @@ names: Array<string>,
 /**
  * "and {count} more" when names were left out; `None` when every name is listed.
  */
-more: Text | null, } | { "kind": "transfer", 
+more: Text | null, 
+/**
+ * Lines under the names (`one_file_note`), in order.
+ */
+notes: Array<Text>, } | { "kind": "transfer", 
 /**
  * Which of the four.
  */
@@ -825,7 +850,11 @@ folder: string,
 /**
  * What the app cannot promise.
  */
-note: Text, } | { "kind": "form" };
+note: Text, } | { "kind": "form" } | { "kind": "notes", 
+/**
+ * The lines, in order.
+ */
+notes: Array<Text>, };
 
 /**
  * A text field's selection as the browser takes it (`setSelectionRange`), in UTF-16 code units.
@@ -1090,7 +1119,7 @@ secondsLeft: number | null, };
 /**
  * What became of an item a report line is about.
  */
-export type LineKind = "failed" | "skipped" | "refused" | "kept-partly" | "deleted-permanently";
+export type LineKind = "failed" | "skipped" | "refused" | "kept-partly" | "deleted-permanently" | "note";
 
 /**
  * One line of a report: what became of one item, in the core's words.
@@ -1118,7 +1147,8 @@ itemsDone: number,
  */
 bytesDone: ByteSize, 
 /**
- * One line per item that failed, was skipped, was refused by the destination, or kept its metadata in part.
+ * What became of each item that failed, was skipped, was refused by the destination, or kept its metadata in part;
+ * an item may have more than one line.
  */
 lines: Array<ReportLine>, 
 /**

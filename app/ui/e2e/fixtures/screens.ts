@@ -10,7 +10,7 @@ import type {
   Text,
 } from '../../src/ipc/bindings.generated';
 
-import { bytes } from '../../src/test/fixtures';
+import { bytes, PHONE_STORAGES, ZONE_LOCKED } from '../../src/test/fixtures';
 import { browseSnapshot, DOCUMENTS, entry, HOME, NOTES, panelView, PHOTOS, README, text } from './browse';
 import { HUGE, hugeRow } from './huge-folder';
 
@@ -41,6 +41,23 @@ export const emptyFolder = (): Snapshot => withLeft(panelView({ entries: [] }));
 
 export const failedFolder = (): Snapshot =>
   withLeft(panelView({ entries: [], listing: 'failed', parent: false, status: text('core.source.permission-denied') }));
+
+/** A phone that shows no storage, after the disk and the volume. */
+export const phoneNotReady = (): Snapshot => {
+  const snapshot = browseSnapshot();
+
+  return { ...snapshot, zones: [...snapshot.zones, ZONE_LOCKED] };
+};
+
+/** One phone with a long name and two storages, after the disk and the volume. */
+export const phoneStorages = (): Snapshot => {
+  const snapshot = browseSnapshot();
+
+  return { ...snapshot, zones: [...snapshot.zones, ...PHONE_STORAGES] };
+};
+
+/** The core's answer to opening it: the reason, the panel unchanged. */
+export const phoneRefused: Event = { panel: 'left', reason: text('core.source.locked'), type: 'open-failed' };
 
 export const loadingFolder = (): Snapshot =>
   withLeft(panelView({ entries: [], listing: 'loading', parent: false, status: text('core.panel.loading') }));

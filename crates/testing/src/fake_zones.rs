@@ -1,10 +1,11 @@
 //! A zone list in memory that tells its watcher when it changes.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use commander_core::{FolderSource, Space, ZoneInfo, ZoneKey, ZoneKind, Zones, ZonesWatcher};
+use commander_core::{FolderSource, Space, ZoneFiles, ZoneInfo, ZoneKey, ZoneKind, ZoneState, Zones, ZonesWatcher};
 
 use crate::lock::locked;
 
@@ -12,6 +13,7 @@ use crate::lock::locked;
 #[derive(Default)]
 pub struct FakeZones {
     zones: Mutex<Vec<(ZoneInfo, Arc<dyn FolderSource>)>>,
+    files: Mutex<BTreeMap<ZoneKey, Arc<dyn ZoneFiles>>>,
     watcher: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
@@ -32,6 +34,18 @@ impl FakeZones {
     pub fn with(self, info: ZoneInfo, source: Arc<dyn FolderSource>) -> Self {
         locked(&self.zones).push((info, source));
         self
+    }
+
+    /// Starts with `files` as the files of the zone `key`; the watcher is not called.
+    #[must_use]
+    pub fn with_files(self, key: &ZoneKey, files: Arc<dyn ZoneFiles>) -> Self {
+        self.set_files(key, files);
+        self
+    }
+
+    /// Gives the zone `key` these files; never calls the watcher. They are answered while the zone is connected.
+    pub fn set_files(&self, key: &ZoneKey, files: Arc<dyn ZoneFiles>) {
+        locked(&self.files).insert(key.clone(), files);
     }
 
     /// Connects a zone (one with the same key is replaced) and calls the watcher.
@@ -81,6 +95,11 @@ impl Zones for FakeZones {
         locked(&self.zones).iter().find(|(info, _)| info.key == *zone).map(|(_, source)| Arc::clone(source))
     }
 
+    fn files(&self, zone: &ZoneKey) -> Option<Arc<dyn ZoneFiles>> {
+        let connected = locked(&self.zones).iter().any(|(info, _)| info.key == *zone);
+        locked(&self.files).get(zone).filter(|_| connected).map(Arc::clone)
+    }
+
     fn watch(&self, watcher: ZonesWatcher) {
         *locked(&self.watcher) = Some(Arc::from(watcher));
     }
@@ -94,6 +113,8 @@ pub fn startup_disk(root: &Path, name: &str) -> ZoneInfo {
         name: name.to_owned(),
         root: root.to_path_buf(),
         space: None,
+        state: ZoneState::Ready,
+        parts: None,
     }
 }
 
@@ -106,7 +127,7 @@ mod tests {
     use commander_core::{ByteSize, FolderSource, Space, Zones};
 
     use super::{FakeZones, startup_disk};
-    use crate::FakeFolderSource;
+    use crate::{FakeFolderSource, MemoryZoneFiles};
 
     fn source() -> Arc<dyn FolderSource> {
         Arc::new(FakeFolderSource::new(Path::new("/fake"), &[]).unwrap())
@@ -145,6 +166,27 @@ mod tests {
 
             assert!(zones.source(&disk.key).is_none());
             assert_eq!(zones.list(), []);
+        }
+
+        #[test]
+        fn a_zone_has_files_only_when_given_and_while_it_is_connected() {
+            let disk = startup_disk(Path::new("/fake"), "Disk");
+            let other = startup_disk(Path::new("/other"), "Other");
+            let files = Arc::new(MemoryZoneFiles::new(&[]));
+            let zones = FakeZones::new()
+                .with(disk.clone(), source())
+                .with(other.clone(), source())
+                .with_files(&other.key, files);
+            let calls = counting(&zones);
+
+            assert!(zones.files(&disk.key).is_none());
+            assert!(zones.files(&other.key).is_some());
+            zones.set_files(&disk.key, Arc::new(MemoryZoneFiles::new(&[])));
+            assert!(zones.files(&disk.key).is_some());
+            assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+            zones.remove(&other.key);
+            assert!(zones.files(&other.key).is_none());
         }
     }
 

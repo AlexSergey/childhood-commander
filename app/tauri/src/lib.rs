@@ -12,13 +12,15 @@ mod test_support;
 
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use commander_core::Event;
 use commander_engine::Engine;
-use tauri::{Manager, RunEvent, WindowEvent};
+use commander_mtp::PhoneZones;
+use tauri::{Manager, WindowEvent};
 
-pub use crate::compose::{ComposeError, Composition, Host, Mode, Paths, compose, module_ids};
-use crate::compose::{Places, compose_choice};
+pub use crate::compose::{ComposeError, Composition, Host, Mode, Paths, Usb, compose, module_ids};
+use crate::compose::{Places, compose_choice, shut_down, tells_the_end};
 use crate::events::EventForwarder;
 use crate::menu::MenuState;
 use crate::mode::{Build, check_identity, choose};
@@ -33,12 +35,13 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let home = app.path().home_dir()?;
     let places = Places::macos(app.path().app_data_dir()?, home, dev_runs_folder());
     let composition = compose_choice(choice, places, Host::system())?;
-    // The run loop's `ExitRequested` shuts the engine down, as for any quit.
+    // The run loop tells the end, which shuts the engine down, as for any quit (`tells_the_end`).
     let handle = app.handle().clone();
     let forwarder = EventForwarder::start(composition.engine.subscribe(), Box::new(move || handle.exit(0)))
         .map_err(ComposeError::from)?;
     app.manage(composition.build);
     app.manage(composition.engine);
+    app.manage(composition.phones);
     app.manage(forwarder);
     app.manage(MenuState::default());
     // A chosen item of the native bar goes up the events' channel; a system item never reaches here.
@@ -141,10 +144,10 @@ pub fn run() -> Result<(), tauri::Error> {
         ])
         .build(tauri::generate_context!())?;
     app.run(|handle, event| {
-        if let RunEvent::ExitRequested { .. } = event
-            && let Some(engine) = handle.try_state::<Engine>()
+        if tells_the_end(&event)
+            && let (Some(engine), Some(phones)) = (handle.try_state::<Engine>(), handle.try_state::<Arc<PhoneZones>>())
         {
-            engine.shutdown();
+            shut_down(&engine, &phones);
         }
     });
     Ok(())

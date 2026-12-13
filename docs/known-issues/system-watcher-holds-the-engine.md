@@ -1,6 +1,6 @@
 # The volumes watcher holds the engine while it refreshes the zones
 
-**Status:** parked · **Updated:** 2026-12-06
+**Status:** parked · **Updated:** 2026-12-12
 
 ## Symptom
 
@@ -13,6 +13,9 @@ thread, which waits for itself.
 The watcher's callback (`LocalZones::start`, `crates/system/src/local_zones.rs`) runs on the thread of the file
 events and calls the engine's watcher, `zones_changed` (`crates/engine/src/engine.rs`), which upgrades its `Weak`
 reference to the engine for the whole `refresh_zones`. While it runs, that thread holds a strong reference.
+
+The phones' thread, `commander-phones` (`crates/mtp/src/zones/keeper.rs`), calls the same watcher and is a second one
+that holds the engine so. `PhoneZones` may be dropped on it: it does not wait for itself and ends after the call.
 
 It cannot happen now: the app keeps the `Engine` in Tauri's state until the process exits, so it is never dropped
 while the watcher runs. It would become reachable if an engine were ever dropped and created again in one process.

@@ -1,0 +1,146 @@
+/* The row of a panel's places: the tabs, the free space, the message under them. */
+
+/* With little room the names give way first, then the free space; what is left is scrolled. */
+[data-theme='modern'] .mk-zones {
+  display: grid;
+  grid-template-columns: minmax(min-content, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+[data-theme='modern'] .mk-zones::-webkit-scrollbar {
+  display: none;
+}
+
+[data-theme='modern'] .mk-zones-row {
+  position: relative;
+}
+
+/* Each tab is as wide as its name, so one that comes or goes after the others moves none of them. */
+[data-theme='modern'] .mk-zones .mk-track {
+  grid-auto-columns: minmax(min-content, max-content);
+  justify-self: start;
+  height: var(--size-control);
+}
+
+[data-theme='modern'] .mk-zones .mk-track-segment {
+  background: var(--surface-tile);
+}
+
+[data-theme='modern'] .mk-zone {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-3);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--type-body-weight);
+  letter-spacing: var(--type-body-tracking);
+}
+
+/* Of a storage's name the device's half gives way, its own stays whole: two storages of one phone never look the same.
+   What gives way keeps two letters and the ellipsis. In a narrow panel the free space goes before a name is cut. */
+[data-theme='modern'] .mk-zone-name {
+  display: inline-grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(2.4em, 1fr);
+}
+
+[data-theme='modern'] .mk-zone-parts {
+  grid-template-columns: minmax(2.4em, 1fr) auto;
+}
+
+@container (not (min-width: 500px)) {
+  [data-theme='modern'] .mk-zones {
+    grid-template-columns: fit-content(100%) minmax(0, 1fr);
+  }
+
+  [data-theme='modern'] .mk-zone {
+    padding: 0 var(--space-2);
+  }
+}
+
+[data-theme='modern'] .mk-zone-name > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+[data-theme='modern'] .mk-zone-parts > span:last-child {
+  overflow: visible;
+}
+
+[data-theme='modern'] .mk-zone-parts > span:last-child::before {
+  content: '—';
+  padding-inline: var(--space-1);
+}
+
+[data-theme='modern'] .mk-zone-mark {
+  display: inline-flex;
+  flex: none;
+  color: var(--notice-warning-icon);
+}
+
+[data-theme='modern'] .mk-zone-notice {
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  inset-inline: var(--space-2);
+  width: fit-content;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-5);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--type-body-weight);
+  letter-spacing: var(--type-body-tracking);
+  pointer-events: none;
+}
+
+[data-theme='modern'] .mk-zone-notice[data-tone='warning'] {
+  border-color: var(--notice-warning-border);
+  background: linear-gradient(var(--notice-warning-surface), var(--notice-warning-surface)), var(--surface-raised);
+}
+
+[data-theme='modern'] .mk-zone-notice > p {
+  margin: 0;
+}
+
+[data-theme='modern'] .mk-zone:hover {
+  color: var(--text-primary);
+}
+
+[data-theme='modern'] .mk-zone[aria-selected='true'] {
+  color: var(--text-primary);
+}
+
+/* Whole or not at all: after its empty first item the text wraps out of the one line there is. */
+[data-theme='modern'] .mk-zones-space {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  height: var(--type-caption-line);
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--text-tertiary);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  font-weight: var(--type-caption-weight);
+  letter-spacing: var(--type-caption-tracking);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-theme='modern'] .mk-zones-space::before {
+  content: '';
+  height: 100%;
+}

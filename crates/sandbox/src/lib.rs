@@ -14,6 +14,8 @@ mod case_path;
 mod checklist;
 mod cli;
 mod generate;
+mod phone_checks;
+mod phone_spec;
 
 pub use case_file::{
     Case, CaseFile, CaseFileError, CaseKind, CaseValue, DirSpec, Expect, Expected, FileSpec, LinkSpec, Side, Step,
@@ -22,3 +24,7 @@ pub use case_file::{
 pub use checklist::checklist;
 pub use cli::{Line, Run, run};
 pub use generate::{GenerateError, Generated, generate};
+pub use phone_spec::{
+    PhoneAbility, PhoneAct, PhoneExpected, PhoneFail, PhoneFileSpec, PhoneSpec, PhoneState, SecondEntrySpec,
+    StorageSpec,
+};

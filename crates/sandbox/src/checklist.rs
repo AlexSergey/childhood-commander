@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use commander_core::{KeyChord, Locale, core_dictionary};
 
 use crate::case_file::{Case, CaseFile, CaseKind, CaseValue, Expected, Side, Step, VolumeSpec, setting_words};
+use crate::phone_spec::PhoneExpected;
 
 /// The checklist of a run by hand: `EXPECTED.md`.
 pub fn checklist(case_file: &CaseFile) -> String {
@@ -34,15 +35,22 @@ fn case_block(number: usize, case: &Case) -> String {
             .filter_map(|expected| expected_line(expected, negative))
             .map(|line| format!("  - {line}")),
     );
+    lines.extend(case.expect.phone.iter().filter_map(phone_expected_line).map(|line| format!("  - {line}")));
     if negative {
         lines.push("  - Nothing in the sandbox changed.".to_owned());
     }
     lines.join("\n")
 }
 
-/// What a person must know about the case's volume and its locked files and FIFOs, before the steps.
+/// What a person must know about the case's phones, its volume and its locked files and FIFOs, before the steps.
 fn layout_lines(case: &Case) -> Vec<String> {
     let mut lines = Vec::new();
+    if !case.phones.is_empty() {
+        lines.push(
+            "Proved by the runner on a simulated phone. By hand it needs your own phone: a development build only reads it; changing it needs a release build."
+                .to_owned(),
+        );
+    }
     if let Some(volume) = &case.volume {
         lines.push(volume_line(volume));
         if volume.trash == Some(false) {
@@ -142,6 +150,12 @@ fn step_line(step: &Step) -> String {
             format!("In the {} panel, choose “{}” from the menu.", side(*panel), command_name(command))
         }
         Step::Answer { answer, for_all, values } => answer_line(answer, *for_all, values),
+        Step::OpenZone { panel, zone } => format!("In the {} panel, open the tab “{zone}”.", side(*panel)),
+        Step::Unplug { phone } => format!("Pull out the cable of “{phone}”."),
+        Step::Plug { phone } => format!("Plug “{phone}” in again."),
+        Step::Unlock { phone } | Step::AllowAccess { phone } => {
+            format!("On “{phone}”, unlock the screen and allow access to its files.")
+        }
     }
 }
 
@@ -187,6 +201,22 @@ fn expected_line(expected: &Expected, negative: bool) -> Option<String> {
     } else {
         None
     }
+}
+
+fn phone_expected_line(expected: &PhoneExpected) -> Option<String> {
+    let (zone, path) = (&expected.zone, &expected.path);
+    let said = if let Some(text) = &expected.text {
+        format!("holds “{text}”")
+    } else if let Some(size) = expected.size {
+        format!("is {}", bytes(size))
+    } else if expected.folder == Some(true) {
+        "is a folder".to_owned()
+    } else if expected.absent == Some(true) {
+        "is not there".to_owned()
+    } else {
+        return None;
+    };
+    Some(format!("On “{zone}”, `{path}` {said}."))
 }
 
 /// The permission bits as `rwxr-xr-x`.
@@ -561,6 +591,55 @@ trash = false
             ));
             assert!(text.contains("  - `home/a` has the permissions `rw-r-----`.\n"), "{text}");
             assert!(text.contains("  - `home/b` is still locked.\n"), "{text}");
+        }
+
+        #[test]
+        fn a_phones_case_says_what_it_needs_by_hand() {
+            let body = r#"
+[[case.phone]]
+name = "My phone"
+state = "locked"
+[[case.phone.storage]]
+name = "Internal"
+[[case.step]]
+do = "unlock"
+phone = "My phone"
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "My phone — Internal"
+[[case.step]]
+do = "unplug"
+phone = "My phone"
+[[case.step]]
+do = "plug"
+phone = "My phone"
+[[case.step]]
+do = "allow-access"
+phone = "My phone"
+[case.expect]
+phone = [
+  { zone = "My phone — Internal", path = "DCIM/a.jpg", size = 3 },
+  { zone = "My phone — Internal", path = "DCIM/l.txt", text = "x" },
+  { zone = "My phone — Internal", path = "DCIM", folder = true },
+  { zone = "My phone — Internal", path = "DCIM/b.jpg", absent = true },
+]
+"#;
+            let text = checklist(&parse(&format!(
+                "feature = \"demo\"\n[[case]]\nname = \"one\"\nkind = \"positive\"\n{body}"
+            )));
+            let lines = "  - Proved by the runner on a simulated phone. By hand it needs your own phone: a development build only reads it; changing it needs a release build.
+  - On “My phone”, unlock the screen and allow access to its files.
+  - In the left panel, open the tab “My phone — Internal”.
+  - Pull out the cable of “My phone”.
+  - Plug “My phone” in again.
+  - On “My phone”, unlock the screen and allow access to its files.
+  - On “My phone — Internal”, `DCIM/a.jpg` is 3 bytes.
+  - On “My phone — Internal”, `DCIM/l.txt` holds “x”.
+  - On “My phone — Internal”, `DCIM` is a folder.
+  - On “My phone — Internal”, `DCIM/b.jpg` is not there.
+";
+            assert!(text.contains(lines), "{text}");
         }
     }
 }

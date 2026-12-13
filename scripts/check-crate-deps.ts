@@ -7,7 +7,9 @@ import { dirname, join } from 'node:path';
 // module's source names `std::process` or `std::env`, reaches them another way (an alias of `std`, `extern crate`,
 // `include!`, `#[path]`), depends on a third-party crate outside its short list, or has a build script; and no code of
 // `crates/` or `modules/` starts an external program by its bare name, which the system would look up in `PATH`; and
-// only the single deletion point and its short allowlist silence the ban of clippy.toml's `disallowed-methods`.
+// only the single deletion point and its short allowlist silence the ban of clippy.toml's `disallowed-methods`, which
+// names the acts on the files of a zone and of a phone too; and nothing but commander-mtp's `acts.rs` sends a request
+// that deletes, renames or moves on a phone.
 
 export type DependencyKind = 'build' | 'dev' | 'normal';
 
@@ -60,6 +62,7 @@ const TABLE: ReadonlyMap<string, Allowed> = new Map<string, Allowed>([
   ['commander-e2e', 'anything'],
   ['commander-engine', ['commander-core']],
   ['commander-macos', ['commander-core']],
+  ['commander-mtp', ['commander-core']],
   ['commander-operations', ['commander-core', 'commander-macos']],
   ['commander-sandbox', ['commander-core', 'commander-macos']],
   ['commander-store', ['commander-core']],
@@ -299,10 +302,15 @@ const DELETION_POINT_ALLOWLIST: ReadonlyMap<string, number> = new Map([
   ['app/tauri/src/lib.rs', 1],
   ['crates/macos/src/ffi.rs', 1],
   ['crates/macos/src/trash.rs', 1],
-  ['crates/operations/src/deletion.rs', 4],
+  ['crates/mtp/src/files.rs', 3],
+  ['crates/mtp/src/files/within.rs', 3],
+  ['crates/mtp/src/files/writing.rs', 2],
+  ['crates/mtp/src/probe/writing.rs', 3],
+  ['crates/operations/src/deletion.rs', 8],
   ['crates/store/src/atomic.rs', 1],
   ['crates/store/src/settings_file.rs', 1],
   ['crates/testing/src/fixture_tree.rs', 1],
+  ['crates/testing/src/zone_acts.rs', 4],
 ]);
 // The lint itself, which only an allowlisted file may expect, and the groups that hold it (`clippy::style`, which
 // `clippy::all` holds, and `warnings`), which no file may silence.
@@ -370,6 +378,101 @@ export const findDeletionPointViolations = (files: readonly SourceFile[]): Viola
       reason: `${file.path} silences clippy::disallowed_methods: only the single deletion point may (docs/restrictions/deletion-safety.md)`,
     }));
 
+// The acts on the files of a zone that only the single deletion point calls, the requests behind them on a phone, and the
+// two that make an object there, as the phone would put it over another case of its name in silence, and the three that
+// write into one: an edit changes whatever its handle means.
+// Clippy says nothing of a ban that is gone.
+const ACT_BANS = [
+  ...['remove', 'rename', 'move_to', 'swap'].map((act) => `commander_core::ZoneFiles::${act}`),
+  ...[
+    'delete_object',
+    'set_file_name',
+    'move_object',
+    'announce',
+    'send_object',
+    'begin_edit',
+    'send_part',
+    'end_edit',
+  ].map((act) => `commander_mtp::acts::${act}`),
+];
+
+// Every one of `ACT_BANS` that the text of `clippy.toml` does not ban, a commented line counted as none.
+export const findLostBans = (clippy: string): Violation[] => {
+  const bans = clippy.split('\n').filter((line) => !line.trimStart().startsWith('#'));
+
+  return ACT_BANS.filter((path) => !bans.some((line) => line.includes(`path = "${path}"`))).map((path) => ({
+    crate: 'workspace',
+    reason: `clippy.toml does not ban ${path}: only the files of the allowlist may call it (docs/restrictions/deletion-safety.md)`,
+  }));
+};
+
+const MTP_SOURCES = 'crates/mtp/src/';
+const PHONE_ACTS = `${MTP_SOURCES}acts.rs`;
+const PHONE_CODES = `${MTP_SOURCES}codes.rs`;
+// The body of `Op::changes` up to the end of its arm for `true`: the one list of what changes a phone.
+const CHANGING_ARM = /\bfn\s+changes\s*\([^)]*\)[^{]*\{\s*match\s+self\s*\{([^}]*?)=>\s*true\b/;
+// Called on a turn, or with it as the first argument: so the operation is one of the first two.
+const SENDS_AN_OPERATION =
+  /(?:\.|::)\s*(?:act|act_with|ask|ask_plainly|command|read|read_all|read_as|read_at_most|write|write_plainly)\s*\(\s*(?:(?:&\s*(?:mut\s+)?)?(\w+)\s*,\s*)?(?:\w+\s*::\s*)*(\w+)\b/g;
+// What makes an object or writes into one: the writing probe, behind its fence, and the session's own tests, on a phone
+// in memory, send these themselves.
+const PHONE_WRITES: ReadonlySet<string> = new Set([
+  'BeginEditObject',
+  'EndEditObject',
+  'SendObject',
+  'SendObjectInfo',
+  'SendPartialObject',
+  'TruncateObject',
+]);
+// The sources that name an operation that changes a phone without sending it: the operations themselves, the questions
+// about them, the probe's words and its phone in memory. Tests name them too.
+const PHONE_ACT_NAMERS: ReadonlySet<string> = new Set(
+  ['abilities', 'codes', 'probe/reading', 'probe/writable_phone', 'session/act', 'session/limits'].map(
+    (name) => `${MTP_SOURCES}${name}.rs`,
+  ),
+);
+const PHONE_WRITERS = /^crates\/mtp\/src\/(?:probe\/writing|session\/(?:testing|turn\/tests|tests\/\w+))\.rs$/;
+
+const changingOperations = (codes: string): ReadonlySet<string> => {
+  const arm = CHANGING_ARM.exec(blankNotCode(codes))?.[1] ?? '';
+
+  return new Set([...arm.matchAll(/\b(?:Self|Op)\s*::\s*(\w+)/g)].map((match) => match[1] ?? ''));
+};
+
+/** Every request that changes a phone, by `Op::changes` of `crates/mtp/src/codes.rs`, named in a call of a turn outside
+ * `crates/mtp/src/acts.rs`, and every mention of one outside `PHONE_ACT_NAMERS` and the tests, so that it cannot be
+ * handed on in a variable; the writes of `PHONE_WRITERS` left out. Clippy sees the calls of `acts.rs`, not the same
+ * request sent by hand. */
+export const findPhoneActViolations = (files: readonly SourceFile[]): Violation[] => {
+  const changing = changingOperations(files.find((file) => file.path === PHONE_CODES)?.text ?? '');
+
+  if (changing.size === 0) {
+    return [
+      {
+        crate: 'commander-mtp',
+        reason: `${PHONE_CODES} does not say which operations change a phone (\`Op::changes\`)`,
+      },
+    ];
+  }
+
+  return files
+    .filter((file) => file.path.startsWith(MTP_SOURCES) && file.path !== PHONE_ACTS)
+    .flatMap((file) => {
+      const code = blankNotCode(file.text);
+      const sent = [...code.matchAll(SENDS_AN_OPERATION)].flatMap((match) => [match[1] ?? '', match[2] ?? '']);
+      const mayName = PHONE_ACT_NAMERS.has(file.path) || isTestFile(file.path);
+      const words = mayName ? [] : [...code.matchAll(/\b[A-Z]\w+/g)].map((match) => match[0]);
+      const mayWrite = PHONE_WRITERS.test(file.path);
+
+      return [...new Set([...sent, ...words])]
+        .filter((operation) => changing.has(operation) && !(mayWrite && PHONE_WRITES.has(operation)))
+        .map((operation) => ({
+          crate: 'commander-mtp',
+          reason: `${file.path} sends or names ${operation}: only ${PHONE_ACTS} may (docs/restrictions/deletion-safety.md)`,
+        }));
+    });
+};
+
 const rustFiles = (folder: string): SourceFile[] =>
   readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
     const path = join(folder, entry.name);
@@ -399,12 +502,15 @@ const readMetadata = (): Metadata => {
 
 if (import.meta.main) {
   const metadata = readMetadata();
+  const sources = ['crates', 'modules', 'app/tauri/src'].flatMap((folder) => rustFiles(folder));
   const violations = [
     ...findViolations(metadata),
     ...findUnsafeViolations(metadata, (path) => readFileSync(path, 'utf8')),
     ...findModuleViolations(metadata, rustFiles),
     ...findBareProgramViolations(metadata, rustFiles),
-    ...findDeletionPointViolations(['crates', 'modules', 'app/tauri/src'].flatMap((folder) => rustFiles(folder))),
+    ...findDeletionPointViolations(sources),
+    ...findPhoneActViolations(sources),
+    ...findLostBans(readFileSync('clippy.toml', 'utf8')),
   ];
 
   for (const violation of violations) {

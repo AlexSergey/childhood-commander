@@ -12,8 +12,8 @@ use commander_core::{
     EntryId, Event, FieldAnswer, KeyEditorView, KeyboardSettings, KeymapEdit, Locale, Location, MaskMode, MenuItem,
     OperationId, Operations, PaletteEntry, PanelId, Programs, QuestionId, RecentStore, SelectRequest, SelectionList,
     SettingUpdate, SettingValue, SettingsSchema, SettingsStore, SettingsView, SizeScope, Snapshot, SortKey,
-    SourceError, Structured, UserCommandId, UserCommandsEdit, UserCommandsView, ViewId, ZoneId, ZoneKey, Zones,
-    core_dictionary, shipped_locales,
+    SourceError, Structured, UserCommandId, UserCommandsEdit, UserCommandsView, ViewId, ZoneId, ZoneKey,
+    ZoneOperations, Zones, core_dictionary, shipped_locales,
 };
 
 use crate::actions::start_action;
@@ -26,7 +26,7 @@ use crate::error::EngineError;
 use crate::ids::IdCounter;
 use crate::keys::{self, Keys};
 use crate::listing::{Arrival, prepare_listing, spawn_listing, start_listing};
-use crate::lists::{apply_save, ask_save, load_list, spawn_read};
+use crate::lists::{apply_save, apply_waiting, ask_save, load_list, spawn_read};
 use crate::masks::{apply_mask, ask_mask};
 use crate::menus::{availability, check_availability, context_menu_of, menu_bar_of};
 use crate::operations;
@@ -60,6 +60,8 @@ pub struct Ports {
     pub clock: Arc<dyn Clock>,
     /// The file operations.
     pub operations: Arc<dyn Operations>,
+    /// The operations that touch a zone that is not on the disk.
+    pub zone_operations: Arc<dyn ZoneOperations>,
     /// The settings file.
     pub settings: Arc<dyn SettingsStore>,
     /// The user's programs, behind the mode's reach.
@@ -624,6 +626,9 @@ impl Engine {
             for running in std::mem::take(&mut state.listings).into_values() {
                 running.cancel();
             }
+            for running in std::mem::take(&mut state.list_reads).into_values() {
+                running.cancel();
+            }
             for running in std::mem::take(&mut state.sizings).into_values().flatten() {
                 running.cancel();
             }
@@ -701,7 +706,8 @@ fn zones_changed(watched: &Weak<Inner>) {
     }
 }
 
-/// Reads `Zones::list`, refreshes the table, moves panels on a gone zone home (as the watcher did); queues
+/// Reads `Zones::list`, refreshes the table, moves the panels that show a gone zone home. One that only waits for an
+/// open of a gone zone keeps its folder: the open runs on and ends in words of its own (`end_listing`). Queues
 /// `ZonesChanged` and `PanelChanged` for the panels on a zone whose space changed only when a `ZoneView` differs.
 /// Then sends every queued event, so a caller's queued events go out in the same batch, before the zones.
 pub(crate) fn refresh_zones(inner: &Arc<Inner>) {
@@ -736,11 +742,12 @@ fn refresh_table(inner: &Inner) -> Vec<(PanelId, ZoneKey, CancelToken)> {
     let gone = refreshed.gone;
     operations::zones_gone(state, &gone);
     state.queue(Event::ZonesChanged { zones: state.zones.views() });
+    breakdown::zones_changed(state);
     let startup = state.zones.startup_disk();
     let mut listings = Vec::new();
     for (panel, space) in PANELS.into_iter().zip(spaces) {
         let shown = state.panels.get(panel);
-        if !gone.contains(&shown.location().zone) && !shown.pending_zone().is_some_and(|zone| gone.contains(&zone)) {
+        if !gone.contains(&shown.location().zone) {
             if state.panel_space(panel) != space {
                 state.queue_panel(panel);
             }
@@ -756,6 +763,7 @@ fn refresh_table(inner: &Inner) -> Vec<(PanelId, ZoneKey, CancelToken)> {
             }
             state.panels.get_mut(panel).failed(SourceError::Gone);
             state.queue_panel(panel);
+            apply_waiting(state, panel);
         }
     }
     listings
@@ -768,7 +776,8 @@ mod tests {
     use std::sync::mpsc::{Sender, channel};
 
     use commander_core::{
-        ByteSize, Capabilities, FolderSource, ListingSink, ListingState, Space, ZoneInfo, ZoneKey, ZoneKind, ZoneView,
+        ByteSize, Capabilities, FolderSource, ListingSink, ListingState, Space, ZoneInfo, ZoneKey, ZoneKind, ZoneState,
+        ZoneView,
     };
     use commander_testing::{FakeFolderSource, Gate, Node};
 
@@ -784,6 +793,8 @@ mod tests {
             name: "Stick".to_owned(),
             root: "/Volumes/Stick".into(),
             space: None,
+            state: ZoneState::Ready,
+            parts: None,
         }
     }
 

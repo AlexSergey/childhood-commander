@@ -130,6 +130,12 @@ pub enum CommandError {
     /// No module keeps the keys or the commands.
     #[error("no module keeps the keys")]
     NotAProvider,
+    /// A program cannot open files on a zone that is not on the disk.
+    #[error("a program cannot open files on `{zone}`")]
+    NotOnDisk {
+        /// The zone's name.
+        zone: String,
+    },
 }
 
 /// What the UI gets when a command is refused: the code for tests and logic, the core's text to show.
@@ -170,6 +176,7 @@ impl CommandError {
         "no-provider",
         "command-not-applicable",
         "unknown-line",
+        "not-on-disk",
     ];
 
     /// The kebab-case code of the refusal.
@@ -198,6 +205,7 @@ impl CommandError {
             Self::NotAProvider => "no-provider",
             Self::CommandNotApplicable { .. } => "command-not-applicable",
             Self::UnknownLine { .. } => "unknown-line",
+            Self::NotOnDisk { .. } => "not-on-disk",
         }
     }
 
@@ -243,6 +251,9 @@ impl CommandError {
                 texts::core_text(texts::ERROR_COMMAND_NOT_APPLICABLE).with("name", TextArg::Text(name.clone()))
             }
             Self::UnknownLine { line } => texts::core_text(texts::ERROR_UNKNOWN_LINE).with("line", count(*line)),
+            Self::NotOnDisk { zone } => {
+                texts::core_text(texts::ERROR_NOT_ON_DISK).with("zone", TextArg::Text(zone.clone()))
+            }
         }
     }
 
@@ -299,6 +310,7 @@ mod tests {
             CommandError::NotAProvider,
             CommandError::CommandNotApplicable { name: "Write args".to_owned() },
             CommandError::UnknownLine { line: 8 },
+            CommandError::NotOnDisk { zone: "My phone".to_owned() },
         ]
     }
 
@@ -362,6 +374,11 @@ mod tests {
                 SourceError::Gone,
                 SourceError::Cancelled,
                 SourceError::Failed,
+                SourceError::Locked,
+                SourceError::Charging,
+                SourceError::Busy,
+                SourceError::Silent,
+                SourceError::Answered,
             ] {
                 assert_eq!(CommandError::Source(source).text().key().as_str(), source.text().as_str());
             }
@@ -415,6 +432,13 @@ mod tests {
             assert_eq!(text.args().get("command"), Some(&TextArg::List(vec![command])));
             assert_eq!(CommandError::UnknownCommand { command: 7 }.code(), "unknown-command");
             assert_eq!(CommandError::NotAProvider.code(), "no-provider");
+        }
+
+        #[test]
+        fn not_on_disk_names_the_zone() {
+            let text = CommandError::NotOnDisk { zone: "My phone — Internal".to_owned() }.text();
+            assert_eq!(text.key().as_str(), "core.error.not-on-disk");
+            assert_eq!(text.args().get("zone"), Some(&TextArg::Text("My phone — Internal".to_owned())));
         }
 
         #[test]

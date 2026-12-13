@@ -1,0 +1,24 @@
+# written from the specification
+# The dataset ObjectInfo of a folder, without a container.
+01 00 01 00 # the storage
+01 30 # the format: a folder
+00 00 # no protection
+00 00 00 00 # no bytes
+00 00 # no thumbnail: its format
+00 00 00 00 # its size
+00 00 00 00 # its width
+00 00 00 00 # its height
+00 00 00 00 # the image's width
+00 00 00 00 # the image's height
+00 00 00 00 # the image's depth
+00 00 00 00 # the parent: the root
+01 00 # the association: a folder
+00 00 00 00 # the association's description
+00 00 00 00 # the sequence number
+05 44 00 43 00 49 00 4D 00 00 00 # the name: "DCIM"
+00 # the date it was made: not said
+# the date it was changed: "20260102T030405"
+10 32 00 30 00 32 00 36 00 30 00 31 00 30 00 32
+00 54 00 30 00 33 00 30 00 34 00 30 00 35 00 00
+00
+00 # no keywords

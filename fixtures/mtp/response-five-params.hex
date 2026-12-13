@@ -1,0 +1,11 @@
+# written from the specification
+# "Done" with every parameter a response can have.
+20 00 00 00 # length 0x20
+03 00 # kind: response
+01 20 # code: OK
+01 00 00 00 # transaction 1
+01 00 00 00 # parameter 1
+02 00 00 00 # parameter 2
+03 00 00 00 # parameter 3
+04 00 00 00 # parameter 4
+05 00 00 00 # parameter 5

@@ -21,6 +21,7 @@ commander-module-commands = { path = "../../modules/commands" }
 commander-module-demo = { path = "../../modules/demo" }
 commander-module-file-operations = { path = "../../modules/file-operations" }
 commander-module-hotkeys = { path = "../../modules/hotkeys" }
+commander-mtp = { path = "../mtp" }
 commander-operations = { path = "../operations" }
 commander-sandbox = { path = "../sandbox" }
 commander-store = { path = "../store" }

@@ -1,0 +1,32 @@
+# recorded, cleaned
+# The property list of the date, depth 1, of the folder of recorded-handles, from the first phone.
+# The dates were the moment of the run, as the phone keeps none that is sent; another one stands in their place.
+04 00 00 00 # four elements: the three files, then the folder itself
+18 00 00 00 # one.bin
+09 DC # the property
+FF FF # its type
+# its value: "20260102T030405"
+10 32 00 30 00 32 00 36 00 30 00 31 00 30 00 32
+00 54 00 30 00 33 00 30 00 34 00 30 00 35 00 00
+00
+19 00 00 00 # two.bin
+09 DC # the property
+FF FF # its type
+# its value: "20260102T030405"
+10 32 00 30 00 32 00 36 00 30 00 31 00 30 00 32
+00 54 00 30 00 33 00 30 00 34 00 30 00 35 00 00
+00
+1A 00 00 00 # three.bin
+09 DC # the property
+FF FF # its type
+# its value: "20260102T030405"
+10 32 00 30 00 32 00 36 00 30 00 31 00 30 00 32
+00 54 00 30 00 33 00 30 00 34 00 30 00 35 00 00
+00
+17 00 00 00 # the folder's own entry
+09 DC # the property
+FF FF # its type
+# its value: "20260102T030405"
+10 32 00 30 00 32 00 36 00 30 00 31 00 30 00 32
+00 54 00 30 00 33 00 30 00 34 00 30 00 35 00 00
+00

@@ -156,6 +156,21 @@ mod negative {
     }
 
     #[test]
+    fn a_source_that_is_lost_is_asked_once_and_leaves_the_folders_unknown() {
+        let setup = listed();
+        let before = setup.source.listings();
+        setup.source.disappear();
+
+        setup.engine.size_folders(PanelId::Left, SizeScope::All).unwrap();
+
+        let last = until_sized(&setup).pop().unwrap();
+        let folders = last.rows.entries.iter().filter(|row| row.kind == commander_core::EntryKind::Folder);
+        assert!(folders.clone().count() > 1 && folders.clone().all(|row| row.size == SizeView::Unknown), "{last:?}");
+        setup.engine.shutdown();
+        assert_eq!(setup.source.listings(), before + 1);
+    }
+
+    #[test]
     fn cancel_sizing_leaves_the_folder_unknown() {
         let (setup, gate) = held();
         cursor_on(&setup, "slow");

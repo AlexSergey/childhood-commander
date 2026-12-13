@@ -120,7 +120,7 @@ pub(crate) fn confirm(
 
 /// `..` resolved by the path's own words where it climbs out of a real folder; a link or anything unreadable on the
 /// way keeps the path as typed, for the reach to refuse.
-fn without_dots(path: &Path) -> PathBuf {
+pub(crate) fn without_dots(path: &Path) -> PathBuf {
     let mut resolved = PathBuf::new();
     for component in path.components() {
         match component {

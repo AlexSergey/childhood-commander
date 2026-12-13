@@ -190,6 +190,18 @@ describe('useOutcome', () => {
       });
     });
 
+    it('an item done with something to look at beside it is a note', () => {
+      const note: ReportLine = {
+        kind: 'note',
+        text: named('core.report.skipped.answered', 'a.txt'),
+      };
+
+      expect(render(ended({ kind: 'done', report: report({ lines: [note] }) })).result.current).toMatchObject({
+        lines: [{ kind: 'note', label: 'Note', text: '“a.txt” was skipped.' }],
+        tone: 'warning',
+      });
+    });
+
     it("a dry run adds the core's note", () => {
       const store = ended({ kind: 'done', report: report({ dryRun: true }) });
 

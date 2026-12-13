@@ -9,9 +9,10 @@ use std::time::{Duration, Instant};
 use commander_core::{
     ActionDescriptor, ActionId, Applies, ContextPlace, DeleteMode, Event, FunctionKeys, KeyBinding, KeyChord,
     KeyCommand, KeyContext, Keymap, Keymaps, ListingState, Locales, MenuId, MenuPlace, Modifier, Module, ModuleContext,
-    ModuleDescriptor, ModuleError, ModuleId, ModuleView, Operation, Outcomes, PanelId, Preset, Question, Reply,
-    SettingDescriptor, SettingKey, SettingKind, SettingValue, Shape, StoredSettings, Structured, Target, Text, TextArg,
-    TextKey, UserCommand, UserCommands, ViewBody, Zones, encode_commands, encode_trusted,
+    ModuleDescriptor, ModuleError, ModuleId, ModuleView, NoZoneOperations, Operation, Outcomes, PanelId, Preset,
+    Question, Reply, SettingDescriptor, SettingKey, SettingKind, SettingValue, Shape, StoredSettings, Structured,
+    Target, Text, TextArg, TextKey, UserCommand, UserCommands, ViewBody, ZoneId, ZoneInfo, ZoneKey, ZoneKind,
+    ZoneOperations, ZoneState, Zones, encode_commands, encode_trusted,
 };
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_testing::{
@@ -38,6 +39,8 @@ pub(crate) struct Setup {
     /// Subscribed before the first listings could end, so their `PanelChanged` are in it.
     pub(crate) events: Receiver<Event>,
     pub(crate) zones: Arc<FakeZones>,
+    /// The startup disk's source.
+    pub(crate) source: Arc<FakeFolderSource>,
     /// The settings file the engine runs on.
     pub(crate) store: Arc<MemorySettingsStore>,
     /// The programs the user commands run.
@@ -66,6 +69,7 @@ fn ports_over(zones: &Arc<FakeZones>, store: Arc<MemorySettingsStore>, operation
         zones: Arc::clone(zones) as Arc<dyn Zones>,
         clock: Arc::new(FakeClock::at(0)),
         operations,
+        zone_operations: Arc::new(NoZoneOperations),
         settings: store,
         programs: Arc::new(FakePrograms::new()),
         selection_list: Arc::new(MemorySelectionList::new()),
@@ -192,6 +196,20 @@ fn engine_with_programs(
     modules: Vec<Box<dyn Module>>,
     store: MemorySettingsStore,
     (operations, keyboard): (Arc<RecordingOperations>, Arc<FixedKeyboard>),
+    runs: (Runs, FakeContent),
+) -> Setup {
+    let ports = (operations, Arc::new(NoZoneOperations) as _);
+    engine_with_both_ports(source, modules, store, (ports, keyboard), runs)
+}
+
+/// The port of the operations on the disk and that of the others.
+type OperationPorts = (Arc<RecordingOperations>, Arc<dyn ZoneOperations>);
+
+fn engine_with_both_ports(
+    source: FakeFolderSource,
+    modules: Vec<Box<dyn Module>>,
+    store: MemorySettingsStore,
+    ((operations, zone_operations), keyboard): (OperationPorts, Arc<FixedKeyboard>),
     ((programs, list, recent), content): (Runs, FakeContent),
 ) -> Setup {
     let store = Arc::new(store);
@@ -209,12 +227,76 @@ fn engine_with_programs(
         programs: Arc::clone(&programs) as _,
         selection_list: Arc::clone(&list) as _,
         recent: Arc::clone(&recent) as _,
+        zone_operations,
         ..ports_over(&zones, Arc::clone(&store), operations)
     };
     let engine = Engine::new(registry, ports, EngineConfig { home: home() }).expect("an engine");
     let events = engine.subscribe();
     gate.open();
-    Setup { engine, events, zones, store, programs, list, recent, content }
+    Setup { engine, events, zones, source, store, programs, list, recent, content }
+}
+
+/// The name of the phone's zone.
+pub(crate) const PHONE_NAME: &str = "My phone — Internal";
+
+/// The key of the phone's zone.
+pub(crate) fn phone_key() -> ZoneKey {
+    ZoneKey::new("phone:00112233aabbccdd:1")
+}
+
+/// An engine with a phone beside the startup disk, both with the same root and the same paths: only the zone tells
+/// them apart.
+pub(crate) struct PhoneSetup {
+    pub(crate) setup: Setup,
+    pub(crate) phone: ZoneId,
+    /// The phone's source.
+    pub(crate) phones_source: Arc<FakeFolderSource>,
+    /// What the disk's port of the operations got.
+    pub(crate) on_disk: Arc<RecordingOperations>,
+    /// What the zones' port of the operations got.
+    pub(crate) on_zones: Arc<RecordingOperations>,
+}
+
+/// The trap: `tree` on the startup disk and on a phone, both panels listed in the disk's home. The disk's content has
+/// at `home/list.txt` a list that names `b.txt`; the phone has no files until `set_files`.
+pub(crate) fn engine_with_phone(tree: &[Node<'_>], modules: Vec<Box<dyn Module>>) -> PhoneSetup {
+    engine_with_phone_and_settings(tree, modules, MemorySettingsStore::new())
+}
+
+/// `engine_with_phone` over the given settings store.
+pub(crate) fn engine_with_phone_and_settings(
+    tree: &[Node<'_>],
+    modules: Vec<Box<dyn Module>>,
+    store: MemorySettingsStore,
+) -> PhoneSetup {
+    let (on_disk, on_zones) = (Arc::new(RecordingOperations::new()), Arc::new(RecordingOperations::new()));
+    let source = FakeFolderSource::new(&root(), tree).expect("a fake tree");
+    let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
+    let content = FakeContent::new();
+    content.put(&home().join("list.txt"), b"b.txt\n");
+    let runs = (Arc::new(FakePrograms::new()), Arc::new(MemorySelectionList::new()), Arc::new(MemoryRecent::new()));
+    let ports = (Arc::clone(&on_disk), Arc::clone(&on_zones) as _);
+    let setup = engine_with_both_ports(source, modules, store, (ports, keyboard), (runs, content));
+    wait_both_ready(&setup);
+    let (phone, phones_source) = connect_phone(&setup, tree);
+    PhoneSetup { setup, phone, phones_source, on_disk, on_zones }
+}
+
+/// Connects a phone holding `tree` under the disk's own root; returns its zone and its source.
+pub(crate) fn connect_phone(setup: &Setup, tree: &[Node<'_>]) -> (ZoneId, Arc<FakeFolderSource>) {
+    let source = Arc::new(FakeFolderSource::new(&root(), tree).expect("a fake tree"));
+    let info = ZoneInfo {
+        key: phone_key(),
+        kind: ZoneKind::Phone,
+        name: PHONE_NAME.to_owned(),
+        root: root(),
+        space: None,
+        state: ZoneState::Ready,
+        parts: None,
+    };
+    setup.zones.add(info, Arc::clone(&source) as _);
+    let zones = setup.engine.snapshot().expect("a snapshot").zones;
+    (zones.iter().find(|zone| zone.kind == ZoneKind::Phone).expect("the phone's zone").id, source)
 }
 
 /// Waits for the first event that `wanted` accepts, skipping the others; fails the test after `GUARD`.
@@ -255,8 +337,13 @@ pub(crate) fn wait_both_ready(setup: &Setup) {
 /// Every event until both panels were shown loading and then ready again: the end of a run that did not end
 /// quietly.
 pub(crate) fn until_listed_again(setup: &Setup) -> Vec<Event> {
+    until_these_listed_again(setup, &[PanelId::Left, PanelId::Right])
+}
+
+/// The same of `panels` alone.
+pub(crate) fn until_these_listed_again(setup: &Setup, panels: &[PanelId]) -> Vec<Event> {
     let mut loading = [false, false];
-    let mut ready = [false, false];
+    let mut ready = [PanelId::Left, PanelId::Right].map(|panel| !panels.contains(&panel));
     let mut seen = Vec::new();
     while ready != [true, true] {
         let event = next_event(&setup.events, |_| true);
@@ -372,14 +459,23 @@ impl Module for Asking {
     }
 }
 
-/// A module whose action `request.go` requests a delete to the Trash of the entry under the cursor (a listed entry,
-/// so the engine accepts it), and nothing else.
+/// A module whose action `request.go` requests one operation: what it was built with makes of its target.
 pub(crate) struct Requesting {
     descriptor: ModuleDescriptor,
+    build: fn(&Target) -> Operation,
 }
 
 impl Requesting {
+    /// A delete to the Trash of the entry under the cursor (a listed entry, so the engine accepts it).
     pub(crate) fn new() -> Self {
+        Self::building(|target| {
+            let items = target.cursor.iter().map(|entry| entry.location.clone()).collect();
+            Operation::Delete { items, mode: DeleteMode::Trash }
+        })
+    }
+
+    /// The operation `build` makes.
+    pub(crate) fn building(build: fn(&Target) -> Operation) -> Self {
         let module = ModuleId::new("request").expect("a module id");
         let go = ActionDescriptor {
             id: ActionId::new(&module, "go").expect("an action id"),
@@ -391,10 +487,10 @@ impl Requesting {
         let english = r#"{"request.action.go.name": "Go", "request.action.go.description": "Go"}"#;
         let descriptor = ModuleDescriptor::new(module, vec![go], vec![], &[], Locales::new(english))
             .expect("the requesting module's descriptor");
-        Self { descriptor }
+        Self { descriptor, build }
     }
 
-    /// The action that requests the delete.
+    /// The action that requests it.
     pub(crate) fn action() -> ActionId {
         ActionId::parse("request.go").expect("an action id")
     }
@@ -412,8 +508,7 @@ impl Module for Requesting {
         _: &ModuleContext<'_>,
         out: &mut dyn Outcomes,
     ) -> Result<(), ModuleError> {
-        let items = target.cursor.iter().map(|entry| entry.location.clone()).collect();
-        out.request(Operation::Delete { items, mode: DeleteMode::Trash });
+        out.request((self.build)(target));
         Ok(())
     }
 }

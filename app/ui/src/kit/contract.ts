@@ -32,7 +32,7 @@ export type DialogProps = {
   /** `aria-busy` while an answer is in flight. */
   readonly busy?: boolean;
   readonly children: ReactNode;
-  /** The ids of the message and the danger (`aria-describedby`). */
+  /** The ids of the message, the notes and the danger (`aria-describedby`). */
   readonly describedBy?: string;
   /** Escape (not prevented by `onKeyDown`), the `cancel` event and the close button. */
   readonly onClose: () => void;

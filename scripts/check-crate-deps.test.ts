@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 
 import {
   bareProgramsOf,
   findBareProgramViolations,
   findDeletionPointViolations,
+  findLostBans,
   findModuleViolations,
+  findPhoneActViolations,
   findUnsafeViolations,
   findViolations,
   type MetadataDependency,
@@ -94,6 +97,10 @@ describe('findViolations', () => {
 
     it('refuses engine depending on system', () => {
       assert.equal(check(crate('commander-engine', [normal('commander-system')])).length, 1);
+    });
+
+    it('refuses mtp depending on system', () => {
+      assert.equal(check(crate('commander-mtp', [normal('commander-system')])).length, 1);
     });
 
     it('refuses a module depending on engine', () => {
@@ -190,6 +197,10 @@ describe('findViolations', () => {
 
     it('allows operations on core and macos', () => {
       assert.deepEqual(check(crate('commander-operations', [normal('commander-core'), normal('commander-macos')])), []);
+    });
+
+    it('allows mtp on core', () => {
+      assert.deepEqual(check(crate('commander-mtp', [normal('commander-core')])), []);
     });
 
     it('allows the sandbox crate on the core and macos', () => {
@@ -594,13 +605,34 @@ describe('findDeletionPointViolations', () => {
       const one = '#[expect(clippy::disallowed_methods, reason = "x")]\nlet r = f();\n';
       const files: SourceFile[] = [
         { path: 'crates/store/src/settings_file.rs', text: one.repeat(2) },
-        { path: 'crates/operations/src/deletion.rs', text: one.repeat(5) },
+        { path: 'crates/testing/src/zone_acts.rs', text: one.repeat(5) },
       ];
 
       assert.deepEqual(
         findDeletionPointViolations(files),
         files.map((file) => silencing(file.path)),
       );
+    });
+
+    it('refuses a ninth expect in the deletion point', () => {
+      const text = '#[expect(clippy::disallowed_methods, reason = "x")]\nlet r = f();\n';
+      const path = 'crates/operations/src/deletion.rs';
+
+      assert.deepEqual(findDeletionPointViolations([{ path, text: text.repeat(8) }]), []);
+      assert.deepEqual(findDeletionPointViolations([{ path, text: text.repeat(9) }]), [silencing(path)]);
+    });
+
+    it('refuses one more expect than the files of a phone hold', () => {
+      const text = '#[expect(clippy::disallowed_methods, reason = "x")]\nlet r = f();\n';
+
+      for (const [path, count] of [
+        ['crates/mtp/src/files.rs', 3],
+        ['crates/mtp/src/files/within.rs', 3],
+        ['crates/mtp/src/files/writing.rs', 2],
+      ] as const) {
+        assert.deepEqual(findDeletionPointViolations([{ path, text: text.repeat(count) }]), []);
+        assert.deepEqual(findDeletionPointViolations([{ path, text: text.repeat(count + 1) }]), [silencing(path)]);
+      }
     });
 
     it('fails on the lint named after a reason that holds a bracket', () => {
@@ -626,9 +658,9 @@ describe('findDeletionPointViolations', () => {
       assert.deepEqual(findDeletionPointViolations(files), []);
     });
 
-    it('passes the deletion point with its four expects', () => {
+    it('passes the deletion point with its eight expects', () => {
       const text = '#[expect(clippy::disallowed_methods, reason = "the single deletion point")]\nlet r = f();\n'.repeat(
-        4,
+        8,
       );
 
       assert.deepEqual(findDeletionPointViolations([{ path: 'crates/operations/src/deletion.rs', text }]), []);
@@ -648,6 +680,197 @@ describe('findDeletionPointViolations', () => {
         '/// Never `#[expect(clippy::disallowed_methods)]` here.\nfn a() {}\n';
 
       assert.deepEqual(findDeletionPointViolations([{ path: 'crates/engine/src/panels.rs', text }]), []);
+    });
+  });
+});
+
+describe('findLostBans', () => {
+  const clippy = readFileSync('clippy.toml', 'utf8');
+  const lost = (path: string): Violation => ({
+    crate: 'workspace',
+    reason: `clippy.toml does not ban ${path}: only the files of the allowlist may call it (docs/restrictions/deletion-safety.md)`,
+  });
+
+  describe('negative cases', () => {
+    it('refuses a lost ban', () => {
+      const onAZone = ['remove', 'rename', 'move_to', 'swap'].map((act) => `commander_core::ZoneFiles::${act}`);
+      const onAPhone = [
+        'delete_object',
+        'set_file_name',
+        'move_object',
+        'announce',
+        'send_object',
+        'begin_edit',
+        'send_part',
+        'end_edit',
+      ].map((act) => `commander_mtp::acts::${act}`);
+
+      for (const path of [...onAZone, ...onAPhone]) {
+        const line = `  { path = "${path}"`;
+
+        assert.ok(clippy.includes(line));
+        assert.deepEqual(findLostBans(clippy.replace(line, '  { path = "x"')), [lost(path)]);
+        assert.deepEqual(findLostBans(clippy.replace(line, `  # ${line}`)), [lost(path)]);
+      }
+    });
+  });
+
+  describe('positive cases', () => {
+    it('finds all twelve bans in the real clippy.toml', () => {
+      assert.deepEqual(findLostBans(clippy), []);
+    });
+  });
+});
+
+describe('findPhoneActViolations', () => {
+  const codes: SourceFile = {
+    path: 'crates/mtp/src/codes.rs',
+    text: readFileSync('crates/mtp/src/codes.rs', 'utf8'),
+  };
+  const files = 'crates/mtp/src/files.rs';
+  const sent = (path: string, op: string): Violation => ({
+    crate: 'commander-mtp',
+    reason: `${path} sends or names ${op}: only crates/mtp/src/acts.rs may (docs/restrictions/deletion-safety.md)`,
+  });
+  const found = (path: string, text: string): Violation[] => findPhoneActViolations([codes, { path, text }]);
+
+  describe('negative cases', () => {
+    it('refuses a phone act sent outside its file', () => {
+      for (const op of ['DeleteObject', 'SetObjectPropValue', 'MoveObject']) {
+        for (const method of ['act', 'act_with', 'ask', 'ask_plainly', 'read', 'read_all', 'write', 'write_plainly']) {
+          for (const call of [
+            `turn.${method}(Op::${op}, &[1])`,
+            `turn.${method}(${op}, &[1])`,
+            `turn\n    .${method} (\n        crate::codes::Op::${op},\n        &[1],\n    )`,
+          ]) {
+            // In the probe and in the session's own tests too.
+            for (const path of [files, 'crates/mtp/src/probe/writing.rs', 'crates/mtp/src/session/tests/turns.rs']) {
+              assert.deepEqual(found(path, `fn a() { ${call}; }`), [sent(path, op)], call);
+            }
+          }
+        }
+      }
+    });
+
+    it('refuses every operation that changes the phone by its own word', () => {
+      for (const op of ['SendObjectInfo', 'SendObject', 'SendPartialObject', 'TruncateObject', 'EndEditObject']) {
+        assert.deepEqual(found(files, `turn.act_with(Op::${op}, &[], 0, data, written)`), [sent(files, op)]);
+      }
+      // One that is new there is known here at once.
+      const more = {
+        ...codes,
+        text: codes.text.replace('Self::DeleteObject\n', 'Self::FormatStore\n | Self::DeleteObject\n'),
+      };
+
+      assert.notEqual(more.text, codes.text);
+      assert.deepEqual(
+        findPhoneActViolations([
+          more,
+          { path: 'crates/mtp/src/probe/writing.rs', text: 'turn.ask(Op::FormatStore, &[])' },
+        ]),
+        [sent('crates/mtp/src/probe/writing.rs', 'FormatStore')],
+      );
+    });
+
+    it('refuses a phone act however it is written', () => {
+      for (const code of [
+        'Turn::act(turn, Op::MoveObject, &[1])',
+        'let op = Op::MoveObject; turn.act(op, &[1])',
+        'use crate::codes::Op::MoveObject as M;',
+        'turn.act({ Op::MoveObject }, &[1])',
+        'turn.act(if a { Op::MoveObject } else { b }, &[1])',
+        'all(&[Op::MoveObject])',
+      ]) {
+        assert.deepEqual(found(files, code), [sent(files, 'MoveObject')], code);
+      }
+      // What makes an object or writes into one is no exception: a variable hides it from the call.
+      for (const op of ['SendObject', 'SendObjectInfo', 'SendPartialObject', 'TruncateObject', 'EndEditObject']) {
+        for (const code of [
+          `let op = Op::${op}; turn.act(op, &[1])`,
+          `turn.act(if a { Op::${op} } else { b }, &[1])`,
+          `const ACTS: [Op; 1] = [Op::${op}];`,
+        ]) {
+          assert.deepEqual(found(files, code), [sent(files, op)], code);
+        }
+      }
+      // Where they may be named, a call is refused all the same.
+      const limits = 'crates/mtp/src/session/limits.rs';
+
+      for (const call of [
+        'self.command(Op::MoveObject, p, l)',
+        'self.read_at_most(Op::MoveObject, p)',
+        'Turn::act(turn, Op::MoveObject, p)',
+        'Turn::ask(&mut turn, Op::MoveObject, p)',
+      ]) {
+        assert.deepEqual(found(limits, call), [sent(limits, 'MoveObject')], call);
+      }
+    });
+
+    it('refuses a bare operation before another argument', () => {
+      for (const op of ['TruncateObject', 'SendObject']) {
+        assert.deepEqual(found(files, `turn.act(${op}, params)`), [sent(files, op)]);
+        assert.deepEqual(found(files, `Turn::ask(&mut turn, ${op}, params)`), [sent(files, op)]);
+      }
+      const limits = 'crates/mtp/src/session/limits.rs';
+
+      assert.deepEqual(found(limits, 'turn.act(MoveObject, params)'), [sent(limits, 'MoveObject')]);
+    });
+
+    it('names each act of a file once', () => {
+      const text = 'turn.act(Op::MoveObject, a); turn.act(Op::MoveObject, b); turn.act(Op::DeleteObject, c);';
+
+      assert.deepEqual(found(files, text), [sent(files, 'MoveObject'), sent(files, 'DeleteObject')]);
+    });
+
+    it('fails when it cannot read which operations change the phone', () => {
+      const unread: Violation = {
+        crate: 'commander-mtp',
+        reason: 'crates/mtp/src/codes.rs does not say which operations change a phone (`Op::changes`)',
+      };
+
+      assert.deepEqual(findPhoneActViolations([]), [unread]);
+      assert.deepEqual(findPhoneActViolations([{ ...codes, text: 'enum Op { DeleteObject }' }]), [unread]);
+    });
+  });
+
+  describe('positive cases', () => {
+    it('accepts the file of the acts', () => {
+      assert.deepEqual(found('crates/mtp/src/acts.rs', 'turn.act(Op::DeleteObject, &[handle.get(), 0])'), []);
+    });
+
+    it('accepts what the probe and the tests of the session send beside the three', () => {
+      const text = 'turn.write(Op::SendObject, &[]); turn.ask(Op::BeginEditObject, &[2]);';
+
+      for (const path of [
+        'probe/writing.rs',
+        'session/testing.rs',
+        'session/turn/tests.rs',
+        'session/tests/turns.rs',
+      ]) {
+        assert.deepEqual(found(`crates/mtp/src/${path}`, text), [], path);
+      }
+    });
+
+    it('accepts asking the abilities about an act', () => {
+      const text =
+        'let renames = all(&[Op::SetObjectPropValue]); says(Op::DeleteObject); turn.ask(Op::GetObject, &[1]);';
+
+      for (const path of ['abilities.rs', 'session/act.rs', 'session/limits.rs', 'zones/keeper/tests/acts.rs']) {
+        assert.deepEqual(found(`crates/mtp/src/${path}`, text), [], path);
+      }
+      assert.deepEqual(found('crates/mtp/src/abilities.rs', 'all(&[Op::SendObject, Op::TruncateObject])'), []);
+      assert.deepEqual(found(files, 'turn.ask(Op::GetObject, &[1]);'), []);
+    });
+
+    it('accepts a comment that names an act', () => {
+      const text =
+        '// turn.act(Op::DeleteObject, &[1])\n/* turn.ask(Op::MoveObject) */ const A: &str = ".act(Op::MoveObject)";';
+
+      assert.deepEqual(found(files, text), []);
+    });
+
+    it('asks nothing of other crates', () => {
+      assert.deepEqual(found('crates/testing/src/fake_phone.rs', 'state.act(Op::DeleteObject, &[1])'), []);
     });
   });
 });

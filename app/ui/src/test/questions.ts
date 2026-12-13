@@ -81,7 +81,7 @@ export const trashQuestion = (names: readonly string[], id = 1): QuestionView =>
     { key: 'confirm', label: said('core.answer.trash.label'), letter: said('core.answer.trash.key'), tone: 'normal' },
     cancel,
   ],
-  body: { kind: 'delete', mode: 'trash', size: QUESTION_SIZE, ...firstNames(names), count: names.length },
+  body: { kind: 'delete', mode: 'trash', notes: [], size: QUESTION_SIZE, ...firstNames(names), count: names.length },
   default: 'confirm',
   id,
   message: sizeLine,
@@ -103,13 +103,22 @@ export const permanentQuestion = (id = 1): QuestionView => {
       },
       cancel,
     ],
-    body: { count: 1, kind: 'delete', mode: 'permanent', more: null, names, size: QUESTION_SIZE },
+    body: { count: 1, kind: 'delete', mode: 'permanent', more: null, names, notes: [], size: QUESTION_SIZE },
     danger: said('core.question.delete.danger'),
     default: 'cancel',
     id,
     message: sizeLine,
     title: said('core.question.delete.title', count(names)),
   };
+};
+
+/** Delete one of two entries that may be one file, with its note. */
+export const oneFileQuestion = (id = 1): QuestionView => {
+  const view = permanentQuestion(id);
+  const value = (name: string): { readonly kind: 'text'; readonly value: string } => ({ kind: 'text', value: name });
+  const note = said('core.question.one-file', { name: value('a.jpg'), other: value('A.JPG'), zone: value('My phone') });
+
+  return view.body.kind === 'delete' ? { ...view, body: { ...view.body, names: ['a.jpg'], notes: [note] } } : view;
 };
 
 /** Where the transfer fixtures copy to. */
@@ -309,7 +318,14 @@ export const noTrashQuestion = (names: readonly string[], detail: string, id = 1
     },
     cancel,
   ],
-  body: { kind: 'delete', mode: 'permanent', size: QUESTION_SIZE, ...firstNames(names), count: names.length },
+  body: {
+    kind: 'delete',
+    mode: 'permanent',
+    notes: [],
+    size: QUESTION_SIZE,
+    ...firstNames(names),
+    count: names.length,
+  },
   danger: said('core.question.no-trash.danger'),
   default: 'cancel',
   id,
@@ -360,6 +376,15 @@ export const nameQuestion = (purpose: NamePurpose, id = 1): QuestionView => {
     title: said(`core.question.name.${purpose}.title`),
   };
 };
+
+/** A copy under a new name on a phone that loses the date, which is said above the field. */
+export const notedNameQuestion = (id = 1): QuestionView => ({
+  ...nameQuestion('copy-as', id),
+  body: {
+    kind: 'notes',
+    notes: [said('core.question.transfer.no-dates', { zone: { kind: 'text', value: 'My phone' } })],
+  },
+});
 
 /** The demo's form: a new name (all of it selected), a kind, a password and a check box. */
 export const formQuestion = (id = 1): QuestionView => ({
@@ -618,6 +643,7 @@ export const questionDictionary: Dictionary = {
   'core.question.for-all.key': 'A',
   'core.question.for-all.label': 'Do the same for the remaining items',
   'core.question.more-names': 'and {count} more',
+  'core.question.one-file': '“{name}” and “{other}” may be one file on {zone}: deleting or moving one may take both.',
   'core.question.program.note':
     'The app cannot see what the program changes. It asks again whenever the command changes.',
   'core.question.program.title': 'Run “{name}”?',
@@ -639,6 +665,7 @@ export const questionDictionary: Dictionary = {
   'core.question.transfer.conflicts.one': '{count} item already exists there; you will be asked about it',
   'core.question.transfer.conflicts.other': '{count} items already exist there; you will be asked about each',
   'core.question.transfer.more-refused': 'and {count} more that cannot be written there',
+  'core.question.transfer.no-dates': '{zone} keeps the name and the content of files, not their dates or other marks.',
   'core.question.transfer.space': '{needed} needed, {free} free',
   'core.question.trash.title.one': 'Move {count} item to the Trash?',
   'core.question.trash.title.other': 'Move {count} items to the Trash?',

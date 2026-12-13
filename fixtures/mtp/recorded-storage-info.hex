@@ -1,0 +1,13 @@
+# recorded, cleaned
+# The dataset StorageInfo of the first phone, without a container. The name is x's of the length it had.
+03 00 # the storage type: fixed RAM
+02 00 # the file system: hierarchical
+00 00 # the access: read and write
+00 80 B2 E6 0E 00 00 00 # 64 000 000 000 bytes, not the phone's own number
+00 40 59 73 07 00 00 00 # 32 000 000 000 of them free, not the phone's own number
+FF FF FF FF # the free objects: not said
+# the name: 20 letters, each an x
+15 78 00 78 00 78 00 78 00 78 00 78 00 78 00 78
+00 78 00 78 00 78 00 78 00 78 00 78 00 78 00 78
+00 78 00 78 00 78 00 78 00 00 00
+00 # the volume's identifier: 0 letters, each an x

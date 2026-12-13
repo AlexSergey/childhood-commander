@@ -73,9 +73,11 @@ wants a protected storage for them, so a password is never kept in plain text (t
   `connections.json` of the data folder (`commander-store`, the same versioned, atomic, migrated format as
   `settings.json`). Commands: `list_connections`, `save_connection`, `remove_connection` (asks, as it is a deletion of a
   saved entry, never of a file), `connect`, `disconnect`, `forget_password`.
-- **A connected server is a zone** of `ZoneKind::Remote`, its `ZoneKey` the connection's id, its root `/`, no space
-  unless the server reports it. The composite `Zones` of the engine (plan 023's, which joins `LocalZones` and the
-  phones) gains the remote zones.
+- **A connected server is a zone** of `ZoneKind::Remote`, its `ZoneKey` the connection's id after a prefix, its root
+  `/`, no space unless the server reports it. `JoinedZones` (`crates/core/src/joined_zones.rs`, built by plan 023,
+  composed by the app), which joins `LocalZones` and the phones, gains the remote zones as one more part. Their keys
+  take a prefix of their own before the connection's id, as a phone's starts with `phone:` and a disk's key is its path:
+  a key belongs to the first part that lists it, so no two parts may share one.
 - **Never in the background**: a connection opens on the user's `connect` and closes on `disconnect`, on quit, or when
   no panel shows the zone and no operation uses it. No keep-alive; a dropped connection is reopened once, on the user's
   next action, with the saved password or by asking.
@@ -84,9 +86,10 @@ wants a protected storage for them, so a password is never kept in plain text (t
   its fingerprint (trust once, always, or cancel); a trusted fingerprint is kept in the connection; a changed one is
   refused with a warning and only a new explicit trust accepts it.
 - **Sources and writers**: each connection gives a `FolderSource` (listings streamed in pages, cancellable) and
-  implements the `ZoneFiles` port (`read`, `write_new`, `rename`, `make_folder`, `remove`, `set_permissions`) that plan
-  023 adds for the phones and `commander-operations` drives. The single deletion point calls `ZoneFiles::remove`, so
-  nothing else deletes on a server either.
+  implements the `ZoneFiles` port (`crates/core/src/zone_files.rs`: `look`, `children`, `open`, `write_new`, `rename`,
+  `make_folder`, `remove`, `set_permissions` and the rest) that plan 023 built for the phones and the `ZoneExecutor`
+  (`crates/operations/src/zones.rs`) drives. The single deletion point calls `ZoneFiles::remove`, so nothing else
+  deletes on a server either.
 
 ### FTP and FTPS
 
@@ -133,7 +136,8 @@ writes through `ZoneFiles::set_permissions` when the source has the capability.
   test produced.
 - The test servers: a scripted FTP/FTPS server of our own in `commander-testing` and an in-process SFTP server on
   `russh`, both on loopback, both able to fail on cue. A debug build's reach admits a remote write only to a connection
-  on loopback, so the sandbox's case file `fixtures/sandboxes/connections.toml` runs against them.
+  on loopback: one more `ZoneRule` of the `ZoneReach` (`crates/operations/src/zone_reach.rs`), which plan 023 built and
+  the app chooses by its mode, so the sandbox's case file `fixtures/sandboxes/connections.toml` runs against them.
 - e2e: the connection form, the trust question, the lock mark, keyboard only. A run by hand against a real FTPS and
   SFTP server before the plan is done.
 
@@ -167,7 +171,7 @@ The user's decisions of 2026-12-11:
 1. One new crate `commander-remote` for every protocol, rather than a crate per protocol.
 2. `rustls` with `ring` and the macOS trust store, not the system's deprecated TLS calls.
 3. Our own FTP client (a small, well-specified protocol) rather than an FTP crate, for control of errors and resume.
-4. `ZoneFiles` as the one write port for servers and phones, added by plan 023, built first.
+4. `ZoneFiles` as the one write port for servers and phones, built by plan 023.
 5. Test servers on loopback count as no network for the testing rules: nothing leaves the Mac.
 6. The last listing of an unreachable server is kept in memory for the session only, never written to disk, and is
    read only while it is marked (plan 022's mark).

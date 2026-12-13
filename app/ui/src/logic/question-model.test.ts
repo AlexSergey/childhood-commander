@@ -11,6 +11,8 @@ import {
   errorQuestion,
   formQuestion,
   maskQuestion,
+  notedNameQuestion,
+  oneFileQuestion,
   permanentQuestion,
   programQuestion,
   protectedQuestion,
@@ -169,7 +171,13 @@ describe('questionModel', () => {
         body: view.body.kind === 'delete' ? { ...view.body, count: 7, names: ['only.txt'] } : view.body,
       });
 
-      expect(model.body).toEqual({ kind: 'delete', mode: 'trash', more: 'and 32 more', names: ['only.txt'] });
+      expect(model.body).toEqual({
+        kind: 'delete',
+        mode: 'trash',
+        more: 'and 32 more',
+        names: ['only.txt'],
+        notes: [],
+      });
       expect(modelOf(copyQuestion()).body).toEqual({
         kind: 'transfer',
         more: null,
@@ -177,6 +185,20 @@ describe('questionModel', () => {
         names: ['notes.txt', 'photo.png'],
         notes: [],
         refused: [],
+      });
+    });
+
+    it('resolves the notes of a delete', () => {
+      expect(modelOf(oneFileQuestion()).body).toMatchObject({
+        kind: 'delete',
+        notes: ['“a.jpg” and “A.JPG” may be one file on My phone: deleting or moving one may take both.'],
+      });
+    });
+
+    it('resolves the notes above the fields', () => {
+      expect(modelOf(notedNameQuestion()).body).toEqual({
+        kind: 'notes',
+        notes: ['My phone keeps the name and the content of files, not their dates or other marks.'],
       });
     });
 

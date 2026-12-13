@@ -1,6 +1,6 @@
 //! The names a new item may take: the check for a typed name and the number "keep both" adds.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::entry::{EntryKind, split_extension};
 use crate::text::{Text, TextArg};
@@ -28,6 +28,11 @@ impl NameSet {
     /// A set of the given names.
     pub fn new(names: impl IntoIterator<Item = String>) -> Self {
         Self(names.into_iter().map(|name| fold_name(&name)).collect())
+    }
+
+    /// Puts one more name into the set; `false` when it was there.
+    pub fn insert(&mut self, name: &str) -> bool {
+        self.0.insert(fold_name(name))
     }
 
     /// Whether the name is in the set, case ignored.
@@ -85,15 +90,89 @@ pub fn check_new_name(name: &str, taken: &NameSet) -> Result<(), NameProblem> {
 /// `.profile (2)`; the extension by `extension_of(name, kind)`; the first number from 2 (or the name's own + 1) whose
 /// name is not taken; `None` past 9999 or when the name would be over 255 bytes.
 pub fn free_name(name: &str, kind: EntryKind, taken: &NameSet) -> Option<String> {
-    let (stem, extension) = split_extension(name, kind);
-    let (base, first) = numbered(stem);
-    let candidate = (first..=LAST_NUMBER)
-        .map(|number| match extension {
+    let numbering = Numbering::of(name, kind);
+    let candidate =
+        (numbering.first..=LAST_NUMBER).map(|number| numbering.name(number)).find(|name| !taken.contains(name))?;
+    (candidate.len() <= NAME_LIMIT).then_some(candidate)
+}
+
+/// The names of one folder while many of its items are numbered: each gets `free_name`'s answer and takes it. A number
+/// found taken is never tried again, so a folder of thousands of equal names costs no more than its size.
+#[derive(Clone, Debug, Default)]
+pub struct FreeNames {
+    taken: NameSet,
+    /// For each name numbered, the runs of numbers known to be taken: the first of a run and its last.
+    runs: BTreeMap<String, BTreeMap<u32, u32>>,
+}
+
+impl FreeNames {
+    /// Around the names already there.
+    pub fn new(taken: NameSet) -> Self {
+        Self { taken, runs: BTreeMap::new() }
+    }
+
+    /// Takes `name` as it is; `false` when it was taken, case ignored.
+    pub fn insert(&mut self, name: &str) -> bool {
+        self.taken.insert(name)
+    }
+
+    /// `free_name`'s answer for `name`, taken from now on.
+    pub fn take(&mut self, name: &str, kind: EntryKind) -> Option<String> {
+        let numbering = Numbering::of(name, kind);
+        let first = numbering.first;
+        // The names that differ only in their number share their runs.
+        let runs = self.runs.entry(fold_name(&numbering.name(0))).or_default();
+        let before = runs.range(..=first).next_back().filter(|(_, last)| **last >= first).map(|(start, _)| *start);
+        let mut number = first;
+        let mut found = None;
+        while number <= LAST_NUMBER {
+            if let Some((_, last)) = runs.range(..=number).next_back().filter(|(_, last)| **last >= number) {
+                number = last + 1;
+                continue;
+            }
+            let candidate = numbering.name(number);
+            if !self.taken.contains(&candidate) {
+                found = Some(candidate).filter(|candidate| candidate.len() <= NAME_LIMIT);
+                break;
+            }
+            number += 1;
+        }
+        if let Some(name) = &found {
+            self.taken.insert(name);
+            number += 1;
+        }
+        if number > first {
+            while let Some(start) = runs.range(first..number).next().map(|(start, _)| *start) {
+                runs.remove(&start);
+            }
+            runs.insert(before.unwrap_or(first), number - 1);
+        }
+        found
+    }
+}
+
+/// How the numbered names of one name are made.
+struct Numbering<'a> {
+    base: &'a str,
+    extension: Option<&'a str>,
+    /// The first number to try.
+    first: u32,
+}
+
+impl<'a> Numbering<'a> {
+    fn of(name: &'a str, kind: EntryKind) -> Self {
+        let (stem, extension) = split_extension(name, kind);
+        let (base, first) = numbered(stem);
+        Self { base, extension, first }
+    }
+
+    fn name(&self, number: u32) -> String {
+        let base = self.base;
+        match self.extension {
             Some(extension) => format!("{base} ({number}).{extension}"),
             None => format!("{base} ({number})"),
-        })
-        .find(|candidate| !taken.contains(candidate))?;
-    (candidate.len() <= NAME_LIMIT).then_some(candidate)
+        }
+    }
 }
 
 /// A stem's base and the first number to try: after its own trailing ` (N)`, or 2.
@@ -175,11 +254,42 @@ mod tests {
     }
 
     mod positive {
+        use proptest::prelude::*;
+
         use super::*;
 
         #[test]
         fn a_free_name_is_accepted() {
             assert_eq!(check_new_name("notes.txt", &taken(&["other"])), Ok(()));
+        }
+
+        #[test]
+        fn a_name_taken_as_it_is_is_taken_case_ignored() {
+            let mut names = FreeNames::new(taken(&["a"]));
+
+            assert!(names.insert("Photos"));
+            assert!(!names.insert("photos") && !names.insert("A"));
+            assert_eq!(names.take("PHOTOS", EntryKind::Folder).as_deref(), Some("PHOTOS (2)"));
+        }
+
+        proptest! {
+            #[test]
+            fn many_names_get_the_numbers_free_name_gives_one_by_one(
+                there in prop::collection::btree_set((0..2_usize, 0..12_u32), 0..20),
+                asked in prop::collection::vec((0..2_usize, prop_oneof![0..12_u32, 9_990..10_002_u32]), 0..40),
+            ) {
+                let name = |(base, number): (usize, u32)| format!("{} ({number}).txt", ["a", "A"][base]);
+                let mut plain = NameSet::new(there.into_iter().map(name));
+                let mut names = FreeNames::new(plain.clone());
+
+                for asked in asked.into_iter().map(name) {
+                    let free = free_name(&asked, EntryKind::File, &plain);
+                    if let Some(free) = &free {
+                        plain.insert(free);
+                    }
+                    prop_assert_eq!(names.take(&asked, EntryKind::File), free);
+                }
+            }
         }
 
         #[test]

@@ -17,6 +17,7 @@ module.exports = {
         'engine',
         'macos',
         'modules',
+        'mtp',
         'operations',
         'repo',
         'sandbox',

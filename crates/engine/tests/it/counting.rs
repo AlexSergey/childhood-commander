@@ -163,6 +163,23 @@ mod negative {
     }
 
     #[test]
+    fn a_source_that_is_lost_is_asked_once_and_the_count_is_partial() {
+        let setup = listed();
+        setup.engine.select(PanelId::Left, SelectRequest::All).unwrap();
+        published_left(&setup);
+        let before = setup.source.listings();
+        setup.source.disappear();
+
+        setup.engine.count_entries(PanelId::Left).unwrap();
+
+        let last = until_counted(&setup).pop().unwrap();
+        assert_eq!(last.status.key(), core_text(PANEL_COUNTED_PARTIAL).key());
+        assert_eq!(last.status.args().get("unreadable"), Some(&TextArg::Count(1)));
+        setup.engine.shutdown();
+        assert_eq!(setup.source.listings(), before + 1);
+    }
+
+    #[test]
     fn a_count_asked_while_another_folder_opens_does_nothing() {
         let (setup, gate) = held();
         cursor_on(&setup, "docs");

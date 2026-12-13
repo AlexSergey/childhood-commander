@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 
 use super::*;
-use crate::conflict::{ItemFacts, Prefix, SkipReason};
+use crate::conflict::{ItemFacts, Prefix, SkipReason, conflict_question};
 use crate::entry::EntryKind;
 use crate::form::{Reply, Values};
 use crate::ids::QuestionId;
@@ -72,6 +72,13 @@ fn reason() -> Text {
 
 fn item() -> &'static Path {
     Path::new("/Users/me/Photos/a.txt")
+}
+
+const ZONE: &str = "My phone";
+
+fn titles(answers: &Answers) -> Vec<String> {
+    let title = |question: &Question| question.view(QuestionId::new(1)).title.key().as_str().to_owned();
+    answers.asked().iter().map(title).collect()
 }
 
 fn keys(question: &Question) -> Vec<AnswerKey> {
@@ -238,10 +245,138 @@ mod negative {
             assert_eq!(ErrorAnswer::try_from(key), Err(key));
         }
     }
+
+    #[test]
+    fn a_conflicts_for_all_never_deletes_first() {
+        let answers = Answers::new(vec![say_for_all(AnswerKey::Replace), say(AnswerKey::Skip)]);
+        let mut policies = RunPolicies::default();
+        assert_eq!(policies.conflict(&pair(1, 2), true, &answers), Ok(ConflictDecision::Replace));
+        assert_eq!(policies.delete_first(&pair(1, 2), ZONE, true, &answers), Ok(DeleteFirstDecision::Skip));
+        assert_eq!(titles(&answers), ["core.question.conflict.title", "core.question.delete-first.title"]);
+    }
+
+    #[test]
+    fn a_protected_for_all_never_deletes_first() {
+        let answers =
+            Answers::new(vec![say_for_all(AnswerKey::Replace), say_for_all(AnswerKey::Replace), say(AnswerKey::Skip)]);
+        let mut policies = RunPolicies::default();
+        for why in [Why::Locked, Why::ReadOnly] {
+            assert_eq!(policies.protected(item(), why, true, &answers), Ok(ProtectedDecision::Replace));
+        }
+        assert_eq!(policies.delete_first(&pair(1, 2), ZONE, true, &answers), Ok(DeleteFirstDecision::Skip));
+        assert_eq!(answers.asked().len(), 3);
+    }
+
+    #[test]
+    fn a_delete_first_for_all_never_decides_a_conflict_or_a_protected_item() {
+        let answers = Answers::new(vec![say_for_all(AnswerKey::Replace), say(AnswerKey::Skip), say(AnswerKey::Skip)]);
+        let mut policies = RunPolicies::default();
+        assert_eq!(policies.delete_first(&pair(1, 2), ZONE, true, &answers), Ok(DeleteFirstDecision::DeleteOld));
+        assert_eq!(policies.conflict(&pair(1, 2), true, &answers), Ok(ConflictDecision::Skip(None)));
+        assert_eq!(policies.protected(item(), Why::Locked, true, &answers), Ok(ProtectedDecision::Skip));
+        assert_eq!(answers.asked().len(), 3);
+    }
+
+    #[test]
+    fn a_delete_first_for_all_is_forgotten_once_a_new_file_was_not_written() {
+        let answers =
+            Answers::new(vec![say_for_all(AnswerKey::Replace), say(AnswerKey::Skip), say(AnswerKey::Replace)]);
+        let mut policies = RunPolicies::default();
+        assert_eq!(policies.delete_first(&pair(1, 2), ZONE, true, &answers), Ok(DeleteFirstDecision::DeleteOld));
+
+        policies.delete_first_each_time();
+
+        for decision in [DeleteFirstDecision::Skip, DeleteFirstDecision::DeleteOld] {
+            assert_eq!(policies.delete_first(&pair(1, 2), ZONE, true, &answers), Ok(decision));
+        }
+        // An answer for all is not offered any more.
+        let alone = delete_first_question(&pair(1, 2), ZONE, false);
+        assert_eq!(answers.asked()[1..], [alone.clone(), alone]);
+    }
+
+    #[test]
+    fn cancel_on_delete_first_cancels() {
+        // An answer the question does not have ends the run too.
+        for answer in [AnswerKey::Cancel, AnswerKey::RenameExisting, AnswerKey::Confirm] {
+            let answers = Answers::new(vec![say_for_all(answer), say(AnswerKey::Skip)]);
+            let mut policies = RunPolicies::default();
+            assert_eq!(policies.delete_first(&pair(1, 2), ZONE, true, &answers), Err(Unanswered::Cancelled));
+            assert_eq!(policies.delete_first(&pair(1, 2), ZONE, true, &answers), Ok(DeleteFirstDecision::Skip));
+        }
+        let answers = Answers::unanswered(vec![Unanswered::ShutDown]);
+        let asked = RunPolicies::default().delete_first(&pair(1, 2), ZONE, true, &answers);
+        assert_eq!(asked, Err(Unanswered::ShutDown));
+    }
+
+    #[test]
+    fn an_answer_left_out_is_not_offered() {
+        let without = [ConflictAnswer::RenameExisting, ConflictAnswer::Replace, ConflictAnswer::Skip];
+        let answers =
+            Answers::new(vec![say(AnswerKey::KeepBoth), say_for_all(AnswerKey::Replace), say(AnswerKey::Skip)]);
+        let mut policies = RunPolicies::default();
+
+        let decided = policies.conflict_without(&pair(1, 2), &without, true, &answers);
+        assert_eq!(decided, Ok(ConflictDecision::KeepBoth));
+        let offered = [
+            AnswerKey::KeepBoth,
+            AnswerKey::ReplaceIfOlder,
+            AnswerKey::ReplaceIfSizeDiffers,
+            // The default: it is always there.
+            AnswerKey::Skip,
+            AnswerKey::Cancel,
+        ];
+        assert_eq!(keys(&answers.asked()[0]), offered);
+
+        // Given all the same it ends the run, and is not stored.
+        let decided = policies.conflict_without(&pair(1, 2), &without, true, &answers);
+        assert_eq!(decided, Err(Unanswered::Cancelled));
+        assert_eq!(policies.conflict(&pair(1, 2), true, &answers), Ok(ConflictDecision::Skip(None)));
+    }
+
+    #[test]
+    fn a_stored_answer_left_out_skips() {
+        let answers = Answers::new(vec![say_for_all(AnswerKey::Replace)]);
+        let mut policies = RunPolicies::default();
+        assert_eq!(policies.conflict(&pair(1, 2), true, &answers), Ok(ConflictDecision::Replace));
+
+        let without = [ConflictAnswer::Replace];
+        let decided = policies.conflict_without(&pair(1, 2), &without, true, &answers);
+        assert_eq!(decided, Ok(ConflictDecision::Skip(None)));
+        assert_eq!(policies.conflict(&pair(1, 2), true, &answers), Ok(ConflictDecision::Replace), "still stored");
+        assert_eq!(answers.asked().len(), 1);
+    }
 }
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn delete_first_for_all_is_reused() {
+        for (key, decision) in [
+            (AnswerKey::Replace, DeleteFirstDecision::DeleteOld),
+            (AnswerKey::KeepBoth, DeleteFirstDecision::KeepBoth),
+            (AnswerKey::Skip, DeleteFirstDecision::Skip),
+        ] {
+            let answers = Answers::new(vec![say(key), say_for_all(key)]);
+            let mut policies = RunPolicies::default();
+            for _ in 0..4 {
+                assert_eq!(policies.delete_first(&pair(1, 2), ZONE, true, &answers), Ok(decision));
+            }
+            assert_eq!(answers.asked().len(), 2, "{key:?}");
+        }
+    }
+
+    #[test]
+    fn conflict_is_conflict_without_nothing() {
+        for more in [true, false] {
+            let (one, other) =
+                (Answers::new(vec![say(AnswerKey::Replace)]), Answers::new(vec![say(AnswerKey::Replace)]));
+            let decided = RunPolicies::default().conflict(&pair(1, 2), more, &one);
+            assert_eq!(decided, RunPolicies::default().conflict_without(&pair(1, 2), &[], more, &other));
+            assert_eq!(one.asked(), other.asked());
+            assert_eq!(one.asked(), [conflict_question(&pair(1, 2), more)]);
+        }
+    }
 
     #[test]
     fn a_policy_for_all_decides_without_asking() {

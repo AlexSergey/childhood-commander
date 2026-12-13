@@ -273,16 +273,12 @@ mod tests {
     fn setup() -> Setup {
         let data = FixtureTree::build(&[]).unwrap();
         // The home folder is below the startup disk's root, as a real one is: its listing starts with `..`.
-        let disk = FixtureTree::build(&[
-            Node::Folder("Volumes"),
-            Node::Folder("home/projects"),
-            Node::File("home/notes.txt", 3),
-        ])
-        .unwrap();
+        let disk = FixtureTree::build(&[Node::Folder("home/projects"), Node::File("home/notes.txt", 3)]).unwrap();
         let paths = Paths {
             data_folder: DataFolder::open(data.root().join("data")).unwrap(),
             home: disk.root().join("home"),
-            volumes: disk.root().join("Volumes"),
+            // Not there, so not watched: see `Fixture::places` in `compose/tests.rs`.
+            volumes: disk.root().join("no-volumes"),
             startup_root: disk.root().to_path_buf(),
         };
         let app = mock_app();

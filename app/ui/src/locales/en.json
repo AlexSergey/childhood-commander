@@ -85,6 +85,7 @@
   "ui.outcome.kind.deleted-permanently": "Deleted permanently",
   "ui.outcome.kind.failed": "Failed",
   "ui.outcome.kind.kept-partly": "Kept in part",
+  "ui.outcome.kind.note": "Note",
   "ui.outcome.kind.refused": "Refused",
   "ui.outcome.kind.skipped": "Skipped",
   "ui.outcome.lines": "Details",

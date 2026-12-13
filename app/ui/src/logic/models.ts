@@ -15,6 +15,7 @@ import type {
   UserCommandId,
   Why,
   ZoneKind,
+  ZoneParts,
 } from '../ipc/bindings.generated';
 import type { MenuPoint } from './use-native-menu';
 
@@ -421,8 +422,15 @@ export type QuestionBodyModel =
       readonly mode: DeleteMode;
       readonly more: null | string;
       readonly names: readonly string[];
+      /** The notes, resolved, in the core's order. */
+      readonly notes: readonly string[];
     }
   | { readonly kind: 'form' }
+  | {
+      readonly kind: 'notes';
+      /** What to know before the fields are answered, resolved, in the core's order. */
+      readonly notes: readonly string[];
+    }
   | {
       readonly kind: 'transfer';
       readonly more: null | string;
@@ -552,7 +560,11 @@ export type ZoneTabModel = {
   readonly id: number;
   readonly kind: ZoneKind;
   readonly name: string;
+  /** Why the place cannot be used now, in the core's words; `null` when it can. */
+  readonly notice: null | string;
   readonly open: () => void;
+  /** The halves of `name`, when the place is one storage of a device. */
+  readonly parts: null | ZoneParts;
 };
 
 type FieldCore = {

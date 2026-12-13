@@ -3,13 +3,14 @@
 //! taken names; a rename keeps the inode, a case-only rename renames the same inode.
 
 use std::fs;
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
 
+use crate::copying::key;
 use crate::support::{Meanwhile, Sandbox, confirm, fakes, run, run_cancelling, sandbox};
 use commander_core::{
-    AnswerError, CopyOptions, Destination, EntryKind, FieldValue, FieldViewKind, NameProblem, NamePurpose, NameSet,
-    Operation, OperationReport, QuestionBody, QuestionId, Selection, name_field, name_question,
+    AnswerError, AnswerKey, CopyOptions, Destination, EntryKind, FieldValue, FieldViewKind, NameProblem, NamePurpose,
+    NameSet, Operation, OperationReport, QuestionBody, QuestionId, Selection, name_field, name_question,
 };
 use commander_testing::{Node, ScriptedQuestions, ScriptedReply, TreeSnapshot};
 use helpers::*;
@@ -144,6 +145,25 @@ mod negative {
         assert_eq!(asked[1], again.with_problems(vec![problem]));
         assert_eq!(fs::read_to_string(&taken).unwrap(), "x");
         assert_eq!(listed(&sandbox), ["a copy.txt", "a.txt", "b.txt"]);
+    }
+
+    #[test]
+    fn a_copy_under_a_new_name_that_is_not_whole_says_whether_it_is_there() {
+        let sandbox = sandbox(&[Node::File("t/a.txt", 1), Node::File("t/b.txt", 2), Node::File("c.txt", 3)]);
+        for path in ["t/b.txt", "c.txt"] {
+            fs::set_permissions(sandbox.home(path), fs::Permissions::from_mode(0o000)).unwrap();
+        }
+        for (item, partly) in [("t", true), ("c.txt", false)] {
+            let new = format!("new {item}");
+            let (ports, _, _) = fakes(&sandbox);
+            let questions = ScriptedQuestions::new(vec![name(&new), key(AnswerKey::Skip)]);
+
+            let report = run(&sandbox.executor(ports), &copy_as(&sandbox, item), &questions).result.unwrap();
+
+            assert_eq!((report.items_done, report.partly, report.lines.len()), (0, partly, 1), "{item}");
+            assert_eq!(sandbox.home(&new).exists(), partly);
+            assert_eq!(sandbox.home(&format!("{new}/a.txt")).exists(), partly);
+        }
     }
 
     #[test]

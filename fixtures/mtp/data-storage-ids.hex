@@ -1,0 +1,4 @@
+# written from the specification
+# The answer to GetStorageIDs, without a container.
+01 00 00 00 # one storage
+01 00 01 00 # 0x00010001

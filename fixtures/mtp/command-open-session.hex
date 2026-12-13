@@ -1,0 +1,7 @@
+# written from the specification
+# The command that opens the session 1.
+10 00 00 00 # length 0x10
+01 00 # kind: command
+02 10 # code: OpenSession
+00 00 00 00 # transaction 0
+01 00 00 00 # the session

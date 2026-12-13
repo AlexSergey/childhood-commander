@@ -21,6 +21,10 @@ pub enum FixtureError {
     PathOutsideRoot { path: PathBuf },
     #[error("cannot create {path} in the fixture tree: {source}")]
     Create { path: PathBuf, source: std::io::Error },
+    #[error("cannot read the fixture {path}: {source}")]
+    Read { path: PathBuf, source: std::io::Error },
+    #[error("the fixture {path} is not pairs of hexadecimal digits")]
+    Hex { path: PathBuf },
 }
 
 /// A file tree in a temporary folder, removed when dropped.

@@ -56,7 +56,8 @@ A file manager sees every folder the user opens. These rules keep what it sees o
   path, with its arguments as a vector, never through a shell, so no argument is read as shell code and no program is
   looked up in `PATH`. Its first run, and its first after any change of the program, the arguments or the folder, asks
   first, naming the program, each argument and the folder (`program_question`). The list file of the selection
-  (`selection.txt`) lives in the app's own data folder and is emptied after the run, whatever its end.
+  (`selection.txt`) lives in the app's own data folder and is emptied after the run, whatever its end. A program never
+  gets a path of a phone, in an argument, a variable, its folder or the list: it would take it for one of the Mac's.
 - **Why:** a file manager that starts programs on its own, or lets a file's name turn into a command, could send the
   user's data anywhere or act on it unseen; a list of the user's paths left behind would keep them after the run.
 - **Enforced by:** in the app, only `SystemPrograms` (`crates/system/src/programs.rs`) starts a program: `Command::new`
@@ -67,7 +68,33 @@ A file manager sees every folder the user opens. These rules keep what it sees o
   programs' port of every composition is `GuardedPrograms` (`commander-operations`), so a sandbox runs only a program
   inside its `home` and a dry run starts nothing; the engine asks unless the command's definition is in the trusted
   setting (`commands.trusted`), and empties the list through `SelectionList::clear` on every end of a run
-  (`crates/engine/src/programs.rs`); only `FileSelectionList` (`commander-store`) writes the list.
+  (`crates/engine/src/programs.rs`); only `FileSelectionList` (`commander-store`) writes the list. The engine refuses a
+  command whose places are off the disk (`on_the_disk`, in the same file) before it asks or writes anything, and
+  `invocation_of` leaves the other panel's folder out of the variables when only that one is off the disk.
+
+## Phones
+
+- **Rule:** a phone's serial number stays in memory. It is never logged, shown, stored, or put in an error, an event or
+  a view. A zone's key, which a panel may store, holds a fingerprint of it: 16 digits of a hash of the vendor and the
+  serial number, so the phone is found again. It is a fingerprint, not a secret: who has the phone can compute it. A
+  phone without a serial number of its own gets a key for one plug alone, so what was kept for it never opens on another
+  phone; a number of its hub's is not taken for its own.
+- **What the fingerprint does not hide:** that two keys are of one phone, for as long as it has that serial number.
+- **What is read unasked:** when a phone is plugged in the app opens it and reads its name, what it can do, and the
+  names and the sizes of its storages, for its tabs; the storages again when the phone says that they changed. Nothing
+  else is read by itself: no folder and no file before the user opens one. Nothing of it is written down.
+- **What names a phone elsewhere:** the dry run's log has a phone's shown name before its paths, as it has the Mac's
+  real paths ("The dry run's log"). The bytes recorded from the user's phone for the tests
+  (`fixtures/mtp/recorded-*.hex`) have every text replaced by `x`s and every date by another one. The probes print
+  numbers and fixed words, no text of a phone.
+- **USB is no network:** the bytes go over the cable between the phone and the Mac, and nowhere else.
+- **Why:** a serial number names one device, and so its owner, for good.
+- **Enforced by:** `UsbPhone`'s `Debug`, which prints `[serial]`; the client reads the number past in the phone's own
+  info and never keeps it; nothing of `nusb` is formatted with `Debug`; the canary tests
+  (`the_key_never_holds_the_serial_number` in `crates/mtp/src/zones/keys.rs`,
+  `no_zone_and_no_debug_text_holds_the_serial_number` in `crates/mtp/tests/it/zones.rs`,
+  `no_event_or_snapshot_holds_the_serial_number` and `no_folder_of_a_phone_is_read_unasked` in
+  `crates/e2e/tests/it/phones/mod.rs`).
 
 ## Secrets typed in a dialog
 
@@ -76,8 +103,8 @@ A file manager sees every folder the user opens. These rules keep what it sees o
 - **Why:** a password on disk or in a log outlives the moment it was typed for.
 - **Enforced by:** `Secret` (`crates/core/src/secret.rs`: no `Serialize`, no `Display`, a `Debug` that hides it,
   `expose` the one reader), a secret field's view with no value, the canary tests of `secret.rs` and the engine's test
-  `no_event_carries_a_secret` (`crates/engine/tests/questions.rs`: no event, refusal or snapshot carries the typed
-  secret), the sandboxes' runner (`crates/e2e/tests/sandboxes.rs`: an `answer` step writes a secret `<secret>`, and a
+  `no_event_carries_a_secret` (`crates/engine/tests/it/questions.rs`: no event, refusal or snapshot carries the typed
+  secret), the sandboxes' runner (`crates/e2e/tests/it/sandboxes.rs`: an `answer` step writes a secret `<secret>`, and a
   golden file or report that holds a value the case typed into a secret field fails the case:
   `a_secret_that_reaches_a_golden_fails_the_case`), the demo's form, whose result never shows the password nor its
   length, and the UI, which drops what was typed once its question closes and never writes a secret into a DOM

@@ -1,0 +1,7 @@
+# written from the specification
+# A property list of one element whose data type the specification does not know.
+01 00 00 00 # one element
+02 00 00 00 # the object
+04 DC # the property: the size
+0B 00 # a type past the last number's
+03 00 00 00 00 00 00 00 # bytes of a length nobody can tell

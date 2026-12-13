@@ -12,6 +12,7 @@ use commander_core::{
 use crate::breakdown::Breakdown;
 use crate::ids::IdCounter;
 use crate::keys::Keys;
+use crate::lists::ListResult;
 use crate::menus::Menus;
 use crate::operations::RunningOperation;
 use crate::panels::Panels;
@@ -24,8 +25,8 @@ use crate::zones::ZoneTable;
 pub(crate) const RECENT_RUNS: usize = 20;
 
 /// The zones, the panels, the home folder, the settings, the keymap, the function-key preference, the session ids, the
-/// running listings, sizings, action and operation, the open views, the questions, the names kept for Restore and the
-/// events not yet sent.
+/// running listings, list reads, sizings, action and operation, the open views, the questions, the names kept for
+/// Restore and the events not yet sent.
 #[derive(Debug)]
 pub(crate) struct State {
     pub(crate) zones: ZoneTable,
@@ -43,6 +44,10 @@ pub(crate) struct State {
     pub(crate) menus: Menus,
     /// The cancel token of each panel's running listing.
     pub(crate) listings: BTreeMap<PanelId, CancelToken>,
+    /// The running list read of each panel.
+    pub(crate) list_reads: BTreeMap<PanelId, CancelToken>,
+    /// The list read of each panel that ended while the panel was listed anew: it waits for the end of that.
+    pub(crate) list_results: BTreeMap<PanelId, ListResult>,
     /// The cancel tokens of each panel's running sizings and countings.
     pub(crate) sizings: BTreeMap<PanelId, Vec<CancelToken>>,
     /// The cancel token of the running action, if one runs.
@@ -99,6 +104,8 @@ impl State {
             function_keys,
             menus: Menus::default(),
             listings: BTreeMap::new(),
+            list_reads: BTreeMap::new(),
+            list_results: BTreeMap::new(),
             sizings: BTreeMap::new(),
             action: None,
             view_ids: IdCounter::new(),

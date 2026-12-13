@@ -1,18 +1,20 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use commander_core::{
-    AnswerKey, CancelToken, CopyOptions, DeleteMode, Destination, FieldAnswer, FieldValue, ListingState, Location,
-    Operation, OperationError, OperationProgress, OperationReport, Question, Questions, Reply, SANDBOX_MARKER,
-    SandboxMarker, Snapshot, Timestamp, Unanswered, ZoneId, name_field,
+    AnswerKey, CancelToken, CopyOptions, DeleteMode, Destination, Event, FieldAnswer, FieldValue, ListingState,
+    Location, Operation, OperationError, OperationProgress, OperationReport, Question, Questions, Reply,
+    SANDBOX_MARKER, SandboxMarker, Snapshot, Timestamp, Unanswered, ZoneId, ZoneKey, name_field,
 };
-use commander_testing::{FixtureTree, Node, ScriptedQuestions, ScriptedReply, tree_report};
+use commander_operations::{SandboxRoot, ZoneRule};
+use commander_testing::{FakeUsbBus, FixtureTree, Node, ScriptedQuestions, ScriptedReply, tree_report};
 
-use super::{Composition, Places, compose_choice, test_host};
+use super::{Composition, Mode, Places, Usb, compose_choice, test_host, zone_rule};
 use crate::mode::Choice;
 use crate::test_support::GUARD;
 
-/// One fixture tree per test: a sandbox with its marker, a folder outside it, a disk and an empty volumes folder.
+/// One fixture tree per test: a sandbox with its marker, a folder outside it and a disk.
 struct Fixture {
     _tree: FixtureTree,
     root: PathBuf,
@@ -25,7 +27,6 @@ fn fixture() -> Fixture {
         Node::File("outside/b.txt", 1),
         Node::File("disk/a.txt", 1),
         Node::Folder("disk/b"),
-        Node::Folder("Volumes"),
     ])
     .unwrap();
     let root = fs::canonicalize(tree.root()).unwrap();
@@ -40,12 +41,14 @@ impl Fixture {
         self.root.join(relative)
     }
 
-    /// The places of a start over the tree, so no test reads `/Volumes` or `/`.
+    /// The places of a start over the tree, so no test reads `/Volumes` or `/`. There is no volumes folder, so none is
+    /// watched: the system registers one watch after another, and many tests at once waited up to 27 s for it. The watch
+    /// has its tests in `commander-system`.
     fn places(&self, dev_runs: Option<PathBuf>) -> Places {
         Places {
             data_folder: self.path("data"),
             home: self.path("disk"),
-            volumes: self.path("Volumes"),
+            volumes: self.path("no-volumes"),
             startup_root: self.root.clone(),
             dev_runs,
         }
@@ -113,6 +116,28 @@ fn refusal_key(result: Result<OperationReport, OperationError>) -> Option<String
     }
 }
 
+/// The key of a phone's storage, as `commander-mtp` makes it.
+const PHONE: &str = "phone:0123456789abcdef:00010001";
+
+/// A bus in memory that the app takes for the Mac's own.
+fn real() -> Usb {
+    Usb::Real(Arc::new(FakeUsbBus::new()))
+}
+
+fn simulated() -> Usb {
+    Usb::Simulated(Arc::new(FakeUsbBus::new()))
+}
+
+/// Whether `rule` lets the zone of this key be changed.
+fn may_change(rule: &ZoneRule, key: &str) -> bool {
+    match rule {
+        ZoneRule::ReadOnly => false,
+        ZoneRule::Only(named) => named(&ZoneKey::new(key)),
+        #[cfg(not(debug_assertions))]
+        ZoneRule::All => true,
+    }
+}
+
 fn report(folder: &Path) -> String {
     tree_report(folder).unwrap()
 }
@@ -153,6 +178,49 @@ mod negative {
         let result = compose_choice(Choice::Release, fixture.places(None), test_host());
 
         assert!(matches!(result, Err(ComposeError::ReleaseInDebug)));
+    }
+
+    /// The test of plan 023 that may never go: a development build only reads a phone that is plugged into the Mac.
+    #[test]
+    fn a_development_build_never_changes_a_real_phone() {
+        let fixture = fixture();
+        let sandbox = || Mode::Sandbox { root: SandboxRoot::open(&fixture.path("sandbox")).unwrap() };
+        let dry_run = || Mode::DryRun { log: None };
+
+        for (mode, usb) in [(sandbox(), real()), (dry_run(), real()), (dry_run(), simulated())] {
+            let rule = zone_rule(&mode, &usb);
+
+            assert!(matches!(rule, ZoneRule::ReadOnly), "{mode:?} {usb:?}: {rule:?}");
+            assert!(!may_change(&rule, PHONE), "{mode:?} {usb:?}");
+        }
+    }
+
+    #[test]
+    fn a_key_that_is_no_phones_is_never_changed() {
+        let fixture = fixture();
+        let mode = Mode::Sandbox { root: SandboxRoot::open(&fixture.path("sandbox")).unwrap() };
+        let rule = zone_rule(&mode, &simulated());
+
+        for key in ["", "/", "/Volumes/phone:1", "phone", "Phone:1", "server:phone:1"] {
+            assert!(!may_change(&rule, key), "{key}");
+        }
+    }
+
+    #[test]
+    fn a_closed_output_stops_nothing() {
+        struct Closed;
+
+        impl std::io::Write for Closed {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::BrokenPipe.into())
+            }
+
+            fn flush(&mut self) -> std::io::Result<()> {
+                Err(std::io::ErrorKind::BrokenPipe.into())
+            }
+        }
+
+        crate::compose::write_warning(&mut Closed, "a warning");
     }
 
     #[test]
@@ -286,6 +354,16 @@ mod positive {
     use super::*;
 
     #[test]
+    fn the_systems_quit_is_an_end_though_it_tells_exit_alone() {
+        use tauri::RunEvent;
+
+        use crate::compose::tells_the_end;
+
+        assert!(tells_the_end(&RunEvent::Exit));
+        assert!(!tells_the_end(&RunEvent::Ready));
+    }
+
+    #[test]
     fn the_sandbox_composition_starts_both_panels_in_its_home() {
         let fixture = fixture();
         let composition = fixture.sandbox();
@@ -294,6 +372,113 @@ mod positive {
 
         assert_eq!(snapshot.left.folder.segments, ["sandbox", "home"]);
         assert_eq!(snapshot.right.folder.segments, ["sandbox", "home"]);
+    }
+
+    #[test]
+    fn a_simulated_phone_is_a_zone_after_the_disks() {
+        use commander_core::ZoneKind;
+        use commander_testing::{FakePhone, FakeUsbBus, PhoneOperation};
+
+        use crate::compose::{host_with, shut_down};
+
+        let fixture = fixture();
+        let phone = FakePhone::new("My phone").with_storage("Internal", 1, 2, &[]);
+        let bus = FakeUsbBus::new();
+        let choice = Choice::Sandbox(fixture.path("sandbox"));
+        let composition = compose_choice(choice, fixture.places(None), host_with(&bus)).unwrap();
+        ready_snapshot(&composition);
+        let events = composition.engine.subscribe();
+
+        bus.plug(&phone);
+
+        // A list without the phone may be told before: that of the disks.
+        let zones = loop {
+            if let Event::ZonesChanged { zones } = events.recv_timeout(GUARD).unwrap()
+                && zones.iter().any(|zone| zone.kind == ZoneKind::Phone)
+            {
+                break zones;
+            }
+        };
+        assert_eq!(zones[0].kind, ZoneKind::StartupDisk);
+        let last = zones.last().unwrap();
+        assert_eq!((last.kind, last.name.as_str()), (ZoneKind::Phone, "My phone — Internal"));
+
+        let goodbyes = || phone.calls().iter().filter(|call| call.operation == PhoneOperation::CloseSession).count();
+        assert_eq!(goodbyes(), 0);
+        // A quit asked of the run loop is told twice, the system's Quit once.
+        shut_down(&composition.engine, &composition.phones);
+        shut_down(&composition.engine, &composition.phones);
+        assert_eq!(goodbyes(), 1, "a quit says goodbye, once");
+        drop(composition);
+        phone.assert_kept();
+    }
+
+    #[test]
+    fn a_simulated_phone_may_be_changed_in_a_sandbox() {
+        let fixture = fixture();
+        let mode = Mode::Sandbox { root: SandboxRoot::open(&fixture.path("sandbox")).unwrap() };
+
+        assert!(may_change(&zone_rule(&mode, &simulated()), PHONE));
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn a_release_build_changes_every_real_phone_and_of_the_simulated_bus_phones_alone() {
+        assert!(matches!(zone_rule(&Mode::Release, &real()), ZoneRule::All));
+
+        let rule = zone_rule(&Mode::Release, &simulated());
+        assert!(may_change(&rule, PHONE) && !may_change(&rule, "/"));
+    }
+
+    #[test]
+    fn a_copy_from_a_simulated_phone_lands_in_the_sandbox() {
+        use commander_core::{ActionId, CursorMove, OperationOutcome, PanelId, ZoneKind};
+        use commander_testing::FakePhone;
+
+        use crate::compose::host_with;
+
+        let fixture = fixture();
+        let nodes = [Node::File("photo.jpg", 5)];
+        let phone = FakePhone::new("My phone")
+            .with_storage("Internal", 100, 200, &nodes)
+            .with_content("Internal/photo.jpg", b"photo");
+        let bus = FakeUsbBus::new().with(&phone);
+        let choice = Choice::Sandbox(fixture.path("sandbox"));
+        let composition = compose_choice(choice, fixture.places(None), host_with(&bus)).unwrap();
+        let events = composition.engine.subscribe();
+        let engine = &composition.engine;
+        ready_snapshot(&composition);
+        let until = |wanted: &dyn Fn(&Snapshot) -> bool| loop {
+            let snapshot = engine.snapshot().unwrap();
+            if wanted(&snapshot) {
+                break snapshot;
+            }
+            events.recv_timeout(GUARD).unwrap();
+        };
+        let is_phone = |zone: &commander_core::ZoneView| zone.kind == ZoneKind::Phone;
+        let snapshot = until(&|snapshot| snapshot.zones.iter().any(is_phone));
+        let zone = snapshot.zones.iter().find(|zone| is_phone(zone)).unwrap().id;
+        engine.open_zone(PanelId::Left, zone).unwrap();
+        let shown = |snapshot: &Snapshot| snapshot.left.zone == zone && snapshot.left.listing == ListingState::Ready;
+        let entry = until(&shown).left.rows.entries[0].id;
+        engine.move_cursor(PanelId::Left, CursorMove::To { entry }).unwrap();
+
+        engine.run_action(&ActionId::parse("file-operations.copy").unwrap(), PanelId::Left).unwrap();
+        let outcome = loop {
+            match events.recv_timeout(GUARD).unwrap() {
+                Event::QuestionAsked { question } => {
+                    engine.answer_question(question.id, AnswerKey::Confirm, false, Vec::new()).unwrap();
+                }
+                Event::OperationFinished { outcome, .. } => break outcome,
+                _ => {}
+            }
+        };
+
+        assert!(matches!(&outcome, OperationOutcome::Done { report } if report.lines.is_empty()), "{outcome:?}");
+        assert_eq!(fs::read(fixture.path("sandbox/home/photo.jpg")).unwrap(), b"photo");
+        assert!(!fixture.path("disk/photo.jpg").exists());
+        drop(composition);
+        phone.assert_kept();
     }
 
     #[test]

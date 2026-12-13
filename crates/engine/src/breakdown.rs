@@ -13,7 +13,8 @@ use commander_core::{
 
 use crate::engine::Inner;
 use crate::sizes::Throttle;
-use crate::walk::walk;
+use crate::state::State;
+use crate::walk::{Stopped, walk};
 
 /// The name of every breakdown thread.
 const THREAD_NAME: &str = "commander-breakdown";
@@ -69,6 +70,19 @@ impl Level {
     /// Listed (or unreadable) and no line `Counting`: nothing left to walk.
     fn done(&self) -> bool {
         self.state != LevelState::Listing && !self.lines.iter().any(|line| line.item.size == SizeView::Counting)
+    }
+
+    /// Nothing more of it can be read: a level not listed becomes unreadable and every line still `Counting` is counted
+    /// as nothing, partial.
+    fn give_up(&mut self) {
+        if self.state == LevelState::Listing {
+            self.state = LevelState::Unreadable;
+        }
+        for line in &mut self.lines {
+            if line.item.size == SizeView::Counting {
+                line.item.size = SizeView::Counted { bytes: ByteSize::new(0), partial: true };
+            }
+        }
     }
 }
 
@@ -207,7 +221,8 @@ fn work(inner: &Arc<Inner>, job: &Job) {
     };
     for (index, exact) in counting_lines(inner, job) {
         let mut tally = Tally::default();
-        if walk(source.as_ref(), &job.folder.join(exact), &job.cancel, &mut tally, &mut |_| {}).is_err() {
+        let walked = walk(source.as_ref(), &job.folder.join(exact), &job.cancel, &mut tally, &mut |_| {});
+        if walked == Err(Stopped::Cancelled) {
             return;
         }
         let size = SizeView::Counted { bytes: tally.bytes, partial: tally.unreadable > 0 };
@@ -218,6 +233,11 @@ fn work(inner: &Arc<Inner>, job: &Job) {
             }
             due
         });
+        if walked == Err(Stopped::SourceLost) {
+            // Each line left would ask for it again, and a phone would be opened for each.
+            give_up(inner, job);
+            return;
+        }
     }
     update(inner, job, |_| true);
 }
@@ -281,20 +301,22 @@ fn update(inner: &Arc<Inner>, job: &Job, change: impl FnOnce(&mut Level) -> bool
     inner.send_events();
 }
 
-/// After a panic, or with the disk gone: a level not listed becomes unreadable and every line still `Counting` is
-/// counted as nothing, partial.
+/// After a panic, or with the source gone or lost: the level ends as it is (`Level::give_up`).
 fn give_up(inner: &Arc<Inner>, job: &Job) {
     update(inner, job, |level| {
-        if level.state == LevelState::Listing {
-            level.state = LevelState::Unreadable;
-        }
-        for line in &mut level.lines {
-            if line.item.size == SizeView::Counting {
-                line.item.size = SizeView::Counted { bytes: ByteSize::new(0), partial: true };
-            }
-        }
+        level.give_up();
         true
     });
+}
+
+/// Under the lock, once the zones changed: an open breakdown whose zone is gone or cannot be used ends as it is.
+pub(crate) fn zones_changed(state: &mut State) {
+    let Some(open) = state.breakdown.as_mut().filter(|open| !state.zones.is_ready(&open.zone)) else { return };
+    open.cancel();
+    let Some(level) = open.levels.last_mut().filter(|level| !level.done()) else { return };
+    level.give_up();
+    let view = open.view();
+    state.queue(Event::BreakdownChanged { breakdown: Some(view) });
 }
 
 #[cfg(test)]

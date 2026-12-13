@@ -27,6 +27,11 @@ copy leaves the developer's Mac.
 4. A bundle check script run after every build: the runtime flag, the entitlements, the imported symbols (no socket,
    resolver or system networking call, see [`../restrictions/privacy.md`](../restrictions/privacy.md)), `codesign
    --verify --deep --strict` on the app and on the app inside the disk image.
+5. A look at USB with the first signed build: that the hardened runtime lets the app open a phone without an entitlement
+   (plan [023](../plans/023-android-devices/00-design.md), "Signing"; read in the system's documents, not tried). Two
+   entitlements are not asked for. The one for USB devices is needed only by an app in the App Sandbox, and this app is
+   in none. The one that takes a device away from its driver is for something the app never does: a phone that another
+   program holds is shown as busy.
 
 How the reference project solved it, in general terms: an ad hoc signature for local builds, the Developer ID and
 notarization for releases, and one check script run by the build itself, so CI fails on a bundle that would not pass.

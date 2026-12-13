@@ -48,14 +48,24 @@ Every crate opts in with `[lints] workspace = true`. What the Rust lints enforce
 - **Nothing deletes but the single deletion point**: `clippy.toml` (`disallowed-methods`) bans every call that removes,
   replaces or renames: `std::fs::{remove_file, remove_dir, remove_dir_all, rename, copy}`,
   `rustix::fs::{unlink, unlinkat, rmdir, rename, renameat, renameat_with}`, their `libc` twins with `renamex_np`,
-  `renameatx_np`, `copyfile` and `fcopyfile`, `tempfile`'s `persist` and `NSFileManager`'s remove, trash, move and
-  replace methods. Only the files of an allowlist silence it, each call with a reasoned `#[expect]`: the single
-  deletion point (`crates/operations/src/deletion.rs`), the system's Trash (`crates/macos/src/trash.rs`), the ACL copy
-  (`crates/macos/src/ffi.rs`), the tests' `FixtureTree::rename`, the store's own data folder
+  `renameatx_np`, `copyfile` and `fcopyfile`, `tempfile`'s `persist`, `NSFileManager`'s remove, trash, move and
+  replace methods, the same acts on the files of a zone, `ZoneFiles::{remove, rename, move_to, swap}`, the three
+  requests behind them on a phone, `commander_mtp::acts::{delete_object, set_file_name, move_object}`, and the two
+  that make an object there, `commander_mtp::acts::{announce, send_object}`: a phone puts it over another case of
+  its name. Only the files of an allowlist silence it, each call with a reasoned `#[expect]`: the single deletion point
+  (`crates/operations/src/deletion.rs`, four calls on the disk and four on a zone), the system's Trash
+  (`crates/macos/src/trash.rs`), the ACL copy (`crates/macos/src/ffi.rs`), the tests' `FixtureTree::rename` and their
+  four calls on a zone (`crates/testing/src/zone_acts.rs`), the files of a phone (`crates/mtp/src/files.rs`, three;
+  `crates/mtp/src/files/writing.rs`, two), the writing probe behind its fence (`crates/mtp/src/probe/writing.rs`,
+  three), the store's own data folder
   (`crates/store/src/settings_file.rs`, `crates/store/src/atomic.rs`) and the home lookup (`app/tauri/src/lib.rs`);
   `npm run check:crate-deps` enforces the allowlist with each file's count of `#[expect]`s (one per banned call),
-  refuses an inner `#![...]` naming the lint in any file (it would lift the ban for a whole crate) and refuses
-  silencing the lint's groups.
+  refuses an inner `#![...]` naming the lint in any file (it would lift the ban for a whole crate), refuses silencing
+  the lint's groups and refuses a `clippy.toml` that lost a ban of the zones' or the phones' acts. It also refuses what
+  a lint cannot see: a request that changes a phone (read from `Op::changes`) handed to a turn outside
+  `crates/mtp/src/acts.rs`, and any mention of a delete, a rename or a move in a source that has no reason to name one;
+  only the writing probe and the session's own tests may send those that make or write an
+  object.
 - **The home folder is looked up once**: `std::env::home_dir` and Tauri's `PathResolver::home_dir` are disallowed by
   `clippy.toml`; the app's setup will carry the one `#[expect]`, and everything else gets its roots injected, so a test
   or a module cannot reach the real home.
@@ -105,7 +115,7 @@ Every crate opts in with `[lints] workspace = true`. What the Rust lints enforce
 | gitleaks               | keys, tokens and passwords in staged changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `npm run check:secrets`    |
 | typos (`_typos.toml`)  | misspellings in code and docs (Rust, TS, Markdown)                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `npm run check:typos`      |
 | staged-files guard     | a file over 1 MiB (the app icon excepted), a database file (`*.db`, `*.sqlite`, `*.sqlite3`), a signing key or certificate (`*.p12`, `*.p8`, `*.cer`, provisioning profiles), an `.env` file other than `.env.example` (`scripts/check-staged.ts`)                                                                                                                                                                                                                                                             | `npm run check:staged`     |
-| crate dependency guard | an edge between workspace crates outside the dependency table (the `operations`, `sandbox` and `system` rows: core, macos), a crate missing from it; a crate root without `#![forbid(unsafe_code)]` among its leading attributes (`commander-macos` excepted); and, for the modules, a module depending on another module, on a third-party crate outside its short list or having a build script, a module's source naming `std::process` or `std::env`, and a program started by its bare name; an `#[expect(clippy::disallowed_methods` outside the deletion point's allowlist or past its file's count, an inner `#![...]` naming it, or an `#[allow]` of it or an `allow`/`expect` of `clippy::all`, `clippy::style` or `warnings` anywhere, `cfg_attr` included (`scripts/check-crate-deps.ts`) | `npm run check:crate-deps` |
+| crate dependency guard | an edge between workspace crates outside the dependency table (the `operations`, `sandbox` and `system` rows: core, macos), a crate missing from it; a crate root without `#![forbid(unsafe_code)]` among its leading attributes (`commander-macos` excepted); and, for the modules, a module depending on another module, on a third-party crate outside its short list or having a build script, a module's source naming `std::process` or `std::env`, and a program started by its bare name; an `#[expect(clippy::disallowed_methods` outside the deletion point's allowlist or past its file's count, an inner `#![...]` naming it, or an `#[allow]` of it or an `allow`/`expect` of `clippy::all`, `clippy::style` or `warnings` anywhere, `cfg_attr` included; a lost ban of a zone's or a phone's act; a request that changes a phone sent or mentioned outside `crates/mtp/src/acts.rs`, the tests and the sources that only speak of it aside (`scripts/check-crate-deps.ts`) | `npm run check:crate-deps` |
 | lock check             | a `package-lock.json` package resolved from outside `https://registry.npmjs.org/` or without an integrity, a local package that is not a workspace; a `Cargo.lock` crate from outside crates.io or without a checksum (`scripts/check-locks.ts`)                                                                                                                                                                                                                                                               | `npm run check:locks`      |
 
 The three scripts have their own tests (`scripts/*.test.ts`, `npm run test:scripts`).

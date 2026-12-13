@@ -8,11 +8,29 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::ptr::{self, NonNull};
 
+use commander_core::LocalTime;
 use objc2::rc::{Retained, autoreleasepool};
 use objc2_foundation::{NSString, NSURL, NSUserDefaults};
 
 /// `acl_type_t`'s `ACL_TYPE_EXTENDED` (`<sys/acl.h>`): the only ACL type macOS has.
 const ACL_TYPE_EXTENDED: c_int = 0x0000_0100;
+
+/// What a `tm` counts its years from.
+const TM_FIRST_YEAR: c_int = 1900;
+/// A `tm` nothing is said in yet.
+const NO_TIME: libc::tm = libc::tm {
+    tm_sec: 0,
+    tm_min: 0,
+    tm_hour: 0,
+    tm_mday: 0,
+    tm_mon: 0,
+    tm_year: 0,
+    tm_wday: 0,
+    tm_yday: 0,
+    tm_isdst: 0,
+    tm_gmtoff: 0,
+    tm_zone: ptr::null_mut(),
+};
 
 // `<sys/acl.h>`; `libc` does not declare them.
 unsafe extern "C" {
@@ -159,4 +177,45 @@ pub(crate) fn url_path(url: &NSURL) -> Option<PathBuf> {
 /// The boolean of the user's defaults at `key` (the app's domain, then the global one); false when absent.
 pub(crate) fn global_bool(key: &str) -> bool {
     autoreleasepool(|_| NSUserDefaults::standardUserDefaults().boolForKey(&NSString::from_str(key)))
+}
+
+/// `local` in this Mac's time zone as seconds since 1970, summer time found by the system (`mktime`); `-1` when it
+/// cannot say. A time the clocks skip gives another one's seconds.
+pub(crate) fn mktime(local: LocalTime) -> i64 {
+    let mut time = libc::tm {
+        tm_sec: c_int::from(local.second()),
+        tm_min: c_int::from(local.minute()),
+        tm_hour: c_int::from(local.hour()),
+        tm_mday: c_int::from(local.day()),
+        tm_mon: c_int::from(local.month()) - 1,
+        tm_year: c_int::from(local.year()) - TM_FIRST_YEAR,
+        tm_isdst: -1,
+        ..NO_TIME
+    };
+    // SAFETY: `time` is a valid `tm` of ours, borrowed for the call alone; its zone, null here, is only written.
+    unsafe { libc::mktime(&raw mut time) }
+}
+
+/// The date and time of this Mac's time zone at `secs` (`localtime_r`); `None` when the system cannot say.
+pub(crate) fn localtime_r(secs: i64) -> Option<LocalTime> {
+    let mut time = NO_TIME;
+    // SAFETY: both pointers are to locals that outlive the call; the zone written into `time` is never read.
+    let read = unsafe { libc::localtime_r(&raw const secs, &raw mut time) };
+    if read.is_null() {
+        return None;
+    }
+    let small = |value: c_int| u8::try_from(value).ok();
+    LocalTime::new(
+        u16::try_from(time.tm_year.checked_add(TM_FIRST_YEAR)?).ok()?,
+        small(time.tm_mon + 1)?,
+        small(time.tm_mday)?,
+        small(time.tm_hour)?,
+        small(time.tm_min)?,
+        small(time.tm_sec)?,
+    )
+}
+
+/// `name` in its canonical composed form (`precomposedStringWithCanonicalMapping`).
+pub(crate) fn composed(name: &str) -> String {
+    autoreleasepool(|_| NSString::from_str(name).precomposedStringWithCanonicalMapping().to_string())
 }

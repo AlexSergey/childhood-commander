@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use commander_core::{FolderSource, ZoneInfo, ZoneKey, ZoneKind, Zones, ZonesWatcher};
+use commander_core::{FolderSource, ZoneInfo, ZoneKey, ZoneKind, ZoneState, Zones, ZonesWatcher};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 
 use crate::LocalFolderSource;
@@ -55,6 +55,8 @@ impl LocalZones {
             name: self.name(),
             root: self.root.clone(),
             space: self.probe.space(&self.root),
+            state: ZoneState::Ready,
+            parts: None,
         }
     }
 
@@ -81,6 +83,8 @@ impl LocalZones {
             name: path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),
             space: self.probe.space(&path),
             root: path,
+            state: ZoneState::Ready,
+            parts: None,
         }
     }
 

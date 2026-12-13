@@ -19,6 +19,7 @@ export type IconName =
   | 'minus'
   | 'move'
   | 'parent'
+  | 'phone'
   | 'play'
   | 'search'
   | 'star'
@@ -65,6 +66,12 @@ const shapes: Record<IconName, ReactElement> = {
   minus: <path d="M3.5 8h9" />,
   move: <path d="M2.5 8h10M9 4.5l3.5 3.5L9 11.5" />,
   parent: <path d="M8 13.25v-9.5M4 7.5l4-4 4 4" />,
+  phone: (
+    <>
+      <rect height="13" rx="1.5" width="7.5" x="4.25" y="1.5" />
+      <path d="M7 12h2" />
+    </>
+  ),
   play: <path d="M5 3.25v9.5l7.5-4.75z" />,
   search: (
     <>
@@ -122,7 +129,7 @@ const entryIcons: Record<EntryKind, IconName> = {
 };
 
 const zoneIcons: Record<ZoneKind, IconName> = {
-  phone: 'volume',
+  phone: 'phone',
   remote: 'volume',
   'startup-disk': 'startup-disk',
   volume: 'volume',

@@ -1,5 +1,5 @@
-//! The answers given "for all" during one run, and the asking of the run's three questions: a conflict, an error and a
-//! protected item.
+//! The answers given "for all" during one run, and the asking of the run's four questions: a conflict, an old item to be
+//! deleted first, an error and a protected item.
 
 use std::path::Path;
 
@@ -7,7 +7,10 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::answer::{Answer, AnswerKey, cancel_answer, run_answers, run_for_all};
-use crate::conflict::{ConflictAnswer, ConflictDecision, ConflictPair, ConflictPolicy, conflict_question};
+use crate::conflict::{
+    ConflictAnswer, ConflictDecision, ConflictPair, ConflictPolicy, conflict_question_without, delete_first_question,
+    is_left_out,
+};
 use crate::question::{CancelShown, Question, QuestionBody, QuestionParts};
 use crate::questions::{Questions, Unanswered};
 use crate::text::{Text, TextArg};
@@ -77,10 +80,24 @@ pub enum ProtectedDecision {
     Skip,
 }
 
+/// What a run does when the old item has to go before the new one is written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeleteFirstDecision {
+    /// Delete the old one, then write the new one.
+    DeleteOld,
+    /// Keep both, the new one under another name.
+    KeepBoth,
+    /// Leave the new one out.
+    Skip,
+}
+
 /// The answers given "for all" during one run.
 #[derive(Clone, Debug, Default)]
 pub struct RunPolicies {
-    conflict: Option<ConflictPolicy>,
+    conflict: Option<ConflictAnswer>,
+    delete_first: Option<DeleteFirstDecision>,
+    /// No answer to that question is for all any more.
+    is_each_delete_asked: bool,
     skip_errors: bool,
     locked: Option<ProtectedDecision>,
     read_only: Option<ProtectedDecision>,
@@ -96,16 +113,64 @@ impl RunPolicies {
         more: bool,
         questions: &dyn Questions,
     ) -> Result<ConflictDecision, Unanswered> {
-        if let Some(policy) = self.conflict {
-            return Ok(policy.decide(pair));
+        self.conflict_without(pair, &[], more, questions)
+    }
+
+    /// As `conflict`, the answers of `without` not offered. A stored answer that is among them skips the item. Skip, the
+    /// default, is always offered.
+    pub fn conflict_without(
+        &mut self,
+        pair: &ConflictPair,
+        without: &[ConflictAnswer],
+        more: bool,
+        questions: &dyn Questions,
+    ) -> Result<ConflictDecision, Unanswered> {
+        if let Some(answer) = self.conflict {
+            let answer = if is_left_out(answer, without) { ConflictAnswer::Skip } else { answer };
+            return Ok(ConflictPolicy::new(answer).decide(pair));
         }
-        let reply = questions.ask(conflict_question(pair, more))?;
+        let reply = questions.ask(conflict_question_without(pair, without, more))?;
         let answer = ConflictAnswer::try_from(reply.answer).map_err(|_| Unanswered::Cancelled)?;
-        let policy = ConflictPolicy::new(answer);
-        if reply.for_all {
-            self.conflict = Some(policy);
+        if is_left_out(answer, without) {
+            return Err(Unanswered::Cancelled);
         }
-        Ok(policy.decide(pair))
+        if reply.for_all {
+            self.conflict = Some(answer);
+        }
+        Ok(ConflictPolicy::new(answer).decide(pair))
+    }
+
+    /// Whether the old item may be deleted before the new one is written. Only its own "for all" is reused: no answer to
+    /// a conflict or to a protected item ever decides it.
+    pub fn delete_first(
+        &mut self,
+        pair: &ConflictPair,
+        zone: &str,
+        more: bool,
+        questions: &dyn Questions,
+    ) -> Result<DeleteFirstDecision, Unanswered> {
+        if let Some(decision) = self.delete_first {
+            return Ok(decision);
+        }
+        let more = more && !self.is_each_delete_asked;
+        let reply = questions.ask(delete_first_question(pair, zone, more))?;
+        let decision = match reply.answer {
+            AnswerKey::Replace => DeleteFirstDecision::DeleteOld,
+            AnswerKey::KeepBoth => DeleteFirstDecision::KeepBoth,
+            AnswerKey::Skip => DeleteFirstDecision::Skip,
+            _ => return Err(Unanswered::Cancelled),
+        };
+        if reply.for_all {
+            self.delete_first = Some(decision);
+        }
+        Ok(decision)
+    }
+
+    /// An old item was deleted and its new one was not written: from now on no answer is reused, and each further
+    /// delete is asked on its own.
+    pub fn delete_first_each_time(&mut self) {
+        self.delete_first = None;
+        self.is_each_delete_asked = true;
     }
 
     /// After Skip all: `Skip` without asking. Retry is never stored.

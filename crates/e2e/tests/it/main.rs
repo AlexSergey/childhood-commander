@@ -7,6 +7,7 @@ mod demo;
 mod lines;
 mod menu;
 mod menu_changes;
+mod phones;
 mod probe;
 mod sandboxes;
 mod selection;

@@ -89,6 +89,21 @@ pub enum SourceError {
     /// Any other failure.
     #[error("the listing failed")]
     Failed,
+    /// The phone shows no storage: the access to its files is not allowed, or it is not set to File transfer.
+    #[error("the phone gives no access to its files")]
+    Locked,
+    /// The phone only charges: it shows the debugging interface alone. Not seen on the first phone.
+    #[error("the phone is only charging")]
+    Charging,
+    /// Another program holds the phone.
+    #[error("another program holds the phone")]
+    Busy,
+    /// It stopped answering.
+    #[error("the phone stopped answering")]
+    Silent,
+    /// The zone answers now: its storages are listed as zones of their own.
+    #[error("the zone answers now and is listed as others")]
+    Answered,
 }
 
 impl SourceError {
@@ -101,6 +116,20 @@ impl SourceError {
             Self::Gone => "gone",
             Self::Cancelled => "cancelled",
             Self::Failed => "failed",
+            Self::Locked => "locked",
+            Self::Charging => "charging",
+            Self::Busy => "busy",
+            Self::Silent => "silent",
+            Self::Answered => "answered",
+        }
+    }
+
+    /// Whether it is about the whole source, not the folder that was asked: every other folder would answer it too, and
+    /// each question may be a new try to open the phone.
+    pub fn is_of_the_source(self) -> bool {
+        match self {
+            Self::Gone | Self::Locked | Self::Charging | Self::Busy | Self::Silent | Self::Answered => true,
+            Self::NotFound | Self::NotAFolder | Self::PermissionDenied | Self::Cancelled | Self::Failed => false,
         }
     }
 
@@ -113,6 +142,11 @@ impl SourceError {
             Self::Gone => texts::SOURCE_GONE.as_str(),
             Self::Cancelled => texts::SOURCE_CANCELLED.as_str(),
             Self::Failed => texts::SOURCE_FAILED.as_str(),
+            Self::Locked => texts::SOURCE_LOCKED.as_str(),
+            Self::Charging => texts::SOURCE_CHARGING.as_str(),
+            Self::Busy => texts::SOURCE_BUSY.as_str(),
+            Self::Silent => texts::SOURCE_SILENT.as_str(),
+            Self::Answered => texts::SOURCE_ANSWERED.as_str(),
         })
     }
 }
@@ -182,6 +216,11 @@ mod tests {
                 SourceError::Gone,
                 SourceError::Cancelled,
                 SourceError::Failed,
+                SourceError::Locked,
+                SourceError::Charging,
+                SourceError::Busy,
+                SourceError::Silent,
+                SourceError::Answered,
             ] {
                 assert_eq!(error.text().as_str(), format!("core.source.{}", error.code()));
             }

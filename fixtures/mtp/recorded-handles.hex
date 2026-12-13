@@ -1,0 +1,6 @@
+# recorded, cleaned
+# The answer to GetObjectHandles for a folder of three files the writing probe made on the first phone.
+03 00 00 00 # three handles
+18 00 00 00 # one.bin
+19 00 00 00 # two.bin
+1A 00 00 00 # three.bin

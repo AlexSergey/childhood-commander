@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-import { answering, inSequence, windowed } from './core-mock';
+import { answering, inSequence, pushEvent, windowed } from './core-mock';
 import { browseSnapshot, DOCUMENTS, documentsView, panelView, PARENT, PHOTOS } from './fixtures/browse';
 import { HUGE } from './fixtures/huge-folder';
-import { hugeFolder, hugeView } from './fixtures/screens';
+import { hugeFolder, hugeView, phoneNotReady, phoneRefused } from './fixtures/screens';
 import { argsOf, commandNames, openBrowse } from './open-browse';
 
 const LEFT = { panel: 'left' };
@@ -25,6 +25,43 @@ test.describe('negative cases', () => {
     expect(names).not.toContain('move_cursor');
     expect(names).not.toContain('open_entry');
     expect(names).not.toContain('select');
+  });
+
+  test('a phone that is not ready: its tab sends open_zone and the panel keeps its folder', async ({ page }) => {
+    await openBrowse(page, { openZone: answering(null, [phoneRefused]) }, { snapshot: phoneNotReady() });
+    const panel = page.getByRole('region', { name: 'Left panel' });
+    const before = await panel.getByRole('option').allTextContents();
+
+    await panel.getByRole('tab', { name: 'My phone' }).click();
+
+    await expect(page.locator('.mk-frame-notice')).toContainText('Unlock the phone and allow access to its files');
+    expect(await argsOf(page, 'open_zone')).toEqual([{ ...LEFT, zone: 3 }]);
+    await expect(panel.getByRole('option')).toHaveText(before);
+    await expect(panel.getByRole('tab', { name: 'Macintosh HD' })).toHaveAttribute('aria-selected', 'true');
+
+    // The press left the focus on the tab: the message goes with the pointer all the same.
+    await expect(panel.getByRole('tooltip')).toBeVisible();
+    await panel.getByRole('option').first().hover();
+    await expect(panel.getByRole('tooltip')).toHaveCount(0);
+  });
+
+  test('a tab that comes or goes after the others moves none of them', async ({ page }) => {
+    await openBrowse(page, {}, {});
+    const tabs = page.getByRole('region', { name: 'Left panel' }).getByRole('tab');
+    const boxes = async (): Promise<readonly unknown[]> => [
+      await tabs.nth(0).boundingBox(),
+      await tabs.nth(1).boundingBox(),
+    ];
+    const before = await boxes();
+
+    const { zones } = phoneNotReady();
+    await pushEvent(page, { type: 'zones-changed', zones });
+    await expect(tabs).toHaveCount(3);
+    expect(await boxes()).toEqual(before);
+
+    await pushEvent(page, { type: 'zones-changed', zones: zones.slice(0, 2) });
+    await expect(tabs).toHaveCount(2);
+    expect(await boxes()).toEqual(before);
   });
 
   test('a double click whose rows moved between its clicks opens nothing', async ({ page }) => {

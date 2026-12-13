@@ -1,6 +1,6 @@
 # Two incoming names that differ only in Unicode normalisation are not found as a case clash
 
-**Status:** open · **Updated:** 2026-12-12
+**Status:** open · **Updated:** 2026-12-13
 
 ## Symptom
 
@@ -16,6 +16,19 @@ with a report line, after the first was written; it never replaces the first.
 them, and the workspace has no normaliser of its own: the only one in the dependency tree comes in through another
 crate, not as a dependency the core may use. Both forms of one name can only exist side by side on a source that does
 not normalise names, so a clash the plan misses is rare.
+
+## On a phone
+
+A phone's names are listed as it gives them: both forms of a name, and both cases of one, are two rows with two paths,
+also where the phone holds them for one file. Before anything is written, renamed or moved there they are compared by a
+rule of their own (`same_name`, `crates/mtp/src/names.rs`; plan [023](../plans/023-android-devices/00-design.md),
+"Names"): composed, with the case folded and without the characters that are not seen. So two forms of one name are one
+name there, and a name that is taken in another form is asked about as a conflict.
+
+The plan of a copy to a phone still finds the clashes among the incoming names by `case_clashes`
+(`crates/operations/src/zones/plan/select.rs`), so two of the Mac's names that differ in their form are both taken. The
+second one fails at its act, as its name is taken by then; it never replaces the first. Between the Mac's names the
+issue stands.
 
 ## What was tried
 

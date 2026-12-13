@@ -1,0 +1,27 @@
+# written from the specification
+# The dataset DeviceInfo of an invented phone, without a container.
+64 00 # the standard, 1.00
+06 00 00 00 # the vendor extension
+64 00 # the extension's version, 1.00
+# the extensions: "android.com: 1.0;"
+12 61 00 6E 00 64 00 72 00 6F 00 69 00 64 00 2E
+00 63 00 6F 00 6D 00 3A 00 20 00 31 00 2E 00 30
+00 3B 00 00 00
+00 00 # the functional mode: standard
+# the operations: 21
+15 00 00 00 01 10 02 10 03 10 04 10 05 10 07 10
+08 10 09 10 0B 10 0C 10 0D 10 19 10 01 98 03 98
+04 98 05 98 C1 95 C2 95 C3 95 C4 95 C5 95
+# the events: an object and a storage, added and removed; an object changed
+05 00 00 00 02 40 03 40 04 40 05 40 07 40
+00 00 00 00 # the device properties: none
+00 00 00 00 # the capture formats: none
+02 00 00 00 00 30 01 30 # the formats: undefined, a folder
+05 46 00 61 00 6B 00 65 00 00 00 # the maker: "Fake"
+# the model: "My phone"
+09 4D 00 79 00 20 00 70 00 68 00 6F 00 6E 00 65
+00 00 00
+04 31 00 2E 00 30 00 00 00 # the version: "1.0"
+# the serial number: "FAKE-My phone"
+0E 46 00 41 00 4B 00 45 00 2D 00 4D 00 79 00 20
+00 70 00 68 00 6F 00 6E 00 65 00 00 00

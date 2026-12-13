@@ -8,8 +8,8 @@ use std::sync::mpsc::Receiver;
 use crate::support::{assert_golden, settle};
 use commander_core::{
     ActionId, ButtonDraft, EntryKind, Event, FunctionKeys, KeyChord, KeyCommand, KeyContext, KeymapEdit, MaskMode,
-    MenuBar, MenuItem, Modifier, PaletteEntry, PanelId, SelectHow, SelectRequest, SettingValue, Snapshot,
-    StoredSettings, UserCommandsEdit,
+    MenuBar, MenuItem, Modifier, NoZoneOperations, PaletteEntry, PanelId, SelectHow, SelectRequest, SettingValue,
+    Snapshot, StoredSettings, UserCommandsEdit,
 };
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_module_commands::CommandsModule;
@@ -33,6 +33,7 @@ fn started(tree: &[Node<'_>], preset: &str) -> (Engine, Receiver<Event>, Fixture
         zones: Arc::new(zones),
         clock: Arc::new(FakeClock::at(0)),
         operations: Arc::new(RecordingOperations::new()),
+        zone_operations: Arc::new(NoZoneOperations),
         settings: Arc::new(MemorySettingsStore::with(stored)),
         programs: Arc::new(FakePrograms::new()),
         selection_list: Arc::new(MemorySelectionList::new()),

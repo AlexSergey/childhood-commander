@@ -85,13 +85,22 @@ const bodyOf = (body: QuestionBody, i18n: Resolve): QuestionBodyModel => {
       };
     }
     case 'delete': {
-      return { kind: 'delete', mode: body.mode, more: resolved(body.more, i18n), names: body.names };
+      return {
+        kind: 'delete',
+        mode: body.mode,
+        more: resolved(body.more, i18n),
+        names: body.names,
+        notes: body.notes.map((note) => i18n.tText(note)),
+      };
     }
     case 'error': {
       return { item: body.item, kind: 'error', reason: i18n.tText(body.reason) };
     }
     case 'form': {
       return { kind: 'form' };
+    }
+    case 'notes': {
+      return { kind: 'notes', notes: body.notes.map((note) => i18n.tText(note)) };
     }
     case 'program': {
       return {

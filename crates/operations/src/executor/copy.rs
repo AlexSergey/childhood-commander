@@ -89,6 +89,8 @@ impl Acts {
 pub(crate) enum Acted {
     /// Every act was tried; the report says how each went.
     Done,
+    /// The same, and nothing was placed.
+    Nothing,
     /// A copy under a new name met its name taken after the plan; nothing of it was written.
     Taken,
 }
@@ -213,7 +215,7 @@ pub(crate) fn act(
     finish_all(run, &acting, &mut open, &mut top_done);
     count_top(run, top_done);
     run.tell(Phase::Acting, None);
-    Ok(Acted::Done)
+    Ok(if acting.placed.is_empty() { Acted::Nothing } else { Acted::Done })
 }
 
 /// A file or a link copied; for a move, its source removed once the copy is checked, only if the source is as it was

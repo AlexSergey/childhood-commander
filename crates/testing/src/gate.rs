@@ -7,10 +7,10 @@ use commander_core::CancelToken;
 
 use crate::lock::locked;
 
-/// How often a waiting fake looks at its cancel token.
+/// How often a waiting fake looks whether it is still to wait.
 const CANCEL_CHECK: Duration = Duration::from_millis(10);
 
-/// How long `wait_until_reached` waits before it gives up: a guard, never a timing assumption.
+/// How long `wait_until_reached` and `wait_until_left` wait before they give up: a guard, never a timing assumption.
 const REACHED_GUARD: Duration = Duration::from_secs(10);
 
 /// Closed when made; `open` lets every waiter through, for good.
@@ -24,6 +24,7 @@ pub struct Gate {
 struct State {
     open: bool,
     reached: bool,
+    left: bool,
 }
 
 impl Gate {
@@ -40,23 +41,37 @@ impl Gate {
 
     /// Waits until the gate opens (`true`) or `cancel` is cancelled (`false`); an open gate answers `true` at once.
     pub fn wait_or_cancel(&self, cancel: &CancelToken) -> bool {
+        self.wait_while(|| !cancel.is_cancelled())
+    }
+
+    /// Waits until the gate opens (`true`) or `goes_on`, looked at again and again, says no (`false`).
+    pub(crate) fn wait_while(&self, goes_on: impl Fn() -> bool) -> bool {
         let mut state = locked(&self.state);
         state.reached = true;
         self.changed.notify_all();
-        while !state.open {
-            if cancel.is_cancelled() {
-                return false;
-            }
+        while !state.open && goes_on() {
             state = self.changed.wait_timeout(state, CANCEL_CHECK).unwrap_or_else(PoisonError::into_inner).0;
         }
-        true
+        state.left = true;
+        self.changed.notify_all();
+        state.open
     }
 
     /// Waits until a fake has come to the gate, so all it did before is done; `false` when none came within the guard.
     pub fn wait_until_reached(&self) -> bool {
+        self.wait_until(|state| state.reached)
+    }
+
+    /// Waits until a waiter stopped waiting; behind a closed gate only a cancel does that. `false` when none did
+    /// within the guard.
+    pub fn wait_until_left(&self) -> bool {
+        self.wait_until(|state| state.left)
+    }
+
+    fn wait_until(&self, done: impl Fn(&State) -> bool) -> bool {
         let state = locked(&self.state);
-        let waited = self.changed.wait_timeout_while(state, REACHED_GUARD, |state| !state.reached);
-        waited.unwrap_or_else(PoisonError::into_inner).0.reached
+        let waited = self.changed.wait_timeout_while(state, REACHED_GUARD, |state| !done(state));
+        done(&waited.unwrap_or_else(PoisonError::into_inner).0)
     }
 }
 
@@ -119,6 +134,18 @@ mod tests {
 
             gate.open();
             assert!(handle.join().unwrap());
+        }
+
+        #[test]
+        fn a_closed_gate_is_left_once_its_waiter_was_cancelled() {
+            let gate = Arc::new(Gate::new());
+            let cancel = CancelToken::new();
+            let handle = start_waiter(&gate, &cancel);
+
+            cancel.cancel();
+
+            assert!(gate.wait_until_left());
+            assert!(!handle.join().unwrap());
         }
 
         #[test]

@@ -6,6 +6,7 @@
 //! `<feature>.json`. `UPDATE_GOLDEN=1 npm run test:e2e:core` rewrites both.
 
 mod answer;
+mod phones;
 mod run;
 
 use std::fs::{self, Permissions};
@@ -14,20 +15,21 @@ use std::path::Path;
 
 use crate::support::assert_golden;
 use commander_core::{
-    ByteSize, CaseRule, ChoiceOption, CommandError, Event, Field, FieldId, FieldKind, FieldProblem, LineKind, ModuleId,
-    NameSet, OperationId, OperationKind, OperationOutcome, OperationProgress, OperationReport, Phase, QuestionId,
-    QuestionView, ReportLine, Selection, Text, TextArg, TextKey, TextRule, form_question,
+    ByteSize, CaseRule, ChoiceOption, CommandError, Event, Field, FieldId, FieldKind, FieldProblem, LineKind,
+    ListingState, ModuleId, NameSet, OperationId, OperationKind, OperationOutcome, OperationProgress, OperationReport,
+    PanelId, PanelView, PathStart, PathView, Phase, QuestionId, QuestionView, ReportLine, RowWindow, Selection, Sort,
+    Text, TextArg, TextKey, TextRule, ZoneId, form_question,
 };
 use commander_sandbox::{CaseFile, CaseKind, CaseValue, Expected, Step};
 use commander_testing::{FixtureTree, Node};
 use run::{case_files_folder, check_expected, judge, root_reads_a_locked_folder, run_case, run_feature, volumes_of};
 
 /// The features whose case files this test runs.
-const TESTED: [&str; 8] =
-    ["commands", "demo", "file-operations", "hotkeys", "panels", "select-by-mask", "selection", "sorting"];
+const TESTED: [&str; 9] =
+    ["android", "commands", "demo", "file-operations", "hotkeys", "panels", "select-by-mask", "selection", "sorting"];
 
 /// The core's features with a case file of their own; a later plan adds to it.
-const CORE_FEATURES: &[&str] = &["panels", "select-by-mask", "selection", "sorting"];
+const CORE_FEATURES: &[&str] = &["android", "panels", "select-by-mask", "selection", "sorting"];
 
 /// The registered modules without a case file, by id, in the modules' order.
 fn missing_case_files(modules: &[ModuleId], features: &[String]) -> Vec<String> {
@@ -295,6 +297,81 @@ mod negative {
         assert!(failure.contains("home/a.txt locked") && failure.contains("unlocked"), "{failure}");
     }
 
+    const DELETES: &str = "[[case.phone]]\nname = \"My phone\"\n[[case.phone.storage]]\nname = \"Internal\"\n\
+                           files = [{ path = \"a.jpg\", size = 3 }]\n\
+                           [[case.step]]\ndo = \"open-zone\"\npanel = \"left\"\nzone = \"My phone — Internal\"\n\
+                           [[case.step]]\ndo = \"cursor\"\npanel = \"left\"\nname = \"a.jpg\"\n\
+                           [[case.step]]\ndo = \"run\"\npanel = \"left\"\naction = \"file-operations.delete\"\n\
+                           [[case.step]]\ndo = \"answer\"\nanswer = \"confirm\"\n[case.expect]\n";
+
+    /// Why the one case of this kind and body failed.
+    fn failure_of(kind: &str, body: &str) -> String {
+        let text = format!("feature = \"android\"\n[[case]]\nname = \"one\"\nkind = \"{kind}\"\n{body}");
+        let file = CaseFile::parse("android", &text).unwrap();
+        run_case(&file, &file.cases[0]).err().unwrap()
+    }
+
+    #[test]
+    fn a_change_on_a_phone_in_a_negative_case_fails() {
+        let failure = failure_of("negative", DELETES);
+
+        assert!(failure.contains("a negative case changed a phone"), "{failure}");
+        assert!(failure.contains("- My phone — Internal a.jpg size 3"), "{failure}");
+    }
+
+    #[test]
+    fn a_phones_expectation_that_does_not_hold_is_reported() {
+        for (said, expected, found) in [
+            ("path = \"a.jpg\", size = 3", "a.jpg size 3", "nothing"),
+            ("path = \"a.jpg\", folder = true", "a.jpg folder", "nothing"),
+            ("path = \"a.jpg\", text = \"x\"", "a.jpg text \"x\"", "nothing"),
+        ] {
+            let failure =
+                failure_of("positive", &format!("{DELETES}phone = [{{ zone = \"My phone — Internal\", {said} }}]\n"));
+
+            assert_eq!(failure, format!("expected My phone — Internal {expected}, found {found}"));
+        }
+        let kept = DELETES.replace("confirm", "cancel");
+        let failure = failure_of(
+            "negative",
+            &format!("{kept}phone = [{{ zone = \"My phone — Internal\", path = \"a.jpg\", absent = true }}]\n"),
+        );
+        assert_eq!(failure, "expected My phone — Internal a.jpg absent, found a file of 3 bytes");
+    }
+
+    #[test]
+    fn a_serial_number_that_reaches_a_golden_fails_the_case() {
+        // The fake's serial number is `FAKE-` and its name: a phone of such a name stands in for a leak.
+        let failure = failure_of("positive", &DELETES.replace("My phone", "FAKE-My phone"));
+
+        assert_eq!(failure, "a golden would hold a serial number or a key of a phone");
+    }
+
+    #[test]
+    fn a_zones_key_that_reaches_a_golden_fails_the_case() {
+        // As above: a phone named as a key is.
+        let failure = failure_of("positive", &DELETES.replace("My phone", "phone:0123456789abcdef"));
+
+        assert_eq!(failure, "a golden would hold a serial number or a key of a phone");
+        assert!(phones::holds_a_key("key=phone:0123456789abcdef:65537"));
+        assert!(!phones::holds_a_key("zones-changed [Disk, My phone:core.source.locked]"));
+    }
+
+    #[test]
+    fn a_fault_that_never_happens_fails_the_case() {
+        let body =
+            DELETES.replace("[[case.phone.storage]]", "fail = { unplug = { on = \"move\" } }\n[[case.phone.storage]]");
+        let text = format!("feature = \"android\"\n[[case]]\nname = \"one\"\nkind = \"positive\"\n{body}");
+        let file = CaseFile::parse("android", &text).unwrap();
+
+        let ran = std::panic::catch_unwind(|| run_case(&file, &file.cases[0]).is_ok());
+
+        let said = ran.expect_err("a case that proved nothing");
+        let said = said.downcast_ref::<String>().expect("the words of `assert_kept`");
+        assert!(said.contains("what never happened") && said.contains("MoveObject"), "{said}");
+        assert!(said.ends_with("the broken rules: []"), "{said}");
+    }
+
     #[test]
     fn a_change_in_a_negative_case_fails() {
         assert!(judge(CaseKind::Negative, "~ home/a.txt").is_err());
@@ -436,6 +513,72 @@ mod positive {
         assert_eq!(facts.file_system, "msdos");
         assert_eq!(facts.limits.case, CaseRule::Insensitive);
         assert_eq!(facts.limits.max_file_size, Some(ByteSize::new((1 << 32) - 1)));
+    }
+
+    /// What came to the panels of a phone that went while a file was sent, as a line of words: the operation's thread
+    /// and the bus's race.
+    fn in_one_order(came: &[&str]) -> Vec<String> {
+        let (disk, phone) = (ZoneId::new(1), ZoneId::new(2));
+        let shown = |zone: ZoneId, listing: ListingState| PanelView {
+            zone,
+            space: None,
+            folder: PathView { segments: Vec::new(), start: PathStart::ZoneRoot },
+            total: 0,
+            rows: RowWindow { first: 0, entries: Vec::new() },
+            cursor: None,
+            selected: 0,
+            sort: Sort::default(),
+            listing,
+            status: text("core.panel.loading"),
+        };
+        let event = |word: &&str| match *word {
+            "closed" => Event::QuestionClosed { question: QuestionId::new(1) },
+            "finished" => finished(OperationOutcome::Cancelled { report: OperationReport::default() }),
+            "zones" => Event::ZonesChanged { zones: Vec::new() },
+            "left" => Event::PanelChanged { panel: PanelId::Left, view: shown(disk, ListingState::Ready) },
+            "refused" => Event::OpenFailed { panel: PanelId::Right, reason: text("core.source.gone") },
+            "phone" => Event::PanelChanged { panel: PanelId::Right, view: shown(phone, ListingState::Loading) },
+            _ => Event::PanelChanged { panel: PanelId::Right, view: shown(disk, ListingState::Ready) },
+        };
+        let at_home = |event: &Event| matches!(event, Event::PanelChanged { view, .. } if view.zone == disk);
+        let ordered = phones::in_order(came.iter().map(event).collect(), |panel| panel == PanelId::Right, at_home);
+        ordered.iter().map(|event| line_of(event, "/root").split(" folder").next().unwrap().to_owned()).collect()
+    }
+
+    #[test]
+    fn a_phone_that_goes_is_written_in_one_order_whichever_thread_was_first() {
+        let operation_first =
+            in_one_order(&["closed", "finished", "phone", "left", "phone", "refused", "zones", "home"]);
+        let zones_first = in_one_order(&["zones", "zones", "home", "closed", "finished", "left"]);
+
+        assert_eq!(operation_first, zones_first);
+        let words: Vec<&str> = operation_first.iter().map(|line| line.split(' ').next().unwrap()).collect();
+        assert_eq!(words, ["question-closed", "operation-finished", "zones-changed", "panel-changed", "panel-changed"]);
+        assert_eq!(operation_first[3..], ["panel-changed panel=Left", "panel-changed panel=Right"]);
+    }
+
+    /// The lines of a case whose phone, locked at first, is told by `step` that its files are allowed.
+    fn lines_allowed_by(step: &str) -> Vec<String> {
+        let text = format!(
+            "feature = \"android\"\n[[case]]\nname = \"one\"\nkind = \"positive\"\n\
+             [[case.phone]]\nname = \"My phone\"\nstate = \"locked\"\n[[case.phone.storage]]\nname = \"Internal\"\n\
+             [[case.step]]\ndo = \"{step}\"\nphone = \"My phone\"\n[case.expect]\n"
+        );
+        let file = CaseFile::parse("android", &text).unwrap();
+        run_case(&file, &file.cases[0]).unwrap().0
+    }
+
+    #[test]
+    fn a_phone_that_left_is_told_from_one_that_stayed() {
+        let (stayed, left) = (lines_allowed_by("unlock"), lines_allowed_by("allow-access"));
+
+        assert_eq!(stayed[2], "    phone My phone opened=1");
+        assert_eq!(left[2], "    phone My phone opened=2");
+    }
+
+    #[test]
+    fn the_android_cases_hold() {
+        assert_feature("android");
     }
 
     #[test]

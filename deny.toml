@@ -57,6 +57,9 @@ deny = [
   { crate = "rustls", reason = "no network access (docs/restrictions/privacy.md)" },
   { crate = "openssl", reason = "no network access (docs/restrictions/privacy.md)" },
   { crate = "socket2", reason = "no network access (docs/restrictions/privacy.md)" },
+  { crate = "nusb", wrappers = [
+    "commander-mtp",
+  ], reason = "only the phones' crate reaches USB (docs/architecture/README.md)" },
 ]
 
 [sources]

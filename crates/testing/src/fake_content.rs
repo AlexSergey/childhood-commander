@@ -15,6 +15,7 @@ pub struct FakeContent {
     files: Mutex<BTreeMap<PathBuf, Result<Vec<u8>, ContentError>>>,
     reads: Mutex<Vec<(PathBuf, u64)>>,
     gate: Option<Arc<Gate>>,
+    panics: bool,
 }
 
 impl FakeContent {
@@ -41,6 +42,13 @@ impl FakeContent {
         (self, gate)
     }
 
+    /// Every read panics after it is recorded.
+    #[must_use]
+    pub fn panicking(mut self) -> Self {
+        self.panics = true;
+        self
+    }
+
     /// The reads so far: path and limit.
     pub fn reads(&self) -> Vec<(PathBuf, u64)> {
         locked(&self.reads).clone()
@@ -50,6 +58,9 @@ impl FakeContent {
 impl ContentSource for FakeContent {
     fn read_head(&self, path: &Path, limit: u64) -> Result<Head, ContentError> {
         locked(&self.reads).push((path.to_path_buf(), limit));
+        if self.panics {
+            std::panic::resume_unwind(Box::new("the content was told to panic"));
+        }
         if let Some(gate) = &self.gate {
             gate.wait_or_cancel(&CancelToken::new());
         }
@@ -69,6 +80,16 @@ mod tests {
 
     mod negative {
         use super::*;
+
+        #[test]
+        fn a_panicking_read_unwinds_after_recording() {
+            let content = FakeContent::new().panicking();
+
+            let read = std::panic::AssertUnwindSafe(|| content.read_head(Path::new("/a"), 1));
+
+            assert!(std::panic::catch_unwind(read).is_err());
+            assert_eq!(content.reads(), [(PathBuf::from("/a"), 1)]);
+        }
 
         #[test]
         fn an_unknown_path_is_not_found() {

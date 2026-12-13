@@ -36,7 +36,7 @@ UI unit tests, 24 Playwright tests, 74 tests of the scripts.
 | Kind           | What it proves                                                | Rust core                               | UI                                         |
 | -------------- | ------------------------------------------------------------- | --------------------------------------- | ------------------------------------------ |
 | Unit           | one function or module                                        | `#[cfg(test)] mod tests`, cargo-nextest | Vitest + Testing Library + happy-dom       |
-| Property-based | a rule holds for ANY valid input (the panel's order, for one) | proptest, inside the module's tests     | —                                          |
+| Property-based | a rule holds for ANY valid input (the panel's order, for one); any bytes of a phone are read or refused (the fuzzing of `commander-mtp`) | proptest, inside the module's tests     | —                                          |
 | Integration    | one crate through its public API, on fixture trees            | the crate's `tests/`                    | —                                          |
 | Golden reports | a fixture tree gives exactly the expected report              | `crates/e2e` against `fixtures/golden/` | —                                          |
 | IPC bindings   | the TypeScript types of the IPC match the Rust types          | `app/tauri/tests/bindings.rs` (ts-rs)   | —                                          |
@@ -70,15 +70,96 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   `src/test/css-rules.ts`, the parsing `src/test/css.ts`. Container queries are allowed.
 - **`fixtures/sandboxes/`** holds the case files (`<feature>.toml`), their golden reports (`golden/<feature>.txt`)
   and the core's answers the UI plays (`golden/<feature>.json`), see "Sandboxes".
+- **`fixtures/mtp/*.hex`** holds messages of the phones' file protocol as text: pairs of hexadecimal digits, `#` for a
+  comment up to the line's end, the first line saying where the bytes come from (`# written from the specification` or
+  `# recorded, cleaned`). `hex_fixture(name)` (`commander-testing`) reads one, `parse_hex(text)` any such text.
+- **No test a hook runs opens a USB device**, nor lists them: `NusbBus` (`crates/mtp/src/usb.rs`) is called by the app
+  itself (`Host::system`, which only the setup calls) and by the probe, which is `#[ignore]`d ("Measurements"). The
+  app's tests, the sandbox cases and the phones' end-to-end tests (`crates/e2e/tests/it/phones/`) compose it over a
+  `FakeUsbBus` (`Usb::Simulated`) with rules that never wait and take the local time for UTC. The rules
+  it follows (which interface is a phone's, which texts are its hub's, what a finished transfer means, the limit of a
+  blocking call, the thread of the hot plug) are functions beside it with tests of their own.
+- **The phones as zones** are tested through the public API in `crates/mtp/tests/it/`: `PhoneZones` with its threads on
+  a `FakeUsbBus`. `Watched` (`support.rs`) keeps every list its watcher saw and waits for one on a channel, with a guard
+  of 10 s that is never a timing assumption; its rules never wait, so a locked phone costs no time. What needs a session
+  or an epoch is in `crates/mtp/src/zones/keeper/tests.rs`, where the test itself hears the wakes one after another.
+  `folders.rs` lists a phone's folders through the zones' sources. An event is heard on a thread of its own: a test that
+  needs one heard puts a card in after it and waits for the card's zone, as events come in order.
+- **`crates/e2e/tests/it/phones/`** drives the composed app with phones in memory: `mod.rs` their zones and states,
+  `browsing.rs` what is listed, sized and compared, `copy_from.rs` a copy into the sandbox: what an unplug, a silence, a
+  replug and a file cut meanwhile leave, and every request of one file in order, `copy_to.rs` a copy to a phone that
+  renames and to one that cannot: what each stop leaves there, the requests of a Replace as a whole list, two phones,
+  and that the app on the Mac's own bus sends a phone nothing that changes it, `in_place.rs` the delete, a rename, a new
+  folder, a new file and a saved list: what is asked right before each `DeleteObject`, and what is never sent,
+  `moves.rs` the moves between the Mac and a phone and between two phones, `moves/within.rs` those within one storage,
+  `moves/by_a_copy.rs` what a phone copies within itself, a copy under a new name and a move into a new folder.
+  `file_calls` (`support.rs`) gives what came without the questions about the storages, which the thread of the phones
+  asks at any time. In `browsing.rs` the phone holds the very path of the sandbox's home, so a path taken for the Mac's
+  would be seen.
+- **The table of every request** (`at_every_request`, `phones/moves.rs`) is the last word on losing a file. One whole
+  move is made and its requests counted by operation; then it is made anew, on fresh phones, for each of them and each
+  of an unplug, a silence and a refusal there (a refused item skipped, and tried again), of the bytes also an unplug in
+  their middle. After each the file's bytes are looked for on both sides: whole somewhere, under a name that the panel
+  or the report shows, and the item counted only when it was moved. A cue that never happens fails the test. The
+  requests about the storages are in it only up to the first change of the phone, as another thread asks them too from
+  then on.
+- **The second table of every request** (`phones/moves/replacement.rs`) is the same for a Replace within one phone: by a
+  copy, by the phone's own move and by a move that is a copy, on a phone that renames and on one that deletes the old
+  one first; then once more with the source, and with the old one, an entry without its file, as each kind of phone
+  answers for it. The other file is the only copy then, and has to be whole after every run. Any file that is whole like
+  neither has to be named in the report. Each fault has to happen, up to the last request that changes something or
+  reads a file; after it come the last looks of the run and the lists of the panels, where one may wait in vain.
+- **The table of every call** (`crates/operations/tests/it/zones/move_within/sweep.rs`) is the same for a move within a
+  zone, on a zone in memory: each way to move and each answer to a conflict, on a zone that renames and on one that does
+  not, also where it has to copy within itself, for such a copy, and for a move into a new folder, with each call
+  refused, unanswered, unplugged, only said, or done in the list or on the disk alone.
 - **Property tests**: `crates/core/src/entry.rs` holds that `sort_for_panel` gives the same order whatever the input
   order (proptest); `crates/core/src/order/tests.rs` holds that different names have different keys and that numbers
-  sort as numbers.
+  sort as numbers; `crates/mtp/src/codec.rs` and `container.rs` hold that what is written is read back and that any
+  bytes are read or refused. `crates/mtp/src/fuzz.rs` puts any bytes, and every fixture of `fixtures/mtp/` and
+  two bare values with bits flipped, ends cut, parts repeated or bytes raised, through every decoder of the crate: no
+  panic, and no more memory kept than the bytes given allow; a decoder that refused every one of them unchanged would
+  fail too.
 - **Measurements** are `#[ignore]`d tests, run by hand in release and never by a hook; they print times on 100 000
   generated entries and assert none: `measures_the_order_of_100_000_names` (`crates/core/src/order/tests.rs`, sorting by
   name) and `measures_the_lock_of_a_100_000_row_sort` (`crates/engine/src/panels/sort_tests.rs`, `Panel::listed` and
   `arrange`, which run under the engine's lock). `cargo nextest run --release -p commander-engine --run-ignored only
   --no-capture measures`; the numbers are in plan [007/01](./plans/007-sorting-tabs/01-the-order/readme.md)'s
   conclusions.
+- **The long fuzzing** of the phones' decoders, `ten_million_cases_end_without_a_panic` (`crates/mtp/src/fuzz.rs`), is
+  `#[ignore]`d too and run by hand, in release; it opens no device and takes about 12 s: `cargo nextest run --release -p
+  commander-mtp --run-ignored only ten_million`. The session has its own, `a_million_cases_end_the_turn_without_a_panic`
+  (`crates/mtp/src/session/fuzz.rs`): any answers on a scripted link, and every turn ends. Both at once: `cargo nextest
+  run --release -p commander-mtp --run-ignored only -E 'test(fuzz)'`, whose filter never matches a probe.
+- **The listing of a phone**, `measures_the_listing_of_10_000_objects` (`crates/mtp/tests/it/folders.rs`), is a
+  measurement of our own cost per object on the fake phone, without the cable: `cargo nextest run --release -p
+  commander-mtp --run-ignored only --no-capture measures`; the numbers are in plan
+  [023/03](./plans/023-android-devices/03-phones-as-zones/readme.md)'s conclusions.
+- **The reading probe** is a measurement too, on the one phone plugged in: `reads_the_phone`
+  (`crates/mtp/src/probe.rs`). It sends only operations that read, and prints numbers and fixed words, no text of the
+  phone. Without its word `COMMANDER_PROBE=read` and a moment it stops and opens nothing: `COMMANDER_PROBE=read
+  COMMANDER_PROBE_MOMENT=unlocked cargo nextest run --release -p commander-mtp --run-ignored only --no-capture -E
+  'test(=probe::reads_the_phone)'`. The moments, and what the person does before each: plan
+  [023/01/02](./plans/023-android-devices/01-on-the-phones/02-the-reading-probe.md); the numbers are in plan
+  [023/01](./plans/023-android-devices/01-on-the-phones/readme.md)'s conclusions, the first phone's alone. With
+  `COMMANDER_PROBE_FOLDER` it lists a folder by its path from the storage's root, else the one with the most entries.
+- **The writing probe** writes to the phone plugged in: `writes_in_its_own_folder` (`crates/mtp/src/probe.rs`, the runs
+  in `probe/writing.rs`). It needs the user's go-ahead **each time**, an empty folder the user made at the root of the
+  phone's storage, and exists only in a release build. It makes one folder of its own in it, changes and deletes only
+  what it made there (`probe/fence.rs`, tested in every build), and says at the end what is left. Without its three
+  words `COMMANDER_PROBE=write`, `COMMANDER_PROBE_FOLDER` and `COMMANDER_PROBE_PART` it stops and opens nothing:
+  `COMMANDER_PROBE=write COMMANDER_PROBE_FOLDER=<name> COMMANDER_PROBE_PART=basics cargo nextest run --release -p
+  commander-mtp --run-ignored only --no-capture -E 'test(=probe::writes_in_its_own_folder)'`. The parts, and what the
+  person does in each: plan
+  [023/01/03](./plans/023-android-devices/01-on-the-phones/03-the-writing-probe.md); every part ran on the first phone,
+  over USB 2.0, and the numbers are in plan
+  [023/01](./plans/023-android-devices/01-on-the-phones/readme.md)'s conclusions, that phone's alone. `basics` may leave
+  its folder where another case of a name replaced a file: the last line says so, and the person deletes it on the
+  phone. Its own tests, on an invented phone, run by hand too: `cargo nextest run --release -p commander-mtp`. What the
+  phone said of the probe's objects is kept as `fixtures/mtp/recorded-*.hex`, its dates replaced.
+- **What no hook and no CI run starts**, all `#[ignore]`d, by hand in release: the two probes, which alone open a real
+  phone; the two long runs of the fuzzing; the three measurements (the order of names, the lock of a sort, the listing
+  of a phone). The writing probe and its own tests are compiled only in a release build, so no hook builds them either.
 - **`crates/testing`** (`commander-testing`) — shared test helpers, a dev dependency only:
   - `FixtureTree::build(&[Node::Folder("a"), Node::File("a/b.bin", size)])` builds a tree in a new temporary folder,
     removed when dropped. A file is written sparse, so a large size costs no disk. A path must be relative and made of
@@ -90,10 +171,51 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
     `file <path> <size>`, `link <path>`), each folder's entries in the panel's order; links are listed, never
     followed.
   - `FakeClock::at(secs)` — a `Clock` that moves only on `set` and `advance`; `Gate` — opens a held fake, which
-    also wakes on a cancel; `wait_until_reached()` waits for the fake to come to it.
+    also wakes on a cancel; `wait_until_reached()` waits for the fake to come to it, `wait_until_left()` for it
+    to stop waiting (behind a closed gate only a cancel does that).
   - `FakeFolderSource::new(root, &nodes)` — an in-memory `FolderSource` built from the same `Node`s (pages, links,
     capabilities, `held()`, `disappear()`, a count of listings).
-  - `FakeZones` and `startup_disk(root, name)` — an in-memory `Zones` that calls its watcher on `add` and `remove`.
+  - `FakeZones` and `startup_disk(root, name)` — an in-memory `Zones` that calls its watcher on `add` and `remove`;
+    `with_files(key, files)` and `set_files` give a zone its `ZoneFiles`, without a call.
+  - `MemoryZoneFiles::new(&[(path, bytes)])` — a `ZoneFiles` in memory, by absolute paths in the zone, for the tests of
+    the operations. It stands in for a phone, so what it lists and what lies on its disk (`files()`) are two things, and
+    it refuses what a zone must refuse (`Changed`, `Exists`, `NotEmpty`).
+    - The zone: `with_facts` (at first it places by `Rename`, neither moves nor copies within), `with_node`,
+      `ignoring_case`, `dropping_dates`, `held()` (every `open` waits on a gate or its token), and what phones show:
+      `with_second_entry`, `with_twin`, `with_leftover` and `with_leftover_acts` (an entry without its file).
+    - Failures on cue, by the kind of the call and its number from 1: `failing` (the next one), `losing_the_answer` (the
+      act is done and nobody knows), `unplugged_at`, `changing_the_list_alone` (the file stays at its old path, listed
+      nowhere, and what lands there replaces it in silence), `stopping_after` (a write, and what it leaves),
+      `adding_before` (an app on the phone), `watching` (a closure of the test, with no lock held). Inside a closure:
+      `add_second_entry`, `add_twin`, `lose_file`, `replug`.
+    - What a test reads: `calls()`, `acts()` (only those that change something, refused ones too), `reads()`, `files()`.
+    - **Every test with a cue ends with `assert_kept()`**: it fails for a cue that never happened or changed nothing,
+      and for what can not be on a zone. `forget_cues()` says that it is meant; the drop of the zone is a net alone.
+  - `remove_item`, `rename_item`, `move_item`, `swap_items` (`zone_acts.rs`) — the tests' own way to the four calls of a
+    `ZoneFiles` that Clippy bans outside the single deletion point.
+  - **The two sides of a run keep one contract**: the table of `crates/operations/src/zones/contract.rs` runs the same
+    acts, through the deletion point and the port, on `DiskFiles` over a test sandbox and on `MemoryZoneFiles`, and
+    compares what each call answered (never an id) and the two trees at the end. A rule of `ZoneFiles` that both sides
+    keep gets its row there.
+  - **The operations between zones have three layers**, as `commander-operations` may not depend on `commander-mtp`:
+    over `MemoryZoneFiles` and a sandbox on the disk, the executor's order of acts, every failure, cancel and unplug
+    (the reach and the deletion point in `crates/operations/src`, the runs in its `tests/it/zones/`); over `FakePhone`
+    alone, the requests of one act and the check right before it (`crates/mtp`); and the executor on `FakePhone`s, the
+    whole order on the wire (`crates/e2e`). Why there are three: plan
+    [023/04](./plans/023-android-devices/04-files-between-zones/readme.md), "Where each thing is tested".
+  - **`crates/operations/tests/it/zones/`**: `plan.rs` what is refused or asked before anything is written, `copy.rs`
+    the acts of a file and what each stop leaves, `conflict.rs` a name that is taken, `to_phone.rs`, `replace.rs` and
+    `delete_first.rs` a zone in memory as the destination, which renames or cannot, `names_in_doubt.rs` and
+    `doubled_folder.rs` the names and the folders that nothing is written to, `move_across.rs` the moves between two
+    devices, `move_within.rs` and `copy_within.rs` those that stay in one, two storages of one phone (`storages.rs`)
+    among them, `delete.rs`, `make.rs`, `rename.rs`, `copy_as.rs`, `to_new_folder.rs`, `write_text.rs`, `dry_run.rs`,
+    and **`parity.rs`**:
+    a table of copies on the disk, each run by the disk's executor and by the one of the zones. A row states how the
+    disk's ends it, with its report, and gives as many answers as there are questions; one that is refused or left over
+    fails the row. The ends, the last progress, the questions and the trees (bytes, dates, permissions, locks) are then
+    compared fact by fact (`parity/facts.rs`) and have to be the same. What differs by design is the list at the head of
+    the file, and the row of each that can be shown states every fact that is not the same: a change of either executor
+    that moves them further apart, or together, fails there. A new answer or a new line gets its row.
   - `FakeTrash` — a `Trash` that touches no file: it records each item it takes (`trashed()`, in order) and answers
     `/fake-trash/<file name>`; `unavailable_for(items, detail)` makes those items answer `Unavailable` unrecorded.
   - `FakeVolumes` and `apfs_volume(device)` — a `Volumes` that answers the `VolumeFacts` a test names for a path
@@ -112,9 +234,43 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
     empty after a `clear`) and answers `MEMORY_SELECTION_LIST`; `failing(error)` refuses every write.
   - `MemorySettingsStore` — a `SettingsStore` in memory: `new()`, `with(settings)`, `failing_load(error)`,
     `failing_save(error)`, and `saved()` for every successful save.
-  - `RecordingOperations` — an `Operations` that records what it runs and answers by script (a result, progress
-    steps, `held()`); `asking(questions)` asks them through the port after its progress steps and before its gate (the
-    first one unanswered ends the run `Cancelled`), and `replies()` returns what they got.
+  - `FakeUsbBus` and `FakePhone` — phones in memory that answer the phones' file protocol on the wire, behind the core's
+    `UsbBus`, `UsbLink` and `UsbEvents`. They have an encoder and a rule of equal names of their own, never the
+    client's, so a mistake of ours is not repeated in the double.
+    - The bus: `with(&phone)`, `plug`, `unplug`, `replug` (every handle moves on by one at each plug after the first,
+      so an old one means another file), `unlock`, `allow_access`, `hold` and `let_go` (busy), `watch`, `opened`.
+    - The phone: `FakePhone::new(name).with_storage(name, free, total, &nodes)` keeps what the specification promises; a
+      test makes it harder with `without(Ability)`, `dropping_dates`, `ignoring_case` (another case of a name replaces
+      the file there in silence), `with_leftover` and `with_leftover_acts` (an entry without its file),
+      `with_second_entry`, `with_twin`, `with_raw_name`, `in_time_zone`, `splitting_headers`, `without_empty_packets`,
+      `with_packet`, `with_serial`, `with_zeros` (a file past 4 GiB), `without_change_events`, `locked`, `charging`,
+      `showing_storages_late`, `leaving_as_failed`, `with_read_only`, `giving_at_most` (a block in smaller parts),
+      `joining_events`, `staying_in_the_middle` (after a link dropped in a transaction it takes no command until a
+      cancel or an unplug); `like_the_first` is all that the first phone was seen to do. A file a `Node` made costs no
+      memory: its byte at `offset` is `phone_byte(phone, handle, offset)`, another one for another file, phone or
+      offset, so a copy of the wrong file or block is seen.
+    - The harder answer where nobody measured: the announced size binds a send, an announcement without its send
+      leaves an entry without a file, and every plug after the first moves the handles on.
+    - Failures on cue: `fail(Fault)` and `fail_at(nth, Fault)` with `UnplugAfter`, `Silent`, `Refuse`, `Malformed`,
+      `Ends`, `TrailingBytes`, `PutsElsewhere`, `KeepsPartial` and `NoCancel`. In the middle of a run:
+      `when(operation, nth, act)` (the act is given the phone), `hold_at` (a `Gate`), `cancel_at`, `slow_at`, and an
+      app on the phone by `add_on_phone`, `remove_on_phone`, `rename_on_phone`, `move_on_phone`, `rewrite_on_phone`, a
+      card by `put_card_in` and `take_card_out`, its events late, never or failing by `hold_events`, `without_events`
+      and `fail_events`.
+    - **No time passes**: a `receive` with nothing to give is `TimedOut` at once, whatever its limit. Only
+      `UsbEvents::next` and a held `Gate` wait; an unplug ends both, the drop of the link the first, and the test's
+      letting go of its gate the second.
+    - **Every test on the fake ends with `assert_kept()`**, in its own thread. It fails the test and names the reason:
+      a cue that never happened or changed nothing (`unused_cues()`; such a test would prove nothing), and what a client
+      did that the protocol forbids or a test asked for that can not be (`broken_rules()`). `forget_cues()` and
+      `forget_broken_rules()` say that it is meant. The drop of the phone's last clone asks for the cues too, as a net
+      alone: it may come in a worker whose panic is caught, or never.
+    - `calls()`, `objects(storage)`, `content(path)` (all the bytes) and `holds(path, length, byte)` (a file of any
+      size) are what else a test reads.
+  - `RecordingOperations` — an `Operations` and a `ZoneOperations` that records what it runs (`places()`: the zones of
+    each run it got as the latter) and answers by script (a result, progress steps, `held()`); `asking(questions)` asks
+    them through the port after its progress steps and before its gate (the first one unanswered ends the run
+    `Cancelled`), and `replies()` returns what they got.
   - `ScriptedQuestions` — a `Questions` that answers by script, each answer checked as the engine checks it, and
     records what was asked (`questions()`, `refused()`).
   - `ModuleHarness::new(&module, source, folder)` — runs a module's action on a fake folder (`cursor`, `select`,
@@ -304,17 +460,17 @@ Development only; the app never depends on it.
 - **The key and setting steps**: `do = "key"` (`panel`, `key` as `KeyboardEvent.key` names it, `modifiers`) presses a
   chord on a panel, made active first: the runner looks the chord up in the snapshot's keymap and calls what the UI
   would (`move_cursor`, `open_entry`, `open_parent`, `activate_panel`, `select`, `select_by_mask`, `size_folders`,
-  `cancel_sizing`, `count_entries`, `compare_panels`, `save_selection`, `load_selection`, `run_action`); a command
-  that is the UI's own calls nothing. A sizing's or a count's step (Space included) ends at `End::Settled`: a `Ready`
-  `panel-changed` with no `counting` row and a status that is not `core.panel.counting`; its throttled
-  `panel-changed` lines, but the first, are left out of the report. The report line is `key left ⇧F6`, with
-  ` unbound` when no binding has the chord and ` ui-only` for a command the UI handles itself. `do = "setting"`
-  (`key`, `value`) sets a setting as the settings screen does (`update_setting`). The runner's before and after
-  snapshots of the tree leave the app's data folder out, so a setting a case writes is not a change of the tree. The UI
-  does not replay a case holding a step only the core's runner plays (`setting`, `bind`, `unbind`, `reset-keys`,
-  `save-command` and `run-command`, whose keymap or settings change under the replay's fixed snapshot, and `command`,
-  which has no key to press), and `sandboxes.spec.ts` reports it skipped. `hotkeys.toml` proves the presets by their
-  keys.
+  `cancel_sizing`, `count_entries`, `compare_panels`, `save_selection`, `load_selection`, `run_action`); a command that
+  is the UI's own calls nothing. A sizing's or a count's step (Space included) ends at `End::Settled`: a `Ready`
+  `panel-changed` with no `counting` row and a status that is neither `core.panel.counting` nor
+  `core.panel.list.reading`; its throttled `panel-changed` lines, but the first, are left out of the report. The report
+  line is `key left ⇧F6`, with ` unbound` when no binding has the chord and ` ui-only` for a command the UI handles
+  itself. `do = "setting"` (`key`, `value`) sets a setting as the settings screen does (`update_setting`). The runner's
+  before and after snapshots of the tree leave the app's data folder out, so a setting a case writes is not a change of
+  the tree. The UI does not replay a case holding a step only the core's runner plays (`setting`, `bind`, `unbind`,
+  `reset-keys`, `save-command` and `run-command`, whose keymap or settings change under the replay's fixed snapshot, and
+  `command`, which has no key to press), and `sandboxes.spec.ts` reports it skipped. `hotkeys.toml` proves the presets
+  by their keys.
 - **The key editor's steps**: `do = "bind"` (`chord` as `{ key = "F5", modifiers = [] }`, `command` a core command's id
   such as `open` or an action's id such as `file-operations.make-folder`), `do = "unbind"` (`chord`) and
   `do = "reset-keys"` (no field) call `edit_keymap` as the key editor does (context `panels`). A refusal is a line as
@@ -375,21 +531,58 @@ Development only; the app never depends on it.
   the acting panel and the other one when it shows the same folder), so the re-listing never races the barrier; the two
   listings race each other, so their lines are written the left panel's first. The operation lines are
   `operation-started id kind title`, `operation-progress id phase items=<done>/<total or ?>` and `operation-finished id
-  outcome display summary lines=[<kind>:<text> ..]` with ` reason=<text>` for a failed or refused one: the bytes and the time
-  left are left out, so a golden does not depend on the disk's speed, and the throttle runs on the runner's `FakeClock`,
-  which never moves, so a run's progress lines are its first, each change of phase and its last. In the JSON a step that
-  ended an operation holds `listed`: the folder and rows of each panel listed again, which the UI's mocked core sends
-  after the step's events; a destination field holds an absolute path, so the sandbox's path is written `/sandbox`; a
-  date an operation wrote by the machine's clock (later than the sandbox's "now") is written as that "now".
-  `sandboxes.spec.ts` then checks the outcome's summary in the frame's status, its reason and its lines behind Details
-  (or, for an outcome the core shows in a dialog, the dialog titled by the summary with its lines, closed by Enter),
-  each question's dialog with the core's fields, and each re-listed panel's rows; an answer the shown question does not
-  offer (Resume on a file that is not a prefix) has no button and is not played, the core's refusal being the golden's.
-  The spec's viewport is tall enough for every row of `home`.
+  outcome display summary lines=[<kind>:<text> ..]` with ` reason=<text>` for a failed or refused one: the bytes and the
+  time left are left out, so a golden does not depend on the disk's speed, and the throttle runs on the runner's
+  `FakeClock`, which never moves, so a run's progress lines are its first, each change of phase and its last. In the
+  JSON a step that ended an operation holds `listed`: the folder and rows of each panel listed again, which the UI's
+  mocked core sends after the step's events; a destination field holds an absolute path, so the sandbox's path is
+  written `/sandbox`; a date an operation wrote by the machine's clock (later than the sandbox's "now") is written as
+  that "now". `sandboxes.spec.ts` then checks the outcome's summary in the frame's status, its reason and its lines
+  behind Details (or, for an outcome the core shows in a dialog, the dialog titled by the summary with its lines, closed
+  by Enter), each question's dialog with the core's fields, its message, its notes and the two names of a conflict, and
+  each re-listed panel's rows; an answer the shown question does not offer (Resume on a file that is not a prefix) has
+  no button and is not played, the core's refusal being the golden's. The spec's viewport is tall enough for every row
+  of `home`.
+- **The phones of a case**: `[[case.phone]]` is a phone the runner simulates (`CasePhones` in
+  `crates/e2e/tests/it/sandboxes/phones.rs`, on `FakePhone` and a `FakeUsbBus` of its own; the app is composed with
+  `Usb::Simulated`, so no real phone is reached). Its keys: `name`, `without` (`rename`, `move`, `partial-reads`,
+  `edits`, `property-values`, `property-list`, `send`, `delete`), `state` (`locked`, `charging`, `busy`; ready when left
+  out), `drops-dates`, `ignores-case` and one `fail` that happens once, `{ unplug = { on = "send", after = 4096 } }` or
+  `{ malformed = { on = "list" } }` (`on`: `list`, `read`, `send`, `delete`, `rename`, `move`). A
+  `[[case.phone.storage]]` has `name`, `free` (1 000 000 000 bytes when left out), `folders`, `files` (`{ path, size }`,
+  the bytes made up; one path twice is two objects of one name) and `second-entries` (`{ path, name }`, another case of
+  a file's name, an entry of that same file). `[case.expect]` may hold `phone`, a list of `{ zone, path }` with one of
+  `size`, `text`, `folder = true` and `absent = true`. `npm run sandbox -- android` lays out the Mac's files alone;
+  `EXPECTED.md` says that such a case is proved by the runner and what it needs by hand.
+- **The steps of phones**: `do = "open-zone"` (`panel`, `zone`) opens a tab by its name, `<phone> — <storage>` or
+  `<phone>` for one that is not ready; it ends at the panel `Ready` in that zone or at its `open-failed`. `unplug`,
+  `plug`, `unlock` and `allow-access` (`phone`) are done to the phone: pull the cable, put it back, allow the access in
+  the same session, allow it and leave USB for it. They end once the zones say so, no operation or question is left and
+  both panels are `Ready`. The runner waits for the case's zones before the first step. After `plug`, `unlock` and
+  `allow-access` a line `phone <phone> opened=<times>` says how many times the app opened the phone in the case so far:
+  the zones look the same after a phone that stayed on USB and one that left it.
+- **One order of lines**: the bus, the phone and the operation have threads of their own. The lines of a step in which a
+  phone goes, comes or fails are written in one order whichever was first: the question's close, the operation's,
+  `zones-changed` (the last one), the left panel's, the right one's; what a panel still said of the place that is gone
+  before it went home is left out. How much is free in a phone is asked after a write at no certain time, so an event
+  that says nothing else is no line and ends no wait.
+- **Zones in the goldens**: `zones-changed [<name>[:<notice's key>], ..]`, and a `panel-changed` off the startup disk
+  says `zone=<name>` after `panel=`. After the tree's line come `phones unchanged`, or `phones changed` with a line `-`
+  or `+` for each object (its path, size and date, never its handle), then `phone <zone> <path> size 3: ok` for each
+  expectation; a negative case leaves every phone as it was. The tree and the phones are looked at once the app and its
+  threads are gone. In the JSON a case with phones holds its `zones` at the start, each `id` its place in the list; a
+  step off the startup disk has `folderZone`, a listing `zone`, and a folder's key is `<zone>:<folder>`.
+  A golden that would hold a serial number or the key of a phone's zone fails the case, as do a broken rule of the
+  protocol and a `fail` that never happened (`FakePhone::assert_kept`).
+- **The phones' cases**: `android.toml`, 19 negative and 20 positive cases. The UI replays 33 of them, all but those
+  with a step of the core alone: n6 (`save-command`), n15, p2 and p20 (a cable or an access), p18 and p19 (`command`).
+  An `open-zone` is a click on the tab: `open_zone` is sent with the zone's id, then the rows, or the reason, and the
+  tabs the core sent last are on the screen. `phones.spec.ts` is the flow by the keyboard: a locked phone's tab, the
+  delete-first question, two phones in two panels, a phone that goes away.
 - **The rule**: every module the app registers (`commander_app::module_ids()`) and every feature of the core with
-  behaviour a person can try (`CORE_FEATURES` in `sandboxes.rs`, now `panels`, `select-by-mask`, `selection` and
-  `sorting`) has its case file. `missing_case_files` lists the registered modules without one, `unknown_case_files` the
-  case files of a feature that is neither a module nor in `CORE_FEATURES`; the test
+  behaviour a person can try (`CORE_FEATURES` in `sandboxes.rs`, now `android`, `panels`, `select-by-mask`, `selection`
+  and `sorting`) has its case file. `missing_case_files` lists the registered modules without one, `unknown_case_files`
+  the case files of a feature that is neither a module nor in `CORE_FEATURES`; the test
   `every_registered_module_has_a_case_file` fails for either.
 
 ## Golden files and generated bindings
@@ -414,8 +607,10 @@ so screenshots are compared only on the developer's Mac.
 
 ## Runners and reports
 
-- Rust tests run with cargo-nextest (`.config/nextest.toml`): a test slower than 10 s is reported; the `ci` profile
-  runs every test, never retries, and writes a JUnit report.
+- Rust tests run with cargo-nextest (`.config/nextest.toml`): a test slower than 10 s is reported, and one that still
+  runs after two minutes is ended and fails, so a hang is a failure. The probes of a real phone and the tests that count
+  millions of cases, all run by hand, have no such limit. The `ci` profile runs every test, never retries, and writes a
+  JUnit report.
 - Coverage reports go to `coverage/rust/lcov.info` and `coverage/ui/`; CI keeps them, with the JUnit report, as an
   artifact.
 - The Playwright report goes to `playwright-report/`, its traces to `test-results/ui/`; CI keeps them when a run fails.

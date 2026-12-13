@@ -8,6 +8,7 @@ use commander_core::{KeyChord, Modifier, SettingValue, is_feature_name};
 use serde::{Deserialize, Serialize};
 
 use crate::case_checks;
+use crate::phone_spec::{PhoneExpected, PhoneSpec};
 
 const EXTENSION: &str = "toml";
 
@@ -44,6 +45,9 @@ pub struct Case {
     /// The FIFOs to make.
     #[serde(default, rename = "fifo")]
     pub fifos: Vec<FifoSpec>,
+    /// The phones the runner simulates, plugged in from the start.
+    #[serde(default, rename = "phone")]
+    pub phones: Vec<PhoneSpec>,
     /// The steps a test runs.
     #[serde(default, rename = "step")]
     pub steps: Vec<Step>,
@@ -270,6 +274,33 @@ pub enum Step {
         #[serde(default)]
         values: BTreeMap<String, CaseValue>,
     },
+    /// Open the zone named `zone` (`open_zone`), as a click on its tab.
+    OpenZone {
+        /// The panel.
+        panel: Side,
+        /// The zone's name: `<phone> — <storage>`, or `<phone>` for a phone that is not ready.
+        zone: String,
+    },
+    /// Pull the phone's cable out.
+    Unplug {
+        /// The phone's name.
+        phone: String,
+    },
+    /// Put the phone's cable back in.
+    Plug {
+        /// The phone's name.
+        phone: String,
+    },
+    /// Allow the access to the files on the phone; its storages come in the same session.
+    Unlock {
+        /// The phone's name.
+        phone: String,
+    },
+    /// Allow the access to the files on the phone; it leaves USB for it and comes back with its storages.
+    AllowAccess {
+        /// The phone's name.
+        phone: String,
+    },
 }
 
 fn active_folder() -> String {
@@ -307,6 +338,9 @@ pub struct Expect {
     /// The paths to check.
     #[serde(default)]
     pub after: Vec<Expected>,
+    /// The paths to check on the phones.
+    #[serde(default)]
+    pub phone: Vec<PhoneExpected>,
 }
 
 /// One expectation: a path and exactly one thing about it.
@@ -456,6 +490,32 @@ pub enum CaseFileError {
         case: String,
         /// What is wrong with it.
         reason: String,
+    },
+    /// A phone that cannot be simulated as it is written.
+    #[error("`{case}`: the phone `{phone}` is not valid: {reason}")]
+    BadPhone {
+        /// The case's name.
+        case: String,
+        /// The phone's name.
+        phone: String,
+        /// What is wrong with it.
+        reason: String,
+    },
+    /// A step that names a phone the case does not have.
+    #[error("`{case}`: no phone is named `{phone}`")]
+    UnknownPhone {
+        /// The case's name.
+        case: String,
+        /// The phone.
+        phone: String,
+    },
+    /// A step or an expectation that names a zone no phone of the case has.
+    #[error("`{case}`: no phone has the zone `{zone}`")]
+    UnknownZone {
+        /// The case's name.
+        case: String,
+        /// The zone.
+        zone: String,
     },
     /// A link whose target leaves the sandbox.
     #[error("`{case}`: the link `{path}` points out of the sandbox")]
@@ -895,6 +955,179 @@ mod tests {
             assert!(matches!(error, CaseFileError::Read { .. }));
             assert!(matches!(CaseFile::features(Path::new("/nonexistent")), Err(CaseFileError::Read { .. })));
         }
+
+        /// The reason a case with this phone is refused for.
+        fn phone_refused(phone: &str) -> String {
+            match refused(&one_case(&format!("[[case.phone]]\nname = \"My phone\"\n{phone}"))) {
+                CaseFileError::BadPhone { case, phone, reason } if case == "one" && phone == "My phone" => reason,
+                other => unreachable!("{other}"),
+            }
+        }
+
+        const INTERNAL: &str = "[[case.phone.storage]]\nname = \"Internal\"\n";
+        const PHONE: &str = "[[case.phone]]\nname = \"My phone\"\n[[case.phone.storage]]\nname = \"Internal\"\n";
+
+        #[test]
+        fn rejects_two_phones_of_one_name() {
+            assert_eq!(phone_refused(&format!("{INTERNAL}{PHONE}")), "two phones have this name");
+        }
+
+        #[test]
+        fn rejects_two_storages_of_one_name() {
+            assert_eq!(phone_refused(&format!("{INTERNAL}{INTERNAL}")), "two storages are named `Internal`");
+        }
+
+        #[test]
+        fn rejects_a_name_that_is_not_plain() {
+            assert_eq!(
+                phone_refused("[[case.phone.storage]]\nname = \"In/ternal\"\n"),
+                "`In/ternal` is not a plain name"
+            );
+            let error = refused(&one_case(&format!("[[case.phone]]\nname = \"\"\n{INTERNAL}")));
+            assert!(matches!(error, CaseFileError::BadPhone { reason, .. } if reason == "`` is not a plain name"));
+        }
+
+        #[test]
+        fn rejects_a_phones_path_that_climbs_out() {
+            for path in ["../a.jpg", "/a.jpg", "DCIM/../../a.jpg", "DCIM//a.jpg", ""] {
+                let expected = format!("`{path}` is not a relative path of plain names");
+                let file = format!("{INTERNAL}files = [{{ path = \"{path}\", size = 1 }}]\n");
+                assert_eq!(phone_refused(&file), expected);
+                assert_eq!(phone_refused(&format!("{INTERNAL}folders = [\"{path}\"]\n")), expected);
+            }
+        }
+
+        #[test]
+        fn rejects_a_file_and_a_folder_of_one_path_on_a_phone() {
+            let one = "files = [{ path = \"DCIM\", size = 1 }]\nfolders = [\"DCIM\"]\n";
+            let below = "files = [{ path = \"DCIM\", size = 1 }, { path = \"DCIM/a.jpg\", size = 1 }]\n";
+            for nodes in [one, below] {
+                assert_eq!(phone_refused(&format!("{INTERNAL}{nodes}")), "`DCIM` is a file and a folder", "{nodes}");
+            }
+        }
+
+        #[test]
+        fn rejects_a_folder_named_twice_on_a_phone() {
+            let twice = format!("{INTERNAL}folders = [\"DCIM\", \"DCIM\"]\n");
+            assert_eq!(phone_refused(&twice), "the folder `DCIM` is named twice");
+        }
+
+        #[test]
+        fn rejects_a_charging_phone_with_a_storage() {
+            assert_eq!(
+                phone_refused(&format!("state = \"charging\"\n{INTERNAL}")),
+                "a phone that only charges has no storage"
+            );
+        }
+
+        #[test]
+        fn rejects_a_ready_phone_without_a_storage() {
+            assert_eq!(phone_refused(""), "a phone that is ready has a storage");
+        }
+
+        #[test]
+        fn a_second_entry_that_is_none_is_refused() {
+            let files = "files = [{ path = \"DCIM/a.jpg\", size = 3 }, { path = \"DCIM/b.jpg\", size = 3 }]\n";
+            let refusal = |habit: &str, files: &str, path: &str, name: &str| {
+                phone_refused(&format!(
+                    "{habit}{INTERNAL}{files}second-entries = [{{ path = \"{path}\", name = \"{name}\" }}]\n"
+                ))
+            };
+            let ignoring = "ignores-case = true\n";
+            let both = "files = [{ path = \"DCIM/a.jpg\", size = 3 }, { path = \"DCIM/A.JPG\", size = 3 }]\n";
+
+            for (path, reason) in [
+                ("DCIM/c.jpg", "the second entry of `DCIM/c.jpg` has no file there"),
+                ("DCIM", "the second entry of `DCIM` has no file there"),
+            ] {
+                assert_eq!(refusal(ignoring, files, path, "A.JPG"), reason);
+            }
+            for name in ["DCIM/A.JPG", "..", "", "a.jpg", "B.JPG", "a.jpeg"] {
+                assert_eq!(
+                    refusal(ignoring, files, "DCIM/a.jpg", name),
+                    format!("`{name}` is not another case of the name of `DCIM/a.jpg`")
+                );
+            }
+            assert_eq!(refusal(ignoring, both, "DCIM/a.jpg", "A.JPG"), "`A.JPG` beside `DCIM/a.jpg` is taken");
+            assert_eq!(refusal("", files, "DCIM/a.jpg", "A.JPG"), "a second entry needs `ignores-case`");
+            let twice =
+                "second-entries = [{ path = \"a.jpg\", name = \"A.JPG\" }, { path = \"a.jpg\", name = \"A.JPG\" }]\n";
+            assert_eq!(
+                phone_refused(&format!("{ignoring}{INTERNAL}files = [{{ path = \"a.jpg\", size = 3 }}]\n{twice}")),
+                "`A.JPG` beside `a.jpg` is taken"
+            );
+        }
+
+        #[test]
+        fn rejects_a_step_that_names_no_phone() {
+            for kind in ["unplug", "plug", "unlock", "allow-access"] {
+                let step = format!("[[case.step]]\ndo = \"{kind}\"\nphone = \"Other phone\"\n");
+                assert!(matches!(
+                    refused(&one_case(&format!("{PHONE}{step}"))),
+                    CaseFileError::UnknownPhone { case, phone } if case == "one" && phone == "Other phone"
+                ));
+            }
+        }
+
+        #[test]
+        fn rejects_a_zone_no_phone_has() {
+            let step = |zone: &str| format!("[[case.step]]\ndo = \"open-zone\"\npanel = \"left\"\nzone = \"{zone}\"\n");
+            let state = |state: &str| format!("[[case.phone]]\nname = \"My phone\"\nstate = \"{state}\"\n");
+            let busy = format!("{}{INTERNAL}", state("busy"));
+            for (phone, zone) in [
+                (PHONE, "My phone — Card"),
+                (PHONE, "My phone"),
+                (&busy, "My phone — Internal"),
+                (&state("charging"), "Other phone"),
+            ] {
+                let error = refused(&one_case(&format!("{phone}{}", step(zone))));
+                assert!(matches!(&error, CaseFileError::UnknownZone { zone: named, .. } if named == zone), "{error}");
+            }
+            for zone in ["My phone", "My phone — Card"] {
+                let after = format!("[case.expect]\nphone = [{{ zone = \"{zone}\", path = \"a\", absent = true }}]\n");
+                let error = refused(&one_case(PHONE).replace(EMPTY_EXPECT, &after));
+                assert!(matches!(&error, CaseFileError::UnknownZone { zone: named, .. } if named == zone), "{error}");
+            }
+        }
+
+        #[test]
+        fn rejects_a_phones_expectation_that_says_two_things() {
+            let expecting = |said: &str| {
+                let after =
+                    format!("[case.expect]\nphone = [{{ zone = \"My phone — Internal\", path = \"a.jpg\"{said} }}]\n");
+                refused(&one_case(PHONE).replace(EMPTY_EXPECT, &after))
+            };
+            for said in
+                [", size = 1, absent = true", ", text = \"a\", size = 1", ", folder = false", ", absent = false"]
+            {
+                assert!(
+                    matches!(expecting(said), CaseFileError::ExpectationShape { path, .. } if path == "a.jpg"),
+                    "{said}"
+                );
+            }
+            assert!(matches!(expecting(""), CaseFileError::NothingToCheck { path, .. } if path == "a.jpg"));
+        }
+
+        #[test]
+        fn rejects_a_phones_expectation_whose_path_climbs_out() {
+            let after =
+                "[case.expect]\nphone = [{ zone = \"My phone — Internal\", path = \"../a.jpg\", absent = true }]\n";
+            let error = refused(&one_case(PHONE).replace(EMPTY_EXPECT, after));
+            assert!(matches!(&error, CaseFileError::BadPhone { reason, .. } if reason.contains("../a.jpg")), "{error}");
+        }
+
+        #[test]
+        fn rejects_an_unknown_ability() {
+            let error = refused(&one_case(&format!("[[case.phone]]\nname = \"P\"\nwithout = [\"fly\"]\n{INTERNAL}")));
+            assert!(matches!(&error, CaseFileError::Parse { message, .. } if message.contains("fly")), "{error}");
+        }
+
+        #[test]
+        fn rejects_bytes_before_an_answer_that_cannot_be_read() {
+            let fail = "fail = { malformed = { on = \"list\", after = 3 } }\n";
+            let error = refused(&one_case(&format!("[[case.phone]]\nname = \"P\"\n{fail}{INTERNAL}")));
+            assert!(matches!(&error, CaseFileError::Parse { message, .. } if message.contains("after")), "{error}");
+        }
     }
 
     mod positive {
@@ -970,7 +1203,17 @@ value = true
             let features = CaseFile::features(&folder).unwrap();
             assert_eq!(
                 features,
-                ["commands", "demo", "file-operations", "hotkeys", "panels", "select-by-mask", "selection", "sorting"]
+                [
+                    "android",
+                    "commands",
+                    "demo",
+                    "file-operations",
+                    "hotkeys",
+                    "panels",
+                    "select-by-mask",
+                    "selection",
+                    "sorting"
+                ]
             );
             for feature in &features {
                 CaseFile::read(&folder, feature).unwrap();
@@ -1037,9 +1280,11 @@ after = [{ path = "home/right/photos/a.jpg", size = 2048 }]
                 links: vec![],
                 volume: None,
                 fifos: vec![],
+                phones: vec![],
                 steps: vec![],
                 expect: Expect {
                     after: vec![Expected { text: Some("old".to_owned()), ..expected("home/right/report.txt") }],
+                    phone: vec![],
                 },
             };
             let second = Case {
@@ -1050,8 +1295,12 @@ after = [{ path = "home/right/photos/a.jpg", size = 2048 }]
                 links: vec![],
                 volume: None,
                 fifos: vec![],
+                phones: vec![],
                 steps: vec![],
-                expect: Expect { after: vec![Expected { size: Some(2048), ..expected("home/right/photos/a.jpg") }] },
+                expect: Expect {
+                    after: vec![Expected { size: Some(2048), ..expected("home/right/photos/a.jpg") }],
+                    phone: vec![],
+                },
             };
             assert_eq!(file, CaseFile { feature: "demo".to_owned(), cases: vec![first, second] });
         }
@@ -1288,6 +1537,140 @@ do = "reset-keys"
                 format!("feature = \"demo\"\n[[case]]\nname = \"a\"\nkind = \"positive\"\n{body}[case.expect]\n");
             let steps = CaseFile::parse("demo", &text).unwrap().cases[0].steps.clone();
             assert_eq!(steps, [Step::Answer { answer: "cancel".to_owned(), for_all: false, values: BTreeMap::new() }]);
+        }
+
+        fn case_of(body: &str, expect: &str) -> Case {
+            let text = format!(
+                "feature = \"demo\"\n[[case]]\nname = \"a\"\nkind = \"positive\"\n{body}[case.expect]\n{expect}"
+            );
+            CaseFile::parse("demo", &text).unwrap().cases.remove(0)
+        }
+
+        #[test]
+        fn reads_a_phone_with_its_storages_and_its_fault() {
+            use crate::phone_spec::{PhoneAbility, PhoneAct, PhoneFail, PhoneFileSpec, SecondEntrySpec, StorageSpec};
+
+            let body = r#"
+[[case.phone]]
+name = "My phone"
+without = ["rename", "partial-reads"]
+drops-dates = true
+ignores-case = true
+fail = { unplug = { on = "send", after = 4096 } }
+[[case.phone.storage]]
+name = "Internal"
+free = 1000
+folders = ["Pictures"]
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+second-entries = [{ path = "DCIM/a.jpg", name = "A.JPG" }]
+[[case.phone.storage]]
+name = "Card"
+[[case.phone]]
+name = "Other phone"
+state = "locked"
+fail = { malformed = { on = "list" } }
+"#;
+            let phones = case_of(body, "").phones;
+
+            let internal = StorageSpec {
+                name: "Internal".to_owned(),
+                free: Some(1000),
+                folders: vec!["Pictures".to_owned()],
+                files: vec![PhoneFileSpec { path: "DCIM/a.jpg".to_owned(), size: 3 }],
+                second_entries: vec![SecondEntrySpec { path: "DCIM/a.jpg".to_owned(), name: "A.JPG".to_owned() }],
+            };
+            let card = StorageSpec {
+                name: "Card".to_owned(),
+                free: None,
+                folders: vec![],
+                files: vec![],
+                second_entries: vec![],
+            };
+            let mine = PhoneSpec {
+                name: "My phone".to_owned(),
+                without: vec![PhoneAbility::Rename, PhoneAbility::PartialReads],
+                state: None,
+                drops_dates: true,
+                ignores_case: true,
+                fail: Some(PhoneFail::Unplug { on: PhoneAct::Send, after: 4096 }),
+                storages: vec![internal, card],
+            };
+            let other = PhoneSpec {
+                name: "Other phone".to_owned(),
+                without: vec![],
+                state: Some(crate::phone_spec::PhoneState::Locked),
+                drops_dates: false,
+                ignores_case: false,
+                fail: Some(PhoneFail::Malformed { on: PhoneAct::List }),
+                storages: vec![],
+            };
+            assert_eq!(phones, [mine, other]);
+        }
+
+        #[test]
+        fn two_files_of_one_path_are_two_objects() {
+            let files = "files = [{ path = \"DCIM/a.jpg\", size = 3 }, { path = \"DCIM/a.jpg\", size = 5 }]\n";
+            let case = case_of(
+                &format!("[[case.phone]]\nname = \"P\"\n[[case.phone.storage]]\nname = \"Internal\"\n{files}"),
+                "",
+            );
+            let sizes: Vec<u64> = case.phones[0].storages[0].files.iter().map(|file| file.size).collect();
+            assert_eq!(sizes, [3, 5]);
+        }
+
+        #[test]
+        fn reads_the_steps_and_the_expectations_of_phones() {
+            let body = r#"
+[[case.phone]]
+name = "P"
+state = "locked"
+[[case.phone.storage]]
+name = "Internal"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "P"
+[[case.step]]
+do = "unlock"
+phone = "P"
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "P — Internal"
+[[case.step]]
+do = "unplug"
+phone = "P"
+[[case.step]]
+do = "plug"
+phone = "P"
+[[case.step]]
+do = "allow-access"
+phone = "P"
+"#;
+            let expect = "phone = [{ zone = \"P — Internal\", path = \"DCIM\", folder = true }]\n";
+            let case = case_of(body, expect);
+
+            let phone = || "P".to_owned();
+            assert_eq!(
+                case.steps,
+                [
+                    Step::OpenZone { panel: Side::Right, zone: phone() },
+                    Step::Unlock { phone: phone() },
+                    Step::OpenZone { panel: Side::Left, zone: "P — Internal".to_owned() },
+                    Step::Unplug { phone: phone() },
+                    Step::Plug { phone: phone() },
+                    Step::AllowAccess { phone: phone() },
+                ]
+            );
+            let expected = PhoneExpected {
+                zone: "P — Internal".to_owned(),
+                path: "DCIM".to_owned(),
+                size: None,
+                text: None,
+                folder: Some(true),
+                absent: None,
+            };
+            assert_eq!(case.expect.phone, [expected]);
         }
     }
 }

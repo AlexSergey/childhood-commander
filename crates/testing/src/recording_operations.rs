@@ -5,15 +5,16 @@ use std::sync::{Arc, Mutex};
 
 use commander_core::{
     CancelToken, Operation, OperationError, OperationProgress, OperationReport, Operations, ProgressSink, Question,
-    Questions, Reply,
+    Questions, Reply, ZoneOperations, ZonePlaces,
 };
 
 use crate::gate::Gate;
 use crate::lock::locked;
 
-/// Records every operation; answers by script. Implements `Operations`.
+/// Records every operation; answers by script. Implements `Operations` and `ZoneOperations`.
 pub struct RecordingOperations {
     recorded: Mutex<Vec<Operation>>,
+    places: Mutex<Vec<ZonePlaces>>,
     result: Result<OperationReport, OperationError>,
     steps: Vec<OperationProgress>,
     questions: Vec<Question>,
@@ -38,6 +39,7 @@ impl RecordingOperations {
     pub fn new() -> Self {
         Self {
             recorded: Mutex::new(Vec::new()),
+            places: Mutex::new(Vec::new()),
             result: Ok(OperationReport::default()),
             steps: Vec::new(),
             questions: Vec::new(),
@@ -81,6 +83,11 @@ impl RecordingOperations {
         locked(&self.recorded).clone()
     }
 
+    /// The zones of every run it got as `ZoneOperations`, in order.
+    pub fn places(&self) -> Vec<ZonePlaces> {
+        locked(&self.places).clone()
+    }
+
     /// The replies the asked questions got, in order.
     pub fn replies(&self) -> Vec<Reply> {
         locked(&self.replies).clone()
@@ -91,10 +98,8 @@ impl RecordingOperations {
         let items_done = self.steps.last().map_or(0, |step| step.items_done);
         OperationError::Cancelled { report: OperationReport { items_done, ..OperationReport::default() } }
     }
-}
 
-impl Operations for RecordingOperations {
-    fn run(
+    fn answer(
         &self,
         operation: &Operation,
         cancel: &CancelToken,
@@ -115,6 +120,32 @@ impl Operations for RecordingOperations {
             return Err(self.cancelled());
         }
         self.result.clone()
+    }
+}
+
+impl Operations for RecordingOperations {
+    fn run(
+        &self,
+        operation: &Operation,
+        cancel: &CancelToken,
+        progress: &mut dyn ProgressSink,
+        questions: &dyn Questions,
+    ) -> Result<OperationReport, OperationError> {
+        self.answer(operation, cancel, progress, questions)
+    }
+}
+
+impl ZoneOperations for RecordingOperations {
+    fn run(
+        &self,
+        operation: &Operation,
+        places: &ZonePlaces,
+        cancel: &CancelToken,
+        progress: &mut dyn ProgressSink,
+        questions: &dyn Questions,
+    ) -> Result<OperationReport, OperationError> {
+        locked(&self.places).push(places.clone());
+        self.answer(operation, cancel, progress, questions)
     }
 }
 
@@ -203,7 +234,9 @@ mod tests {
     }
 
     mod positive {
-        use commander_core::{AnswerKey, CancelToken, OperationReport, Operations};
+        use commander_core::{
+            AnswerKey, CancelToken, OperationReport, Operations, ZoneId, ZoneKey, ZoneKind, ZonePlace, ZonePlaces,
+        };
 
         use super::{conflict, make_folder, step, trash, unanswering};
         use crate::{RecordingOperations, ScriptedQuestions, ScriptedReply};
@@ -236,6 +269,20 @@ mod tests {
             assert_eq!(result, Ok(report));
             assert_eq!(progress, [step(1), step(2)]);
             assert_eq!(operations.recorded(), [make_folder()]);
+        }
+
+        #[test]
+        fn a_run_on_zones_is_recorded_with_its_places() {
+            let place = ZonePlace { key: ZoneKey::new("phone:1"), kind: ZoneKind::Phone, name: "My phone".to_owned() };
+            let places = ZonePlaces::new([(ZoneId::new(1), place)].into());
+            let operations = RecordingOperations::new();
+
+            let on_zones: &dyn commander_core::ZoneOperations = &operations;
+            let result = on_zones.run(&make_folder(), &places, &CancelToken::new(), &mut Vec::new(), &unanswering());
+
+            assert_eq!(result, Ok(OperationReport::default()));
+            assert_eq!(operations.recorded(), [make_folder()]);
+            assert_eq!(operations.places(), [places]);
         }
 
         #[test]

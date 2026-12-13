@@ -9,18 +9,19 @@ use commander_core::{
     CancelToken, CommandError, Definition, ERROR_INTERNAL, Event, Invocation, InvocationArg, KeyCommand, ModuleId,
     ModuleView, Output, PROGRAM_DRY_RUN, PROGRAM_FAILED_LINE_BREAK, PROGRAM_OUTPUT_BODY, PROGRAM_OUTPUT_TITLE,
     PROGRAM_STOPPED_TITLE, PanelId, ProgramEnd, Questions, RunPlaces, SettingValue, Structured, Text, TextArg,
-    UserCommand, UserCommandId, UserCommandsEdit, UserCommandsView, ViewBody, ViewId, asked_field, asked_question,
-    core_text, decode_commands, decode_trusted, encode_buttons, encode_commands, encode_trusted, invocation_of,
-    listable, placeholder_views, program_question, runnable_views,
+    UserCommand, UserCommandId, UserCommandsEdit, UserCommandsView, ViewBody, ViewId, ZoneId, asked_field,
+    asked_question, core_text, decode_commands, decode_trusted, encode_buttons, encode_commands, encode_trusted,
+    invocation_of, listable, placeholder_views, program_question, runnable_views,
 };
 
 use crate::buttons::buttons_in;
 use crate::engine::Inner;
-use crate::listing::{Arrival, Keep, prepare_listing, spawn_listing};
+use crate::listing::{Keep, Refresh, prepare_refresh, spawn_prepared};
 use crate::questions::{Asker, EngineQuestions};
 use crate::registry::Registry;
 use crate::settings::{self, SettingsState};
 use crate::state::State;
+use crate::zones::ZoneTable;
 
 /// The name of every program thread.
 const THREAD_NAME: &str = "commander-program";
@@ -183,6 +184,19 @@ fn trusted_in(settings: &SettingsState, key: &str) -> Vec<Definition> {
     }
 }
 
+/// Refuses `NotOnDisk`, naming the zone, when the active panel's zone is not on the disk, or the other's is not and
+/// `command` uses it; `UnknownZone` for a zone that is gone. A program would take the path for one of the Mac's.
+fn on_the_disk(zones: &ZoneTable, command: &UserCommand, active: ZoneId, other: ZoneId) -> Result<(), CommandError> {
+    let used = std::iter::once(active).chain(command.uses_other_panel().then_some(other));
+    for zone in used {
+        let info = zones.info(zone).ok_or(CommandError::UnknownZone { zone })?;
+        if !info.kind.is_on_disk() {
+            return Err(CommandError::NotOnDisk { zone: info.name.clone() });
+        }
+    }
+    Ok(())
+}
+
 /// Checks and starts the run; returns once it has started (its questions, failure and output come as events).
 pub(crate) fn start_user_command(
     inner: &Arc<Inner>,
@@ -199,6 +213,8 @@ pub(crate) fn start_user_command(
     let found = found.ok_or_else(unknown)?;
     let shown = state.panels.get(panel);
     let other = state.panels.get(panel.other());
+    on_the_disk(&state.zones, &found, shown.location().zone, other.location().zone)?;
+    let other_on_disk = state.zones.is_on_disk(other.location().zone);
     let target = shown.target(panel, other.location());
     let other_cursor = other.target(panel.other(), shown.location()).cursor;
     if !target.applies(found.applies()) {
@@ -216,7 +232,7 @@ pub(crate) fn start_user_command(
 
     let run = Run {
         command: found,
-        places: RunPlaces { target, other_cursor },
+        places: RunPlaces { target, other_cursor, other_on_disk },
         trusted,
         trusted_setting,
         module: module.clone(),
@@ -368,19 +384,14 @@ fn finish(inner: &Arc<Inner>, run: &Run, ended: Ended) {
     }
     let mut listings = Vec::new();
     for panel in [PanelId::Left, PanelId::Right] {
-        let shown = state.panels.get(panel).location().clone();
-        // A panel whose zone is gone was moved home already: there is nothing to list again.
-        if let Ok((key, cancel)) =
-            prepare_listing(state, panel, &shown, Arrival::Refreshed { keep: Keep::AllBut(Vec::new()) })
-        {
-            listings.push((panel, shown.path, key, cancel));
-        }
+        // A program knows the Mac's paths alone, so it changed nothing off the disk.
+        let refresh = Refresh { keep: Keep::AllBut(Vec::new()), land_on: None };
+        listings.extend(prepare_refresh(state, panel, refresh, &|zones, at| zones.is_on_disk(at.zone)));
     }
     drop(guard);
     inner.send_events();
-    for (panel, path, key, cancel) in listings {
-        // A listing that cannot start shows its panel failed.
-        let _ = spawn_listing(inner, panel, path, &key, &cancel);
+    for listing in listings {
+        spawn_prepared(inner, listing);
     }
 }
 

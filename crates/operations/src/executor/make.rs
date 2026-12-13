@@ -48,7 +48,7 @@ pub(crate) fn run_into_new_folder(
     }
     let names: Vec<String> = items.iter().map(|item| name_of(&item.path)).collect();
     let purpose = NamePurpose::MoveToNewFolder;
-    let made = made(run, purpose, parent, name, |value, taken| into_new_folder_question(value, taken, &names))?;
+    let made = made(run, purpose, parent, name, |value, taken| into_new_folder_question(value, taken, &names, None))?;
     let folder = parent.path.join(&made);
     run.report.land_on = Some(made.into());
     // The folder is made: a refusal now ends the run failed, its report landing on the folder.

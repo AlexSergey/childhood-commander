@@ -1,0 +1,6 @@
+# written from the specification
+# The header of a data phase longer than a u32 tells.
+FF FF FF FF # length 0xffffffff
+02 00 # kind: data
+09 10 # code: GetObject
+02 00 00 00 # transaction 2

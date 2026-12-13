@@ -189,6 +189,12 @@ impl UserCommand {
         has_placeholder(&self.args, |p| matches!(p, Placeholder::SelectedListFile))
     }
 
+    /// Whether an argument or the folder is the other panel's (`OtherFolder`, `OtherCursorPath`).
+    pub fn uses_other_panel(&self) -> bool {
+        self.folder == FolderArg::OtherFolder
+            || has_placeholder(&self.args, |p| matches!(p, Placeholder::OtherFolder | Placeholder::OtherCursorPath))
+    }
+
     /// Every problem at once, in the order name, program, args, folder: an empty or blank name (`name`,
     /// `core.field.problem.empty`); a program that is not absolute (`program`, `core.field.program.not-absolute`); an
     /// `Asked` whose prompt is blank (`args`, `core.field.prompt.empty`); a `Fixed` folder that is not absolute
@@ -226,6 +232,8 @@ pub struct RunPlaces {
     pub target: Target,
     /// The entry under the other panel's cursor, if any.
     pub other_cursor: Option<EntryRef>,
+    /// Whether the other panel's folder is on the disk; else its variable is not set.
+    pub other_on_disk: bool,
 }
 
 /// One argument of an invocation: a path of the user's is checked by the reach, the list file is the app's own.
@@ -258,7 +266,8 @@ pub struct Invocation {
     pub args: Vec<InvocationArg>,
     /// The folder it runs in.
     pub folder: PathBuf,
-    /// `ENV_ACTIVE_FOLDER`, `ENV_OTHER_FOLDER`, then `ENV_CURSOR` when there is a cursor, in this order.
+    /// `ENV_ACTIVE_FOLDER`, `ENV_OTHER_FOLDER` when the other panel's folder is on the disk (a program would take any
+    /// other path for one of the Mac's), then `ENV_CURSOR` when there is a cursor, in this order.
     pub env: Vec<(&'static str, OsString)>,
     /// What is done with the output.
     pub output: Output,
@@ -269,9 +278,10 @@ pub struct Invocation {
 /// `SelectedListFile` → `AppFile(list_file)`; `ActiveFolder` → `Path(target.folder.path)`; `OtherFolder` →
 /// `Path(target.other_folder.path)`; `OtherCursorPath` → `Path(other_cursor.location.path)`; `Asked` → the next of
 /// `asked` as a `Literal`; `Literal { text }` → `Literal(text)`. The folder: the active or the other panel's folder, or
-/// the fixed path. Refuses `CommandNotApplicable { name }` when the cursor (or, for `SelectedPaths`, any item) or the
-/// other panel's cursor it needs is missing; `BadAnswer` when `asked` holds fewer answers than the `Asked`
-/// placeholders; `Internal` when it needs the list and `list_file` is `None`.
+/// the fixed path. The other panel's folder is in a variable only when `other_on_disk`. The caller has refused a
+/// command whose own places are off the disk. Refuses `CommandNotApplicable { name }` when the cursor (or, for
+/// `SelectedPaths`, any item) or the other panel's cursor it needs is missing; `BadAnswer` when `asked` holds fewer
+/// answers than the `Asked` placeholders; `Internal` when it needs the list and `list_file` is `None`.
 pub fn invocation_of(
     command: &UserCommand,
     at: &RunPlaces,
@@ -324,10 +334,10 @@ pub fn invocation_of(
         FolderArg::OtherFolder => at.target.other_folder.path.clone(),
         FolderArg::Fixed { path } => path.clone(),
     };
-    let mut env = vec![
-        (ENV_ACTIVE_FOLDER, at.target.folder.path.clone().into_os_string()),
-        (ENV_OTHER_FOLDER, at.target.other_folder.path.clone().into_os_string()),
-    ];
+    let mut env = vec![(ENV_ACTIVE_FOLDER, at.target.folder.path.clone().into_os_string())];
+    if at.other_on_disk {
+        env.push((ENV_OTHER_FOLDER, at.target.other_folder.path.clone().into_os_string()));
+    }
     if let Some(cursor) = cursor {
         env.push((ENV_CURSOR, cursor.location.path.clone().into_os_string()));
     }

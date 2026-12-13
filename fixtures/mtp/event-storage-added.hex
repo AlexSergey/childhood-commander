@@ -1,0 +1,7 @@
+# written from the specification
+# A storage came: the phone was unlocked.
+10 00 00 00 # length 0x10
+04 00 # kind: event
+04 40 # code: StoreAdded
+00 00 00 00 # transaction 0
+01 00 01 00 # the storage

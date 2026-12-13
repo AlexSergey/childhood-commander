@@ -6,7 +6,7 @@ use std::path::Path;
 
 use commander_core::{
     AnswerKey, CancelShown, EntryId, EntryView, Event, FieldViewKind, ModuleView, OperationOutcome, OperationProgress,
-    OutcomeDisplay, PanelView, QuestionBody, QuestionView, Sort, Text, TextArg, ViewBody,
+    OutcomeDisplay, PanelView, QuestionBody, QuestionView, Sort, Text, TextArg, ViewBody, ZoneId, ZoneView,
 };
 use serde::Serialize;
 
@@ -15,6 +15,9 @@ pub(crate) const SANDBOX_PATH: &str = "/sandbox";
 
 /// The names of the entries seen so far, by id.
 pub(crate) type Names = BTreeMap<EntryId, String>;
+
+/// The names of the zones off the startup disk seen so far, by id.
+pub(crate) type ZoneNames = BTreeMap<ZoneId, String>;
 
 /// Remembers the names of the rows `view` carries.
 pub(crate) fn remember(names: &mut Names, view: &PanelView) {
@@ -28,6 +31,11 @@ fn edge(entry: Option<&EntryView>) -> &str {
 /// An event as one line: its type, then its fields in a stable order. A `PanelChanged` as
 /// `panel folder total rows=<first>..<end> [<first name> .. <last name>] cursor=<name>@<index> listing`.
 pub(crate) fn event_line(event: &Event, names: &Names, root: &Path) -> String {
+    event_line_in(event, names, &ZoneNames::new(), root)
+}
+
+/// As `event_line`; a panel in one of `zones` says it: `panel-changed panel=Right zone=<name> folder=..`.
+pub(crate) fn event_line_in(event: &Event, names: &Names, zones: &ZoneNames, root: &Path) -> String {
     match event {
         Event::PanelChanged { panel, view } => {
             let first = view.rows.first;
@@ -37,8 +45,9 @@ pub(crate) fn event_line(event: &Event, names: &Names, root: &Path) -> String {
             });
             let sort =
                 if view.sort == Sort::default() { String::new() } else { format!(" sort={}", view.sort.stored()) };
+            let zone = zones.get(&view.zone).map_or(String::new(), |name| format!(" zone={name}"));
             format!(
-                "panel-changed panel={panel:?} folder=/{} total={} rows={first}..{end} [{} .. {}] cursor={cursor} \
+                "panel-changed panel={panel:?}{zone} folder=/{} total={} rows={first}..{end} [{} .. {}] cursor={cursor} \
                  selected={}{sort} listing={:?} status={}",
                 view.folder.segments.join("/"),
                 view.total,
@@ -49,6 +58,7 @@ pub(crate) fn event_line(event: &Event, names: &Names, root: &Path) -> String {
                 text_line(&view.status, root),
             )
         }
+        Event::ZonesChanged { zones } => zones_line(zones, root),
         Event::OpenFailed { panel, reason } => {
             format!("open-failed panel={panel:?} reason={}", text_line(reason, root))
         }
@@ -82,6 +92,19 @@ pub(crate) fn event_line(event: &Event, names: &Names, root: &Path) -> String {
     }
 }
 
+/// `zones-changed [<name>[:<notice's key>], ..]`; a sandbox's startup disk has its path for a name, written
+/// `SANDBOX_PATH`.
+fn zones_line(zones: &[ZoneView], root: &Path) -> String {
+    let names: Vec<String> = zones
+        .iter()
+        .map(|zone| {
+            let notice = zone.notice.as_ref().map_or(String::new(), |notice| format!(":{}", notice.key().as_str()));
+            format!("{}{notice}", zone.name.replace(&*root.to_string_lossy(), SANDBOX_PATH))
+        })
+        .collect();
+    format!("zones-changed [{}]", names.join(", "))
+}
+
 /// A shown question: `question-asked id kind title fields=[<id>:<kind> ..] answers=[<key>[*] ..]`, the default marked;
 /// a Cancel drawn as no button is `cancel(close-only)`.
 fn question_line(question: &QuestionView, root: &Path) -> String {
@@ -93,6 +116,7 @@ fn question_line(question: &QuestionView, root: &Path) -> String {
         QuestionBody::Protected { .. } => "protected",
         QuestionBody::Program { .. } => "program",
         QuestionBody::Form => "form",
+        QuestionBody::Notes { .. } => "notes",
     };
     let body = program_line(&question.body, root);
     let fields: Vec<String> = question

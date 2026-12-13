@@ -62,7 +62,7 @@ mod helpers {
     }
 
     pub(crate) fn asked_again(value: &str, taken: NameSet, items: &[&str], problem: FieldProblem) -> Question {
-        into_new_folder_question(value, taken, &moved(items)).with_problems(vec![problem])
+        into_new_folder_question(value, taken, &moved(items), None).with_problems(vec![problem])
     }
 
     pub(crate) fn ports_with(sandbox: &Sandbox, facts: VolumeFacts) -> DiskPorts {
@@ -301,7 +301,7 @@ mod positive {
         assert_eq!(asked.len(), 1);
         assert_eq!(asked[0].body(), &QuestionBody::Form);
         assert_eq!(asked[0].confirmation(), None);
-        assert_eq!(asked[0], into_new_folder_question("New folder", before, &moved(&["a.txt", "b.txt"])));
+        assert_eq!(asked[0], into_new_folder_question("New folder", before, &moved(&["a.txt", "b.txt"]), None));
     }
 
     #[test]

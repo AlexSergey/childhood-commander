@@ -1,0 +1,5 @@
+# written from the specification
+# An array that counts 4 294 967 295 values and holds two.
+FF FF FF FF # the count
+01 00 # a value
+02 00 # a value

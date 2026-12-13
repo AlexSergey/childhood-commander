@@ -22,6 +22,7 @@ import {
   caseSnapshot,
   coreOnly,
   effective,
+  folderKey,
   listedAgain,
   playable,
   questionBefore,
@@ -29,6 +30,7 @@ import {
   sandboxCases,
   type SandboxPanelStep,
   type SandboxStep,
+  zoneNamed,
 } from './sandbox-cases';
 
 // Every case of fixtures/sandboxes/golden/*.json, played as a person would on the core's own answers.
@@ -66,7 +68,17 @@ type Row = SandboxCase['folders'][string][number];
 
 // The rows of `folder` as the screen shows them: names, sizes and dates, as the UI formats them.
 const expectFolder = (page: Page, sandboxCase: SandboxCase, panel: PanelId, folder: string): Promise<void> =>
-  expectShown(page, panel, sandboxCase.folders[folder] ?? []);
+  expectShown(page, panel, rowsIn(sandboxCase, folder));
+
+const rowsIn = (sandboxCase: SandboxCase, folder: string): readonly Row[] => {
+  const rows = sandboxCase.folders[folder];
+
+  if (rows === undefined) {
+    throw new Error(`The case "${sandboxCase.name}" lists no folder "${folder}"`);
+  }
+
+  return rows;
+};
 
 const expectShown = async (page: Page, panel: PanelId, rows: readonly Row[]): Promise<void> => {
   const rowLocator = rowsOf(page, panel);
@@ -81,7 +93,7 @@ const expectShown = async (page: Page, panel: PanelId, rows: readonly Row[]): Pr
 };
 
 const expectRows = (page: Page, sandboxCase: SandboxCase, step: SandboxPanelStep): Promise<void> =>
-  expectFolder(page, sandboxCase, step.panel, step.folder);
+  expectFolder(page, sandboxCase, step.panel, folderKey(step.folder, step.folderZone));
 
 // A command the page sent after the `before` ones: an earlier click's command cannot satisfy it.
 const expectSent = async (page: Page, before: number, command: string): Promise<void> => {
@@ -187,7 +199,36 @@ const expectOutcome = async (page: Page, finished: Extract<Event, { type: 'opera
   }
 };
 
-// What a run or an answer brought: the operation's outcome when it ended, the rows of each panel listed again.
+// The tabs of both panels, after a step in which a place came, went or changed: the places the core sent last, each
+// one that cannot be used now saying why.
+const expectZones = async (page: Page, step: SandboxStep): Promise<void> => {
+  const changed = step.events.findLast((event) => event.type === 'zones-changed');
+
+  if (changed === undefined) {
+    return;
+  }
+  for (const panel of ['left', 'right'] as const) {
+    const tabs = regionOf(page, panel).getByRole('tab');
+
+    await expect(tabs).toHaveCount(changed.zones.length);
+    for (const [index, zone] of changed.zones.entries()) {
+      await expect(tabs.nth(index)).toHaveAccessibleName(zone.name);
+      await expect(tabs.nth(index)).toHaveAccessibleDescription(zone.notice === null ? '' : wordsOf(zone.notice));
+    }
+  }
+};
+
+// The tab of the place each panel shows: the one named `zone`, or the startup disk, the first.
+const expectCurrent = async (page: Page, panel: PanelId, zone: string | undefined): Promise<void> => {
+  const tabs = regionOf(page, panel).getByRole('tab');
+
+  await expect(
+    zone === undefined ? tabs.first() : tabs.and(page.getByRole('tab', { exact: true, name: zone })),
+  ).toHaveAttribute('aria-selected', 'true');
+};
+
+// What a run or an answer brought: the operation's outcome when it ended, the places, the rows of each panel listed
+// again.
 const expectEnded = async (page: Page, step: SandboxStep): Promise<void> => {
   const finished = step.events.find(
     (event): event is Extract<Event, { type: 'operation-finished' }> => event.type === 'operation-finished',
@@ -196,8 +237,10 @@ const expectEnded = async (page: Page, step: SandboxStep): Promise<void> => {
   if (finished !== undefined) {
     await expectOutcome(page, finished);
   }
+  await expectZones(page, step);
   for (const [panel, listing] of listedAgain(step)) {
     await expectShown(page, panel, listing.rows);
+    await expectCurrent(page, panel, listing.zone);
   }
 };
 
@@ -205,11 +248,21 @@ const expectEnded = async (page: Page, step: SandboxStep): Promise<void> => {
 const dialogOf = (page: Page, question: QuestionView): Locator =>
   page.getByRole(question.danger === null ? 'dialog' : 'alertdialog', { name: wordsOf(question.title) });
 
-// A question's dialog on the screen with the core's fields, each found by its label.
+// A question's dialog on the screen with the core's words, the notes and the two names of a conflict among them, and
+// its fields, each found by its label.
 const expectQuestion = async (page: Page, question: QuestionView): Promise<void> => {
   const dialog = dialogOf(page, question);
+  const { body } = question;
+  const notes = body.kind === 'delete' || body.kind === 'transfer' ? body.notes : [];
+  const names = body.kind === 'conflict' ? [body.existing.name, body.incoming.name] : [];
 
   await expect(dialog).toBeVisible();
+  for (const said of [...(question.message === null ? [] : [question.message]), ...notes].map(wordsOf)) {
+    await expect(dialog.getByText(said, { exact: true })).toBeVisible();
+  }
+  for (const name of names) {
+    await expect(dialog.getByText(name, { exact: true }).first()).toBeVisible();
+  }
   for (const field of question.fields) {
     const label = wordsOf(field.label);
 
@@ -336,7 +389,12 @@ const answer = async (
   if (asked !== null) {
     await expectQuestion(page, asked);
   } else if (shown === undefined) {
-    await expect(page.getByRole('dialog').or(page.getByRole('alertdialog'))).toHaveCount(0);
+    // The end of an operation may come in a dialog of its own, which `expectEnded` reads and closes.
+    const isToldInDialog = step.events.some(
+      (event) => event.type === 'operation-finished' && event.display === 'dialog',
+    );
+
+    await expect(isToldInDialog ? dialog : page.getByRole('dialog').or(page.getByRole('alertdialog'))).toHaveCount(0);
   } else {
     await expectView(page, shown.content);
   }
@@ -402,15 +460,20 @@ const expectKey = async (
       await expectSent(page, before, 'activate_panel');
       break;
     }
+    case 'allow-access':
     case 'answer':
     case 'bind':
     case 'command':
     case 'key':
+    case 'open-zone':
+    case 'plug':
     case 'reset-keys':
     case 'run-command':
     case 'save-command':
     case 'setting':
-    case 'unbind': {
+    case 'unbind':
+    case 'unlock':
+    case 'unplug': {
       break;
     }
     case 'cursor': {
@@ -450,21 +513,25 @@ const play = async (page: Page, sandboxCase: SandboxCase, step: SandboxStep): Pr
       await expectSent(page, before, 'activate_panel');
       break;
     }
-    case 'answer': {
-      await answer(page, sandboxCase, step);
-      break;
-    }
+    case 'allow-access':
     case 'bind':
     case 'command':
+    case 'plug':
     case 'reset-keys':
     case 'run-command':
     case 'save-command':
     case 'setting':
-    case 'unbind': {
-      throw new Error('A setting or a key editor step changes the core: the case is not replayed');
+    case 'unbind':
+    case 'unlock':
+    case 'unplug': {
+      throw new Error('A step only the core can play: the case is not replayed');
     }
     case 'unselect-by-mask': {
       await pressMask(page, 'Minus', before, step);
+      break;
+    }
+    case 'answer': {
+      await answer(page, sandboxCase, step);
       break;
     }
     case 'cursor': {
@@ -481,6 +548,20 @@ const play = async (page: Page, sandboxCase: SandboxCase, step: SandboxStep): Pr
     case 'open': {
       await rowNamed(page, step.panel, step.name).dblclick();
       await expectNotice(page, failure);
+      await expectRows(page, sandboxCase, step);
+      break;
+    }
+    case 'open-zone': {
+      const { id, notice } = zoneNamed(sandboxCase, step.zone);
+      const tab = regionOf(page, step.panel).getByRole('tab', { exact: true, name: step.zone });
+
+      await expect(tab).toHaveAccessibleDescription(notice === null ? '' : wordsOf(notice));
+      await tab.click();
+      await expectSent(page, before, 'open_zone');
+      expect((await argsOf(page, 'open_zone')).at(-1)).toEqual({ panel: step.panel, zone: id });
+      await expectNotice(page, failure);
+      await expectZones(page, step);
+      await expectCurrent(page, step.panel, step.folderZone);
       await expectRows(page, sandboxCase, step);
       break;
     }

@@ -4,7 +4,7 @@ import type { QuestionProps } from '../../kit';
 import type { AnswerModel, QuestionBodyModel } from '../../logic/models';
 
 import { useI18n } from '../../i18n';
-import { nextFocus } from '../../kit';
+import { nextFocus, noteIds } from '../../kit';
 import { Dialog } from './dialog';
 import { Icon, type IconName } from './icons';
 import { QuestionBody } from './question-body';
@@ -44,15 +44,18 @@ const trapTab = (event: KeyboardEvent, within: Element | null): void => {
 export function Question({ question }: QuestionProps): ReactElement {
   const messageId = useId();
   const dangerId = useId();
+  const notesId = useId();
   const ref = useRef<HTMLDivElement>(null);
   const lastFocusRef = useRef<HTMLElement | null>(null);
 
   useFocusAfterWait(question.pending, ref, lastFocusRef);
   const { danger, forAll, message, pending } = question;
   const icon = iconOf(question.body);
-  const described = [message === null ? null : messageId, danger === null ? null : dangerId].filter(
-    (id) => id !== null,
-  );
+  const described = [
+    ...(message === null ? [] : [messageId]),
+    ...noteIds(question.body, notesId),
+    ...(danger === null ? [] : [dangerId]),
+  ];
 
   return (
     <Dialog
@@ -86,7 +89,7 @@ export function Question({ question }: QuestionProps): ReactElement {
               {message}
             </p>
           )}
-          <QuestionBody body={question.body} />
+          <QuestionBody body={question.body} notesId={notesId} />
           <QuestionFields disabled={pending} fields={question.fields} />
         </div>
         {danger === null ? null : (

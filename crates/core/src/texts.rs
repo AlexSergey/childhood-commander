@@ -70,12 +70,29 @@ catalog! {
     OPERATION_REFUSED_NOT_A_FILE = "core.operation.refused.not-a-file";
     /// The destination is on a read-only volume; nothing was done.
     OPERATION_REFUSED_READ_ONLY = "core.operation.refused.read-only";
+    /// A zone off the disk takes no change; argument `zone`.
+    OPERATION_REFUSED_READ_ONLY_ZONE = "core.operation.refused.read-only-zone";
+    /// A delete to the Trash on a zone that has none; argument `zone`.
+    OPERATION_REFUSED_NO_TRASH = "core.operation.refused.no-trash";
+    /// A write into a folder that may be one with another entry beside it, or below such a one; arguments `name`,
+    /// `other` and `zone`.
+    OPERATION_REFUSED_DOUBLED_FOLDER = "core.operation.refused.doubled-folder";
+    /// A copy or a move that the device of the two sides would have to make within itself, and cannot; argument `zone`.
+    OPERATION_REFUSED_NO_COPY_WITHIN = "core.operation.refused.no-copy-within";
+    /// A rename on a zone that cannot rename; argument `zone`.
+    OPERATION_REFUSED_NO_RENAME = "core.operation.refused.no-rename";
+    /// The end of a rename after which the item was not read under its new name; argument `name`.
+    OPERATION_RENAME_NOT_SURE = "core.operation.rename-not-sure";
     /// A copy or a move into one of its own sources; argument `name`.
     OPERATION_REFUSED_INTO_ITSELF = "core.operation.refused.into-itself";
     /// A copy into the folder its items are already in.
     OPERATION_REFUSED_SAME_FOLDER = "core.operation.refused.same-folder";
     /// The reach refused every act: the sandbox's marker is missing or damaged.
     OPERATION_REFUSED_SANDBOX_MARKER = "core.operation.refused.sandbox-marker";
+    /// This build does not change the zone; argument `zone`.
+    OPERATION_REFUSED_DEVELOPMENT = "core.operation.refused.development";
+    /// A run between two zones stopped after it had begun: the reach refuses a path now; argument `path`.
+    OPERATION_STOPPED = "core.operation.stopped";
     /// A dry run: everything was checked and nothing was changed.
     OPERATION_DRY_RUN = "core.operation.dry-run";
     /// `CommandError::UnknownEntry`; argument `entry`.
@@ -318,6 +335,16 @@ catalog! {
     SOURCE_CANCELLED = "core.source.cancelled";
     /// `SourceError::Failed`.
     SOURCE_FAILED = "core.source.failed";
+    /// `SourceError::Locked`.
+    SOURCE_LOCKED = "core.source.locked";
+    /// `SourceError::Charging`.
+    SOURCE_CHARGING = "core.source.charging";
+    /// `SourceError::Busy`.
+    SOURCE_BUSY = "core.source.busy";
+    /// `SourceError::Silent`.
+    SOURCE_SILENT = "core.source.silent";
+    /// `SourceError::Answered`.
+    SOURCE_ANSWERED = "core.source.answered";
     /// `SettingProblem::UnknownKey`.
     SETTING_PROBLEM_UNKNOWN_KEY = "core.setting.problem.unknown-key";
     /// `SettingProblem::WrongType`.
@@ -438,6 +465,14 @@ catalog! {
     QUESTION_FOR_ALL_KEY = "core.question.for-all.key";
     /// The title of a conflict question; argument `name`.
     QUESTION_CONFLICT_TITLE = "core.question.conflict.title";
+    /// The title of the question before an old item is deleted to make room for the new one; argument `name`.
+    QUESTION_DELETE_FIRST_TITLE = "core.question.delete-first.title";
+    /// Why it has to be, and what a stop would cost; arguments `name` and `zone`.
+    QUESTION_DELETE_FIRST_MESSAGE = "core.question.delete-first.message";
+    /// The label of its Replace.
+    ANSWER_DELETE_FIRST_LABEL = "core.answer.delete-first.label";
+    /// The letter of its Replace.
+    ANSWER_DELETE_FIRST_KEY = "core.answer.delete-first.key";
     /// The title of an error question; argument `name`.
     QUESTION_ERROR_TITLE = "core.question.error.title";
     /// The title of the question for a locked item; argument `name`.
@@ -472,6 +507,17 @@ catalog! {
     REPORT_SKIPPED_NOT_RESUMABLE = "core.report.skipped.not-resumable";
     /// A skip because the two items differ in kind; argument `name`.
     REPORT_SKIPPED_KIND_DIFFERS = "core.report.skipped.kind-differs";
+    /// An item not replaced, as it may be one file with another; arguments `name`, `other` and `zone`.
+    REPORT_SKIPPED_ONE_FILE = "core.report.skipped.one-file";
+    /// A folder nothing was put into, nor renamed for another item, as it may be one folder with another entry;
+    /// arguments `name`, `other` and `zone`.
+    REPORT_SKIPPED_ONE_FOLDER = "core.report.skipped.one-folder";
+    /// An item not replaced, as another one has exactly its name; arguments `name`, `other` and `zone`.
+    REPORT_SKIPPED_TWIN = "core.report.skipped.twin";
+    /// An item not replaced, as the zone does not call it by the name it is listed under; arguments `name` and `zone`.
+    REPORT_SKIPPED_NOT_ITS_NAME = "core.report.skipped.not-its-name";
+    /// A folder nothing was merged into, as it is listed under a name that is not its own; arguments `name` and `zone`.
+    REPORT_SKIPPED_NOT_ITS_NAME_FOLDER = "core.report.skipped.not-its-name-folder";
     /// An item a delete to the Trash removed permanently, after the no-Trash question was confirmed; argument `name`.
     REPORT_DELETED_PERMANENTLY = "core.report.deleted-permanently";
     /// An item the Trash could not take; arguments `name` and `detail` (the system's words).
@@ -482,6 +528,8 @@ catalog! {
     REPORT_REFUSED_NAME_TOO_LONG = "core.report.refused.name-too-long";
     /// An item refused: its name would be another item's on the disk; arguments `name` and `with`.
     REPORT_REFUSED_CASE_CLASH = "core.report.refused.case-clash";
+    /// A link refused: the destination's zone gets no links; arguments `name` and `zone`.
+    REPORT_REFUSED_LINK = "core.report.refused.link";
     /// An item refused: it is larger than the disk takes; arguments `name` and `max` (a size).
     REPORT_REFUSED_TOO_LARGE = "core.report.refused.too-large";
     /// An item whose act failed; arguments `name` and `kind`.
@@ -490,20 +538,52 @@ catalog! {
     REPORT_FAILED_CANCELLED = "core.report.failed.cancelled";
     /// An item not written because an item of its name appeared; argument `name`.
     REPORT_FAILED_EXISTS = "core.report.failed.exists";
+    /// An item not written because the old one is listed on after it was deleted; arguments `name` and `zone`.
+    REPORT_FAILED_STILL_LISTED = "core.report.failed.still-listed";
+    /// An old file that had to go first, and the new one was not written; argument `name`, the old one's.
+    REPORT_DELETED_FIRST = "core.report.deleted-first";
+    /// As `REPORT_DELETED_FIRST`, where nobody said whether the new one was written.
+    REPORT_DELETED_FIRST_UNKNOWN = "core.report.deleted-first.unknown";
     /// An item that did not fit on the disk; argument `name`.
     REPORT_FAILED_NO_SPACE = "core.report.failed.no-space";
     /// An item not written for want of permission; argument `name`.
     REPORT_FAILED_PERMISSION_DENIED = "core.report.failed.permission-denied";
+    /// An item not finished because its zone went away; argument `name`.
+    REPORT_FAILED_GONE = "core.report.failed.gone";
+    /// An item not finished because its zone stopped answering; arguments `name` and `zone`.
+    REPORT_FAILED_SILENT = "core.report.failed.silent";
+    /// An item larger than its zone takes; arguments `name` and `zone`.
+    REPORT_FAILED_TOO_LARGE = "core.report.failed.too-large";
+    /// An item its zone has no way to act on; arguments `name` and `zone`.
+    REPORT_FAILED_UNSUPPORTED = "core.report.failed.unsupported";
+    /// An act whose result nobody knows: it may be done or not; arguments `name` and `zone`.
+    REPORT_UNKNOWN = "core.report.unknown";
     /// A copy that lost some of its metadata; arguments `name` and `lost` (a list of `core.metadata.*` texts).
     REPORT_KEPT_PARTLY = "core.report.kept-partly";
     /// A locked item a delete left alone, never unlocking it; argument `name`.
     REPORT_FAILED_LOCKED = "core.report.failed.locked";
+    /// A locked item a Replace did not replace, whose lock was taken off for it and could not be set back; argument
+    /// `name`.
+    REPORT_FAILED_LEFT_UNLOCKED = "core.report.failed.left-unlocked";
     /// A FIFO, a socket or a device an operation left alone, never opening it; argument `name`.
     REPORT_FAILED_SPECIAL = "core.report.failed.special";
     /// An item skipped because it changed after the plan checked it; argument `name`.
     REPORT_SKIPPED_CHANGED = "core.report.skipped.changed";
-    /// A folder a permanent delete kept because something was added to it after the confirmation; argument `name`.
+    /// An existing item renamed to make room for a copy that then did not take its name; arguments `name` and `kept`
+    /// (where the item is now).
+    REPORT_KEPT_RENAMED = "core.report.kept.renamed";
+    /// A folder a permanent delete kept because it was not empty when its turn came; argument `name`.
     REPORT_KEPT_NEW_ITEMS = "core.report.kept.new-items";
+    /// An emptied folder a move kept, as its delete could take what another entry lists; arguments `name`, `other` and
+    /// `zone`.
+    REPORT_KEPT_ONE_FOLDER = "core.report.kept.one-folder";
+    /// A folder that could not be listed again after a delete, so that nobody saw what went; arguments `name` and `zone`.
+    REPORT_NOT_LOOKED_AGAIN = "core.report.not-looked-again";
+    /// A list that was written and not read back as it was sent; arguments `name` and `zone`.
+    REPORT_FAILED_LIST_NOT_SURE = "core.report.failed.list-not-sure";
+    /// An item renamed or moved that may have been one file with another, which is left; arguments `name`, `other` and
+    /// `zone`.
+    REPORT_ONE_FILE_TAKEN = "core.report.one-file-taken";
     /// A copy whose read-back did not match its source; argument `name`.
     REPORT_FAILED_VERIFY = "core.report.failed.verify";
     /// A Keep both or a Rename the existing that found no free name; argument `name`.
@@ -522,8 +602,34 @@ catalog! {
     /// A moved item whose source changed after its copy began: the copy is at the destination, the source kept;
     /// argument `name`.
     REPORT_KEPT_SOURCE_CHANGED = "core.report.kept.source-changed";
+    /// A moved item whose copy is whole and whose source could not be removed; arguments `name` and `why` (a list of
+    /// one `core.report.why.*` text).
+    REPORT_KEPT_SOURCE_NOT_REMOVED = "core.report.kept.source-not-removed";
+    /// An emptied folder that a move could not remove; arguments as of `REPORT_KEPT_SOURCE_NOT_REMOVED`.
+    REPORT_KEPT_FOLDER_NOT_REMOVED = "core.report.kept.folder-not-removed";
+    /// Why a source was kept: its zone did not permit it; no argument.
+    REPORT_WHY_PERMISSION_DENIED = "core.report.why.permission-denied";
+    /// Its zone has no way to remove it; argument `zone`.
+    REPORT_WHY_UNSUPPORTED = "core.report.why.unsupported";
+    /// Its zone stopped answering before the removal was sent; argument `zone`.
+    REPORT_WHY_SILENT = "core.report.why.silent";
+    /// Its zone went away before the removal was sent; no argument.
+    REPORT_WHY_GONE = "core.report.why.gone";
+    /// Any other error; argument `kind`.
+    REPORT_WHY_FAILED = "core.report.why.failed";
+    /// The name of the copy could not be written to the disk for good; no argument.
+    REPORT_WHY_NOT_SETTLED = "core.report.why.not-settled";
+    /// A moved item whose copy is at the destination when the run ended before its source was to go; argument `name`.
+    REPORT_KEPT_SOURCE_STOPPED = "core.report.kept.source-stopped";
     /// A copy's unfinished part that could not be removed and stays hidden at `kept` (a path); argument `name`.
     REPORT_KEPT_TEMPORARY = "core.report.kept.temporary";
+    /// What a stopped write may have left; arguments `name`, `zone` and `left`.
+    REPORT_LEFT_UNFINISHED = "core.report.left-unfinished";
+    /// Where both files of a replacement that was not finished are; arguments `name`, `zone`, `old` and `new`.
+    REPORT_LEFT_REPLACING = "core.report.left-replacing";
+    /// A file whose rename was not answered, or not proved: it is at one of two paths; arguments `name`, `zone`, `one`
+    /// and `other`.
+    REPORT_ONE_OF_TWO = "core.report.one-of-two";
     /// `Metadata::Modified`, as a part of a sentence.
     METADATA_MODIFIED = "core.metadata.modified";
     /// `Metadata::Created`.
@@ -663,6 +769,10 @@ catalog! {
     PANEL_LIST_NOT_TEXT = "core.panel.list.not-text";
     /// The status line when the list could not be read.
     PANEL_LIST_UNREADABLE = "core.panel.list.unreadable";
+    /// The status line while a list is read from a place that may take its time.
+    PANEL_LIST_READING = "core.panel.list.reading";
+    /// The notice when the panel shows no more the folder a list was read for.
+    PANEL_LIST_NOT_APPLIED = "core.panel.list.not-applied";
     /// The title of the save form.
     QUESTION_SAVE_SELECTION_TITLE = "core.question.save-selection.title";
     /// The label of the confirm that saves the selection.
@@ -719,6 +829,8 @@ catalog! {
     BREAKDOWN_EMPTY = "core.breakdown.empty";
     /// The breakdown of a folder that could not be listed.
     BREAKDOWN_UNREADABLE = "core.breakdown.unreadable";
+    /// `CommandError::NotOnDisk`; argument `zone`.
+    ERROR_NOT_ON_DISK = "core.error.not-on-disk";
     /// `CommandError::UnknownLine`; argument `line`.
     ERROR_UNKNOWN_LINE = "core.error.unknown-line";
     /// A user command's program that is not an absolute path.
@@ -753,10 +865,22 @@ catalog! {
     QUESTION_NO_TRASH_MESSAGE = "core.question.no-trash.message";
     /// The danger of the permanent delete offered instead of the Trash.
     QUESTION_NO_TRASH_DANGER = "core.question.no-trash.danger";
+    /// The note on an item that may be one file with another, which is left; arguments `name`, `other` and `zone`.
+    QUESTION_ONE_FILE = "core.question.one-file";
+    /// The same of the first of several such items; arguments `name`, `other`, `zone` and `count` (plural), the others.
+    QUESTION_ONE_FILE_MORE = "core.question.one-file-more";
     /// The transfer's note on the items already there (plural on `count`).
     QUESTION_TRANSFER_CONFLICTS = "core.question.transfer.conflicts";
     /// The transfer's note on the space; arguments `needed` and `free`.
     QUESTION_TRANSFER_SPACE = "core.question.transfer.space";
+    /// The transfer's note on the zone it goes to; argument `zone`.
+    QUESTION_TRANSFER_ZONE = "core.question.transfer.zone";
+    /// The transfer's note on what the zone keeps of an item; argument `zone`.
+    QUESTION_TRANSFER_ONLY_CONTENT = "core.question.transfer.only-content";
+    /// The transfer's note on a zone that drops dates; argument `zone`.
+    QUESTION_TRANSFER_NO_DATES = "core.question.transfer.no-dates";
+    /// The transfer's note on a zone that moves its items and cannot rename them; argument `zone`.
+    QUESTION_TRANSFER_KEEP_BOTH_NO_DATES = "core.question.transfer.keep-both-no-dates";
     /// The refused names a transfer question left out; argument `count`.
     QUESTION_TRANSFER_MORE_REFUSED = "core.question.transfer.more-refused";
 }

@@ -25,11 +25,13 @@ mod error;
 mod event;
 mod form;
 mod ids;
+mod joined_zones;
 mod keyboard;
 mod keymap;
 mod keymaps;
 mod list_question;
 mod listed;
+mod local_time;
 mod locale;
 mod location;
 mod mask_question;
@@ -60,10 +62,13 @@ mod source;
 mod target;
 mod text;
 mod texts;
+mod usb;
 mod user_command;
 mod view;
 mod volume;
 mod zone;
+mod zone_files;
+mod zone_operations;
 
 pub use answer::{Answer, AnswerKey, ForAll};
 pub use app_info::{AppInfo, BuildMode};
@@ -86,7 +91,7 @@ pub use compare::{
 pub use confirmations::{ALWAYS_ASKED, AlwaysAskedView, Confirmation, always_asked_views};
 pub use conflict::{
     ConflictAnswer, ConflictDecision, ConflictPair, ConflictPolicy, ItemFacts, Newer, Prefix, SkipReason,
-    conflict_question,
+    conflict_question, conflict_question_without, delete_first_question,
 };
 pub use content::{ContentError, ContentSource, Head};
 pub use destination::{Destination, DestinationAnswer, DestinationProblem, destination_answer};
@@ -100,6 +105,7 @@ pub use form::{
     FieldViewKind, Reply, Selection, TextRange, TextRule, Values, form_question,
 };
 pub use ids::{ActionId, EntryId, IdError, ModuleId, OperationId, PanelId, QuestionId, ViewId, ZoneId};
+pub use joined_zones::JoinedZones;
 pub use keyboard::KeyboardSettings;
 pub use keymap::{KeyBinding, KeyChord, KeyChordError, KeyCommand, Modifier, default_keymap};
 pub use keymaps::{
@@ -109,6 +115,7 @@ pub use list_question::{
     LIST_FILE, LIST_LIMIT, ListForm, SAVE_FILE_FIELD, SAVE_FORM_FIELD, match_list, save_question, saved_list,
 };
 pub use listed::check_listed;
+pub use local_time::LocalTime;
 pub use locale::{Locale, LocaleError, shipped_locales};
 pub use location::{Location, PathStart, PathView};
 pub use mask_question::{MASK_FIELD, MASK_FOLDERS_FIELD, MaskMode, mask_proposal, mask_question};
@@ -122,7 +129,7 @@ pub use module::{
 pub use module_texts::{TextProblem, foreign_texts, is_inside, is_own_text, module_may_ask};
 pub use name_pattern::{NamePattern, PatternProblem};
 pub use name_question::{NamePurpose, into_new_folder_question, name_field, name_question, start_name};
-pub use names::{NameProblem, NameSet, check_new_name, fold_name, free_name};
+pub use names::{FreeNames, NameProblem, NameSet, check_new_name, fold_name, free_name};
 pub use operation::{
     CopyOptions, DeleteMode, LineKind, Operation, OperationError, OperationKind, OperationOutcome, OperationProgress,
     OperationReport, Operations, OutcomeDisplay, Phase, ProgressSink, ReportLine,
@@ -134,14 +141,16 @@ pub use program_question::{asked_field, asked_question, program_question};
 pub use programs::{OUTPUT_LIMIT, ProgramEnd, ProgramError, Programs, SelectionList, listable};
 pub use question::{
     CancelShown, FIRST_NAMES, Question, QuestionBody, QuestionError, QuestionParts, QuestionView, RefusedView,
-    Transfer, TransferFacts, conflicts_note, delete_question, no_trash_question, quit_question, space_note,
-    transfer_fields, transfer_question,
+    Transfer, TransferFacts, conflicts_note, delete_question, first_notes, first_one_file_note,
+    keep_both_no_dates_note, no_dates_note, no_trash_question, one_file_note, only_content_note, quit_question,
+    space_note, transfer_fields, transfer_question, zone_note,
 };
 pub use questions::{Questions, Unanswered};
 pub use recent::{RECENT_MASKS, RecentLists, RecentStore};
 pub use report::{operation_title, summary};
 pub use run_policies::{
-    ErrorAnswer, ErrorDecision, ProtectedDecision, RunPolicies, Why, error_question, protected_question,
+    DeleteFirstDecision, ErrorAnswer, ErrorDecision, ProtectedDecision, RunPolicies, Why, error_question,
+    protected_question,
 };
 pub use sandbox_marker::{
     MarkerError, SANDBOX_MARKER, SANDBOX_MARKER_LIMIT, SANDBOX_SIGNATURE, SandboxMarker, is_feature_name,
@@ -161,6 +170,7 @@ pub use source::{Capabilities, Capability, FolderSource, ListingSink, SourceErro
 pub use target::{EntryRef, Target};
 pub use text::{Text, TextArg, TextKey, TextKeyError};
 pub use texts::*;
+pub use usb::{PhoneInterface, UsbBus, UsbError, UsbEvents, UsbId, UsbLink, UsbPhone};
 pub use user_command::{
     Arg, Button, ButtonDraft, ButtonId, ButtonSymbol, Definition, ENV_ACTIVE_FOLDER, ENV_CURSOR, ENV_OTHER_FOLDER,
     FolderArg, Invocation, InvocationArg, Output, Placeholder, PlaceholderView, RunPlaces, RunnableView, UserCommand,
@@ -172,4 +182,9 @@ pub use view::{ListItem, ModuleView, Outcome, Outcomes, ProgressView, Tone, View
 pub use volume::{
     CaseRule, CharacterRule, DestinationLimits, LimitProblem, NameUnits, VolumeError, VolumeFacts, Volumes,
 };
-pub use zone::{Space, ZoneInfo, ZoneKey, ZoneKind, ZoneView, Zones, ZonesWatcher};
+pub use zone::{Space, ZoneInfo, ZoneKey, ZoneKind, ZoneParts, ZoneState, ZoneView, Zones, ZonesWatcher};
+pub use zone_files::{
+    FIRST_BYTES, ItemId, Leftover, NOT_AS_SENT, NewFile, PUT_ELSEWHERE, Placing, WriteFailure, ZoneError, ZoneFacts,
+    ZoneFiles, ZoneItem, zone_head,
+};
+pub use zone_operations::{NoZoneOperations, ZoneOperations, ZonePlace, ZonePlaces};

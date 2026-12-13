@@ -3,15 +3,17 @@
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::answer::{AnswerKey, run_answers, run_for_all};
+use crate::answer::{Answer, AnswerKey, run_answers, run_for_all};
 use crate::entry::EntryKind;
 use crate::question::{CancelShown, Question, QuestionBody, QuestionParts};
 use crate::size::{ByteSize, Timestamp};
 use crate::text::{Text, TextArg};
 use crate::texts::{
-    QUESTION_CONFLICT_TITLE, REPORT_SKIPPED_DATE_UNKNOWN, REPORT_SKIPPED_KIND_DIFFERS, REPORT_SKIPPED_NOT_OLDER,
+    ANSWER_DELETE_FIRST_KEY, ANSWER_DELETE_FIRST_LABEL, QUESTION_CONFLICT_TITLE, QUESTION_DELETE_FIRST_MESSAGE,
+    QUESTION_DELETE_FIRST_TITLE, REPORT_SKIPPED_DATE_UNKNOWN, REPORT_SKIPPED_KIND_DIFFERS, REPORT_SKIPPED_NOT_OLDER,
     REPORT_SKIPPED_NOT_RESUMABLE, REPORT_SKIPPED_SAME_SIZE, REPORT_SKIPPED_SIZE_UNKNOWN, core_text,
 };
+use crate::view::Tone;
 
 /// What the user needs to know about one of the two items.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
@@ -257,17 +259,56 @@ impl SkipReason {
 /// The question for one conflict: the answers the pair offers (those that write over an item are dangers), Cancel,
 /// the default `Skip`, and the "for all" check box when `for_all`.
 pub fn conflict_question(pair: &ConflictPair, for_all: bool) -> Question {
-    let keys = pair.offered().into_iter().map(AnswerKey::from);
+    conflict_question_without(pair, &[], for_all)
+}
+
+/// Whether `answer` is not to be given when those of `without` are left out; Skip, the default, always may be.
+pub(crate) fn is_left_out(answer: ConflictAnswer, without: &[ConflictAnswer]) -> bool {
+    answer != ConflictAnswer::Skip && without.contains(&answer)
+}
+
+/// As `conflict_question`, the answers of `without` left out; Skip stays, as it is the default.
+pub fn conflict_question_without(pair: &ConflictPair, without: &[ConflictAnswer], for_all: bool) -> Question {
+    let offered = pair.offered().into_iter().filter(|answer| !is_left_out(*answer, without));
+    let title = core_text(QUESTION_CONFLICT_TITLE).with("name", TextArg::Text(pair.existing.name.clone()));
+    question_of(pair, title, None, run_answers(offered.map(AnswerKey::from)), for_all)
+}
+
+/// Before an item is deleted to make room for the one that replaces it, on a zone that cannot rename. It is a conflict
+/// like the one before it, so no setting skips it: Delete the old one (a danger, `AnswerKey::Replace`), Keep both, Skip,
+/// the default, and Cancel.
+pub fn delete_first_question(pair: &ConflictPair, zone: &str, for_all: bool) -> Question {
+    let named = |key| core_text(key).with("name", TextArg::Text(pair.existing.name.clone()));
+    let delete = Answer {
+        key: AnswerKey::Replace,
+        label: core_text(ANSWER_DELETE_FIRST_LABEL),
+        letter: Some(core_text(ANSWER_DELETE_FIRST_KEY)),
+        tone: Tone::Danger,
+    };
+    let mut answers = vec![delete];
+    answers.extend(run_answers([AnswerKey::KeepBoth, AnswerKey::Skip]));
+    let message = named(QUESTION_DELETE_FIRST_MESSAGE).with("zone", TextArg::Text(zone.to_owned()));
+    question_of(pair, named(QUESTION_DELETE_FIRST_TITLE), Some(message), answers, for_all)
+}
+
+/// A question on the two items of `pair`, its default Skip.
+fn question_of(
+    pair: &ConflictPair,
+    title: Text,
+    message: Option<Text>,
+    answers: Vec<Answer>,
+    for_all: bool,
+) -> Question {
     Question::built(QuestionParts {
         body: QuestionBody::Conflict {
             existing: pair.existing.clone(),
             incoming: pair.incoming.clone(),
             newer: pair.newer(),
         },
-        title: core_text(QUESTION_CONFLICT_TITLE).with("name", TextArg::Text(pair.existing.name.clone())),
-        message: None,
+        title,
+        message,
         danger: None,
-        answers: run_answers(keys),
+        answers,
         cancel: CancelShown::Button,
         default: AnswerKey::Skip,
         for_all: for_all.then(run_for_all),

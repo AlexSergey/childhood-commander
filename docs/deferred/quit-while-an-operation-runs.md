@@ -20,7 +20,12 @@ acts on without the app being asked.
 
 1. The decision: the quit question names the running operation (its title and progress) and its default becomes
    Cancel, or Quit waits for the operation to end.
-2. For `⌘Q`: the shell catches the run loop's `ExitRequested` while an operation runs, prevents it and asks the
-   engine's quit question instead (`ask_quit`), so both ways ask the same question.
+2. For `⌘Q`, the App menu's and the Dock's Quit: the predefined item sends the system's `terminate:`, and the run loop
+   tells only `Exit`, when the app is ending already; `ExitRequested` comes for F10's answer and the window's close
+   alone. `Exit` cannot be prevented, only used to shut down (`tells_the_end`, `app/tauri/src/compose.rs`). So the menu
+   needs an item of our own with `⌘Q` in place of the predefined one, which asks the engine's quit question
+   (`ask_quit`); the window's close can be prevented at `ExitRequested`. The Dock's Quit and a logout go on without a
+   question, unless the app delegate learns to answer `applicationShouldTerminate`, which the window library does not
+   have.
 3. Its tests: the engine's quit question while an operation runs, the shell's prevented exit, and the UI's e2e of F10
    during a copy.

@@ -7,9 +7,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use commander_core::{
-    AnswerKey, CancelToken, FieldAnswer, FieldId, FieldValue, Location, Operation, OperationError, OperationProgress,
-    OperationReport, Operations, ProgressSink, Question, Questions, Reply, SANDBOX_MARKER, SandboxMarker, Timestamp,
-    Unanswered, ZoneId,
+    AnswerError, AnswerKey, CancelToken, FieldAnswer, FieldId, FieldValue, Location, Operation, OperationError,
+    OperationProgress, OperationReport, Operations, ProgressSink, Question, Questions, Reply, SANDBOX_MARKER,
+    SandboxMarker, Timestamp, Unanswered, ZoneId,
 };
 use commander_operations::{DiskCopier, DiskPorts, Executor, Reach, SandboxRoot};
 use commander_testing::{
@@ -152,6 +152,11 @@ impl<F: FnOnce() + Send> Meanwhile<F> {
     /// Every question asked, in order.
     pub(crate) fn questions(&self) -> Vec<Question> {
         self.script.questions()
+    }
+
+    /// Every scripted answer its question refused, in order.
+    pub(crate) fn refused(&self) -> Vec<AnswerError> {
+        self.script.refused()
     }
 }
 

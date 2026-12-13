@@ -13,6 +13,7 @@ import { EntryRow } from './entry-row';
 import { Frame } from './frame';
 import { KeyEditor } from './key-editor';
 import './modern.css';
+import './zone-tabs.css';
 import './controls.css';
 import './dialogs.css';
 import './settings-screen.css';

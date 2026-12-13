@@ -1454,7 +1454,8 @@
                   "names": [
                     "a.txt"
                   ],
-                  "more": null
+                  "more": null,
+                  "notes": []
                 },
                 "title": {
                   "key": "core.question.trash.title",
@@ -1662,7 +1663,8 @@
                   "names": [
                     "a.txt"
                   ],
-                  "more": null
+                  "more": null,
+                  "notes": []
                 },
                 "title": {
                   "key": "core.question.delete.title",
@@ -1873,7 +1875,8 @@
                   "names": [
                     "a.txt"
                   ],
-                  "more": null
+                  "more": null,
+                  "notes": []
                 },
                 "title": {
                   "key": "core.question.trash.title",
@@ -1976,7 +1979,8 @@
                   "names": [
                     "a.txt"
                   ],
-                  "more": null
+                  "more": null,
+                  "notes": []
                 },
                 "title": {
                   "key": "core.question.no-trash.title",
@@ -12290,7 +12294,8 @@
                   "names": [
                     "trashed.txt"
                   ],
-                  "more": null
+                  "more": null,
+                  "notes": []
                 },
                 "title": {
                   "key": "core.question.trash.title",
@@ -12554,7 +12559,8 @@
                   "names": [
                     "a.txt"
                   ],
-                  "more": null
+                  "more": null,
+                  "notes": []
                 },
                 "title": {
                   "key": "core.question.trash.title",
@@ -12657,7 +12663,8 @@
                   "names": [
                     "a.txt"
                   ],
-                  "more": null
+                  "more": null,
+                  "notes": []
                 },
                 "title": {
                   "key": "core.question.no-trash.title",
@@ -14365,7 +14372,8 @@
                   "names": [
                     "tree"
                   ],
-                  "more": null
+                  "more": null,
+                  "notes": []
                 },
                 "title": {
                   "key": "core.question.delete.title",

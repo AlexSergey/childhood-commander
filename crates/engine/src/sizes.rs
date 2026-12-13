@@ -12,7 +12,7 @@ use commander_core::{
 use crate::engine::Inner;
 use crate::sorting::{SortJob, prepare_sort, run_sorts, spawn_sorts};
 use crate::state::State;
-use crate::walk::walk;
+use crate::walk::{Stopped, walk};
 
 /// The name of every sizing thread.
 const THREAD_NAME: &str = "commander-sizing";
@@ -89,7 +89,7 @@ pub(crate) fn spawn_sizing(inner: &Arc<Inner>, sizing: Sizing) {
 }
 
 /// Walks the folders in order; each size is stored while the token holds, and the panel published when the throttle
-/// says so. `done` counts the folders stored. No source: nothing is stored.
+/// says so. `done` counts the folders stored. No source, or one that is lost: nothing more is stored.
 fn size_each(inner: &Arc<Inner>, sizing: &Sizing, done: &mut usize) {
     let Some(source) = inner.ports.zones.source(&sizing.key) else {
         return;
@@ -301,7 +301,10 @@ fn count_each(inner: &Arc<Inner>, job: &Counting) -> Option<Tally> {
                 inner.send_events();
             }
         };
-        walk(source.as_ref(), path, &job.cancel, &mut running, &mut progress).ok()?;
+        let walked = walk(source.as_ref(), path, &job.cancel, &mut running, &mut progress);
+        if walked == Err(Stopped::Cancelled) {
+            return None;
+        }
         let bytes = ByteSize::new(running.bytes.get().saturating_sub(before.bytes.get()));
         let mut state = inner.state.lock_lenient();
         if job.cancel.is_cancelled() {
@@ -310,6 +313,10 @@ fn count_each(inner: &Arc<Inner>, job: &Counting) -> Option<Tally> {
         let shown = state.panels.get_mut(job.panel);
         shown.set_size(*entry, SizeView::Counted { bytes, partial: running.unreadable > before.unreadable });
         shown.say(counting_text(running.bytes));
+        if walked == Err(Stopped::SourceLost) {
+            // What it counted so far is the tally, partial: each folder left would ask for the source again.
+            break;
+        }
     }
     Some(running)
 }

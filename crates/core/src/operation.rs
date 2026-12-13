@@ -226,8 +226,18 @@ pub struct OperationReport {
     pub items_done: u64,
     /// Bytes handled.
     pub bytes_done: ByteSize,
-    /// One line per item that failed, was skipped, was refused by the destination, or kept its metadata in part.
+    /// What became of each item that failed, was skipped, was refused by the destination, or kept its metadata in part;
+    /// an item may have more than one line.
     pub lines: Vec<ReportLine>,
+    /// How many of the `Failed` lines are about an item that has one already, so that the summary counts items; never
+    /// sent.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub failed_again: u32,
+    /// Of a copy under a new name: it is there, or may be, and something of the item is not in it; never sent.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub partly: bool,
     /// Checked and logged, nothing done: a development build outside a sandbox.
     pub dry_run: bool,
     /// The name the panel puts its cursor on after the run (a new item, a renamed one, a copy under a new name);
@@ -269,6 +279,8 @@ pub enum LineKind {
     KeptPartly,
     /// A delete to the Trash removed it permanently instead, after the user confirmed the no-Trash question.
     DeletedPermanently,
+    /// It was done, and the user is to look at something beside it.
+    Note,
 }
 
 /// Why a run did not finish.
@@ -512,6 +524,9 @@ mod tests {
 
         #[test]
         fn a_dry_run_goes_to_the_strip() {
+            let noted = OperationOutcome::Done { report: with_line(LineKind::Note, 1) };
+            assert_eq!(noted.display(), OutcomeDisplay::Strip);
+
             let dry = OperationReport { dry_run: true, ..with_line(LineKind::Refused, 0) };
             assert_eq!(OperationOutcome::Done { report: dry.clone() }.display(), OutcomeDisplay::Strip);
             assert_eq!(OperationOutcome::Failed { reason: reason(), report: dry }.display(), OutcomeDisplay::Strip);

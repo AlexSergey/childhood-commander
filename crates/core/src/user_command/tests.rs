@@ -32,6 +32,7 @@ fn places(cursor: Option<EntryRef>, selected: Vec<EntryRef>, other_cursor: Optio
             selected,
         },
         other_cursor,
+        other_on_disk: true,
     }
 }
 
@@ -198,6 +199,31 @@ mod negative {
     }
 
     #[test]
+    fn the_other_folder_off_the_disk_is_in_no_variable() {
+        let at = RunPlaces { other_on_disk: false, ..full_places() };
+        let invocation = run(&command(vec![holder(Placeholder::CursorPath)]), &at).unwrap();
+        let names: Vec<&str> = invocation.env.iter().map(|(name, _)| *name).collect();
+        assert_eq!(names, [ENV_ACTIVE_FOLDER, ENV_CURSOR]);
+        assert!(invocation.env.iter().all(|(_, value)| value != "/disk/other"));
+    }
+
+    #[test]
+    fn a_command_without_the_other_panel_does_not_use_it() {
+        let own = command(vec![
+            literal("COMMANDER_OTHER_FOLDER"),
+            holder(Placeholder::CursorPath),
+            holder(Placeholder::CursorName),
+            holder(Placeholder::SelectedPaths),
+            holder(Placeholder::SelectedListFile),
+            holder(Placeholder::ActiveFolder),
+            asked("Q"),
+        ]);
+        assert!(!own.uses_other_panel());
+        let fixed = UserCommand { folder: FolderArg::Fixed { path: "/Users/me/bin".into() }, ..command(vec![]) };
+        assert!(!fixed.uses_other_panel());
+    }
+
+    #[test]
     fn a_missing_asked_answer_is_a_bad_answer() {
         let two = command(vec![asked("One"), asked("Two")]);
         let error = invocation_of(&two, &full_places(), &["only".to_owned()], None).unwrap_err();
@@ -357,6 +383,13 @@ mod positive {
             without.env,
             [(ENV_ACTIVE_FOLDER, OsString::from("/disk/home")), (ENV_OTHER_FOLDER, OsString::from("/disk/other"))]
         );
+    }
+
+    #[test]
+    fn the_other_folder_its_cursor_and_the_run_folder_use_the_other_panel() {
+        assert!(command(vec![literal("x"), holder(Placeholder::OtherFolder)]).uses_other_panel());
+        assert!(command(vec![holder(Placeholder::OtherCursorPath)]).uses_other_panel());
+        assert!(UserCommand { folder: FolderArg::OtherFolder, ..command(vec![]) }.uses_other_panel());
     }
 
     #[test]

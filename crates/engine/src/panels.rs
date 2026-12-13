@@ -7,15 +7,15 @@ use std::sync::Arc;
 
 use commander_core::{
     Availability, ByteSize, CommandError, ContextPlace, CursorAt, CursorMove, Entry, EntryId, EntryKind, EntryRef,
-    EntryView, ListingState, Location, MaskMode, NamePattern, Order, PANEL_LOADING, PANEL_MASK_MATCHED,
-    PANEL_MASK_NONE, PANEL_SUMMARY, PANEL_SUMMARY_AT_LEAST, PANEL_SUMMARY_SIZED, PANEL_ZONE_GONE, PanelId, PanelView,
-    PathStart, PathView, RowKeys, RowWindow, SelectRequest, SizeScope, SizeView, SortKey, SourceError, Space, Target,
-    Text, TextArg, ZoneId, arranged, core_text, extension_of, fold_name,
+    EntryView, ListingState, Location, MaskMode, NamePattern, Order, PANEL_LIST_READING, PANEL_LOADING,
+    PANEL_MASK_MATCHED, PANEL_MASK_NONE, PANEL_SUMMARY, PANEL_SUMMARY_AT_LEAST, PANEL_SUMMARY_SIZED, PANEL_ZONE_GONE,
+    PanelId, PanelView, PathStart, PathView, RowKeys, RowWindow, SelectRequest, SizeScope, SizeView, SortKey,
+    SourceError, Space, Target, Text, TextArg, ZoneId, arranged, core_text, extension_of, fold_name,
 };
 
 use crate::engine::MAX_WINDOW;
 use crate::ids::IdCounter;
-use crate::listing::{Arrival, Keep};
+use crate::listing::{Arrival, Keep, Refresh};
 
 fn count(len: usize) -> u64 {
     u64::try_from(len).unwrap_or(u64::MAX)
@@ -98,12 +98,16 @@ pub(crate) struct Panel {
     status: Text,
     /// The panel was moved here because its zone is gone: once listed, the status says so until the next command.
     zone_gone: bool,
+    /// A list is read for this folder from a place that may take its time: the status says so in the summary's place.
+    reading_list: bool,
     /// The name of the entry the cursor lands on when the listing arrives; none: the first row.
     land_on: Option<OsString>,
     /// The names of the entries selected again when the listing arrives (a folder listed again after an operation).
     reselect: Vec<OsString>,
     /// The open waiting for its listing; the panel shows `Loading` over its old rows.
     pending: Option<Pending>,
+    /// A run ended that changed this folder while the user was opening another: it is listed again if that fails.
+    put_off: Option<Refresh>,
     /// The order of the rows shown.
     order: Order,
     /// The order last asked for; the rows follow it once a worker has sorted them.
@@ -129,9 +133,11 @@ impl Panel {
             listing: ListingState::Loading,
             status: core_text(PANEL_LOADING),
             zone_gone: false,
+            reading_list: false,
             land_on: None,
             reselect: Vec::new(),
             pending: None,
+            put_off: None,
             order: Order::default(),
             asked: Order::default(),
             keys: Arc::default(),
@@ -187,6 +193,26 @@ impl Panel {
         self.pending.is_some()
     }
 
+    /// The folder a command of the user's is opening and how it came to it; `None` when a folder is listed again after
+    /// a run.
+    pub(crate) fn user_open(&self) -> Option<(Location, Arrival)> {
+        let Pending { location, arrival, .. } = self.pending.as_ref()?;
+        matches!(arrival, Arrival::Opened | Arrival::Up { .. }).then(|| (location.clone(), arrival.clone()))
+    }
+
+    /// The folder shown is to be listed again as `refresh` says, if the pending open fails.
+    pub(crate) fn put_off(&mut self, refresh: Refresh) {
+        self.put_off = Some(match self.put_off.take() {
+            Some(earlier) => earlier.and(refresh),
+            None => refresh,
+        });
+    }
+
+    /// Takes the refresh that was put off, once.
+    pub(crate) fn take_put_off(&mut self) -> Option<Refresh> {
+        self.put_off.take()
+    }
+
     /// The zone of the open that waits for its listing, if one does.
     pub(crate) fn pending_zone(&self) -> Option<ZoneId> {
         self.pending.as_ref().map(|pending| pending.location.zone)
@@ -197,6 +223,8 @@ impl Panel {
     /// the selected entries' names but the finished ones.
     pub(crate) fn arrive(&mut self) {
         if let Some(Pending { location, root, arrival }) = self.pending.take() {
+            self.put_off = None;
+            self.reading_list &= self.location == location;
             self.location = location;
             self.root = root;
             self.zone_gone = false;
@@ -389,10 +417,12 @@ impl Panel {
         self.selected.clear();
         self.window.first = 0;
         self.pending = None;
+        self.put_off = None;
         self.keys = Arc::default();
         self.first_entry = None;
         self.sorting = None;
         self.order = self.asked;
+        self.reading_list = false;
         self.listing = ListingState::Failed;
         self.status = if self.zone_gone { core_text(PANEL_ZONE_GONE) } else { Text::new(error.text()) };
     }
@@ -818,10 +848,20 @@ impl Panel {
         self.status = text;
     }
 
+    /// A list is read for this folder from now on, or no more; the status follows.
+    pub(crate) fn set_reading(&mut self, reading: bool) {
+        self.reading_list = reading;
+        self.refresh_status();
+    }
+
     /// The summary: the items and, with a selection, its size ("at least" while a selected folder's size is not
-    /// whole).
+    /// whole); while a list is read, that.
     pub(crate) fn refresh_status(&mut self) {
         self.zone_gone = false;
+        if self.reading_list {
+            self.status = core_text(PANEL_LIST_READING);
+            return;
+        }
         let items = TextArg::Count(count(self.entries.len().saturating_sub(self.parent_rows())));
         let selected = TextArg::Count(count(self.selected.len()));
         if self.selected.is_empty() {

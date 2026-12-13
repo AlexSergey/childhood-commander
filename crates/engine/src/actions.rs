@@ -185,7 +185,7 @@ mod tests {
     use commander_core::{
         Applies, CommandError, CursorMove, Entry, EntryKind, Event, ListItem, ListingState, Locales, Location,
         ModuleDescriptor, ModuleId, ModuleView, PanelId, ProgressView, SelectRequest, SettingDescriptor, SettingKey,
-        SettingKind, SettingValue, TextKey, ViewBody, ViewId, ZoneId, ZoneInfo, ZoneKey, ZoneKind,
+        SettingKind, SettingValue, TextKey, ViewBody, ViewId, ZoneId, ZoneInfo, ZoneKey, ZoneKind, ZoneState,
     };
     use commander_testing::{FakeFolderSource, Node};
 
@@ -509,6 +509,8 @@ mod tests {
                 name: "Stick".to_owned(),
                 root: "/Volumes/Stick".into(),
                 space: None,
+                state: ZoneState::Ready,
+                parts: None,
             };
             let source = FakeFolderSource::new(Path::new("/Volumes/Stick"), &[Node::File("photo.jpg", 9)]).unwrap();
             setup.zones.add(stick, Arc::new(source));

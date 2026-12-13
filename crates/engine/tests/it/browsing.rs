@@ -10,7 +10,7 @@ use crate::support::{
 use commander_core::{
     CancelToken, Capabilities, CommandError, CursorMove, DEFAULT_THEME, EntryId, EntryKind, Event, FolderSource,
     LOCALE_SETTING, ListingSink, ListingState, Locale, PanelId, PanelView, PathStart, SelectRequest, SettingUpdate,
-    SettingValue, SourceError, Text, ZoneId, ZoneInfo, ZoneKey, ZoneKind, default_keymap,
+    SettingValue, SourceError, Text, ZoneId, ZoneInfo, ZoneKey, ZoneKind, ZoneState, default_keymap,
 };
 use commander_engine::{Engine, EngineConfig, EngineError, Registry};
 use commander_testing::{FakeFolderSource, FakeZones, Gate, Node};
@@ -32,6 +32,8 @@ mod helpers {
             name: "Stick".to_owned(),
             root: STICK.into(),
             space: None,
+            state: ZoneState::Ready,
+            parts: None,
         }
     }
 
@@ -184,6 +186,43 @@ mod helpers {
 
         fn list(&self, _: &Path, _: &CancelToken, _: &mut dyn ListingSink) -> Result<(), SourceError> {
             std::panic::resume_unwind(Box::new("a source that breaks"))
+        }
+    }
+
+    /// A source that says, once its gate is open, that its zone is listed as others now; no cancel ends it.
+    pub(crate) struct Answering(pub(crate) Gate);
+
+    impl FolderSource for Answering {
+        fn capabilities(&self) -> Capabilities {
+            Capabilities::none()
+        }
+
+        fn list(&self, _: &Path, _: &CancelToken, _: &mut dyn ListingSink) -> Result<(), SourceError> {
+            self.0.wait_or_cancel(&CancelToken::new());
+            Err(SourceError::Answered)
+        }
+    }
+
+    pub(crate) fn zone(key: &str, kind: ZoneKind) -> ZoneInfo {
+        ZoneInfo { key: ZoneKey::new(key), kind, name: key.to_owned(), root: "/".into(), ..stick() }
+    }
+
+    /// Waits until the left panel's open fails, checks that the panel shows what it showed `before`, and returns why.
+    pub(crate) fn kept_with(setup: &Setup, before: &PanelView) -> SourceError {
+        let mut shown = None;
+        loop {
+            match setup.events.recv_timeout(GUARD).unwrap() {
+                Event::PanelChanged { panel: PanelId::Left, view } => {
+                    assert_eq!((view.zone, &view.folder), (before.zone, &before.folder), "the panel left its folder");
+                    shown = Some(view.listing);
+                }
+                Event::OpenFailed { panel, reason } => {
+                    assert_eq!((panel, shown), (PanelId::Left, Some(ListingState::Ready)));
+                    let known = [SourceError::Gone, SourceError::Answered];
+                    return known.into_iter().find(|error| Text::new(error.text()) == reason).unwrap();
+                }
+                _ => {}
+            }
         }
     }
 
@@ -430,8 +469,10 @@ mod negative {
         assert!(!rest.iter().any(|event| matches!(event, Event::OpenFailed { .. })), "{rest:?}");
     }
 
+    /// Only a panel that shows a gone zone goes home: this one still shows its own folder, so it keeps it, and the open
+    /// ends in words of its own. A phone that answers leaves its zone this way in the middle of the open.
     #[test]
-    fn a_zone_removed_under_a_pending_open_moves_the_panel_home() {
+    fn a_zone_removed_under_a_pending_open_keeps_the_panel_and_says_gone() {
         let setup = engine_on(TREE, Vec::new());
         let (left, _) = both_ready(&setup);
         let (held, gate) = stick_source().held();
@@ -441,10 +482,59 @@ mod negative {
         setup.zones.remove(&ZoneKey::new(STICK));
         gate.open();
 
-        let home = panel_event(&setup.events, PanelId::Left, |view| view.listing == ListingState::Ready);
-        assert_eq!((home.zone, home.status.key().as_str()), (left.zone, "core.panel.zone-gone"));
-        assert_eq!(setup.engine.snapshot().unwrap().left.zone, left.zone);
+        assert_eq!(kept_with(&setup, &left), SourceError::Gone);
         assert_eq!(setup.engine.open_zone(PanelId::Left, left.zone), Ok(()));
+    }
+
+    #[test]
+    fn an_open_of_a_zone_that_answers_keeps_the_panel_and_says_so() {
+        for answers_first in [false, true] {
+            let setup = engine_on(TREE, Vec::new());
+            let (left, _) = both_ready(&setup);
+            let source = Arc::new(Answering(Gate::new()));
+            setup.zones.add(zone("phone:1", ZoneKind::Phone), Arc::clone(&source) as _);
+            let phone = zones_changed(&setup.events).into_iter().find(|zone| zone.kind == ZoneKind::Phone).unwrap().id;
+            setup.engine.open_zone(PanelId::Left, phone).unwrap();
+            panel_event(&setup.events, PanelId::Left, |view| view.listing == ListingState::Loading);
+            let replace = || {
+                setup.zones.remove(&ZoneKey::new("phone:1"));
+                for key in ["phone:1:1", "phone:1:2"] {
+                    setup.zones.add(zone(key, ZoneKind::Phone), Arc::new(stick_source()));
+                }
+            };
+
+            if answers_first {
+                source.0.open();
+                assert_eq!(kept_with(&setup, &left), SourceError::Answered);
+                replace();
+            } else {
+                replace();
+                source.0.open();
+                assert_eq!(kept_with(&setup, &left), SourceError::Answered);
+            }
+
+            let now = setup.engine.snapshot().unwrap();
+            assert_eq!((now.left.zone, now.left.listing, now.zones.len()), (left.zone, ListingState::Ready, 3));
+        }
+    }
+
+    #[test]
+    fn a_panel_that_shows_a_zone_that_goes_away_still_goes_home_while_it_opens_another() {
+        let setup = engine_on(TREE, Vec::new());
+        let disk = setup.engine.snapshot().unwrap().left.zone;
+        show_the_stick_in_both_panels(&setup);
+        let source = Arc::new(Answering(Gate::new()));
+        setup.zones.add(zone("phone:1", ZoneKind::Phone), Arc::clone(&source) as _);
+        let phone = zones_changed(&setup.events).into_iter().find(|zone| zone.kind == ZoneKind::Phone).unwrap().id;
+        setup.engine.open_zone(PanelId::Left, phone).unwrap();
+        panel_event(&setup.events, PanelId::Left, |view| view.listing == ListingState::Loading);
+
+        setup.zones.remove(&ZoneKey::new(STICK));
+        source.0.open();
+
+        // `ready` refuses an `OpenFailed` on the way: the open was cancelled.
+        let home = ready(&setup.events, PanelId::Left);
+        assert_eq!((home.zone, home.status.key().as_str()), (disk, "core.panel.zone-gone"));
     }
 
     #[test]

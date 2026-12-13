@@ -1,0 +1,19 @@
+# recorded, cleaned
+# The property list of the format, depth 1, of the folder of recorded-handles, from the first phone.
+04 00 00 00 # four elements: the three files, then the folder itself
+18 00 00 00 # one.bin
+02 DC # the property
+04 00 # its type
+00 30 # its value
+19 00 00 00 # two.bin
+02 DC # the property
+04 00 # its type
+00 30 # its value
+1A 00 00 00 # three.bin
+02 DC # the property
+04 00 # its type
+00 30 # its value
+17 00 00 00 # the folder's own entry
+02 DC # the property
+04 00 # its type
+01 30 # its value

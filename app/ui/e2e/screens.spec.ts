@@ -38,6 +38,8 @@ import {
   outcomeFailed,
   outcomeRefused,
   outcomeWarning,
+  phoneNotReady,
+  phoneStorages,
   selection,
 } from './fixtures/screens';
 import { openBrowse, settled } from './open-browse';
@@ -78,6 +80,23 @@ const expectDisjoint = async (panel: Locator): Promise<readonly string[]> => {
 
   return boxes.map((box) => box.name);
 };
+
+// The names of the panel's tabs that are cut, each with whether two letters and the ellipsis have room in it.
+const cutNames = (panel: Locator): Promise<readonly { name: string; readable: boolean }[]> =>
+  panel.locator('.mk-zone-name > span').evaluateAll((names) =>
+    names
+      .filter((name) => name.scrollWidth > name.clientWidth)
+      .map((name) => {
+        const probe = document.createElement('span');
+        probe.textContent = `${name.textContent.slice(0, 2)}…`;
+        probe.style.position = 'absolute';
+        name.parentElement?.prepend(probe);
+        const { width } = probe.getBoundingClientRect();
+        probe.remove();
+
+        return { name: name.textContent, readable: width <= name.getBoundingClientRect().width };
+      }),
+  );
 
 const gear = (page: Page): Locator => page.getByRole('button', { exact: true, name: 'Settings' });
 const settings = (page: Page): Locator => page.getByRole('region', { name: 'Settings' });
@@ -646,6 +665,54 @@ test.describe('questions', () => {
     await settled(page);
 
     await expect(page).toHaveScreenshot(['modern', 'settings-panels.png']);
+  });
+
+  for (const [size, width] of [
+    ['default', 1200],
+    ['narrowest', 900],
+  ] as const) {
+    test(`two storages of a phone with a long name are told apart at the ${size} width`, async ({ page }) => {
+      await page.setViewportSize({ height: 760, width });
+      await openBrowse(page, {}, { snapshot: phoneStorages() });
+      const card = left(page).getByRole('tab', { name: 'SD card' });
+      await card.hover();
+      await expect(left(page).getByRole('tooltip')).toHaveText('Pocket Phone 12 Ultra Plus — SD card');
+      for (const storage of ['Internal shared storage', 'SD card']) {
+        const text = left(page).getByText(storage, { exact: true });
+        await expect(text).toBeInViewport({ ratio: 1 });
+      }
+      const cut = await cutNames(left(page));
+      expect(cut.map(({ name }) => name)).toContain('Macintosh HD');
+      expect(cut.filter(({ readable }) => !readable)).toEqual([]);
+
+      await expect(page).toHaveScreenshot(['modern', `zone-storages-${size}.png`]);
+    });
+  }
+
+  test("two storages of a phone fit the tabs' row at the default width", async ({ page }) => {
+    await openBrowse(page, {}, { snapshot: phoneStorages() });
+    const row = left(page).getByRole('tablist');
+    await expect(row.getByRole('tab')).toHaveCount(4);
+
+    expect(await row.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  });
+
+  test('a phone that is not ready looks the same', async ({ page }) => {
+    await openBrowse(page, {}, { snapshot: phoneNotReady() });
+    await expect(left(page).getByRole('tab', { name: 'My phone' })).toBeVisible();
+    await settled(page);
+
+    await expect(page).toHaveScreenshot(['modern', 'zone-not-ready.png']);
+  });
+
+  test('its message looks the same on keyboard focus', async ({ page }) => {
+    await openBrowse(page, {}, { snapshot: phoneNotReady() });
+    await left(page).getByRole('tab', { name: 'Macintosh HD' }).focus();
+    await page.keyboard.press('End');
+    await expect(left(page).getByRole('tab', { name: 'My phone' })).toBeFocused();
+    await expect(left(page).getByRole('tooltip')).toBeVisible();
+
+    await expect(page).toHaveScreenshot(['modern', 'zone-not-ready-message.png']);
   });
 
   test("a user command's output looks the same", async ({ page }) => {

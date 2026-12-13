@@ -1,0 +1,1322 @@
+# The phones are simulated by the runner; a case lays out the files of the Mac alone.
+feature = "android"
+
+[[case]]
+name = "a phone whose files are not allowed yet says what to do on it"
+kind = "negative"
+[[case.phone]]
+name = "My phone"
+state = "locked"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone"
+[case.expect]
+
+[[case]]
+name = "a phone that only charges says what to choose"
+kind = "negative"
+[[case.phone]]
+name = "My phone"
+state = "charging"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone"
+[case.expect]
+
+[[case]]
+name = "a phone another program holds is busy"
+kind = "negative"
+[[case.phone]]
+name = "My phone"
+state = "busy"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone"
+[case.expect]
+
+[[case]]
+name = "a phone has no Trash"
+kind = "negative"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "right"
+name = "a.jpg"
+[[case.step]]
+do = "run"
+panel = "right"
+action = "file-operations.trash"
+[case.expect]
+phone = [{ zone = "My phone — Internal", path = "DCIM/a.jpg", size = 3 }]
+
+[[case]]
+name = "a cancelled delete deletes nothing"
+kind = "negative"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "right"
+name = "a.jpg"
+[[case.step]]
+do = "run"
+panel = "right"
+action = "file-operations.delete"
+[[case.step]]
+do = "answer"
+answer = "cancel"
+[case.expect]
+phone = [{ zone = "My phone — Internal", path = "DCIM/a.jpg", size = 3 }]
+
+[[case]]
+name = "a program gets no file of a phone"
+kind = "negative"
+[[case.file]]
+path = "home/n6/run.sh"
+text = "#!/bin/sh\necho ran > \"$0.txt\"\n"
+mode = 493
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "save-command"
+name = "Open"
+program = "{sandbox}/home/n6/run.sh"
+args = ["{cursor-path}"]
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "right"
+name = "a.jpg"
+[[case.step]]
+do = "run-command"
+panel = "right"
+name = "Open"
+[case.expect]
+after = [{ path = "home/n6/run.sh.txt", absent = true }]
+
+[[case]]
+name = "a link is not copied to a phone"
+kind = "negative"
+[[case.file]]
+path = "home/n7/a.txt"
+text = "mac"
+[[case.link]]
+path = "home/n7/to-a"
+target = "a.txt"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n7"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "to-a"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[case.expect]
+phone = [{ zone = "My phone — Internal", path = "DCIM/to-a", absent = true }]
+
+[[case]]
+name = "a name the phone refuses is not copied"
+kind = "negative"
+[[case.file]]
+path = "home/n8/a:b.txt"
+text = "mac"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n8"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a:b.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[case.expect]
+phone = [{ zone = "My phone — Internal", path = "DCIM/a:b.txt", absent = true }]
+
+[[case]]
+name = "a phone pulled out while it is listed keeps the panel where it was"
+kind = "negative"
+[[case.phone]]
+name = "My phone"
+fail = { unplug = { on = "list" } }
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[case.expect]
+
+[[case]]
+name = "a phone pulled out while a file is sent has no file under its name"
+kind = "negative"
+[[case.file]]
+path = "home/n10/big.bin"
+size = 1048576
+[[case.phone]]
+name = "My phone"
+fail = { unplug = { on = "send", after = 4096 } }
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n10"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "big.bin"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+phone = [{ zone = "My phone — Internal", path = "DCIM/big.bin", absent = true }]
+
+[[case]]
+name = "a file larger than the free space is not sent"
+kind = "negative"
+[[case.file]]
+path = "home/n11/big.bin"
+size = 1048576
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+free = 1000
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n11"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "big.bin"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+phone = [{ zone = "My phone — Internal", path = "DCIM/big.bin", absent = true }]
+
+[[case]]
+name = "a skipped conflict keeps the phone's file"
+kind = "negative"
+[[case.file]]
+path = "home/n12/a.jpg"
+text = "mac"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 5 }]
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n12"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.jpg"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "skip"
+[case.expect]
+phone = [{ zone = "My phone — Internal", path = "DCIM/a.jpg", size = 5 }]
+
+[[case]]
+name = "another case of a name is a conflict"
+kind = "negative"
+[[case.file]]
+path = "home/n13/a.jpg"
+text = "mac"
+[[case.phone]]
+name = "My phone"
+ignores-case = true
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/A.JPG", size = 5 }]
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n13"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.jpg"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "skip"
+[case.expect]
+phone = [
+  { zone = "My phone — Internal", path = "DCIM/A.JPG", size = 5 },
+  { zone = "My phone — Internal", path = "DCIM/a.jpg", absent = true },
+]
+
+[[case]]
+name = "a phone that cannot rename keeps the old file when asked to"
+kind = "negative"
+[[case.file]]
+path = "home/n14/a.jpg"
+text = "mac"
+[[case.phone]]
+name = "My phone"
+without = ["rename"]
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 5 }]
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n14"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.jpg"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "replace"
+[[case.step]]
+do = "answer"
+answer = "skip"
+[case.expect]
+phone = [{ zone = "My phone — Internal", path = "DCIM/a.jpg", size = 5 }]
+
+[[case]]
+name = "after the cable was out nothing is deleted"
+kind = "negative"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "right"
+name = "a.jpg"
+[[case.step]]
+do = "run"
+panel = "right"
+action = "file-operations.delete"
+[[case.step]]
+do = "unplug"
+phone = "My phone"
+[[case.step]]
+do = "plug"
+phone = "My phone"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[case.expect]
+phone = [{ zone = "My phone — Internal", path = "DCIM/a.jpg", size = 3 }]
+
+[[case]]
+name = "an answer that cannot be read lists nothing"
+kind = "negative"
+[[case.phone]]
+name = "My phone"
+fail = { malformed = { on = "list" } }
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[case.expect]
+
+[[case]]
+name = "a phone that cannot rename refuses a rename"
+kind = "negative"
+[[case.phone]]
+name = "My phone"
+without = ["rename"]
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "right"
+name = "a.jpg"
+[[case.step]]
+do = "run"
+panel = "right"
+action = "file-operations.rename"
+[case.expect]
+phone = [{ zone = "My phone — Internal", path = "DCIM/a.jpg", size = 3 }]
+
+[[case]]
+name = "one of two entries of one file is never replaced"
+kind = "negative"
+[[case.file]]
+path = "home/n18/a.jpg"
+text = "mac"
+[[case.phone]]
+name = "My phone"
+ignores-case = true
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 5 }]
+second-entries = [{ path = "DCIM/a.jpg", name = "A.JPG" }]
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n18"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.jpg"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "replace"
+[case.expect]
+phone = [
+  { zone = "My phone — Internal", path = "DCIM/a.jpg", size = 5 },
+  { zone = "My phone — Internal", path = "DCIM/A.JPG", size = 5 },
+]
+
+[[case]]
+name = "a delete of one of two entries of one file says so"
+kind = "negative"
+[[case.phone]]
+name = "My phone"
+ignores-case = true
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 5 }]
+second-entries = [{ path = "DCIM/a.jpg", name = "A.JPG" }]
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "right"
+name = "a.jpg"
+[[case.step]]
+do = "run"
+panel = "right"
+action = "file-operations.delete"
+[[case.step]]
+do = "answer"
+answer = "cancel"
+[case.expect]
+phone = [
+  { zone = "My phone — Internal", path = "DCIM/a.jpg", size = 5 },
+  { zone = "My phone — Internal", path = "DCIM/A.JPG", size = 5 },
+]
+
+[[case]]
+name = "both storages of a phone are places"
+kind = "positive"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.phone.storage]]
+name = "Card"
+files = [{ path = "Music/b.mp3", size = 5 }]
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Card"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "DCIM"
+[[case.step]]
+do = "parent"
+panel = "left"
+[case.expect]
+
+[[case]]
+name = "a phone whose files are allowed shows its storages"
+kind = "positive"
+[[case.phone]]
+name = "My phone"
+state = "locked"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "unlock"
+phone = "My phone"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[case.expect]
+
+[[case]]
+name = "two files of one name are two rows, each copied as itself"
+kind = "positive"
+[[case.dir]]
+path = "home/p3"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }, { path = "DCIM/a.jpg", size = 5 }]
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "DCIM"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p3"
+[[case.step]]
+do = "select"
+panel = "left"
+names = ["a.jpg", "a (2).jpg"]
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [{ path = "home/p3/a.jpg", size = 3 }, { path = "home/p3/a (2).jpg", size = 5 }]
+
+[[case]]
+name = "a folder is copied to a phone and checked"
+kind = "positive"
+[[case.file]]
+path = "home/p4/trip/1.jpg"
+text = "one"
+[[case.file]]
+path = "home/p4/trip/sub/2.jpg"
+text = "second"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p4"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "trip"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { verify = true }
+[case.expect]
+after = [{ path = "home/p4/trip/1.jpg", text = "one" }]
+phone = [
+  { zone = "My phone — Internal", path = "DCIM/trip/1.jpg", text = "one" },
+  { zone = "My phone — Internal", path = "DCIM/trip/sub/2.jpg", text = "second" },
+]
+
+[[case]]
+name = "a folder is copied from a phone"
+kind = "positive"
+[[case.dir]]
+path = "home/p5"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/trip/1.jpg", size = 3 }, { path = "DCIM/trip/sub/2.jpg", size = 5 }]
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "DCIM"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p5"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "trip"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [{ path = "home/p5/trip/1.jpg", size = 3 }, { path = "home/p5/trip/sub/2.jpg", size = 5 }]
+phone = [{ zone = "My phone — Internal", path = "DCIM/trip/1.jpg", size = 3 }]
+
+[[case]]
+name = "a file goes from one phone to the other"
+kind = "positive"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.phone]]
+name = "Other phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "b.jpg", size = 5 }]
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "DCIM"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "Other phone — Internal"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.jpg"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+phone = [
+  { zone = "My phone — Internal", path = "DCIM/a.jpg", size = 3 },
+  { zone = "Other phone — Internal", path = "a.jpg", size = 3 },
+]
+
+[[case]]
+name = "a move to a phone removes the Mac's file last"
+kind = "positive"
+[[case.file]]
+path = "home/p7/b.jpg"
+text = "moved"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p7"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "b.jpg"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.move"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [{ path = "home/p7", folder = true }, { path = "home/p7/b.jpg", absent = true }]
+phone = [
+  { zone = "My phone — Internal", path = "DCIM/b.jpg", text = "moved" },
+  { zone = "My phone — Internal", path = "DCIM/a.jpg", size = 3 },
+]
+
+[[case]]
+name = "a move from a phone removes the phone's file last"
+kind = "positive"
+[[case.dir]]
+path = "home/p8"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }, { path = "DCIM/b.jpg", size = 5 }]
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "DCIM"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p8"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.jpg"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.move"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [{ path = "home/p8/a.jpg", size = 3 }, { path = "home/p8/b.jpg", absent = true }]
+phone = [
+  { zone = "My phone — Internal", path = "DCIM/a.jpg", absent = true },
+  { zone = "My phone — Internal", path = "DCIM/b.jpg", size = 5 },
+]
+
+[[case]]
+name = "a move within a phone"
+kind = "positive"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+folders = ["Pictures"]
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "DCIM"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "Pictures"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.jpg"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.move"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+phone = [
+  { zone = "My phone — Internal", path = "DCIM/a.jpg", absent = true },
+  { zone = "My phone — Internal", path = "DCIM", folder = true },
+  { zone = "My phone — Internal", path = "Pictures/a.jpg", size = 3 },
+]
+
+[[case]]
+name = "a rename on a phone"
+kind = "positive"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "right"
+name = "a.jpg"
+[[case.step]]
+do = "run"
+panel = "right"
+action = "file-operations.rename"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "b.jpg" }
+[case.expect]
+phone = [
+  { zone = "My phone — Internal", path = "DCIM/a.jpg", absent = true },
+  { zone = "My phone — Internal", path = "DCIM/b.jpg", size = 3 },
+]
+
+[[case]]
+name = "a copy under a new name on a phone loses the date and says so"
+kind = "positive"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "right"
+name = "a.jpg"
+[[case.step]]
+do = "run"
+panel = "right"
+action = "file-operations.copy-as"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "b.jpg" }
+[case.expect]
+phone = [
+  { zone = "My phone — Internal", path = "DCIM/a.jpg", size = 3 },
+  { zone = "My phone — Internal", path = "DCIM/b.jpg", size = 3 },
+]
+
+[[case]]
+name = "a new folder and a new empty file"
+kind = "positive"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "run"
+panel = "right"
+action = "file-operations.make-folder"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "new" }
+[[case.step]]
+do = "run"
+panel = "right"
+action = "file-operations.make-file"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "new.txt" }
+[case.expect]
+phone = [
+  { zone = "My phone — Internal", path = "DCIM/new", folder = true },
+  { zone = "My phone — Internal", path = "DCIM/new.txt", size = 0 },
+]
+
+[[case]]
+name = "the selected files move into a new folder"
+kind = "positive"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }, { path = "DCIM/b.jpg", size = 5 }, { path = "DCIM/c.jpg", size = 7 }]
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "select"
+panel = "right"
+names = ["a.jpg", "b.jpg"]
+[[case.step]]
+do = "run"
+panel = "right"
+action = "file-operations.move-to-new-folder"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "batch" }
+[case.expect]
+phone = [
+  { zone = "My phone — Internal", path = "DCIM/a.jpg", absent = true },
+  { zone = "My phone — Internal", path = "DCIM/b.jpg", absent = true },
+  { zone = "My phone — Internal", path = "DCIM/batch/a.jpg", size = 3 },
+  { zone = "My phone — Internal", path = "DCIM/batch/b.jpg", size = 5 },
+  { zone = "My phone — Internal", path = "DCIM/c.jpg", size = 7 },
+]
+
+[[case]]
+name = "a folder is deleted with what is in it"
+kind = "positive"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [
+  { path = "DCIM/a.jpg", size = 3 },
+  { path = "DCIM/trip/1.jpg", size = 3 },
+  { path = "DCIM/trip/2.jpg", size = 5 },
+]
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "right"
+name = "trip"
+[[case.step]]
+do = "run"
+panel = "right"
+action = "file-operations.delete"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+phone = [
+  { zone = "My phone — Internal", path = "DCIM/trip", absent = true },
+  { zone = "My phone — Internal", path = "DCIM/trip/1.jpg", absent = true },
+  { zone = "My phone — Internal", path = "DCIM/a.jpg", size = 3 },
+]
+
+[[case]]
+name = "a replacement on a phone that renames"
+kind = "positive"
+[[case.file]]
+path = "home/p15/a.jpg"
+text = "mac"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 5 }]
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p15"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.jpg"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "replace"
+[case.expect]
+after = [{ path = "home/p15/a.jpg", text = "mac" }]
+phone = [{ zone = "My phone — Internal", path = "DCIM/a.jpg", text = "mac" }]
+
+[[case]]
+name = "a replacement on a phone that cannot, accepted"
+kind = "positive"
+[[case.file]]
+path = "home/p16/a.jpg"
+text = "mac"
+[[case.phone]]
+name = "My phone"
+without = ["rename"]
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 5 }]
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p16"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.jpg"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "replace"
+[[case.step]]
+do = "answer"
+answer = "replace"
+[case.expect]
+after = [{ path = "home/p16/a.jpg", text = "mac" }]
+phone = [{ zone = "My phone — Internal", path = "DCIM/a.jpg", text = "mac" }]
+
+[[case]]
+name = "a phone that drops dates, as the first one does, says so"
+kind = "positive"
+[[case.file]]
+path = "home/p17/b.jpg"
+text = "mac"
+[[case.phone]]
+name = "My phone"
+drops-dates = true
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p17"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "b.jpg"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+phone = [{ zone = "My phone — Internal", path = "DCIM/b.jpg", text = "mac" }]
+
+[[case]]
+name = "a selection is saved on a phone and loaded again"
+kind = "positive"
+[[case.dir]]
+path = "home/p18"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }, { path = "DCIM/b.jpg", size = 5 }]
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p18"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "select"
+panel = "right"
+names = ["a.jpg"]
+[[case.step]]
+do = "command"
+panel = "right"
+command = "save-selection"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "command"
+panel = "right"
+command = "unselect-all"
+[[case.step]]
+do = "command"
+panel = "right"
+command = "load-selection"
+[[case.step]]
+do = "run"
+panel = "right"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [{ path = "home/p18/a.jpg", size = 3 }, { path = "home/p18/b.jpg", absent = true }]
+phone = [{ zone = "My phone — Internal", path = "DCIM/selection.txt", text = "a.jpg\n" }]
+
+[[case]]
+name = "a phone's folder is sized"
+kind = "positive"
+[[case.phone]]
+name = "My phone"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/trip/1.jpg", size = 1000 }, { path = "DCIM/trip/2.jpg", size = 24 }]
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "DCIM"
+[[case.step]]
+do = "cursor"
+panel = "right"
+name = "trip"
+[[case.step]]
+do = "command"
+panel = "right"
+command = "count-entries"
+[case.expect]
+
+[[case]]
+name = "a phone that leaves and comes back as its files are allowed shows its storages"
+kind = "positive"
+[[case.phone]]
+name = "My phone"
+state = "locked"
+[[case.phone.storage]]
+name = "Internal"
+files = [{ path = "DCIM/a.jpg", size = 3 }]
+[[case.step]]
+do = "allow-access"
+phone = "My phone"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "My phone — Internal"
+[case.expect]

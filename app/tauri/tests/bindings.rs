@@ -24,7 +24,8 @@ mod support {
         SettingSectionKind, SettingSectionView, SettingUpdate, SettingValue, SettingView, SettingsFile, SettingsNotice,
         SettingsView, Shape, SizeScope, SizeView, Snapshot, Sort, SortDirection, SortKey, Space, Structured,
         SystemItem, Text, TextArg, TextKey, TextRange, Timestamp, Tone, Transfer, UserCommand, UserCommandDraft,
-        UserCommandId, UserCommandsEdit, UserCommandsView, ViewBody, ViewId, Why, ZoneId, ZoneKind, ZoneView,
+        UserCommandId, UserCommandsEdit, UserCommandsView, ViewBody, ViewId, Why, ZoneId, ZoneKind, ZoneParts,
+        ZoneView,
     };
     use ts_rs::{Config, TS, TypeVisitor};
 
@@ -81,6 +82,7 @@ mod support {
             listed::<Locale>(&config),
             listed::<ZoneKind>(&config),
             listed::<Space>(&config),
+            listed::<ZoneParts>(&config),
             listed::<ZoneView>(&config),
             listed::<PathStart>(&config),
             listed::<PathView>(&config),

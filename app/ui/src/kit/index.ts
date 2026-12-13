@@ -20,6 +20,7 @@ export type {
 } from './contract';
 export { nextFocus } from './focus-trap';
 export { KitProvider, useKit } from './kit-context';
+export { noteIds } from './note-ids';
 export type { ThemeName } from './theme-name';
 export { scrollToShow, visibleRange } from './virtual-range';
 export type { RowRange } from './virtual-range';

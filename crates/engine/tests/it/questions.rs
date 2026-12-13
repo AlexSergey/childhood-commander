@@ -6,8 +6,8 @@ use commander_core::{
     FieldAnswer, FieldId, FieldKind, FieldValue, ItemFacts, ModuleError, OPERATION_ZONE_GONE, OperationId,
     OperationOutcome, OperationProgress, OperationReport, PanelId, Phase, Prefix, Question, QuestionId, QuestionView,
     Secret, Selection, SettingUpdate, SettingValue, StoredSettings, Text, TextKey, TextRule, Transfer, TransferFacts,
-    Why, ZoneInfo, ZoneKey, ZoneKind, conflict_question, core_text, delete_question, form_question, protected_question,
-    quit_question, transfer_question,
+    Why, ZoneInfo, ZoneKey, ZoneKind, ZoneState, conflict_question, core_text, delete_question, form_question,
+    protected_question, quit_question, transfer_question,
 };
 use std::path::Path;
 use std::sync::Arc;
@@ -436,6 +436,8 @@ mod negative {
             name: "Stick".to_owned(),
             root: "/stick".into(),
             space: None,
+            state: ZoneState::Ready,
+            parts: None,
         };
         let stick = FakeFolderSource::new(Path::new("/stick"), &[Node::File("a.txt", 1)]).unwrap();
         setup.zones.add(info, Arc::new(stick));

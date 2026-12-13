@@ -5,11 +5,14 @@ use commander_core::Timestamp;
 pub(crate) const HOME: &str = "home";
 pub(crate) const TRASH: &str = "home/.Trash";
 
+/// One name of a path: not empty, no `.`, no `..`, no `/` in it.
+pub(crate) fn plain_name(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains('/')
+}
+
 /// A path under `home/` made of plain names: no `.`, `..`, empty segment or leading `/`.
 pub(crate) fn plain_path(path: &str) -> bool {
-    path.strip_prefix(HOME)
-        .and_then(|rest| rest.strip_prefix('/'))
-        .is_some_and(|rest| rest.split('/').all(|name| !name.is_empty() && name != "." && name != ".."))
+    path.strip_prefix(HOME).and_then(|rest| rest.strip_prefix('/')).is_some_and(|rest| rest.split('/').all(plain_name))
 }
 
 /// The sandbox's Trash, or anything below it.

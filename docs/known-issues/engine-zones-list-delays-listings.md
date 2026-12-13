@@ -1,11 +1,14 @@
 # A slow volume can delay every panel's listing
 
-**Status:** open · **Updated:** 2026-12-06
+**Status:** open · **Updated:** 2026-12-13
 
 ## Symptom
 
 Not seen yet; expected on a network mount that stopped answering. A panel's listing is read, but the panel stays
 `Loading` until the space of every mounted volume has been read, and the other panel's listings wait behind it too.
+
+The phones wait too: their thread tells the engine of every change of its list, and the engine reads all zones again on
+that thread, the volumes among them. While a volume does not answer, no phone is opened and no plug of one is heard.
 
 ## Cause
 
@@ -14,6 +17,9 @@ ready panel only together with the zones it reads again: `Zones::list()` runs `s
 volume (`SystemProbe`, `crates/system/src/probe.rs`). The call runs under the engine's `watching` lock
 (`refresh_table`, `crates/engine/src/engine.rs`), which serializes every refresh, the watcher's and each listing's. A
 `statfs` that blocks on a stale mount therefore holds the ready event of this listing and of every later one.
+
+`commander-phones` (`crates/mtp/src/zones/keeper.rs`) calls the engine's watcher, `zones_changed`, which runs the same
+refresh over `JoinedZones`, so over the volumes as well.
 
 ## What was tried
 

@@ -26,7 +26,19 @@ export const ZONE_STARTUP: ZoneView = {
   id: 1,
   kind: 'startup-disk',
   name: 'Macintosh HD',
+  notice: null,
+  parts: null,
   space: { free: 400_000, total: 1_000_000 },
+};
+
+/** A phone that shows no storage yet. */
+export const ZONE_LOCKED: ZoneView = {
+  id: 3,
+  kind: 'phone',
+  name: 'My phone',
+  notice: text('core.source.locked'),
+  parts: null,
+  space: null,
 };
 
 /** The breakdown of `docs`: two lines, a folder counted and a file. */
@@ -43,7 +55,20 @@ export const breakdownView: BreakdownView = {
   total: { bytes: 1000, kind: 'counted', partial: false },
 };
 
-export const ZONES: readonly ZoneView[] = [ZONE_STARTUP, { id: 2, kind: 'volume', name: 'Backup', space: null }];
+/** Two storages of one phone with a long name. */
+export const PHONE_STORAGES: readonly ZoneView[] = ['Internal shared storage', 'SD card'].map((storage, index) => ({
+  id: 4 + index,
+  kind: 'phone',
+  name: `Pocket Phone 12 Ultra Plus — ${storage}`,
+  notice: null,
+  parts: { device: 'Pocket Phone 12 Ultra Plus', storage },
+  space: null,
+}));
+
+export const ZONES: readonly ZoneView[] = [
+  ZONE_STARTUP,
+  { id: 2, kind: 'volume', name: 'Backup', notice: null, parts: null, space: null },
+];
 
 export const bytes = (value: number): SizeView => ({ bytes: value, kind: 'bytes' });
 
@@ -153,6 +178,8 @@ export const dictionary: Dictionary = {
   'core.setting.section.confirmations.title': 'Confirmations',
   'core.setting.section.general.description': 'How the app looks and which language it speaks.',
   'core.setting.section.general.title': 'General',
+  'core.source.locked':
+    'Unlock the phone and allow access to its files, or choose File transfer in its USB notification.',
   'core.ui.divider.description': 'Where the line between the panels sits; drag it to move it.',
   'core.ui.divider.label': 'Divider position',
   'core.ui.locale.description': "The language of the app's texts. “Same as the system” follows your Mac.",

@@ -49,19 +49,28 @@ fn outcome_key(kind: OperationKind, end: &str) -> String {
 const TRASH_WITH_PERMANENT: &str = "core.outcome.trash.done-with-permanent";
 const TRASH_ALL_PERMANENT: &str = "core.outcome.trash.deleted-permanently";
 
+/// The summary of a rename that ended without renaming anything: its own name, or an item that changed and was skipped.
+const RENAME_NOTHING: &str = "core.outcome.rename.done-nothing";
+
+/// The summaries of a copy under a new name that ended with nothing at that name, and with something of it missing there.
+const COPY_AS_NOTHING: &str = "core.outcome.copy-as.done-nothing";
+const COPY_AS_PARTLY: &str = "core.outcome.copy-as.done-partly";
+
 /// Every title and summary key, for the core's catalog.
 pub(crate) fn report_keys() -> Vec<String> {
     let titles = KINDS.iter().map(|kind| title_key(*kind));
     let outcomes = KINDS.iter().flat_map(|kind| ENDS.iter().map(|end| outcome_key(*kind, end)));
-    let permanent = [TRASH_WITH_PERMANENT, TRASH_ALL_PERMANENT].map(str::to_owned);
-    titles.chain(outcomes).chain(permanent).collect()
+    let others = [TRASH_WITH_PERMANENT, TRASH_ALL_PERMANENT, RENAME_NOTHING, COPY_AS_NOTHING, COPY_AS_PARTLY];
+    titles.chain(outcomes).chain(others.map(str::to_owned)).collect()
 }
 
-/// `core.outcome.<kind>.<end>`: `count` = `items_done` (plural), `failed` = the `Failed` lines (Done, Cancelled,
-/// Failed); a `Refused` outcome is `core.outcome.<kind>.refused` with no argument. A done run that deleted items
-/// permanently (its `DeletedPermanently` lines) never says they went to the Trash: `TRASH_WITH_PERMANENT` with `count`
-/// moved to the Trash and `deleted` deleted permanently, or, when none went to the Trash, `TRASH_ALL_PERMANENT` with
-/// `count` deleted permanently.
+/// `core.outcome.<kind>.<end>`: `count` = `items_done` (plural), `failed` = the items with a `Failed` line
+/// (Done, Cancelled, Failed); a `Refused` outcome is `core.outcome.<kind>.refused` with no argument. A done run that
+/// deleted items permanently (its `DeletedPermanently` lines) never says they went to the Trash: `TRASH_WITH_PERMANENT`
+/// with `count` moved to the Trash and `deleted` deleted permanently, or, when none went to the Trash,
+/// `TRASH_ALL_PERMANENT` with `count` deleted permanently. A done rename of no item is `RENAME_NOTHING`: "Renamed." has
+/// no count to say it. Nor has a copy under a new name: `COPY_AS_NOTHING`, or `COPY_AS_PARTLY` for one that is there,
+/// or may be, and is not whole.
 pub fn summary(kind: OperationKind, outcome: &OperationOutcome) -> Text {
     let (end, report) = match outcome {
         OperationOutcome::Done { report } => ("done", report),
@@ -70,11 +79,22 @@ pub fn summary(kind: OperationKind, outcome: &OperationOutcome) -> Text {
         OperationOutcome::Refused { .. } => return Text::new(TextKey::derived(outcome_key(kind, "refused"))),
     };
     let lines = |kind| u64::try_from(report.lines.iter().filter(|line| line.kind == kind).count()).unwrap_or(u64::MAX);
-    let failed = lines(LineKind::Failed);
+    let failed = lines(LineKind::Failed).saturating_sub(u64::from(report.failed_again));
     let deleted = lines(LineKind::DeletedPermanently);
     let counted = |key: String, count: u64| {
         Text::new(TextKey::derived(key)).with("count", TextArg::Count(count)).with("failed", TextArg::Count(failed))
     };
+    if kind == OperationKind::Rename && end == "done" && report.items_done == 0 {
+        return counted(RENAME_NOTHING.to_owned(), 0);
+    }
+    if kind == OperationKind::CopyAs && end == "done" {
+        if report.partly {
+            return counted(COPY_AS_PARTLY.to_owned(), report.items_done);
+        }
+        if report.items_done == 0 {
+            return counted(COPY_AS_NOTHING.to_owned(), 0);
+        }
+    }
     if end != "done" || deleted == 0 {
         return counted(outcome_key(kind, end), report.items_done);
     }
@@ -143,6 +163,40 @@ mod tests {
                 .with("count", TextArg::Count(2))
                 .with("failed", TextArg::Count(0));
             assert_eq!(summary(OperationKind::Trash, &outcome), expected);
+        }
+
+        #[test]
+        fn a_rename_that_renamed_nothing_never_says_renamed() {
+            for lines in [Vec::new(), vec![line(LineKind::Skipped)]] {
+                let outcome = OperationOutcome::Done { report: report(0, lines) };
+                let key = "core.outcome.rename.done-nothing";
+                assert_eq!(summary(OperationKind::Rename, &outcome), counted(key, 0, 0));
+            }
+        }
+
+        #[test]
+        fn a_copy_under_a_new_name_that_is_not_there_whole_never_says_copied() {
+            for lines in [Vec::new(), vec![line(LineKind::Skipped)], vec![line(LineKind::Failed)]] {
+                let failed = lines.iter().filter(|line| line.kind == LineKind::Failed).count() as u64;
+                let nothing = OperationOutcome::Done { report: report(0, lines.clone()) };
+                let key = "core.outcome.copy-as.done-nothing";
+                assert_eq!(summary(OperationKind::CopyAs, &nothing), counted(key, 0, failed));
+                // A folder whose child was skipped, and one that has all but what the destination refused.
+                for done in [0, 1] {
+                    let report = OperationReport { partly: true, ..report(done, lines.clone()) };
+                    let part = OperationOutcome::Done { report };
+                    let key = "core.outcome.copy-as.done-partly";
+                    assert_eq!(summary(OperationKind::CopyAs, &part), counted(key, done, failed));
+                }
+            }
+        }
+
+        #[test]
+        fn a_second_line_of_one_item_is_no_second_failed_item() {
+            let lines = vec![line(LineKind::Failed), line(LineKind::Failed), line(LineKind::Failed)];
+            let report = OperationReport { failed_again: 1, ..report(0, lines) };
+            let outcome = OperationOutcome::Done { report };
+            assert_eq!(summary(OperationKind::Copy, &outcome), counted("core.outcome.copy.done", 0, 2));
         }
 
         #[test]
@@ -239,7 +293,7 @@ mod tests {
             for key in report_keys() {
                 assert!(english.has(&TextKey::new(&key).unwrap()), "{key} is missing in English");
             }
-            assert_eq!(report_keys().len(), KINDS.len() * (1 + ENDS.len()) + 2);
+            assert_eq!(report_keys().len(), KINDS.len() * (1 + ENDS.len()) + 5);
         }
     }
 }

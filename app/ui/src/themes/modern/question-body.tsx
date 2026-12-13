@@ -3,19 +3,32 @@ import { type ReactElement, useId } from 'react';
 import type { ItemModel, QuestionBodyModel, RefusedModel } from '../../logic/models';
 
 import { useI18n } from '../../i18n';
+import { noteIds } from '../../kit';
 import { Icon, iconForEntry } from './icons';
 
 type ProgramModel = Extract<QuestionBodyModel, { readonly kind: 'program' }>;
 
 /** What the question is about: the names of a delete or a transfer (with what the destination refuses and the notes),
  * a failed item and its reason. */
-export function QuestionBody({ body }: { readonly body: QuestionBodyModel }): null | ReactElement {
+export function QuestionBody({
+  body,
+  notesId,
+}: {
+  readonly body: QuestionBodyModel;
+  /** Of it the notes' ids are made (`noteIds`). */
+  readonly notesId: string;
+}): null | ReactElement {
   switch (body.kind) {
     case 'conflict': {
       return <ConflictBody existing={body.existing} incoming={body.incoming} />;
     }
     case 'delete': {
-      return <Names more={body.more} names={body.names} />;
+      return (
+        <>
+          <Names more={body.more} names={body.names} />
+          <Notes ids={noteIds(body, notesId)} notes={body.notes} />
+        </>
+      );
     }
     case 'error': {
       return (
@@ -28,6 +41,9 @@ export function QuestionBody({ body }: { readonly body: QuestionBodyModel }): nu
     case 'form': {
       return null;
     }
+    case 'notes': {
+      return <Notes ids={noteIds(body, notesId)} notes={body.notes} />;
+    }
     case 'program': {
       return <ProgramBody body={body} />;
     }
@@ -39,12 +55,7 @@ export function QuestionBody({ body }: { readonly body: QuestionBodyModel }): nu
         <>
           <Names more={body.more} names={body.names} />
           <Refused more={body.moreRefused} refused={body.refused} />
-          {body.notes.map((note, index) => (
-            // eslint-disable-next-line @eslint-react/no-array-index-key -- notes may repeat
-            <p className="mk-question-note" key={`${index}-${note}`}>
-              {note}
-            </p>
-          ))}
+          <Notes ids={noteIds(body, notesId)} notes={body.notes} />
         </>
       );
     }
@@ -100,6 +111,19 @@ function Names({ more, names }: { readonly more: null | string; readonly names: 
         ))}
       </ul>
       {more === null ? null : <p className="mk-question-more">{more}</p>}
+    </>
+  );
+}
+
+function Notes({ ids, notes }: { readonly ids: readonly string[]; readonly notes: readonly string[] }): ReactElement {
+  return (
+    <>
+      {notes.map((note, index) => (
+        // eslint-disable-next-line @eslint-react/no-array-index-key -- notes may repeat
+        <p className="mk-question-note" id={ids[index]} key={`${index}-${note}`}>
+          {note}
+        </p>
+      ))}
     </>
   );
 }

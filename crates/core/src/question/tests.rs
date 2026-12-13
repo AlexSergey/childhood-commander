@@ -1,8 +1,8 @@
 use super::*;
 use std::path::Path;
 
-use crate::confirmations::Confirmation;
-use crate::conflict::{ConflictPair, ItemFacts, Prefix, conflict_question};
+use crate::confirmations::{ALWAYS_ASKED, Confirmation};
+use crate::conflict::{ConflictPair, ItemFacts, Prefix, conflict_question, delete_first_question};
 use crate::entry::EntryKind;
 use crate::form::{
     ChoiceOption, FieldId, FieldKind, FieldValue, FieldViewKind, Selection, TextRange, TextRule, form_question,
@@ -13,11 +13,11 @@ use crate::names::NameSet;
 use crate::run_policies::{Why, error_question, protected_question};
 use crate::size::Timestamp;
 use crate::texts::{
-    ANSWER_CANCEL_LABEL, ANSWER_COPY_LABEL, ANSWER_CREATE_LABEL, ANSWER_DELETE_KEY, ANSWER_QUIT_KEY, ANSWER_QUIT_LABEL,
-    ANSWER_RENAME_LABEL, ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, FIELD_PROBLEM_DOT_NAME, FIELD_PROBLEM_SLASH,
-    FIELD_PROBLEM_TAKEN, QUESTION_DELETE_DANGER, QUESTION_MORE_NAMES, QUESTION_NO_TRASH_MESSAGE, QUESTION_QUIT_TITLE,
-    QUESTION_SIZE, QUESTION_TRANSFER_CONFLICTS, QUESTION_TRANSFER_MORE_REFUSED, QUESTION_TRANSFER_SPACE,
-    QUESTION_TRASH_TITLE, core_dictionary, core_text,
+    ANSWER_CANCEL_LABEL, ANSWER_COPY_LABEL, ANSWER_CREATE_LABEL, ANSWER_DELETE_FIRST_KEY, ANSWER_DELETE_FIRST_LABEL,
+    ANSWER_DELETE_KEY, ANSWER_QUIT_KEY, ANSWER_QUIT_LABEL, ANSWER_RENAME_LABEL, ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL,
+    FIELD_PROBLEM_DOT_NAME, FIELD_PROBLEM_SLASH, FIELD_PROBLEM_TAKEN, QUESTION_DELETE_DANGER, QUESTION_MORE_NAMES,
+    QUESTION_NO_TRASH_MESSAGE, QUESTION_QUIT_TITLE, QUESTION_SIZE, QUESTION_TRANSFER_CONFLICTS,
+    QUESTION_TRANSFER_MORE_REFUSED, QUESTION_TRANSFER_SPACE, QUESTION_TRASH_TITLE, core_dictionary, core_text,
 };
 
 const PURPOSES: [NamePurpose; 4] =
@@ -31,6 +31,7 @@ fn parts() -> QuestionParts {
             size: None,
             names: vec!["a".to_owned()],
             more: None,
+            notes: Vec::new(),
         },
         title: core_text(QUESTION_TRASH_TITLE),
         message: None,
@@ -152,6 +153,7 @@ fn every_builder() -> Vec<Question> {
     checked.prefix = Prefix::Matches;
     for for_all in [true, false] {
         questions.push(conflict_question(&checked, for_all));
+        questions.push(delete_first_question(&checked, "My phone", for_all));
         questions.push(conflict_question(&conflict_pair(file_facts("a", 5), folder_facts("a")), for_all));
         for why in [Why::Locked, Why::ReadOnly, Why::NotOwner] {
             questions.push(error_question(Path::new("/x/a"), text("demo.form.problem"), for_all));
@@ -224,8 +226,7 @@ mod negative {
     #[test]
     fn refuses_the_permanent_delete_as_default() {
         let mut spoiled = parts();
-        spoiled.body =
-            QuestionBody::Delete { mode: DeleteMode::Permanent, count: 1, size: None, names: Vec::new(), more: None };
+        spoiled.body = delete_question(DeleteMode::Permanent, 1, None, Vec::new()).body().clone();
         assert_eq!(Question::new(spoiled), Err(QuestionError::DestructiveDefault { key: AnswerKey::Confirm }));
     }
 
@@ -331,9 +332,48 @@ mod negative {
         let question = delete_question(DeleteMode::Trash, 42, None, names(42));
         let more = core_text(QUESTION_MORE_NAMES).with("count", TextArg::Count(32));
         let kept = names(42)[..FIRST_NAMES].to_vec();
-        let expected =
-            QuestionBody::Delete { mode: DeleteMode::Trash, count: 42, size: None, names: kept, more: Some(more) };
+        let expected = QuestionBody::Delete {
+            mode: DeleteMode::Trash,
+            count: 42,
+            size: None,
+            names: kept,
+            more: Some(more),
+            notes: Vec::new(),
+        };
         assert_eq!(question.body(), &expected);
+    }
+
+    #[test]
+    fn a_delete_lists_only_the_first_notes() {
+        let given: Vec<Text> = (0..12).map(|n| one_file_note(&format!("{n}.jpg"), "x", "My phone")).collect();
+        let noted = |count: usize| {
+            let question = delete_question(DeleteMode::Permanent, 12, None, names(12));
+            match question.with_delete_notes(given[..count].to_vec()).body() {
+                QuestionBody::Delete { notes, .. } => notes.clone(),
+                other => unreachable!("{other:?}"),
+            }
+        };
+        assert_eq!(noted(FIRST_NAMES), given[..FIRST_NAMES]);
+        let more = core_text(QUESTION_MORE_NAMES).with("count", TextArg::Count(2));
+        assert_eq!(noted(12), [&given[..FIRST_NAMES], &[more]].concat());
+    }
+
+    #[test]
+    fn a_question_of_another_kind_gets_no_notes_of_a_delete() {
+        let question = quit_question();
+        let note = one_file_note("a.jpg", "A.JPG", "My phone");
+        assert_eq!(question.clone().with_delete_notes(vec![note]), question);
+    }
+
+    #[test]
+    fn only_a_question_of_fields_gets_notes_above_them() {
+        let note = no_dates_note("My phone");
+        let name = || name_question(NamePurpose::CopyAs, "a", EntryKind::File, NameSet::default());
+        assert_eq!(name().with_form_notes(Vec::new()), name());
+        let noted = name().with_form_notes(vec![note.clone()]);
+        assert_eq!(noted.body(), &QuestionBody::Notes { notes: vec![note.clone()] });
+        let question = delete_question(DeleteMode::Permanent, 1, None, names(1));
+        assert_eq!(question.clone().with_form_notes(vec![note]), question);
     }
 
     #[test]
@@ -386,6 +426,24 @@ mod negative {
             label_of_default(&transfer),
             (AnswerKey::Confirm, ANSWER_COPY_LABEL.as_str().to_owned(), Tone::Normal)
         );
+    }
+
+    #[test]
+    fn delete_first_defaults_to_skip_and_has_no_setting() {
+        let pair = conflict_pair(file_facts("a", 5), file_facts("a", 9));
+        let question = delete_first_question(&pair, "My phone", true);
+
+        assert_eq!(question.default(), AnswerKey::Skip);
+        assert_eq!(question.confirmation(), Some(Confirmation::Conflict));
+        assert!(ALWAYS_ASKED.contains(&Confirmation::Conflict));
+        let keys: Vec<AnswerKey> = question.answers().iter().map(|answer| answer.key).collect();
+        assert_eq!(keys, [AnswerKey::Replace, AnswerKey::KeepBoth, AnswerKey::Skip, AnswerKey::Cancel]);
+        let delete = &question.answers()[0];
+        assert_eq!((delete.tone, &delete.label), (Tone::Danger, &core_text(ANSWER_DELETE_FIRST_LABEL)));
+        assert_eq!(delete.letter, Some(core_text(ANSWER_DELETE_FIRST_KEY)));
+        assert_eq!(question.view(QuestionId::new(1)).cancel, CancelShown::Button);
+        assert!(question.parts.for_all.is_some());
+        assert!(delete_first_question(&pair, "My phone", false).parts.for_all.is_none());
     }
 
     #[test]
@@ -545,6 +603,65 @@ mod positive {
             .with("needed", TextArg::Size(ByteSize::new(4096)))
             .with("free", TextArg::Size(ByteSize::new(1024)));
         assert_eq!(given[1], space);
+    }
+
+    #[test]
+    fn delete_first_names_the_item_and_the_zone() {
+        let pair = conflict_pair(file_facts("old.txt", 5), file_facts("OLD.txt", 9));
+        let question = delete_first_question(&pair, "My phone", false);
+
+        let body = QuestionBody::Conflict {
+            existing: pair.existing.clone(),
+            incoming: pair.incoming.clone(),
+            newer: Some(Newer::Incoming),
+        };
+        assert_eq!(question.body(), &body);
+        let english = core_dictionary(&crate::locale::Locale::english()).unwrap().unwrap();
+        assert_eq!(english.words(&question.parts.title), "“old.txt” has to be deleted first");
+        assert_eq!(
+            question.parts.message.as_ref().map(|message| english.words(message)).unwrap(),
+            "My phone cannot rename, so the old “old.txt” is deleted before the new one is written. If the copy stops, \
+             the only copy left is the one you are copying from."
+        );
+    }
+
+    #[test]
+    fn the_notes_of_a_delete_name_both_items_and_the_zone() {
+        let note = one_file_note("a.jpg", "A.JPG", "My phone");
+        let question = delete_question(DeleteMode::Permanent, 1, None, names(1)).with_delete_notes(vec![note.clone()]);
+
+        let QuestionBody::Delete { notes, .. } = question.body() else { unreachable!("{question:?}") };
+        assert_eq!(notes, &[note]);
+        assert_eq!(question.default(), AnswerKey::Cancel);
+        let english = core_dictionary(&crate::locale::Locale::english()).unwrap().unwrap();
+        assert_eq!(
+            english.words(&notes[0]),
+            "“a.jpg” and “A.JPG” may be one file on My phone: deleting or moving one may take both."
+        );
+    }
+
+    #[test]
+    fn the_first_of_several_shared_items_is_named_and_the_others_counted() {
+        let first = |more| first_one_file_note("a.jpg", "A.JPG", "My phone", more);
+        assert_eq!(first(0), one_file_note("a.jpg", "A.JPG", "My phone"));
+        let several = first(2);
+        assert_eq!(several.key().as_str(), QUESTION_ONE_FILE_MORE.as_str());
+        assert_eq!(several.args()["count"], TextArg::Count(2));
+        assert_eq!(several.args()["name"], TextArg::Text("a.jpg".to_owned()));
+    }
+
+    #[test]
+    fn the_notes_of_a_zone_name_it() {
+        let english = core_dictionary(&crate::locale::Locale::english()).unwrap().unwrap();
+        let words = [zone_note("My phone"), only_content_note("My phone"), no_dates_note("My phone")];
+        assert_eq!(
+            words.map(|note| english.words(&note)),
+            [
+                "To My phone.",
+                "My phone keeps the name and the content, not tags, permissions or other marks.",
+                "My phone keeps the name and the content of files, not their dates or other marks.",
+            ]
+        );
     }
 
     #[test]

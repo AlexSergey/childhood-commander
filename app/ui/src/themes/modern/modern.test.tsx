@@ -481,7 +481,9 @@ describe('modern kit', () => {
         id,
         kind: 'volume',
         name: `Zone ${id}`,
+        notice: null,
         open: vi.fn(),
+        parts: null,
       });
       show(<ZoneTabs freeSpace="1 GB free" tabs={[tab(1, true), tab(2, false)]} />);
       const tabs = within(screen.getByRole('tablist', { name: 'Places' })).getAllByRole('tab');

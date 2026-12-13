@@ -10,9 +10,11 @@ import type {
   QuestionModel,
   SettingRowModel,
   TextPart,
+  ZoneTabModel,
 } from '../../logic/models';
 
 import { useI18n } from '../../i18n';
+import { noteIds } from '../../kit';
 
 // A test-only kit of plain unstyled elements and a different layout: the action bar first, the panels stacked.
 // It borrows a shipped name for the type and is never a theme choice. It keeps the roles and the labels of the
@@ -570,9 +572,7 @@ export const plainKit = {
     return (
       <div aria-label={t('ui.kit.zones')} role="tablist">
         {tabs.map((tab) => (
-          <button aria-selected={tab.current} key={tab.id} onClick={tab.open} role="tab" type="button">
-            {tab.name}
-          </button>
+          <PlainTab key={tab.id} tab={tab} />
         ))}
         {freeSpace === null ? null : <span>{freeSpace}</span>}
       </div>
@@ -580,7 +580,13 @@ export const plainKit = {
   },
 } satisfies ThemeKit;
 
-function PlainBody({ body }: { readonly body: QuestionBodyModel }): null | ReactElement {
+function PlainBody({
+  body,
+  notesId,
+}: {
+  readonly body: QuestionBodyModel;
+  readonly notesId: string;
+}): null | ReactElement {
   const { t } = useI18n();
 
   switch (body.kind) {
@@ -593,7 +599,12 @@ function PlainBody({ body }: { readonly body: QuestionBodyModel }): null | React
       );
     }
     case 'delete': {
-      return <PlainNames more={body.more} names={body.names} />;
+      return (
+        <>
+          <PlainNames more={body.more} names={body.names} />
+          <PlainNotes ids={noteIds(body, notesId)} notes={body.notes} />
+        </>
+      );
     }
     case 'error': {
       return (
@@ -605,6 +616,9 @@ function PlainBody({ body }: { readonly body: QuestionBodyModel }): null | React
     }
     case 'form': {
       return null;
+    }
+    case 'notes': {
+      return <PlainNotes ids={noteIds(body, notesId)} notes={body.notes} />;
     }
     case 'program': {
       return (
@@ -637,10 +651,7 @@ function PlainBody({ body }: { readonly body: QuestionBodyModel }): null | React
             </ul>
           )}
           {body.moreRefused === null ? null : <p>{body.moreRefused}</p>}
-          {body.notes.map((note, index) => (
-            // eslint-disable-next-line @eslint-react/no-array-index-key -- notes may repeat
-            <p key={`${index}-${note}`}>{note}</p>
-          ))}
+          <PlainNotes ids={noteIds(body, notesId)} notes={body.notes} />
         </>
       );
     }
@@ -810,6 +821,25 @@ function PlainNames({
   );
 }
 
+function PlainNotes({
+  ids,
+  notes,
+}: {
+  readonly ids: readonly string[];
+  readonly notes: readonly string[];
+}): ReactElement {
+  return (
+    <>
+      {notes.map((note, index) => (
+        // eslint-disable-next-line @eslint-react/no-array-index-key -- notes may repeat
+        <p id={ids[index]} key={`${index}-${note}`}>
+          {note}
+        </p>
+      ))}
+    </>
+  );
+}
+
 function PlainPalette({ model }: { readonly model: PaletteModel }): ReactElement {
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -867,9 +897,12 @@ function PlainQuestion({ question }: { readonly question: QuestionModel }): Reac
   const { danger, forAll, message, pending } = question;
   const messageId = useId();
   const dangerId = useId();
-  const described = [message === null ? null : messageId, danger === null ? null : dangerId].filter(
-    (id) => id !== null,
-  );
+  const notesId = useId();
+  const described = [
+    ...(message === null ? [] : [messageId]),
+    ...noteIds(question.body, notesId),
+    ...(danger === null ? [] : [dangerId]),
+  ];
 
   return (
     <plainKit.Dialog
@@ -882,7 +915,7 @@ function PlainQuestion({ question }: { readonly question: QuestionModel }): Reac
       title={question.title}
     >
       {message === null ? null : <p id={messageId}>{message}</p>}
-      <PlainBody body={question.body} />
+      <PlainBody body={question.body} notesId={notesId} />
       {question.fields.map((field) => (
         <PlainField disabled={pending} field={field} key={field.id} />
       ))}
@@ -950,5 +983,32 @@ function PlainRow({ row }: { readonly row: SettingRowModel }): ReactElement {
       )}
       {row.problem === null ? null : <p>{row.problem}</p>}
     </div>
+  );
+}
+
+function PlainTab({ tab }: { readonly tab: ZoneTabModel }): ReactElement {
+  const noticeId = useId();
+
+  return (
+    <>
+      <button
+        aria-describedby={tab.notice === null ? undefined : noticeId}
+        aria-label={tab.parts === null ? undefined : tab.name}
+        aria-selected={tab.current}
+        onClick={tab.open}
+        role="tab"
+        type="button"
+      >
+        {tab.parts === null ? (
+          tab.name
+        ) : (
+          <>
+            <span>{tab.parts.device}</span> <span>{tab.parts.storage}</span>
+          </>
+        )}
+        {tab.notice === null ? null : <span aria-hidden="true">!</span>}
+      </button>
+      {tab.notice === null ? null : <span id={noticeId}>{tab.notice}</span>}
+    </>
   );
 }

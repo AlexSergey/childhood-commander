@@ -1,0 +1,4 @@
+# written from the specification
+# A string that ends without its closing NUL.
+03 # the count, the NUL included
+61 00 62 00 63 00 # "abc"

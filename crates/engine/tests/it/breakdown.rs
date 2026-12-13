@@ -2,14 +2,16 @@
 //! follows a link, and the view is published at its start, its listing and its end; `Into`, `Back`, `Close`, a new
 //! `Show` and shutdown change or end it.
 
+use std::sync::Arc;
+
 use crate::support::{
     Setup, assert_no_event_before_the_barrier, engine_with_source, next_event, root, wait_both_ready,
 };
 use commander_core::{
     BREAKDOWN_TITLE, BreakdownRequest, BreakdownView, ByteSize, CommandError, CursorMove, EntryKind, Event, PanelId,
-    SizeView, TextArg, core_text,
+    SizeView, TextArg, ZoneInfo, ZoneState, core_text,
 };
-use commander_testing::{FakeFolderSource, Node, startup_disk};
+use commander_testing::{FakeFolderSource, Gate, Node, startup_disk};
 use helpers::*;
 
 #[cfg(test)]
@@ -201,6 +203,60 @@ mod negative {
         let inner = back.lines.iter().find(|line| line.name == "inner").unwrap();
         assert_eq!(inner.size, counted(0, true));
         assert!(back.lines.iter().all(|line| line.size != SizeView::Counting), "{back:?}");
+    }
+
+    /// The breakdown of `docs`, whose three folders are walked, the first one held by the gate.
+    fn walking() -> (Setup, Arc<Gate>) {
+        let tree = [
+            Node::File("home/docs/one/a.txt", 1),
+            Node::File("home/docs/two/b.txt", 2),
+            Node::File("home/docs/three/c.txt", 3),
+        ];
+        let (source, gate) = FakeFolderSource::new(&root(), &tree).unwrap().with_held("home/docs/one");
+        let setup = engine_with_source(source);
+        wait_both_ready(&setup);
+        cursor_on(&setup, PanelId::Left, "docs");
+        setup.engine.breakdown(BreakdownRequest::Show { panel: PanelId::Left }).unwrap();
+        next_breakdown_where(&setup, |view| view.as_ref().is_some_and(|view| !view.lines.is_empty()));
+        // The walk is in the first folder, so the listings can be counted from here.
+        assert!(gate.wait_until_reached());
+        (setup, gate)
+    }
+
+    #[test]
+    fn it_ends_partial_when_its_zone_is_gone_or_not_ready() {
+        let disk = startup_disk(&root(), "Disk");
+        for state in [None, Some(ZoneState::Silent), Some(ZoneState::Locked), Some(ZoneState::Busy)] {
+            let (setup, _gate) = walking();
+            let before = setup.source.listings();
+
+            match state {
+                None => setup.zones.remove(&disk.key),
+                Some(state) => setup.zones.add(ZoneInfo { state, ..disk.clone() }, Arc::clone(&setup.source) as _),
+            }
+
+            let ended = settled_breakdown(&setup);
+            assert!(ended.lines.iter().all(|line| line.size == counted(0, true)), "{state:?}: {ended:?}");
+            // The walk was cancelled with it; shutdown joins its worker.
+            setup.engine.shutdown();
+            assert_eq!(setup.source.listings(), before, "{state:?}");
+        }
+    }
+
+    #[test]
+    fn a_source_that_is_lost_is_asked_once_and_not_for_each_folder_left() {
+        let (setup, gate) = walking();
+        let before = setup.source.listings();
+        setup.source.disappear();
+        gate.open();
+
+        let ended = settled_breakdown(&setup);
+
+        // The held one ends as it would have; the next is the one that tells.
+        let sizes: Vec<SizeView> = ended.lines.iter().map(|line| line.size).collect();
+        assert_eq!(sizes, [counted(1, false), counted(0, true), counted(0, true)]);
+        setup.engine.shutdown();
+        assert_eq!(setup.source.listings(), before + 1);
     }
 
     #[test]

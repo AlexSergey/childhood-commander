@@ -6,8 +6,8 @@ use std::sync::mpsc::Receiver;
 
 use crate::support::{settle, wait_for};
 use commander_core::{
-    CursorMove, EntryId, Event, FunctionKeys, KeyChord, KeyCommand, ListingState, MenuBar, MenuItem, Modifier, PanelId,
-    SelectRequest, SettingUpdate, SettingValue,
+    CursorMove, EntryId, Event, FunctionKeys, KeyChord, KeyCommand, ListingState, MenuBar, MenuItem, Modifier,
+    NoZoneOperations, PanelId, SelectRequest, SettingUpdate, SettingValue,
 };
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_module_file_operations::FileOperationsModule;
@@ -36,6 +36,7 @@ fn settled(tree: &[Node<'_>]) -> Setup {
         zones: Arc::new(zones),
         clock: Arc::new(FakeClock::at(0)),
         operations: Arc::new(RecordingOperations::new()),
+        zone_operations: Arc::new(NoZoneOperations),
         settings: Arc::new(MemorySettingsStore::new()),
         programs: Arc::new(FakePrograms::new()),
         selection_list: Arc::new(MemorySelectionList::new()),

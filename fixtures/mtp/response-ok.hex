@@ -1,0 +1,6 @@
+# written from the specification
+# A plain "done".
+0C 00 00 00 # length 0xc
+03 00 # kind: response
+01 20 # code: OK
+01 00 00 00 # transaction 1

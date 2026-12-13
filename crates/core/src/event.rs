@@ -31,7 +31,7 @@ pub enum Event {
         /// What it shows now.
         view: PanelView,
     },
-    /// A folder could not be opened: the panel stayed where it was.
+    /// A folder could not be opened, or a list not be used: the panel stayed where it was.
     #[serde(rename_all = "camelCase")]
     OpenFailed {
         /// The panel.

@@ -3,10 +3,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'modern.css'), 'utf8').replaceAll(
-  /\/\*[\s\S]*?\*\//g,
-  '',
-);
+const sheet = (name: string): string =>
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), name), 'utf8').replaceAll(/\/\*[\s\S]*?\*\//gu, '');
+const css = `${sheet('modern.css')}${sheet('zone-tabs.css')}`;
 
 const dialogsCss = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'dialogs.css'), 'utf8').replaceAll(
   /\/\*[\s\S]*?\*\//g,

@@ -1,7 +1,18 @@
 # cargo-nextest profiles (docs/testing.md).
 
 [profile.default]
-slow-timeout = { period = "10s" }
+# A test that hangs is ended after two minutes and fails: the slowest takes some seconds, a busy CI machine a few times
+# as long.
+slow-timeout = { period = "10s", terminate-after = 12 }
+
+# The probes of a real phone are run by hand and take what the phone takes; one that writes is never cut. The other
+# tests run by hand count millions of cases.
+[[profile.default.overrides]]
+filter = '''
+test(=probe::reads_the_phone) + test(=probe::writes_in_its_own_folder)
++ test(ten_million_cases) + test(a_million_cases)
+'''
+slow-timeout = { period = "60s" }
 
 # CI: run every test, never retry, write a JUnit report for the workflow.
 [profile.ci]

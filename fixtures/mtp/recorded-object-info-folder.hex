@@ -1,0 +1,30 @@
+# recorded, cleaned
+# The dataset ObjectInfo of a folder the writing probe made on the first phone, without a container.
+# Its dates were the moment of the run, as the phone keeps none that is sent; another one stands in their place.
+01 00 01 00 # the storage
+01 30 # the format: a folder
+00 00 # no protection
+00 00 00 00 # its size
+00 00 # no thumbnail: its format
+00 00 00 00 # its size
+00 00 00 00 # its width
+00 00 00 00 # its height
+00 00 00 00 # the image's width
+00 00 00 00 # the image's height
+00 00 00 00 # the image's depth
+12 00 00 00 # the parent
+01 00 # the association: a folder
+00 00 00 00 # the association's description
+00 00 00 00 # the sequence number
+# the name: "recorded"
+09 72 00 65 00 63 00 6F 00 72 00 64 00 65 00 64
+00 00 00
+# the date it was made: "20260102T030405"
+10 32 00 30 00 32 00 36 00 30 00 31 00 30 00 32
+00 54 00 30 00 33 00 30 00 34 00 30 00 35 00 00
+00
+# the date it was changed: "20260102T030405"
+10 32 00 30 00 32 00 36 00 30 00 31 00 30 00 32
+00 54 00 30 00 33 00 30 00 34 00 30 00 35 00 00
+00
+00 # no keywords

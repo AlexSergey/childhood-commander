@@ -18,12 +18,13 @@ use crate::size::ByteSize;
 use crate::text::{Text, TextArg};
 use crate::texts::{
     ANSWER_COPY_KEY, ANSWER_COPY_LABEL, ANSWER_DELETE_KEY, ANSWER_DELETE_LABEL, ANSWER_MOVE_KEY, ANSWER_MOVE_LABEL,
-    ANSWER_QUIT_KEY, ANSWER_QUIT_LABEL, ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, FIELD_DESTINATION_LABEL,
+    ANSWER_QUIT_KEY, ANSWER_QUIT_LABEL, ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, CoreKey, FIELD_DESTINATION_LABEL,
     FIELD_VERIFY_LABEL, QUESTION_COPY_TITLE, QUESTION_DELETE_DANGER, QUESTION_DELETE_TITLE, QUESTION_DROP_COPY_TITLE,
     QUESTION_DROP_MOVE_TITLE, QUESTION_MORE_NAMES, QUESTION_MOVE_TITLE, QUESTION_NO_TRASH_DANGER,
-    QUESTION_NO_TRASH_MESSAGE, QUESTION_NO_TRASH_TITLE, QUESTION_QUIT_TITLE, QUESTION_SIZE,
-    QUESTION_TRANSFER_CONFLICTS, QUESTION_TRANSFER_MORE_REFUSED, QUESTION_TRANSFER_SPACE, QUESTION_TRASH_TITLE,
-    core_text,
+    QUESTION_NO_TRASH_MESSAGE, QUESTION_NO_TRASH_TITLE, QUESTION_ONE_FILE, QUESTION_ONE_FILE_MORE, QUESTION_QUIT_TITLE,
+    QUESTION_SIZE, QUESTION_TRANSFER_CONFLICTS, QUESTION_TRANSFER_KEEP_BOTH_NO_DATES, QUESTION_TRANSFER_MORE_REFUSED,
+    QUESTION_TRANSFER_NO_DATES, QUESTION_TRANSFER_ONLY_CONTENT, QUESTION_TRANSFER_SPACE, QUESTION_TRANSFER_ZONE,
+    QUESTION_TRASH_TITLE, core_text,
 };
 use crate::view::Tone;
 
@@ -61,6 +62,8 @@ pub enum QuestionBody {
         names: Vec<String>,
         /// "and {count} more" when names were left out; `None` when every name is listed.
         more: Option<Text>,
+        /// Lines under the names (`one_file_note`), in order.
+        notes: Vec<Text>,
     },
     /// Before a copy or a move: the same facts, the items the destination refuses and the notes; the destination is
     /// a field.
@@ -121,6 +124,11 @@ pub enum QuestionBody {
     },
     /// Only the fields.
     Form,
+    /// The fields, and what to know before they are answered.
+    Notes {
+        /// The lines, in order.
+        notes: Vec<Text>,
+    },
 }
 
 /// How a question shows Cancel, which every question offers.
@@ -148,7 +156,7 @@ pub struct RefusedView {
 pub struct TransferFacts {
     /// The items the destination refuses, every one; the question lists the first `FIRST_NAMES`.
     pub refused: Vec<RefusedView>,
-    /// The notes (`conflicts_note`, `space_note`), in order.
+    /// The notes (`conflicts_note`, `space_note`, `zone_note`, `only_content_note`, `no_dates_note`), in order.
     pub notes: Vec<Text>,
 }
 
@@ -283,6 +291,25 @@ impl Question {
         Self { problems, ..self }
     }
 
+    /// A delete's question with `notes` under its names, the first `FIRST_NAMES` and "and {count} more" for the rest; any
+    /// other question is as it was.
+    #[must_use]
+    pub fn with_delete_notes(mut self, notes: Vec<Text>) -> Self {
+        if let QuestionBody::Delete { notes: there, .. } = &mut self.parts.body {
+            *there = first_notes(notes);
+        }
+        self
+    }
+
+    /// A question of fields alone with `notes` above them; without a note, and any other question, as it was.
+    #[must_use]
+    pub fn with_form_notes(mut self, notes: Vec<Text>) -> Self {
+        if self.parts.body == QuestionBody::Form && !notes.is_empty() {
+            self.parts.body = QuestionBody::Notes { notes };
+        }
+        self
+    }
+
     /// What the question is about.
     pub fn body(&self) -> &QuestionBody {
         &self.parts.body
@@ -302,7 +329,10 @@ impl Question {
             }
             QuestionBody::Conflict { .. } => Some(Confirmation::Conflict),
             QuestionBody::Protected { .. } => Some(Confirmation::Protected),
-            QuestionBody::Error { .. } | QuestionBody::Program { .. } | QuestionBody::Form => None,
+            QuestionBody::Error { .. }
+            | QuestionBody::Program { .. }
+            | QuestionBody::Form
+            | QuestionBody::Notes { .. } => None,
         }
     }
 
@@ -431,7 +461,7 @@ pub fn delete_question(mode: DeleteMode, count: u64, size: Option<ByteSize>, nam
         ),
     };
     Question::built(QuestionParts {
-        body: QuestionBody::Delete { mode, count, size, names: kept, more: left_out },
+        body: QuestionBody::Delete { mode, count, size, names: kept, more: left_out, notes: Vec::new() },
         title: core_text(title).with("count", TextArg::Count(count)),
         message: size.map(|size| core_text(QUESTION_SIZE).with("size", TextArg::Size(size))),
         danger,
@@ -532,7 +562,14 @@ pub fn no_trash_question(count: u64, size: Option<ByteSize>, names: Vec<String>,
         tone: Tone::Danger,
     };
     Question::built(QuestionParts {
-        body: QuestionBody::Delete { mode: DeleteMode::Permanent, count, size, names: kept, more: left_out },
+        body: QuestionBody::Delete {
+            mode: DeleteMode::Permanent,
+            count,
+            size,
+            names: kept,
+            more: left_out,
+            notes: Vec::new(),
+        },
         title: core_text(QUESTION_NO_TRASH_TITLE).with("count", TextArg::Count(count)),
         message: Some(core_text(QUESTION_NO_TRASH_MESSAGE).with("detail", TextArg::Text(detail.to_owned()))),
         danger: Some(core_text(QUESTION_NO_TRASH_DANGER)),
@@ -574,6 +611,60 @@ pub fn conflicts_note(count: u64) -> Text {
 /// The transfer's note on the space: `core.question.transfer.space`, `needed` and `free` as sizes.
 pub fn space_note(needed: ByteSize, free: ByteSize) -> Text {
     core_text(QUESTION_TRANSFER_SPACE).with("needed", TextArg::Size(needed)).with("free", TextArg::Size(free))
+}
+
+/// The transfer's note on the zone it goes to.
+pub fn zone_note(zone: &str) -> Text {
+    note_on(QUESTION_TRANSFER_ZONE, zone)
+}
+
+/// The transfer's note on a zone that keeps of an item its name and its content, and none of its marks. Of its date it
+/// says nothing, as that is known only after a write.
+pub fn only_content_note(zone: &str) -> Text {
+    note_on(QUESTION_TRANSFER_ONLY_CONTENT, zone)
+}
+
+/// The transfer's note on a zone that was seen to drop the dates of files, or that copies within itself: in the place
+/// of `only_content_note`, as it says the rest too.
+pub fn no_dates_note(zone: &str) -> Text {
+    note_on(QUESTION_TRANSFER_NO_DATES, zone)
+}
+
+/// The first `FIRST_NAMES` of `notes`, one for each item, and "and {count} more" for the rest.
+pub fn first_notes(mut notes: Vec<Text>) -> Vec<Text> {
+    let left_out = notes.len().saturating_sub(FIRST_NAMES) as u64;
+    notes.truncate(FIRST_NAMES);
+    if left_out > 0 {
+        notes.push(core_text(QUESTION_MORE_NAMES).with("count", TextArg::Count(left_out)));
+    }
+    notes
+}
+
+/// The note of a delete or a move on the item `name`, which may be one file with `other`, an item left where it is.
+pub fn one_file_note(name: &str, other: &str, zone: &str) -> Text {
+    note_on(QUESTION_ONE_FILE, zone)
+        .with("name", TextArg::Text(name.to_owned()))
+        .with("other", TextArg::Text(other.to_owned()))
+}
+
+/// `one_file_note` of the first of several such items, with how many more there are.
+pub fn first_one_file_note(name: &str, other: &str, zone: &str, more: u64) -> Text {
+    if more == 0 {
+        return one_file_note(name, other, zone);
+    }
+    note_on(QUESTION_ONE_FILE_MORE, zone)
+        .with("name", TextArg::Text(name.to_owned()))
+        .with("other", TextArg::Text(other.to_owned()))
+        .with("count", TextArg::Count(more))
+}
+
+/// The transfer's note on a zone that moves its items and cannot rename them, where an item may be kept beside another.
+pub fn keep_both_no_dates_note(zone: &str) -> Text {
+    note_on(QUESTION_TRANSFER_KEEP_BOTH_NO_DATES, zone)
+}
+
+fn note_on(key: CoreKey, zone: &str) -> Text {
+    core_text(key).with("zone", TextArg::Text(zone.to_owned()))
 }
 
 #[cfg(test)]

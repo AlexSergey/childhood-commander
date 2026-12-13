@@ -24,7 +24,7 @@ pub(crate) fn same_content(
     Ok(original == written)
 }
 
-fn hash(mut reader: impl Read, cancel: &CancelToken) -> Result<blake3::Hash, CopyError> {
+pub(crate) fn hash(mut reader: impl Read, cancel: &CancelToken) -> Result<blake3::Hash, CopyError> {
     let mut hasher = blake3::Hasher::new();
     let mut block = vec![0_u8; BLOCK];
     loop {

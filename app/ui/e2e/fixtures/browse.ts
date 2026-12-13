@@ -15,6 +15,7 @@ import type {
   SettingsView,
   Snapshot,
   Text,
+  ZoneView,
 } from '../../src/ipc/bindings.generated';
 
 import { appInfo, bytes, settingsView, UNKNOWN_SIZE, ZONE_STARTUP, ZONES } from '../../src/test/fixtures';
@@ -229,6 +230,36 @@ export const browseSnapshot = (
   right: over.right ?? panelView({ cursor: null, entries: HOME_ENTRIES }),
   theme: 'modern',
   zones: [...ZONES],
+});
+
+const storageOf = (id: number, device: string): ZoneView => ({
+  id,
+  kind: 'phone',
+  name: `${device} — Internal`,
+  notice: null,
+  parts: { device, storage: 'Internal' },
+  space: { free: 1_000_000_000, total: 2_000_000_000 },
+});
+
+/** Two phones after the disk and the volume, each with one storage. */
+export const MY_PHONE = storageOf(3, 'My phone');
+export const OTHER_PHONE = storageOf(4, 'Other phone');
+
+/** Both panels at home, two phones plugged in. */
+export const twoPhones = (over: { left?: PanelView; right?: PanelView } = {}): Snapshot => ({
+  ...browseSnapshot(over),
+  zones: [...ZONES, MY_PHONE, OTHER_PHONE],
+});
+
+/** The root of a phone's storage, with `names` as its folders. */
+export const phoneRoot = (zone: ZoneView, names: readonly string[]): PanelView => ({
+  ...panelView({
+    cursor: 50,
+    entries: names.map((name, index) => entry(50 + index, 'folder', name)),
+    segments: [],
+    zone: zone.id,
+  }),
+  space: zone.space,
 });
 
 /** The core's settings, the divider at `divider` per mille of the width. */

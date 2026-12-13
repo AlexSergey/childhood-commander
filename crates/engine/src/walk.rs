@@ -4,35 +4,46 @@ use std::path::{Path, PathBuf};
 
 use commander_core::{CancelToken, Entry, EntryKind, FolderSource, ListingSink, SourceError, Tally};
 
-/// The walk was cancelled through its token.
+/// Why a walk ended before its last folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Cancelled;
+pub(crate) enum Stopped {
+    /// It was cancelled through its token.
+    Cancelled,
+    /// The source is lost (`SourceError::is_of_the_source`): all that was not listed counts as one unreadable folder,
+    /// and no other folder of it is to be asked for.
+    SourceLost,
+}
 
 /// Lists `top` and every folder below it through `source`, with an explicit stack of folders (no recursion), adding
 /// each listed entry to `tally` (`Tally::add`); `top` itself is not added (the caller counts its top items). A
-/// `Folder` is walked, a `Link` counted as itself and never listed; a folder whose listing fails (any `SourceError`
-/// but `Cancelled`) adds one to `unreadable` and the walk goes on. `seen` is called after each folder listed or
-/// failed. The token is looked at before each folder; `Err(Cancelled)` once it is cancelled (or the source says
-/// `Cancelled`).
+/// `Folder` is walked, a `Link` counted as itself and never listed; a folder whose listing fails adds one to
+/// `unreadable` and the walk goes on, unless the source itself is lost. `seen` is called after each folder listed or
+/// failed. The token is looked at before each folder; `Err(Stopped::Cancelled)` once it is cancelled (or the source
+/// says `Cancelled`).
 pub(crate) fn walk(
     source: &dyn FolderSource,
     top: &Path,
     cancel: &CancelToken,
     tally: &mut Tally,
     seen: &mut dyn FnMut(&Tally),
-) -> Result<(), Cancelled> {
+) -> Result<(), Stopped> {
     let mut stack = vec![top.to_path_buf()];
     while let Some(folder) = stack.pop() {
         if cancel.is_cancelled() {
-            return Err(Cancelled);
+            return Err(Stopped::Cancelled);
         }
         let mut sink = Counted { folder: &folder, tally: &mut *tally, stack: &mut stack };
-        match source.list(&folder, cancel, &mut sink) {
-            Ok(()) => {}
-            Err(SourceError::Cancelled) => return Err(Cancelled),
-            Err(_) => tally.unreadable = tally.unreadable.saturating_add(1),
+        let listed = source.list(&folder, cancel, &mut sink);
+        if listed == Err(SourceError::Cancelled) {
+            return Err(Stopped::Cancelled);
+        }
+        if listed.is_err() {
+            tally.unreadable = tally.unreadable.saturating_add(1);
         }
         seen(tally);
+        if listed.is_err_and(SourceError::is_of_the_source) {
+            return Err(Stopped::SourceLost);
+        }
     }
     Ok(())
 }
@@ -62,7 +73,7 @@ mod tests {
     use commander_core::{ByteSize, CancelToken, Tally};
     use commander_testing::{FakeFolderSource, Node};
 
-    use super::{Cancelled, walk};
+    use super::{Stopped, walk};
 
     fn top() -> PathBuf {
         Path::new("/fake").join("top")
@@ -73,7 +84,7 @@ mod tests {
     }
 
     /// Walks `top()` on `source` with a fresh tally.
-    fn walked(source: &FakeFolderSource) -> (Result<(), Cancelled>, Tally) {
+    fn walked(source: &FakeFolderSource) -> (Result<(), Stopped>, Tally) {
         let mut tally = Tally::default();
         let result = walk(source, &top(), &CancelToken::new(), &mut tally, &mut |_| {});
         (result, tally)
@@ -115,6 +126,18 @@ mod tests {
         }
 
         #[test]
+        fn a_source_that_is_lost_is_not_asked_for_the_folders_left() {
+            let nodes = [Node::File("top/a/x.txt", 1), Node::File("top/b/y.txt", 2), Node::File("top/c/z.txt", 3)];
+            let source = source(&nodes);
+            let mut tally = Tally::default();
+
+            let result = walk(&source, &top(), &CancelToken::new(), &mut tally, &mut |_| source.disappear());
+
+            assert_eq!(result, Err(Stopped::SourceLost));
+            assert_eq!((source.listings(), tally.unreadable, tally.folders), (2, 1, 3));
+        }
+
+        #[test]
         fn a_cancelled_token_stops_the_walk_before_its_next_folder() {
             let source = source(&[Node::File("top/a/x.txt", 1), Node::File("top/b/y.txt", 2)]);
             let cancel = CancelToken::new();
@@ -122,7 +145,7 @@ mod tests {
 
             let result = walk(&source, &top(), &cancel, &mut tally, &mut |_| cancel.cancel());
 
-            assert_eq!(result, Err(Cancelled));
+            assert_eq!(result, Err(Stopped::Cancelled));
             assert_eq!(source.listings(), 1);
         }
     }

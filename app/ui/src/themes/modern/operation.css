@@ -143,7 +143,8 @@
   background-color: var(--text-warning);
 }
 
-[data-theme='modern'] .mk-outcome-line[data-kind='kept-partly']::before {
+[data-theme='modern'] .mk-outcome-line[data-kind='kept-partly']::before,
+[data-theme='modern'] .mk-outcome-line[data-kind='note']::before {
   background-color: var(--accent-text);
 }
 

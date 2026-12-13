@@ -1,6 +1,8 @@
 //! The runner of the case files: each case in a fresh temporary folder, the app composed in sandbox mode, the steps
 //! played through the engine's commands, the tree and the expectations checked, one report per feature.
 
+mod zones;
+
 use std::collections::BTreeMap;
 use std::fs::{self, File, Permissions};
 use std::os::fd::AsFd;
@@ -15,9 +17,9 @@ use commander_core::{
     ActionId, ActionView, AnswerKey, Arg, CaseRule, CommandError, CursorMove, DestinationLimits, Dictionary, EntryId,
     EntryKind, EntryView, Event, FOLDERS_FIRST_SETTING, FolderArg, FunctionKeys, KeyBinding, KeyChord, KeyCommand,
     KeyContext, KeymapEdit, ListingState, MaskMode, Modifier, OperationKind, OperationOutcome, Output, PANEL_COUNTING,
-    PANEL_SAVE_UNLISTABLE, PanelId, PanelView, Phase, Placeholder, QuestionView, Refusal, SelectHow, SelectRequest,
-    SettingUpdate, SizeScope, SizeView, Sort, SortKey, Text, TextArg, Timestamp, UserCommandDraft, UserCommandsEdit,
-    VolumeFacts, Volumes, core_commands,
+    PANEL_LIST_READING, PANEL_SAVE_UNLISTABLE, PanelId, PanelView, Phase, Placeholder, QuestionView, Refusal,
+    SelectHow, SelectRequest, SettingUpdate, SizeScope, SizeView, Snapshot, Sort, SortKey, Text, TextArg, Timestamp,
+    UserCommandDraft, UserCommandsEdit, VolumeFacts, Volumes, ZoneId, ZoneView, core_commands,
 };
 use commander_engine::Engine;
 use commander_macos::{is_locked, set_flags};
@@ -28,10 +30,13 @@ use commander_system::{LocalVolumes, SystemPrograms};
 use commander_testing::{FakeClock, FakeVolumes, FixedKeyboard, FixtureTree, Node, TreeSnapshot};
 use serde::Serialize;
 
-use crate::lines::{Names, SANDBOX_PATH, event_line, remember, text_line};
+use crate::lines::{Names, SANDBOX_PATH, remember, text_line};
+use crate::phones::support::phone_rules;
 use crate::probe::Probe;
 use crate::sandboxes::answer::{answer_words, key, masked, secrets, typed};
+use crate::sandboxes::phones::{CasePhones, holds_a_key};
 use crate::support::{GUARD, settle, view_of};
+use zones::Seen;
 
 /// The sandbox's "now", the generator's and the clock's.
 pub(crate) const NOW: u64 = 1_700_000_000;
@@ -115,6 +120,9 @@ pub(crate) struct UiCase {
     actions: Vec<ActionView>,
     #[serde(skip)]
     keymap: Vec<KeyBinding>,
+    /// The zones at the start, of a case with phones alone; each `id` is its place in the list, from 1.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    zones: Vec<ZoneView>,
     folders: BTreeMap<String, Vec<UiEntry>>,
     steps: Vec<UiStep>,
     /// The case's sandbox, written `SANDBOX_PATH` in the JSON.
@@ -149,13 +157,16 @@ impl From<&EntryView> for UiEntry {
     }
 }
 
-/// A step, the folder its panel showed after it, the events it brought but `panel-changed`, its refusal, and the rows
+/// A step, the folder its panel showed after it, with its zone when that is not the startup disk (`open-zone` has a
+/// `zone` of its own), the events it brought but `panel-changed`, its refusal, and the rows
 /// of each panel the operation it ended listed again.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct UiStep {
     #[serde(flatten)]
     step: Step,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    folder_zone: Option<String>,
     folder: String,
     events: Vec<Event>,
     refusal: Option<Refusal>,
@@ -163,10 +174,13 @@ struct UiStep {
     listed: BTreeMap<PanelId, UiListing>,
 }
 
-/// A panel listed again after an operation: its folder, by its segments joined with `/`, and its rows.
+/// A panel listed again after an operation: its folder, by its segments joined with `/`, with its zone when that is not
+/// the startup disk, and its rows.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct UiListing {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    zone: Option<String>,
     folder: String,
     rows: Vec<UiEntry>,
 }
@@ -329,7 +343,19 @@ pub(crate) fn volumes_of(case: &Case, sandbox: &Path) -> Result<Arc<dyn Volumes>
 }
 
 /// One case in a fresh temporary folder: its lines after the case's own and what the core answered, or why it failed.
+/// Its tree and its phones are asked last, once the app and its threads are gone.
 pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>, UiCase), String> {
+    let mut phones = CasePhones::of(case);
+    let run = run_with(case_file, case, &mut phones);
+    if run.is_ok() {
+        phones.assert_kept();
+    } else {
+        phones.forget_cues();
+    }
+    run
+}
+
+fn run_with(case_file: &CaseFile, case: &Case, phones: &mut CasePhones) -> Result<(Vec<String>, UiCase), String> {
     let tree = FixtureTree::build(&[Node::Folder("sandbox"), Node::File("outside/canary.txt", 6)])
         .map_err(|error| error.to_string())?;
     let folder = tree.root().join("sandbox");
@@ -353,12 +379,14 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
         volumes: volumes_of(case, &sandbox)?,
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
         programs: Arc::new(SystemPrograms),
+        usb: phones.usb(),
+        phone_rules: phone_rules(),
     };
     let composition = compose(paths, host, Mode::Sandbox { root }).map_err(|error| error.to_string())?;
     let engine = &composition.engine;
     let events = engine.subscribe();
-    let snapshot = settle(engine, &events);
-    let mut player = Player::new(engine, &events, &sandbox);
+    let snapshot = listed_with(engine, &events, phones)?;
+    let mut player = Player::new(engine, &events, &sandbox, &snapshot, phones);
     remember(&mut player.names, &snapshot.left);
     remember(&mut player.names, &snapshot.right);
     player.keep_folder(&snapshot.left);
@@ -375,15 +403,17 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
         let shown = engine.snapshot().map_err(|error| error.to_string())?;
         let question = shown.question;
         player.lines.push(format!("  step {number} {}", step_words(step, question.as_ref(), &shown.keymap)));
-        player.step_events.clear();
-        player.refusal = None;
-        player.listed.clear();
+        player.begin_step();
         player.play(step, question.as_ref()).map_err(|failure| format!("step {number}: {failure}"))?;
         kept_secret.extend(secrets(step, question.as_ref()));
-        let folder = player.folder(player.panel_for(step_side(step))?)?.join("/");
-        let (events, refusal) = (std::mem::take(&mut player.step_events), player.refusal.take());
+        let events = player.end_step();
+        player.lines.extend(player.phones.opened_line(step).map(|line| format!("    {line}")));
+        let panel = player.panel_for(step_side(step))?;
+        let (folder, folder_zone) = (player.folder(panel)?.join("/"), player.seen.zone_of(panel));
+        let refusal = player.refusal.take();
         let listed = std::mem::take(&mut player.listed);
-        ui_steps.push(UiStep { step: masked(step, question.as_ref()), folder, events, refusal, listed });
+        let step = masked(step, question.as_ref());
+        ui_steps.push(UiStep { step, folder_zone, folder, events, refusal, listed });
     }
     let serialized = serde_json::to_string(&ui_steps)
         .map_err(|error| error.to_string())?
@@ -402,15 +432,28 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
         kind: case.kind,
         actions: snapshot.actions,
         keymap: snapshot.keymap,
+        zones: std::mem::take(&mut player.seen.at_start),
         folders: std::mem::take(&mut player.folders),
         steps: ui_steps,
         sandbox: sandbox.to_string_lossy().into_owned(),
     };
 
     let mut lines = player.lines;
+    // What is left on the disk and on the phones is looked at once the app and its threads are gone.
+    drop((events, composition));
+    let answers = serde_json::to_string(&ui_case).map_err(|error| error.to_string())?;
+    if holds_a_key(&answers) || holds_a_key(&lines.join("\n")) {
+        return Err("a golden would hold a serial number or a key of a phone".to_owned());
+    }
     let after = TreeSnapshot::take(&sandbox).map_err(|error| error.to_string())?.without(&data);
     let judged = judge(case.kind, &before.diff(&after))?;
     lines.push(format!("  {judged}"));
+    if !phones.is_empty() {
+        lines.push(format!("  {}", phones.judge(case.kind)?));
+    }
+    for expected in &case.expect.phone {
+        lines.push(format!("  phone {}: ok", phones.check(expected)?));
+    }
     for expected in &case.expect.after {
         lines.push(format!("  after {}: ok", check_expected(&sandbox, expected)?));
     }
@@ -421,9 +464,22 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
     Ok((lines, ui_case))
 }
 
+/// Both panels listed and the zones of the case's phones there, every event so far received: no phone comes in a step
+/// unless the step says so.
+fn listed_with(engine: &Engine, events: &Receiver<Event>, phones: &CasePhones) -> Result<Snapshot, String> {
+    let snapshot = settle(engine, events);
+    if phones.is_empty() {
+        return Ok(snapshot);
+    }
+    while !phones.are_told_by(&engine.snapshot().map_err(|error| error.to_string())?.zones) {
+        events.recv_timeout(GUARD).map_err(|_| "the phones did not come within the guard")?;
+    }
+    Ok(settle(engine, events))
+}
+
 /// A step as its report line writes it: `open left photos`, `select left a, b`, `run left demo.peek`, `key left ⇧F6`
 /// (then ` unbound` or ` ui-only`), `setting hotkeys.preset mac`, `save-command <name>`, `run-command left <name>`,
-/// `command left compare-panels`.
+/// `command left compare-panels`, `open-zone right My phone — Internal`, `unplug My phone`.
 fn step_words(step: &Step, question: Option<&QuestionView>, keymap: &[KeyBinding]) -> String {
     match step {
         Step::Open { panel, name } => format!("open {} {name}", side_word(*panel)),
@@ -443,6 +499,11 @@ fn step_words(step: &Step, question: Option<&QuestionView>, keymap: &[KeyBinding
         Step::RunCommand { panel, name } => format!("run-command {} {name}", side_word(*panel)),
         Step::Command { panel, command } => format!("command {} {command}", side_word(*panel)),
         Step::Answer { answer, for_all, values } => answer_words(answer, *for_all, values, question),
+        Step::OpenZone { panel, zone } => format!("open-zone {} {zone}", side_word(*panel)),
+        Step::Unplug { phone } => format!("unplug {phone}"),
+        Step::Plug { phone } => format!("plug {phone}"),
+        Step::Unlock { phone } => format!("unlock {phone}"),
+        Step::AllowAccess { phone } => format!("allow-access {phone}"),
     }
 }
 
@@ -501,7 +562,7 @@ fn core_call(command: &KeyCommand) -> Option<CoreCall<'_>> {
     })
 }
 
-/// The panel a step is about; an answer is about the question, not a panel.
+/// The panel a step is about; an answer is about the question, not a panel, and a cable about a phone.
 fn step_side(step: &Step) -> Option<Side> {
     match step {
         Step::Open { panel, .. }
@@ -514,13 +575,18 @@ fn step_side(step: &Step) -> Option<Side> {
         | Step::SelectByMask { panel }
         | Step::UnselectByMask { panel }
         | Step::RunCommand { panel, .. }
-        | Step::Command { panel, .. } => Some(*panel),
+        | Step::Command { panel, .. }
+        | Step::OpenZone { panel, .. } => Some(*panel),
         Step::Setting { .. }
         | Step::Bind { .. }
         | Step::Unbind { .. }
         | Step::ResetKeys {}
         | Step::SaveCommand { .. }
-        | Step::Answer { .. } => None,
+        | Step::Answer { .. }
+        | Step::Unplug { .. }
+        | Step::Plug { .. }
+        | Step::Unlock { .. }
+        | Step::AllowAccess { .. } => None,
     }
 }
 
@@ -544,6 +610,9 @@ enum End {
     Nothing,
     /// The panel's listing `Ready` on a folder other than `from`, or its `open-failed`.
     Listed { panel: PanelId, from: Vec<String> },
+    /// The panel `Ready` in `zone`, or its `open-failed`. Two roots have the same segments, so `Listed` cannot tell them
+    /// apart.
+    Entered { panel: PanelId, zone: ZoneId },
     /// A module's view, an action's failure, an operation's end or a question.
     ActionDone,
     /// A question's end: its `QuestionClosed` when cancelled; else what follows it, a next question, a module's
@@ -557,7 +626,7 @@ enum End {
     /// operation touched (read from the snapshot taken when the operation started), when it changed anything.
     Operation,
     /// A sizing's or a count's end: a `Ready` `panel-changed` of `panel` whose rows hold no `counting` size and whose
-    /// status is not `core.panel.counting`.
+    /// status is neither `core.panel.counting` nor `core.panel.list.reading`.
     Settled { panel: PanelId },
     /// A saved list's end: the operation's question (the list file exists), its `operation-finished`, or the
     /// `panel-changed` of `panel` that says the list cannot be written. The answer's own events are all sent before
@@ -576,6 +645,13 @@ impl End {
             End::Listed { panel, from } => match event {
                 Event::PanelChanged { panel: changed, view } => {
                     changed == panel && view.listing == ListingState::Ready && &view.folder.segments != from
+                }
+                Event::OpenFailed { panel: failed, .. } => failed == panel,
+                _ => false,
+            },
+            End::Entered { panel, zone } => match event {
+                Event::PanelChanged { panel: changed, view } => {
+                    changed == panel && view.listing == ListingState::Ready && view.zone == *zone
                 }
                 Event::OpenFailed { panel: failed, .. } => failed == panel,
                 _ => false,
@@ -616,10 +692,10 @@ impl End {
     }
 }
 
-/// Whether a panel's view shows no sizing or counting under way.
+/// Whether a panel's view shows no sizing or counting under way and no list being read.
 fn settled(view: &PanelView) -> bool {
     view.listing == ListingState::Ready
-        && view.status.key().as_str() != PANEL_COUNTING.as_str()
+        && [PANEL_COUNTING, PANEL_LIST_READING].iter().all(|key| view.status.key().as_str() != key.as_str())
         && view.rows.entries.iter().all(|entry| entry.size != SizeView::Counting)
 }
 
@@ -629,10 +705,13 @@ struct Player<'a> {
     events: &'a Receiver<Event>,
     names: Names,
     root: &'a Path,
+    phones: &'a mut CasePhones,
     lines: Vec<String>,
-    /// The rows of each folder a panel showed, by its segments joined with `/`.
+    seen: Seen,
+    /// The rows of each folder a panel showed, by its segments joined with `/`, its zone and a `:` before them when that
+    /// is not the startup disk.
     folders: BTreeMap<String, Vec<UiEntry>>,
-    /// The events of the step being played, but `panel-changed`.
+    /// The events of the step being played that have a line.
     step_events: Vec<Event>,
     /// The refusal of the step's last refused command.
     refusal: Option<Refusal>,
@@ -661,13 +740,22 @@ struct Player<'a> {
 }
 
 impl<'a> Player<'a> {
-    fn new(engine: &'a Engine, events: &'a Receiver<Event>, root: &'a Path) -> Self {
+    fn new(
+        engine: &'a Engine,
+        events: &'a Receiver<Event>,
+        root: &'a Path,
+        start: &Snapshot,
+        phones: &'a mut CasePhones,
+    ) -> Self {
+        let seen = Seen::of(start, !phones.is_empty());
         Self {
             engine,
             events,
             names: Names::new(),
             root,
+            phones,
             lines: Vec::new(),
+            seen,
             folders: BTreeMap::new(),
             step_events: Vec::new(),
             refusal: None,
@@ -777,6 +865,11 @@ impl Player<'_> {
                     self.programming &= answer != AnswerKey::Cancel;
                 }
                 self.finish(result, &end)
+            }
+            Step::OpenZone { panel, zone } => self.open_zone(panel_of(*panel), zone),
+            Step::Unplug { .. } | Step::Plug { .. } | Step::Unlock { .. } | Step::AllowAccess { .. } => {
+                self.phones.play(step)?;
+                self.phones_settle()
             }
         }
     }
@@ -986,8 +1079,9 @@ impl Player<'_> {
     /// Keeps the rows of a `Ready` view of a folder not seen before, the parent row included.
     fn keep_folder(&mut self, view: &PanelView) {
         if view.listing == ListingState::Ready {
+            let folder = view.folder.segments.join("/");
             self.folders
-                .entry(view.folder.segments.join("/"))
+                .entry(self.seen.name(view.zone).map_or(folder.clone(), |zone| format!("{zone}:{folder}")))
                 .or_insert_with(|| view.rows.entries.iter().map(UiEntry::from).collect());
         }
     }
@@ -1037,6 +1131,9 @@ impl Player<'_> {
             }
             Ok(()) if !matches!(end, End::Nothing) => {
                 while !end.reached(&self.record()?) {}
+                if self.phones.have_failed() {
+                    return self.phones_settle();
+                }
                 // A step whose operation ended waits for its panels to be listed again.
                 if let Some(panels) = self.ended.take() {
                     self.listed_again(panels)?;
@@ -1051,9 +1148,9 @@ impl Player<'_> {
     /// them is `end`, or when they started no operation (nothing more comes); else the end is awaited.
     fn saved_ends(&mut self, end: &End) -> Result<(), String> {
         let mut reached = false;
-        while let Ok(event) = self.events.try_recv() {
-            self.write(&event);
-            reached |= end.reached(&event);
+        // What comes after the end is waited for in its own turn: a panel listed again already would else be missed.
+        while !reached && let Ok(event) = self.events.try_recv() {
+            reached = self.write(&event) && end.reached(&event);
         }
         while !reached && self.running.is_some() {
             reached = end.reached(&self.record()?);
@@ -1106,7 +1203,9 @@ impl Player<'_> {
                     self.programming = false;
                     return self.listed_again_from(vec![PanelId::Left, PanelId::Right], Some(event));
                 }
-                other => self.write(&other),
+                other => {
+                    self.write(&other);
+                }
             }
         }
     }
@@ -1134,8 +1233,7 @@ impl Player<'_> {
                 && panels.contains(panel)
             {
                 panels.retain(|waiting| waiting != panel);
-                let rows = view.rows.entries.iter().map(UiEntry::from).collect();
-                self.listed.insert(*panel, UiListing { folder: view.folder.segments.join("/"), rows });
+                self.listed.insert(*panel, self.listing_of(view));
             }
             received.push(event);
         }
@@ -1158,7 +1256,10 @@ impl Player<'_> {
         if matches!(kind, OperationKind::Copy | OperationKind::Move) {
             return both;
         }
-        let folder = |panel: PanelId| &view_of(&snapshot, panel).folder;
+        let folder = |panel: PanelId| {
+            let view = view_of(&snapshot, panel);
+            (view.zone, &view.folder)
+        };
         both.into_iter().filter(|panel| *panel == acting || folder(*panel) == folder(acting)).collect()
     }
 
@@ -1175,17 +1276,22 @@ impl Player<'_> {
         }
     }
 
-    /// Receives one event within the guard and writes it.
+    /// Receives events within the guard until one says something, and writes it.
     fn record(&mut self) -> Result<Event, String> {
-        let event = self.events.recv_timeout(GUARD).map_err(|_| "the step did not end within the guard".to_owned())?;
-        self.write(&event);
-        Ok(event)
+        loop {
+            let event =
+                self.events.recv_timeout(GUARD).map_err(|_| "the step did not end within the guard".to_owned())?;
+            if self.write(&event) {
+                return Ok(event);
+            }
+        }
     }
 
-    fn write(&mut self, event: &Event) {
+    /// Writes the line of `event`, if it has one; `false` for one that no step waits for.
+    fn write(&mut self, event: &Event) -> bool {
         // The bar's availability follows the cursor and the selection, which the panels' events already show.
-        if matches!(event, Event::MenuChanged { .. } | Event::ButtonsChanged { .. }) {
-            return;
+        if matches!(event, Event::MenuChanged { .. } | Event::ButtonsChanged { .. }) || self.seen.is_only_space(event) {
+            return false;
         }
         match event {
             Event::OperationStarted { kind, .. } => {
@@ -1211,14 +1317,14 @@ impl Player<'_> {
                 && !settled(view)
             {
                 if *written {
-                    return;
+                    return true;
                 }
                 *written = true;
             }
-        } else {
-            self.step_events.push(event.clone());
         }
-        self.lines.push(format!("    {}", event_line(event, &self.names, self.root)));
+        self.step_events.push(event.clone());
+        self.lines.push(self.line_of(event));
+        true
     }
 }
 

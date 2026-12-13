@@ -10,7 +10,10 @@ kit's window and settings screen ([`../plans/003-base-ui/00-design.md`](../plans
 ("Development builds and sandboxes"). Plan [006](../plans/006-dialogs/readme.md) added the questions. Plan
 [005](../plans/005-first-operations/readme.md) added the first file operations: the executor on its three ports (the
 Trash, the copier, the volumes), the single deletion point, `commander-macos` and the module `file-operations`
-([`../plans/005-first-operations/00-design.md`](../plans/005-first-operations/00-design.md)).
+([`../plans/005-first-operations/00-design.md`](../plans/005-first-operations/00-design.md)). Plan
+[023](../plans/023-android-devices/readme.md) added the phones: `commander-mtp`, the joined zones and the second
+executor ("Phones", "Modules and operations";
+[`../plans/023-android-devices/00-design.md`](../plans/023-android-devices/00-design.md)).
 
 ## Layers
 
@@ -37,31 +40,46 @@ commander-engine: the module registry, the event bus, the zones and the panels' 
                                                                         │          | RefusingTrash
                                                                         ├── Copier: DiskCopier
                                                                         └── Volumes: LocalVolumes
+
+                                                                  ZoneOperations: the ZoneExecutor
+                                                                  (commander-operations), beside the two
+                                                                        ├── ZoneReach: the same reach and a ZoneRule
+                                                                        ├── DiskPorts, for a side on the disk
+                                                                        └── Zones::files, for a side off it
 ```
 
 - **The engine depends on the core alone**: everything it needs from outside is a port (a trait) in `commander-core`,
   implemented in another crate and injected by the app: `Engine::new(registry, Ports { zones, clock, operations,
-  settings, programs, selection_list, keyboard, recent, content }, EngineConfig { home })`; `clock` gives whole seconds
-  and, for throttling, milliseconds (`Clock::millis`); `programs` is `Programs`, the user's programs (`SystemPrograms`
-  in `commander-system` behind `GuardedPrograms`, the reach in front of every program, in `commander-operations`);
-  `selection_list` is `SelectionList`, the list file of a user command's selection (`FileSelectionList` in
-  `commander-store`); `keyboard` is `KeyboardSettings`, the system's function-key preference (`MacKeyboard` in
-  `commander-macos`); `recent` is `RecentStore`, the remembered lists (`FileRecentStore` in `commander-store`,
-  `MemoryRecent` in the tests); `content` is `ContentSource`, the start of a file (`read_head`, never through a link
-  (`O_NOFOLLOW`): `LocalContent` in `commander-system`, one adapter of the local disk for every zone, `FakeContent` in
-  the tests; plan 013's viewer reuses it). Tests inject the fakes of `commander-testing`.
+  zone_operations, settings, programs, selection_list, keyboard, recent, content }, EngineConfig { home })`; `clock`
+  gives whole seconds and, for throttling, milliseconds (`Clock::millis`); `zone_operations` is `ZoneOperations`, the
+  operations that touch a zone off the disk ("Zones"; `ZoneExecutor` in `commander-operations`, `NoZoneOperations`,
+  which refuses every run, in tests without such a zone); `programs` is `Programs`, the user's programs
+  (`SystemPrograms` in `commander-system` behind `GuardedPrograms`, the reach in front of every program, in
+  `commander-operations`); `selection_list` is `SelectionList`, the list file of a user command's selection
+  (`FileSelectionList` in `commander-store`); `keyboard` is `KeyboardSettings`, the system's function-key preference
+  (`MacKeyboard` in `commander-macos`); `recent` is `RecentStore`, the remembered lists (`FileRecentStore` in
+  `commander-store`, `MemoryRecent` in the tests); `content` is `ContentSource`, the start of a file (`read_head`, never
+  through a link (`O_NOFOLLOW`): `LocalContent` in `commander-system`, one adapter for the zones on the disk,
+  `FakeContent` in the tests; plan 013's viewer reuses it). Tests inject the fakes of `commander-testing`.
 - **Events, not polling**: the engine streams typed events to the UI through one channel; a command returns at once.
+- **The UI's way to a phone is the disk's**: the same commands, the same events, the same questions. It draws a zone's
+  notice and shortens the halves of its name; it has no other rule for a phone.
 - **No async runtime in the core**: `std::thread` and `std::sync::mpsc`; Tauri's runtime stays in the shell.
 - **The app composes from injected paths**: `compose(Paths { data_folder, home, volumes, startup_root }, Host {
-  probe, clock, volumes, keyboard, programs }, Mode)`. The binary builds the real places once in its setup
-  (`Places::macos`); the shell's tests pass fixture folders, a fake clock, a fixed keyboard and fake programs only, so
-  no test reaches the real home or the real data folder, and none starts a program.
+  probe, clock, volumes, keyboard, programs, usb, phone_rules }, Mode)`. The binary builds the real places once in its
+  setup (`Places::macos`); the shell's tests pass fixture folders, a fake clock, a fixed keyboard, fake programs and a
+  USB bus in memory only (`Usb::Simulated`), so no test reaches the real home, the real data folder or a phone, and
+  none starts a program. `Usb::Real` is made by `Host::system` alone, which only the setup calls.
 - **The executor behind the guard in every mode**: `compose` puts `GuardedOperations` in front of the `Executor` on
   the same reach (`GuardedOperations::new(reach.clone(), Arc::new(Executor::new(reach, ports)))`), so every path is
   checked by the reach before the executor runs and each act's path is admitted again right before it; the ports are
   the Trash of the mode (`app/tauri/src/compose/trash.rs`), `DiskCopier` and `Host.volumes`. A dry run is answered by
   the guard itself and never reaches the executor. The programs' port is `GuardedPrograms` on the same reach in
   front of `Host.programs` (`SystemPrograms` in the app).
+- **A second executor beside the guarded one**: an operation with a side off the disk goes to the `ZoneExecutor`
+  (`crates/operations/src/zones.rs`), on the same reach and the same ports for its side on the disk. It has no guard in
+  front: it answers the dry run itself, and admits each path through `ZoneReach` right before its act. A path of a zone
+  off the disk never reaches the disk's executor.
 
 ## Crates
 
@@ -69,17 +87,18 @@ How to add a module (a feature crate): [`modules.md`](./modules.md).
 
 | Crate                   | Folder              | Status        | Responsibility and API                                                                                                                                                                                                                                                                                                                                                                                                    | May depend on |
 | ----------------------- | ------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `commander-core`        | `crates/core`       | built         | types, ports and contracts, no IO: ids, `Text` and the core's text catalog, `Locale`, `Dictionary`, zones, `FolderSource`, `Trash` (with `TrashError`), `Copier` (with `CopyError`, `Metadata`, `MetadataFacts` and the pure `Kept::of` comparison of what a copy kept), `Volumes` (with `VolumeFacts` and the pure `DestinationLimits` check), `PanelView`, `Module`, `Operation`, settings, `Event`, `Refusal`, the sandbox marker                                                                                                                                                                                                           | —             |
-| `commander-macos`       | `crates/macos`      | built         | the only crate with `unsafe` (in its private `ffi`, one operation per block): the macOS calls `rustix` lacks, behind safe functions: `path_limits` (`PathLimits`: a volume's name length, case sensitivity, file size bits), `copy_acl`, `acl_text`, `acl_text_of`, `set_created`, `set_flags`, `is_locked`, `UF_IMMUTABLE`, `effective_uid`, `MacTrash`, the system's Trash with Put Back (`NSFileManager`, through `objc2-foundation`, on the path's exact bytes), composed by the app in a release build only, and `MacKeyboard`, the function-key preference (`NSUserDefaults`) | core          |
-| `commander-operations`  | `crates/operations` | built         | how far the operations may reach: `SandboxRoot`, `Reach` (strictly inside a sandbox's `home`), `Admitted`, the dry run (`DryRun`, its JSON-lines log), `SandboxTrash` and `RefusingTrash`, two adapters of the core's `Trash` port (the sandbox's admits the item and its place through `Reach` and renames through the single deletion point, exclusively, numbering with the core's `free_name`; a FIFO, socket or device is refused), the single deletion point (`deletion.rs`, the only code that removes, replaces or renames onto a name, on `Admitted` paths: the exclusive rename, the atomic swap of a Replace, the removal of a file, a link or an empty folder, the one call of the Trash), `GuardedOperations` (the operations port that puts every path through the reach before the executor), `GuardedPrograms` (the programs port: the reach in front of every program, its folder and its path arguments; a dry run logs a `program` line and starts nothing), `DiskCopier` (the core's `Copier` through `rustix` and `commander-macos`: the APFS clone, the data in cancellable 1 MiB blocks created exclusively, each kind of metadata on its own, the flags, the read-back and a reader past the cache, never following a link), the executor's frame (`Executor` on `DiskPorts`: the Trash, the copier and the volumes; the phases told in the progress; each act's path admitted again right before it): a new folder and a new file (the name asked with the start name proposed, checked against the volume's limits, created exclusively and never replacing, asked again when taken meanwhile) and the delete (to the Trash without a walk, each item checked again before its act; a Trash that cannot take an item asks the no-Trash question, default Cancel, for it and every item left before any permanent delete; permanently, the walk (`walk.rs`, never following a link, a FIFO never opened) removed post-order, a folder only when empty, a locked item never unlocked, a permission error asked) and the copy (planned and confirmed, then each item written under a hidden temporary name, checked by size or by its BLAKE3 hash read back, renamed into place exclusively, its metadata read back; a link as a link; a folder made `0700` while filled; the conflicts asked, a protected item first, and Replace, Keep both, Rename the existing and Resume applied), the move (within a volume by an exclusive rename, across volumes as a copy whose source is removed only after its copy is checked), the rename and the copy under a new name; the app composes the executor behind the guard in every mode | core, macos   |
+| `commander-core`        | `crates/core`       | built         | types, ports and contracts, no IO: ids, `Text` and the core's text catalog, `Locale`, `Dictionary`, zones (`JoinedZones`), `FolderSource`, `Trash` (with `TrashError`), `Copier` (with `CopyError`, `Metadata`, `MetadataFacts` and the pure `Kept::of` comparison of what a copy kept), `Volumes` (with `VolumeFacts` and the pure `DestinationLimits` check), `PanelView`, `Module`, `Operation`, settings, `Event`, `Refusal`, the files of a zone off the disk and what they say (`ZoneFiles`, `ZoneFacts`, `ZoneItem`, `ZoneError`), the port of the operations on them (`ZoneOperations`, `ZonePlaces`), the sandbox marker, the USB ports (`UsbBus`, `UsbLink`, `UsbEvents`; `UsbPhone`, whose `Debug` hides the serial number)                                                                                                                                                                                                           | —             |
+| `commander-macos`       | `crates/macos`      | built         | the only crate with `unsafe` (in its private `ffi`, one operation per block): the macOS calls `rustix` lacks, behind safe functions: `path_limits` (`PathLimits`: a volume's name length, case sensitivity, file size bits), `copy_acl`, `acl_text`, `acl_text_of`, `set_created`, `set_flags`, `is_locked`, `UF_IMMUTABLE`, `effective_uid`, `MacTrash`, the system's Trash with Put Back (`NSFileManager`, through `objc2-foundation`, on the path's exact bytes), composed by the app in a release build only, `MacKeyboard`, the function-key preference (`NSUserDefaults`), `local_time_to_utc`, a local time as a moment by this Mac's time zone (`None` for an hour the clocks skip), and `composed`, a name in its composed form (NFC) | core          |
+| `commander-mtp`         | `crates/mtp`        | built | the client of the phones' file protocol (MTP) and the only crate that reaches USB: `NusbBus`, the core's `UsbBus` through `nusb` (it lists the phones without opening them, claims one interface and never takes it from its holder, every wait limited) and `PhoneZones`, the core's `Zones` of the phones plugged in, composed by the app, each storage's folders found by the phone's handles, which every listing asks anew, and its files read, written, removed, renamed, moved and copied within the phone for the operations (`PhoneFiles`, its requests in `acts.rs`); inside, the protocol's codes, values, containers, datasets and property lists, where no length or count of a phone is trusted, and the rules of a phone's names and dates; what it needs of the Mac is injected (`HostRules`) | core          |
+| `commander-operations`  | `crates/operations` | built         | how far the operations may reach: `SandboxRoot`, `Reach` (strictly inside a sandbox's `home`), `Admitted`, the dry run (`DryRun`, its JSON-lines log), `SandboxTrash` and `RefusingTrash`, two adapters of the core's `Trash` port (the sandbox's admits the item and its place through `Reach` and renames through the single deletion point, exclusively, numbering with the core's `free_name`; a FIFO, socket or device is refused), the single deletion point (`deletion.rs`, the only code that removes, replaces or renames onto a name, on `Admitted` paths: the exclusive rename, the atomic swap of a Replace, the removal of a file, a link or an empty folder, the one call of the Trash; and four functions on the files of a zone off the disk, on `ZoneAdmitted` tokens), `ZoneReach` (the disk's `Reach` joined with a `ZoneRule` for the zones off the disk; hands out `ZoneAdmitted`, the token of one zone and one item or new path), the `ZoneExecutor` (`zones.rs`, `zones/`: the operations with a side off the disk, each side through its `ZoneFiles`, with the questions and the lines of the disk's: every operation but a delete to the Trash, which is refused, and the dry run of each), `DiskFiles` (`zones/`, the Mac's disk as one more `ZoneFiles`, for a run whose other side is a zone off the disk: each path admitted by `Reach` right before its act, built on the executor's own `walk::look`, `protection_of`, `clear_lock` and `restore_flags` and on the deletion point; an item's id holds its last status change, and a written file is on the disk for good before it is called written), `GuardedOperations` (the operations port that puts every path through the reach before the executor), `GuardedPrograms` (the programs port: the reach in front of every program, its folder and its path arguments; a dry run logs a `program` line and starts nothing), `DiskCopier` (the core's `Copier` through `rustix` and `commander-macos`: the APFS clone, the data in cancellable 1 MiB blocks created exclusively, each kind of metadata on its own, the flags, the read-back and a reader past the cache, never following a link), the executor's frame (`Executor` on `DiskPorts`: the Trash, the copier and the volumes; the phases told in the progress; each act's path admitted again right before it): a new folder and a new file (the name asked with the start name proposed, checked against the volume's limits, created exclusively and never replacing, asked again when taken meanwhile) and the delete (to the Trash without a walk, each item checked again before its act; a Trash that cannot take an item asks the no-Trash question, default Cancel, for it and every item left before any permanent delete; permanently, the walk (`walk.rs`, never following a link, a FIFO never opened) removed post-order, a folder only when empty, a locked item never unlocked, a permission error asked) and the copy (planned and confirmed, then each item written under a hidden temporary name, checked by size or by its BLAKE3 hash read back, renamed into place exclusively, its metadata read back; a link as a link; a folder made `0700` while filled; the conflicts asked, a protected item first, and Replace, Keep both, Rename the existing and Resume applied), the move (within a volume by an exclusive rename, across volumes as a copy whose source is removed only after its copy is checked), the rename and the copy under a new name; the app composes the executor behind the guard in every mode | core, macos   |
 | `commander-system`      | `crates/system`     | built         | the safe adapters of the system: `LocalZones` (with `VolumeProbe`, `SystemProbe`, the `notify` watcher), `LocalFolderSource`, `LocalContent` (the start of a file, opened without following a link), `LocalVolumes` (a volume's device, file system, free space and limits), `SystemClock`, `SystemPrograms` (a user command's program run with `std::process` by its absolute path, the argument vector as given, never through a shell; the shown output cut at 64 KiB a stream)                                                                                                                                                                                                                                                                               | core, macos   |
 | `commander-store`       | `crates/store`      | built         | the only crate that touches the app's data folder: `DataFolder`, `FileSettingsStore`, `FileSelectionList` (`selection.txt`, the list file of a user command's selection), `FileRecentStore` (`recent.json`, the remembered masks)                                                                                                                                                                                                                                                                                                                                      | core          |
 | `commander-engine`      | `crates/engine`     | built         | `Engine` (one method per command, `subscribe`, `shutdown`), `Registry`, `EventBus`, `Ports`                                                                                                                                                                                                                                                                                                                               | core          |
 | `commander-module-<id>` | `modules/<id>`      | built         | one feature behind `Module`; never knows another module (`demo`: development only, registered in a debug build; `file-operations`: registered in every build; `hotkeys`: owns the keymap, no action, registered first in every build; `commands`: owns the user commands, no action, registered in every build after `file-operations`)                                                                                                                                                                                                                                                                                                                                        | core          |
-| `commander-testing`     | `crates/testing`    | built         | fixture trees, `TreeSnapshot`, the fakes of every port, `ModuleHarness` and `check_module` (dev only)                                                                                                                                                                                                                                                                                                                     | core          |
+| `commander-testing`     | `crates/testing`    | built         | fixture trees, `TreeSnapshot`, the fakes of every port (phones that answer on the wire, `FakePhone` and `FakeUsbBus`, and a zone's files in memory, `MemoryZoneFiles`, among them), `ModuleHarness` and `check_module` (dev only)                                                                                                                                                                                                                                                                                                                     | core          |
 | `commander-sandbox`     | `crates/sandbox`    | built         | development only: the case files, their checks and the generator (the locked flag of a case's file comes from `commander-macos`); a dev-dependency of `commander-e2e` alone                                                                                                                                                                                                                                                                                                               | core, macos |
 | `commander-e2e`         | `crates/e2e`        | built         | end-to-end and golden tests of the core (tests only)                                                                                                                                                                                                                                                                                                                                                                      | anything      |
-| `commander-app`         | `app/tauri`         | built         | the composition root: `compose` (`Paths`, `Host`, `Mode`, `Composition`), the modes, the Trash of each mode, the modules, the commands, the event forwarder                                                                                                                                                                                                                                                                         | anything      |
+| `commander-app`         | `app/tauri`         | built         | the composition root: `compose` (`Paths`, `Host`, `Usb`, `Mode`, `Composition`), the phones among the zones, the modes, the Trash of each mode, the modules, the commands, the event forwarder                                                                                                                                                                                                                                                                         | anything      |
 
 The "May depend on" column lists normal dependencies; `commander-testing` is allowed as a dev-dependency of any crate,
 and a module never depends on another module. The column is the constant `TABLE` (and `MODULE_ALLOWED`) of
@@ -95,6 +114,7 @@ Rules of the layout:
 - Only one place deletes a file: the single deletion point of the file operations, enforced by Clippy's
   `disallowed-methods` (`clippy.toml`) and the allowlist guard of `scripts/check-crate-deps.ts`
   ([`../restrictions/deletion-safety.md`](../restrictions/deletion-safety.md)): `crates/operations/src/deletion.rs`.
+- Only `commander-mtp` reaches USB: `deny.toml` refuses `nusb` under any other crate.
 - The home folder is looked up once, in the app's setup (`clippy.toml`); everything else gets its roots injected, so a
   test never reaches the real home.
 - **A part of a feature gets a crate of its own when it brings a heavy dependency of its own or a large suite of tests
@@ -109,20 +129,56 @@ Rules of the layout:
 ### Zones
 
 A zone is a place the user's files live in, shown as a tab at the top of each panel: the startup disk first, then the
-mounted volumes, later phones and servers. The `Zones` port lists them (`ZoneInfo`), gives the `FolderSource` of each
-and calls a watcher when the list may have changed; the engine numbers them (`ZoneId`, for the session) and sends
-`ZonesChanged` with a `ZoneView` per zone (its kind, its name, its free and total space when it can say). Opening a
+mounted volumes, then the phones' storages, later servers. The `Zones` port lists them (`ZoneInfo`), gives the
+`FolderSource` of each and calls a watcher when the list may have changed; the engine numbers them (`ZoneId`, for the
+session) and sends `ZonesChanged` with a `ZoneView` per zone (its kind, its name, its free and total space when it can
+say, the `parts` of the name of a phone's storage, and the `notice` that says why it cannot be used now). Opening a
 zone is a command (`open_zone { panel, zone }`), never a path from the UI: it opens the other panel's folder when the
 other panel is in that zone (the folder it shows, or the one it is going to while it loads, even a folder that failed:
 then the open fails as any other), also when the clicked panel is already in the zone; otherwise the home folder on
 the startup disk and the root on another zone (the user, 2026-12-09). A zone that disappears moves the panels
-that show it to the startup disk's home, with the core's text saying why. Today `LocalZones`
-(`commander-system`) reports the startup disk and every mounted volume (a folder of `/Volumes` on another device than
-`/Volumes` itself), each with its free and total space read through a `VolumeProbe` (`statfs` in the app); after each
-listing the engine reads the list again and sends `ZonesChanged`, and the panels on a zone whose space changed, only
-when a zone's view differs. The volumes come and go from the system's file events on the volumes folder: `LocalZones`
-watches it (FSEvents through `notify`, not recursive) and calls the engine's watcher on any event, never by polling; a
-watcher that cannot start leaves the zones listed without live updates. Phones and servers are plans of their own.
+that show it to the startup disk's home, with the core's text saying why. A panel that only waits for an open of a zone
+that disappears keeps its folder: the open runs on and ends in its source's own words, or as "gone" when it listed all
+the same (`end_listing`).
+
+The app joins two parts by `JoinedZones` (`crates/core/src/joined_zones.rs`): their lists one after the other, a key
+belonging to the first part that lists it, and files given only by the part that gives the key's source, so a key of the
+disk never gets a phone's files. `PhoneZones` is the second ("Phones"): a phone is browsed through its `FolderSource`
+(`PhoneFolders`), one listing per folder, as a disk is. The first, `LocalZones` (`commander-system`), reports the
+startup disk and every mounted volume (a folder of `/Volumes` on another device than `/Volumes` itself), each with its
+free and total space read through a `VolumeProbe` (`statfs` in the app); after each listing the engine reads the list
+again and sends `ZonesChanged`, and the panels on a zone whose space changed, only when a zone's view differs. The
+volumes come and go from the system's file events on the volumes folder: `LocalZones` watches it (FSEvents through
+`notify`, not recursive) and calls the engine's watcher on any event, never by polling; a watcher that cannot start
+leaves the zones listed without live updates. Servers are a plan of their own.
+
+**A path belongs to its zone.** Only the paths of the startup disk and the volumes are the Mac's
+(`ZoneKind::is_on_disk`); a phone's `/DCIM/a.jpg` is not the Mac's, though it reads the same. The files of any other
+zone are read and written through `Zones::files` (`ZoneFiles`, `crates/core/src/zone_files.rs`), `None` for a zone on
+the disk. No path of a zone off the disk reaches the disk's operations, its content port or a program:
+
+- **Operations.** When one is accepted the engine resolves every zone it names under its lock (`ZonePlaces`); a zone it
+  does not know refuses the run. One function chooses the port (`run_on`, `crates/engine/src/operations.rs`):
+  `Ports.operations` only when every zone is on the disk, else `Ports.zone_operations`. No zone at all is not "on the
+  disk". The paths of a report (`written_to`, `done`) are compared with a panel's only in the same zone, or when both
+  are on the disk (`share_paths`).
+- **Lists.** A list is read from its own zone: `Ports.content` on the disk, `zone_head` of the zone's `ZoneFiles`
+  elsewhere ("Load a selection").
+- **User commands.** Refused `not-on-disk`, naming the zone, when the active panel is off the disk, or the other one is
+  and the command uses it (`on_the_disk`, `crates/engine/src/programs.rs`). Otherwise the other panel's folder, when it
+  is off the disk, is in no variable: `COMMANDER_OTHER_FOLDER` is left unset.
+
+`ZoneInfo.state` (`ZoneState`) says whether a zone can be used now: a place on the disk always is `Ready`; a phone may
+be `Locked`, `Charging`, `Busy` or `Silent` ("Phones"). `ZoneState::refusal` is what an open of such a zone is refused
+with, and its text is the zone's `notice`: the tab has an exclamation mark, and the notice shows under the tabs on hover
+and on keyboard focus and describes the tab. The tab stays one that can be pressed: opening it tries once
+(`PhoneSource`, `crates/mtp/src/zones/opening.rs`) and a panel that shows a folder keeps it; one that shows none (its
+folder failed, or is still listed) goes into the zone, as for any other. The notice line says the reason again,
+or that the phone answers now and its storages are listed (`SourceError::Answered`).
+
+With little room in the row of tabs a storage's tab shortens the phone's half of its name, never the storage's own, so
+two storages of one phone never look the same (`ZoneParts`: the core gives the halves, the UI splits no name). The whole
+name of a cut tab shows where the notice does.
 
 ### The panels
 
@@ -182,21 +238,24 @@ could not be read. `EntryRef.size` is the size only when whole (`SizeView::known
 The breakdown is a view of its own over a panel, one at a time: the engine lists the folder the cursor is on and walks
 each of its child folders through the zone's `FolderSource` on a worker (links are counted as themselves, never
 followed), publishing as lines are counted. The core orders it (the largest first), computes the shares in per mille and
-cuts it at 500 lines, summing the rest in one `others` line; the UI only draws it.
+cuts it at 500 lines, summing the rest in one `others` line; the UI only draws it. When its zone is gone or cannot be
+used any more it ends as it is: what was not counted is partial.
 
 A folder is sized only on the user's command: `size_folders` (the selected folders or the cursor's, or every folder), or
 Space that selects a folder of unknown size when `core.panels.space-sizes-folder` is on (unselecting never sizes). A
 folder already `counting` or `counted` is not sized again, the parent row never is, and nothing is sized or counted
 while an open is pending. The walk (`crates/engine/src/walk.rs`) lists the folder and every folder below it through the
 zone's `FolderSource` with an explicit stack: a folder is walked, a link counted as itself and never followed, a folder
-that cannot be read counted as unreadable (the size is `partial`) while the walk goes on; hard links are counted each
-time they are listed, and the size is the logical one (the bytes the listing gives, not the blocks on the disk). Each
-sizing runs on one worker thread of its own (`commander-sizing`, `crates/engine/src/sizes.rs`) and walks its folders one
-after another; a size is stored only while its token holds and the panel still lists the row. The panel is published at
-most every 100 ms (by `Clock::millis`) and always at the sizing's end. A re-read, another folder, `cancel_sizing` and
-shutdown cancel it; a folder whose sizing was cancelled is `unknown` again. With a selection the status line says its
-size (`core.panel.summary.sized`): the selected files' and links' bytes and the selected folders' whole sizes, or "at
-least" that sum (`core.panel.summary.at-least`) while a selected folder's size is not whole.
+that cannot be read counted as unreadable (the size is `partial`) while the walk goes on, unless the source itself is
+lost (`SourceError::is_of_the_source`: gone, silent, busy, locked): then the walk ends, the rest counts as one
+unreadable folder, and no other folder is asked for, as each question could be a new try to open the phone; hard links
+are counted each time they are listed, and the size is the logical one (the bytes the listing gives, not the blocks on
+the disk). Each sizing runs on one worker thread of its own (`commander-sizing`, `crates/engine/src/sizes.rs`) and walks
+its folders one after another; a size is stored only while its token holds and the panel still lists the row. The panel
+is published at most every 100 ms (by `Clock::millis`) and always at the sizing's end. A re-read, another folder,
+`cancel_sizing` and shutdown cancel it; a folder whose sizing was cancelled is `unknown` again. With a selection the
+status line says its size (`core.panel.summary.sized`): the selected files' and links' bytes and the selected folders'
+whole sizes, or "at least" that sum (`core.panel.summary.at-least`) while a selected folder's size is not whole.
 
 "Count the selection" (`count_entries`) walks the selection or the cursor's entry as a sizing does, on a worker
 `commander-counting` whose token joins the panel's sizings, so the same events cancel it. Files and links are counted
@@ -238,6 +297,142 @@ below the root), so the bar starts with the user's name and the folders below it
 volume) it is `ZoneRoot` and the bar starts with the zone's name (the user, 2026-12-09). The UI only maps it: each
 crumb opens `open_ancestor` with its depth below the zone's root, so `..` and `open_parent` from home still go up to
 `/Users` and the root.
+
+### Phones
+
+`commander-mtp` speaks with a phone through **one `Session`** (`crates/mtp/src/session.rs`), on the caller's own worker
+thread; the session has no thread. `PhoneZones` (`crates/mtp/src/zones.rs`) makes zones of the phones plugged in. The
+app joins them to the disk's (`JoinedZones`, "Zones"). A storage is browsed and takes every operation of the app but a
+delete to the Trash, which no phone has ("Modules and operations"). What a real phone does is known from **one phone**
+so far, "the first phone" below; the second is measured by plan [023](../plans/023-android-devices/readme.md), step
+05/03.
+
+- **Turns.** Everything asked of a phone goes through `Session::turn`: one or more transactions that nobody comes
+  between, first come, first served, the token looked at every 250 ms of the wait. `turn_if_free` answers at once, and
+  `Notice::Idle` tells later that the turn is free. The queue's lock is held for a moment, never during a transfer; the
+  link goes to whoever has the turn and comes back by a guard, so also after a panic. A turn within a turn of the same
+  session is refused; one thread may hold the turns of two phones.
+- **Limits.** Nobody reads a clock: a wait is cut in slices of 250 ms, a slice without a transfer counts whole. All
+  waits of one question have a limit together too, which no byte sets back: its own and the time of its bytes at 128 KiB
+  a second, so every question ends. 5 s for each question of an opening and for the storages, 10 s for a small question,
+  15 s for a transfer of 512 KiB, 60 s for a folder's list and for the answer to an act (`session/limits.rs`). A limit
+  that passed, an answer that cannot be read or a link that failed ends the session `Silent`, and nothing more is sent
+  but one cancel request, 250 ms, to a phone that is in the middle of a transaction: it would not know that nobody is
+  there any more (`Wire::part`). A phone that left may say `Failed` first: whoever hears `Silent` asks the bus.
+- **A cancel** cuts a folder's list, a whole file read in one transaction, a block of a file once 250 ms pass without a
+  transfer, and a file being sent until its last block went. Anything else is waited for: it ends soon, or it changes
+  the phone.
+- **Recovery** (`session/recovery.rs`): the cancel request, then the pipe read empty and the status asked until the
+  phone is ready, for at most 5 s and 16 MiB. It is back and the session goes on, or the session ends `Stuck` and a new
+  one may be opened. An opening whose first question gets no answer, or bytes that cannot be read, uses it once and asks
+  again (`session/opening.rs`): so a phone that a program left in the middle as it died can be opened without a replug.
+  By the sources of such phones, not measured. So an opening may take several of those 5 s: the first question, the
+  recovery, the question again. A phone that is really silent is said to be so after up to about 20 s in all, and
+  `commander-phones`, so every other phone, waits with it.
+- **The end.** `Gone`, `Silent`, `Stuck` or `Closed`: told once, the link dropped, every waiting caller woken. Closing
+  takes at most 3 s. A session that is over never comes back. Each session has an **epoch**, a number never used again
+  in the run, by which whoever keeps a handle can tell that it is of an earlier session.
+- **What an error of an act means.** An operation that changes the phone is "not done" only when the phone refused it by
+  a code that says that nothing began (`session/act.rs`), or when it was cancelled before it was sent. Every other end
+  is unknown, a refusal of a file whose bytes were begun too: looked up or said, never assumed, never sent again.
+  `Turn::act` and `act_with` give it as `ActError::{NotDone, Unknown}`, which no `?` turns into a plain error.
+- **The folders** (`folders.rs`, `tree.rs`). A phone knows handles, no paths. The tree of a storage remembers which
+  handle each listed path means; it belongs to one session and goes with it. A listing asks the folder's handles anew
+  each time, then the facts of those the tree does not know: one by one, or, from 200 on and not at the root, by four
+  property lists. Each question has a turn of its own, so the other panel's work comes between two, and a cancel stops
+  there; a listing that did not come to its end changes nothing. An event takes what it names out of the tree. A name
+  listed may therefore be old until its event comes: the tree is for showing, never for an act. On a phone that nobody
+  hears (its events failed, or it does not offer `0x4007`) every listing reads the facts anew.
+- **Whole or an error.** A folder of which the phone named something and nothing is left to show is an error, never an
+  empty folder. An object of another storage, or of another folder, is not listed.
+- **A listing and its session** (`zones/hold.rs`). `commander-phones` does not close a session for its failed events
+  while a listing is under way in it: no other one begins there but beside a run, they wait for the next session. After
+  5 000 questions (about 8 s on the first phone) a listing may be cut all the same. One whose session ended so, or got
+  stuck in the other panel's cancel, begins again once in the new session; "gone" is said only of a phone that is. One
+  whose opening failed is waited for through the bus's looks, at most 5 s, before the listing says `Silent`.
+- **The files of a run** (`files.rs` and `files/`): `PhoneFiles` is a storage's `ZoneFiles`. `Zones::files` makes one
+  for each side of a run. An item's id is the session's epoch and the handle (the root's: the storage), so an item of an
+  earlier session is `Changed` before anything is asked, also when a replug gave the same zone and the same numbers.
+  Before an item is used the phone is asked for it again: the raw name, the folder, the kind and, of a file, the size
+  and the date must be those looked at (`same_object`).
+- **The names of a folder in a run** come from one function (`files/names.rs`): the handles are asked each time, the
+  names read from the phone in this run and this session, by one property list or one info each, and read anew when the
+  handles are others or an event named the folder or something in it. Nothing a panel listed counts. Of a phone that
+  nobody hears the names of the folder an act lands in are read at every question. What an event names during a reading
+  is asked again until none comes, else the answer is `Changed`. An item says which others of its folder are one name
+  with it by the phone's rule, and which have exactly its own.
+- **The three acts** (`remove`, `rename`, `move_to`) each have their checks and the request in one turn, the request
+  right after the last check, sent once by `acts.rs`, which nothing else may call. Before a
+  rename and a move, what an event named meanwhile is asked again, at most 8 times over; on a phone that nobody hears
+  the item is asked once more after the names were read. A refusal that says that nothing
+  began is an error like another; any other end is `Unconfirmed`, also of a phone that did answer. After a rename and a
+  move the object is asked for again: elsewhere or under another name it is `OnlySaid`. An act marks the tree, so a
+  listing that began before it does not put the old name or folder back, and the other side of the run reads the names
+  again; its own names follow the act. What the run announced itself is deleted only when the names,
+  read once more, hold no other of its name. In the app only the deletion point reaches them; a copy from a phone only
+  reads it.
+- **A new file** (`files/writing.rs`) is written in one turn: the walk to its folder, the free space, the folder itself,
+  its names, the announcement, the bytes, and the object as the phone says it then. The answer to the announcement must
+  name the storage and the folder that were asked for and a handle nobody had, or no byte is sent. What a stopped send
+  left is looked for by its handle alone, in the same turn, whatever the user cancelled, and is handed back as an item
+  only when its name, its folder, its size and its first bytes show that it is ours; else it is unknown. A folder is
+  made by the announcement alone. Each date that comes back tells whether the storage keeps them, until one differs.
+- **A copy within the phone** (`files/within.rs`) announces an empty file, opens it for editing and writes it block by
+  block, each block of 4 MiB read and written in one turn, so the bytes go through the Mac and a cancel stops between
+  two. The first phone took a write of 16 bytes so; one of 4 MiB was not tried on a real phone.
+- **A run and its session.** A `PhoneFiles` holds the session from its first question until its drop, without a limit:
+  a phone whose events failed is opened anew only after it. Listings go on beside a run, also those that waited already.
+  A run that begins as the session is being closed waits for the next one. A `Stuck` session and a pulled cable end a
+  run at once.
+- **The bytes of a file** (`files/reading.rs`): 64 KiB first, then blocks of 4 MiB, each a turn of its own, the token
+  and the epoch looked at before each. A block that comes in smaller parts is read on in the same turn
+  (`Turn::whole_block`), a copy within the phone too; when a part has no byte before the end, it is `Changed`, so a part
+  never passes for the whole. An empty file is asked for a byte. A phone without the partial read gives a file in one
+  transaction: the thread `commander-phone-read` has the turn and hands the blocks on, the last ones only once the phone
+  said that this was all. Dropping the reader cuts it and waits until the phone is free.
+- **Two objects of one name** get two paths, the later handle numbered as Keep both numbers, and a number stays with its
+  handle for the session. A name that is none (empty, `..`, with a `/`) is listed as `Object <handle>`.
+- **The space** of a storage is read again after each listing of its root, stored before the listing returns.
+- **Locks.** Four in the crate, taken only in this order: a session's turn, the tree, the list, the hold of the listings
+  under way (a leaf: nothing is taken or asked in it). A `PhoneFiles` has three small ones of its own (its session, the
+  names it read, what it announced), held for a moment, with nothing asked in them. What a session tells is told
+  with neither its turn nor its queue's lock held, and the watcher of the zones is called with none.
+- **The zones.** A phone that shows storages is `Ready`, a zone for each (`<phone> — <storage>`); any other is one zone
+  that says why. `Locked`: it was asked and names none (the access not allowed, or another USB mode); a refusal takes no
+  known storage away. `Charging`: only its debugging interface. `Busy`: another program holds it. `Silent`: it does not
+  answer and is still plugged in. A locked screen is no state: a phone that answers stays `Ready`.
+- **The grace.** A session just opened that shows no storage gets 500 ms, ended by the first storage event, before the
+  phone is `Locked`: the first phone showed them 1 to 11 ms after its session opened. The wait is injected
+  (`HostRules::wait_event`).
+- **A phone that failed** may have left: it says so a moment before the bus does. The bus is asked twice, 250 ms apart,
+  before a phone is `Silent`; one no longer listed is taken out without a word.
+- **The looks.** After each news of the system, and when a phone said that it is gone, the bus's list is read again past
+  pauses of 250 ms, 1 s and 3 s (`usb/hot_plug.rs`): what the library could not read yet is still found. Then nobody
+  looks until the next news. A list that cannot be read is the last one that was.
+- **What is tried again by itself:** a session that ended `Stuck` is opened once more, its zones and keys staying in the
+  list. One whose events failed is opened anew too, when nobody has its turn and no listing is under way; failing again
+  with no event heard since, it goes on unheard. An opening that failed at once is tried again by the looks. `Busy`
+  right after our own claim of that phone is tried again for 2 s; another program's is shown at once. At one plug 16
+  such things are done at most.
+- **What the user tries again:** opening the zone of a phone that is not ready sends `Wake::Try` to `commander-phones`:
+  `Locked` is asked for its storages in its session, `Busy` and `Silent` are opened anew, for `Charging` the bus is
+  read. The caller looks at its token every 250 ms; everybody who waits for one phone shares one attempt. A phone that
+  leaves while it was `Locked` is being given its access: the answer stays `Locked`, never "gone".
+- **The threads.** `commander-usb` (the real bus's) sleeps until the system has news of a plug. `commander-phones` hears
+  it and the sessions, and alone opens phones and changes the list; it works on a list of its own, and the one that is
+  read is locked only for the swap. It never waits for a turn, so a long send keeps no plug from being heard.
+  `commander-phone-events`, one per session, waits for the phone's events, 1 s at a time, and reads every event of a
+  transfer, also those that come joined or cut by its end (`EventReader`). Its half of the claim holds the interface
+  too: it is joined before the phone is opened again. `PhoneZones::close` stops what is under way, closes the sessions
+  with a goodbye and joins them all, 1 s with phones that answer. It waits for a phone that hangs no longer than the
+  limit it is given, and lets its thread go then. A quit (`shut_down`, `app/tauri/src/compose.rs`) ends the engine
+  first, as a cancelled operation may still need the phone, then the phones, 5 s for both together. `tells_the_end`
+  knows both ends the run loop tells: `ExitRequested` (F10's answer, the window's close) and `Exit`, which alone comes
+  for `⌘Q`, the App menu's and the Dock's Quit.
+- **The keys.** `phone:<16 digits>:<storage>`, the digits a hash of the vendor and the serial number (`zones/keys.rs`),
+  so a phone has its keys again at its next plug; `#2` for a second phone of the same digits. The library gives a phone
+  without a serial number or a name those of its hub: `own_texts` (`usb/finding.rs`) tells them apart. A phone without a
+  serial number of its own has a key for one plug alone, so nothing kept for it opens on another phone.
 
 ### Modules and operations
 
@@ -285,7 +480,8 @@ cursor and selection; its `ModuleContext` carries the user's `locale`.
   on the panel's selection when it is not empty, otherwise exactly on the cursor's entry; a rename and a copy under a
   new name (`Destination::As`) act on the cursor's entry whatever is selected; it is checked again against
   the panel's current listing when it starts (`check_listed`, `crates/core/src/listed.rs`, which the module harness
-  applies too), and anything the panel does not list now is refused `not-listed`. The harness also refuses to run an
+  applies too), and anything the panel does not list now is refused `not-listed`. Its port is chosen by its zones
+  ("Zones"). The harness also refuses to run an
   action whose `Applies` the cursor and selection given do not meet, as the engine does. A run refused by the guard
   (`GuardedOperations`) ends `Refused` with the reach's reason, and a dry run's report carries `dryRun`. A run gets
   the port `questions`: `GuardedOperations` passes it to the executor and its dry run never asks. A Cancel answer to
@@ -296,7 +492,9 @@ cursor and selection; its `ModuleContext` carries the user's `locale`.
   the other panel, and any panel after any other run that changed something, keeps the selected names still listed
   but the items it finished (the report's `done`: the operation's own items finished whole, never sent), so a skipped
   or failed item stays selected and Restore brings back the rest; a refused run, or one cancelled before its acting
-  phase, changed nothing and lists nothing again.
+  phase, changed nothing and lists nothing again. A panel in which the user is opening another folder goes on opening it
+  (`prepare_refresh`, `crates/engine/src/listing.rs`): the folder it shows is listed again only if that open fails, and
+  the open begins again when the run changed the very folder that is opened.
 
 The executor (`crates/operations/src/executor/`) runs an operation in four phases, each told in the progress: plan,
 confirm, act and report. The plan writes nothing. For a copy or a move (`plan.rs`) it admits the destination and every
@@ -341,13 +539,87 @@ exclusive rename, a change of case on a case-insensitive volume `rename_case` on
 name is planned into its own folder under the new name and acted as a copy. A name taken meanwhile is asked again under
 the field, and the cursor lands on the new name.
 
+A copy from a phone (`ZoneExecutor`, `crates/operations/src/zones/`) has the phases, the questions and the lines of the
+disk's. Each side is asked for its files once and keeps them to the run's end: they hold the phone's session, and an
+item is known by its id only within one. The plan (`plan.rs`) looks at every item and judges it before it walks the
+first; one place is told by `ZoneFiles::same_place` alone. Then each file goes act by act (`copy.rs`, `place.rs`):
+
+1. the source is looked at: another id, size or date skips it;
+2. what has the name is asked about, which changes nothing yet;
+3. the source is opened, its bytes written on the Mac under a hidden name created exclusively, and synced;
+4. the size, with the verify the hash of a second reading, and the source once more: whole, and still itself;
+5. the exclusive rename gives it its name, or for a Replace the swap, if the item there is still the one answered about.
+   The existing one of "Rename the existing" is renamed only right before it;
+6. the old file of a Replace is removed last, or gets a visible name and a line.
+
+Until 5 nothing of the user's is changed, and whatever stops the item removes the hidden file or names it in a line.
+
+A copy to a phone, from the Mac or from another phone, is the same run with another 5 and 6, as the zone's `Placing`
+says. On the Mac it is the third, `Swap`: the atomic swap of act 5 above.
+
+- `Rename` (`replace.rs`, `proof.rs`): the file takes a free name by a rename and is read there before it counts; a
+  Replace is two renames, the old file to a hidden name and the new one to the real one, each read under its new name,
+  and the old one goes last;
+- `Direct` (`direct.rs`), a phone that cannot rename: the file is sent under its real name, and a Replace asks a
+  question of its own before the old file is deleted for it.
+
+Its question says the zone's name and what the zone keeps of an item; of the dates only once a write of this session
+showed it, or when the device copies within itself, as such a copy has none. A phone that is gone or
+silent ends the run, which keeps what it has copied. What a typed destination's `..` means is said by the words of the
+path on a phone, and by the disk's own rule on the Mac. What differs from the disk's executor, by design, is the list at
+the head of `crates/operations/tests/it/zones/parity.rs`.
+
+A move between the Mac and a phone, or between two phones, is that copy and then, file by file, the removal of its
+source (`transfer.rs`): the copy's folder settled on the Mac, the copy read in its place, the source looked at, then
+removed. A folder goes after what was in it (`remove_emptied`, for every route), unless another entry of its folder may
+be the same folder: then it is kept, with a line.
+
+How the items get from one side to the other is chosen once, before the question (`route.rs`):
+
+| The two sides                              | A copy                            | A move                                                        |
+| ------------------------------------------ | --------------------------------- | ------------------------------------------------------------- |
+| two devices; the Mac is one of its own     | the bytes pass through the app    | the same, then the source removed                             |
+| one zone                                   | the device copies within itself   | the zone moves the item, else the device copies it            |
+| two storages of one phone                  | the device copies within itself   | the same, then the source removed                             |
+
+The bytes never pass through the app between two storages of one phone: the reader would wait for the turn that the
+writer holds. A device that can do neither is refused before the question (`core.operation.refused.no-copy-within`).
+
+A copy within the device is the copy to a phone with one act changed (`bytes.rs`, `Bytes::Within`): no reader is opened;
+the source gives its first bytes, then the zone that gets the file is told `ZoneFiles::copy_within`. The checks, the
+conflicts, the replacement and what a stop leaves are those of every copy, and so is the removal of a move's source.
+
+A move within one zone (`within.rs`, the source and its names in `within/own.rs`) has the plan and the question of every
+move, but a folder is one item, not walked, so the question says no size, no date is lost and no room is needed. Items
+that are in the folder already are passed over, as on the disk. Then each item by one request, `ZoneFiles::move_to`, and
+read in its new place. The answers to a conflict are those of a copy, with the move in the place of the new file's
+rename: a Replace moves between the two renames of the old file (`hide_the_old`, then `remove_old` or `give_back`), Keep
+both numbers the source in its own folder first, Rename the existing makes room, and two folders are merged item by
+item. A zone that cannot rename copies the source within itself under the number, then removes it.
+
+In place a phone has seven operations, each refused before any question on a zone that is read only or that the
+build does not change. Whatever writes a name into a folder is refused there too when the folder, or one above it, has a
+double, another entry that may be the same folder (`stands_apart`, `plan.rs`): a copy and a move into it as well. A
+permanent delete (`delete.rs`) walks its items, asks, then removes the walked entries one by one, children first; one to
+the Trash is refused, as no zone off the disk has one. A new folder and a new file (`make.rs`) ask the name beside the
+names the zone gives then and are made under it at once; the zone says by its own rule whether it is free, and a taken
+one is asked again under its field. A rename (`rename.rs`) asks in the same way, the item's own name left out, and is
+done only once the item was read under its new name (`rename_proved`); a zone that cannot rename is refused before the
+question. A saved list (`write.rs`) is one file of the copy whose source is a text, read back whole before it takes its
+name; where nothing is renamed it is written only to a free name. What an answer to an act means is told by one
+function, `acted` (`replace.rs`): no answer is unknown, said so, never repeated, and ends the run. A copy under a new
+name (`copy_as.rs`) asks as a rename does, then copies the item by its route; a name that is taken by the time the copy
+gets it is asked again, never as a conflict (`Acting::typed`). A move into a new folder (`make.rs`) plans its items
+before it asks the folder's name (`plan/elsewhere.rs`), so that no folder is made for a move that cannot be; then it
+makes the folder and moves the items into it by their route.
+
 An operation or a module asks the user through the port `Questions` (`crates/core/src/questions.rs`) and waits for a
 `Reply` or an `Unanswered`. Every question is built by the core (`delete_question`, `transfer_question` with
 `transfer_fields` and the `TransferFacts` it found, `no_trash_question`, `name_question`, `conflict_question`,
-`error_question`, `protected_question`, `form_question`, `mask_question`), checked by `Question::new`, and its answer
-checked by `Question::check`; a text field may carry `suggestions`, texts drawn as a list the user may pick from (the
-answer is still the typed text; only the mask field has any); every question offers Cancel, and its `cancel`
-(`CancelShown`) says whether the UI draws
+`delete_first_question`, `error_question`, `protected_question`, `form_question`, `mask_question`), checked by
+`Question::new`, and its answer checked by `Question::check`; a text field may carry `suggestions`, texts drawn as a
+list the user may pick from (the answer is still the typed text; only the mask field has any); every question offers
+Cancel, and its `cancel` (`CancelShown`) says whether the UI draws
 it as a button or leaves it to Escape and the dialog's close button (a locked or read-only item's "Replace it anyway?",
 answered "Yes, replace" or "No"); the answers given "for all" in a run live in `RunPolicies`, a protected item's per
 `Why`. The executor asks every question of an operation, the name of a new folder, a new file, a rename and a copy under
@@ -377,8 +649,8 @@ trusted (a refused save is ignored: it asks again next time; a stored list that 
 It then runs the program through `Programs` and empties the list file whatever the end. A Cancel or a shutdown at a
 question ends the run quietly; any other end reports itself, `ProgramFailed` for a failure, a view of the owner module
 for a shown output, a non-zero exit, a signal (`core.program.stopped.title`) or a dry run (`core.program.dry-run`, the
-program and its arguments one per line), and then lists both panels again, keeping their selection: a program may change
-anything.
+program and its arguments one per line), and then lists the panels on the disk again, as after an operation, keeping
+their selection: a program may change anything there, and nothing on a phone, whose paths it never gets.
 `State.recent` keeps the last twenty commands run through `run_action` and `run_user_command`, newest first, in memory.
 
 A module asks with `cx.ask(question)` and its action's thread waits for the answer; the UI's thread and the engine's
@@ -421,14 +693,13 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   label) and `edit_user_commands` (`edit`: save, remove or move a command, or save, remove or move a button of the
   button bar; a refused save is `invalid-fields` with the problem under each field: `name`, `program`, `args`, `folder`,
   and for a button `runs`; removing a command drops its buttons in the same save) and `run_user_command` (`command`,
-  `panel`: it returns once the run has started; `unknown-command`, `command-not-applicable`) and `find_commands`
-  (`query`: the palette's lines, best first, each with its title, first chord, menu place, whether it can run now and
-  the marked runs of its title; the recent list that breaks ties is in memory only) and `breakdown` (`request`: show,
-  into, back or close; the view comes by `BreakdownChanged`). Their refusals: `no-provider` (no
-  module keeps the keys), `key-taken` (the chord runs another command, named by its title), `unknown-command` (a user
-  command that is gone) and `unknown-action`. Each returns
-  `Result<_, Refusal>` (`app_info` and `subscribe` cannot be refused). `app_info` answers
-  `AppInfo { name, version, build }`, the build being Tauri state the setup manages.
+  `panel`: it returns once the run has started; `unknown-command`, `command-not-applicable`, `not-on-disk`) and
+  `find_commands` (`query`: the palette's lines, best first, each with its title, first chord, menu place, whether it
+  can run now and the marked runs of its title; the recent list that breaks ties is in memory only) and `breakdown`
+  (`request`: show, into, back or close; the view comes by `BreakdownChanged`). Their refusals: `no-provider` (no module
+  keeps the keys), `key-taken` (the chord runs another command, named by its title), `unknown-command` (a user command
+  that is gone) and `unknown-action`. Each returns `Result<_, Refusal>` (`app_info` and `subscribe` cannot be
+  refused). `app_info` answers `AppInfo { name, version, build }`, the build being Tauri state the setup manages.
 - **The selection by mask**: the mask dialog (`mask_question`) proposes `*.<ext>` of the file under the cursor, else
   `*.txt` (`mask_proposal`; an extension holding `*`, `?`, `;`, `|` or surrounding whitespace falls back to `*.txt`).
   Its answer adds or removes every entry `NamePattern::selects` takes (`NamePattern`,
@@ -445,11 +716,16 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   taken) and publishes both panels with the status line `core.panel.compared` or `core.panel.compared.none`. The
   options (`CompareOptions`) are kept for the session, in memory, and start the next form.
 - **Load a selection**: `Engine::load_selection(panel, entry)` reads the file under the cursor on a worker
-  (`commander-list`, `crates/engine/src/lists.rs`; at most 1 MiB of UTF-8, read through `ContentSource`, never
-  following a link) and replaces the panel's selection with the entries its lines name: a bare name, or a full path in
-  the panel's folder, per line (`match_list`, the core, no IO; names matched exactly, blank lines skipped, a name
-  listed twice taken once). Every problem (not a file, over 1 MiB, not UTF-8, unreadable, lines that matched nothing)
-  is said in the status line, never refused; a read that ends after the panel left the folder changes nothing.
+  (`commander-list`, `crates/engine/src/lists.rs`; at most 1 MiB of UTF-8, read through `ContentSource`, never following
+  a link, or on a zone off the disk through its own `ZoneFiles`; a newer load of the same panel and the shutdown cancel
+  a running one, which then says nothing) and replaces the panel's selection with the entries its lines name: a bare
+  name, or a full path in the panel's folder, per line (`match_list`, the core, no IO; names matched exactly, blank
+  lines skipped, a name listed twice taken once). Off the disk the panel's status says meanwhile that the list is read
+  (`core.panel.list.reading`). A result that comes while the panel is listed anew waits for the end of that: it is
+  applied when the folder is the same, else the notice line says that it was not used (`OpenFailed` with
+  `core.panel.list.not-applied`). Every problem (not a file, over 1 MiB, not UTF-8, unreadable, lines
+  that matched nothing) is said in the status line, never refused; a read that ends after the panel left the folder
+  changes nothing.
 - **Save a selection**: `Engine::save_selection(panel)` asks the save form (`save_question`: the file name, with
   `selection.txt` proposed and its stem selected, and names or full paths) as a question of the engine's own, for the
   selected entries or, with none selected, the cursor's entry. Its answer requests a `WriteText` itself
@@ -466,15 +742,15 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   `OperationStarted`, `OperationProgress`, `OperationFinished`, `SettingChanged`, `LocaleChanged`,
   `ThemeChanged`, `KeymapChanged` (the keymap, the actions with their keys and the menu bar with those keys),
   `MenuChanged` (the menu bar with its items enabled anew), `ButtonsChanged` (the button bar: shown, its buttons and
-  what they can run), `OpenFailed` (an open that failed while the panel kept its folder), `QuestionAsked`,
-  `QuestionClosed`, `BreakdownChanged` (the breakdown opened, changed or closed; the snapshot carries it as `breakdown`;
-  a line not shown is refused `unknown-line`), `FunctionKeysChanged`, `QuitConfirmed` (Quit was answered: the event
-  forwarder passes it on, then ends the app with `AppHandle::exit(0)`, so the run loop's `ExitRequested` shuts the
-  engine down as for any quit) and `MenuActivated` (sent by the shell, never by the engine: a native menu item was
-  chosen; `EventForwarder::send` puts it on the same channel). The snapshot
-  carries the bar too (`Snapshot.menu`) and the button bar (`Snapshot.buttons`: whether it is shown, its buttons each
-  with its command's title and whether it can run now; the engine queues `ButtonsChanged` after the event that changed
-  it, when it differs from the one last sent, in `menus.rs` beside the availability).
+  what they can run), `OpenFailed` (an open that failed while the panel kept its folder, or a list that was not used),
+  `QuestionAsked`, `QuestionClosed`, `BreakdownChanged` (the breakdown opened, changed or closed; the snapshot carries
+  it as `breakdown`; a line not shown is refused `unknown-line`), `FunctionKeysChanged`, `QuitConfirmed` (Quit was
+  answered: the event forwarder passes it on, then ends the app with `AppHandle::exit(0)`, so the run loop's
+  `ExitRequested` shuts the engine down as for any quit) and `MenuActivated` (sent by the shell, never by the engine: a
+  native menu item was chosen; `EventForwarder::send` puts it on the same channel). The snapshot carries the bar too
+  (`Snapshot.menu`) and the button bar (`Snapshot.buttons`: whether it is shown, its buttons each with its command's
+  title and whether it can run now; the engine queues `ButtonsChanged` after the event that changed it, when it differs
+  from the one last sent, in `menus.rs` beside the availability).
 - **A running operation**: `OperationStarted` carries its kind and title (`core.operation.title.<kind>`) when the
   engine launches it; a refused request sends no start, only its end. Each `OperationProgress` tells its phase
   (planning, confirming, acting, verifying), the item being handled and the seconds left, which the engine computes
@@ -685,6 +961,17 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
 | dry run | debug, `COMMANDER_SANDBOX` unset or empty | the development identifier's data folder, the home, `/Volumes`, `/` | `DryRun`: checked and logged, nothing done                                | `RefusingTrash`               |
 | sandbox | debug, `COMMANDER_SANDBOX=<folder>`       | `<folder>/.commander-data`, `<folder>/home`, `/Volumes`, `/`        | `Sandbox`: strictly inside `<folder>/home`, never the sandbox's own files | `SandboxTrash`, `home/.Trash` |
 
+- **A zone off the disk** has a rule of its own beside the mode's reach: `ZoneReach` (`commander-operations`) is the
+  disk's `Reach` with a `ZoneRule`, chosen by the mode and the bus (`zone_rule`, `app/tauri/src/compose.rs`); no
+  variable and no setting widens it. A side on the disk is judged by the `Reach` alone, so no rule of the zones opens a
+  path of the Mac's: a sandbox copies from a real phone into its `home` and nowhere else.
+
+  | Mode    | A real phone (`Usb::Real`)             | A simulated one (`Usb::Simulated`)       |
+  | ------- | -------------------------------------- | ---------------------------------------- |
+  | dry run | `ReadOnly`                             | `ReadOnly`                               |
+  | sandbox | `ReadOnly`                             | `Only`, the zones whose key is a phone's |
+  | release | `All` (exists only in a release build) | `Only`, the zones whose key is a phone's |
+
 - **The variable is read once, by a debug build only**: `COMMANDER_SANDBOX` exists only in debug code; a release
   build ignores it whatever it holds and always runs on the real disk.
 - **A refused sandbox stops the app**: a folder that `SandboxRoot::open` refuses (no marker, a damaged one, a link,
@@ -704,8 +991,8 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
 - **The dry run's log**: `NO_COMMIT/dev-runs/<run>.jsonl` at the repository's root (git-ignored), one JSON line per
   operation or program, the run named `run-<start>-<process>`. A log that cannot be made, or that stops being
   written, is told on stderr by the composition and the dry run goes on without it.
-- **The public composition**: `compose`, `Paths`, `Host`, `Mode`, `Composition` and `module_ids` are the app crate's
-  API, so the sandboxes' runner composes exactly what the app runs.
+- **The public composition**: `compose`, `Paths`, `Host`, `Usb`, `Mode`, `Composition` and `module_ids` are the app
+  crate's API, so the sandboxes' runner composes exactly what the app runs.
 - **The build in the IPC**: `AppInfo.build` (`BuildMode`: `release`, `dry-run`, or `sandbox` with its canonical
   path) tells the UI which build answers; `compose` names it from the mode and `setup` manages it for `app_info`.
 - **The command**: `npm run dev:sandbox -- <feature|path>` (`scripts/dev-sandbox.ts`) opens `sandbox/<feature>` after

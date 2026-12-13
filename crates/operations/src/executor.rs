@@ -6,13 +6,16 @@ mod copy;
 mod delete;
 mod make;
 mod plan;
-mod temp_name;
+pub(crate) mod temp_name;
 #[cfg(test)]
 mod test_run;
 mod transfer;
-mod verify;
-mod walk;
+pub(crate) mod verify;
+pub(crate) mod walk;
 mod write;
+pub(crate) use conflict::{clear_lock, protection_of, restore_flags};
+pub(crate) use plan::without_dots;
+pub(crate) use transfer::case_of;
 
 use std::ffi::OsStr;
 use std::fmt;

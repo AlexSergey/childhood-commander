@@ -13,10 +13,12 @@ import {
   dictionary,
   events,
   FILE_ENTRIES,
+  PHONE_STORAGES,
   readOnlySettingsView,
   settingsView,
   snapshot,
   text,
+  ZONE_LOCKED,
 } from '../test/fixtures';
 import { withLayout } from '../test/layout';
 import { plainKit } from '../test/plain-kit';
@@ -26,6 +28,8 @@ import {
   copyRefusedQuestion,
   errorQuestion,
   formQuestion,
+  notedNameQuestion,
+  oneFileQuestion,
   permanentQuestion,
   protectedQuestion,
   questionDictionary,
@@ -60,6 +64,7 @@ const withKeys: Snapshot = {
     { chord: chord('Space'), command: { kind: 'toggle-select' } },
     { chord: chord('F2'), command: { action: 'demo.peek', kind: 'run-action' } },
   ],
+  zones: [...snapshot.zones, ZONE_LOCKED, ...PHONE_STORAGES],
 };
 
 const words: Dictionary = {
@@ -234,6 +239,36 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
       expect(dialog.getByText('4 MB needed, 1 MB free')).toBeInTheDocument();
     });
 
+    it('draws the note of a delete', async () => {
+      await show(kit);
+      const shown = await asked(oneFileQuestion(), 'alertdialog');
+      const dialog = within(shown);
+
+      expect(dialog.getByText('a.jpg')).toBeInTheDocument();
+      expect(
+        dialog.getByText('“a.jpg” and “A.JPG” may be one file on My phone: deleting or moving one may take both.'),
+      ).toBeInTheDocument();
+      // Read out with the dialog, as the danger is: the focus is on Cancel.
+      expect(shown).toHaveAccessibleDescription(/may be one file on My phone.*This cannot be undone\./);
+    });
+
+    it('draws the note above the fields', async () => {
+      await show(kit);
+      const shown = await asked(notedNameQuestion());
+      const note = within(shown).getByText(/^My phone keeps the name and the content of files, not their dates/u);
+
+      expect(note.compareDocumentPosition(within(shown).getByRole('textbox'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(shown).toHaveAccessibleDescription(/not their dates or other marks\./);
+    });
+
+    it('a question without a note is described by its message and its danger alone', async () => {
+      await show(kit);
+      const shown = await asked(permanentQuestion(), 'alertdialog');
+
+      expect(shown.getAttribute('aria-describedby')?.split(' ')).toHaveLength(2);
+      expect(shown).toHaveAccessibleDescription(/This cannot be undone\./);
+    });
+
     it('draws the banner of a sandbox', async () => {
       await show(kit, { appInfo: () => ({ ...appInfo, build: { kind: 'sandbox', path: '/s' } }) });
 
@@ -257,6 +292,14 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
         'true',
       );
       expect(leftTabs).toHaveTextContent('400 kB free of 1 MB');
+      const phone = within(leftTabs as HTMLElement).getByRole('tab', { name: 'My phone' });
+      expect(phone).toHaveAccessibleDescription(dictionary['core.source.locked']);
+      expect(phone).toBeEnabled();
+      for (const { name, parts } of PHONE_STORAGES) {
+        const storage = within(leftTabs as HTMLElement).getByRole('tab', { name });
+        expect(within(storage).getByText(parts?.device ?? '')).toBeInTheDocument();
+        expect(within(storage).getByText(parts?.storage ?? '')).toBeInTheDocument();
+      }
 
       const gear = screen.getByRole('button', { name: 'Settings' });
       expect(gear).toHaveAttribute('aria-pressed', 'false');

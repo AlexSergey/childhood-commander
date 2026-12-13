@@ -15,7 +15,7 @@ use std::sync::mpsc::Receiver;
 use crate::lines::{Names, event_line, remember};
 use crate::probe::Probe;
 use crate::support::{GUARD, assert_golden, settle};
-use commander_core::{CursorMove, EntryId, Event, FunctionKeys, ListingState, PanelId, PanelView};
+use commander_core::{CursorMove, EntryId, Event, FunctionKeys, ListingState, NoZoneOperations, PanelId, PanelView};
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_store::{DataFolder, FileSettingsStore};
 use commander_system::{LocalContent, LocalZones};
@@ -31,6 +31,7 @@ fn browse_engine(disk: &Path, home: &Path, volumes: &Path, data: &Path) -> Engin
         zones: Arc::new(LocalZones::new(volumes.to_path_buf(), disk.to_path_buf(), Arc::new(probe))),
         clock: Arc::new(FakeClock::at(0)),
         operations: Arc::new(RecordingOperations::new()),
+        zone_operations: Arc::new(NoZoneOperations),
         settings: Arc::new(FileSettingsStore::new(DataFolder::open(data.to_path_buf()).expect("a data folder"))),
         programs: Arc::new(FakePrograms::new()),
         selection_list: Arc::new(MemorySelectionList::new()),

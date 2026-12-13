@@ -15,6 +15,7 @@ import type {
   Refusal,
   SettingValue,
   Snapshot,
+  ZoneView,
 } from '../src/ipc/bindings.generated';
 
 import { answering, inSequence, type mockCore, refusing, type Scripted, type Sequenced } from './core-mock';
@@ -30,6 +31,8 @@ export type SandboxCase = {
   readonly kind: 'negative' | 'positive';
   readonly name: string;
   readonly steps: readonly SandboxStep[];
+  /** The zones at the start, of a case with phones; a step, a listing and a folder name one by its name. */
+  readonly zones?: readonly ZoneView[];
 };
 
 export type SandboxCases = { readonly cases: readonly SandboxCase[]; readonly feature: string; readonly now: number };
@@ -44,6 +47,7 @@ export type SandboxStep = (
   | (PanelStep & { readonly do: 'cursor'; readonly name: string })
   | (PanelStep & { readonly do: 'key'; readonly key: string; readonly modifiers: readonly Modifier[] })
   | (PanelStep & { readonly do: 'open'; readonly name: string })
+  | (PanelStep & { readonly do: 'open-zone'; readonly zone: string })
   | (PanelStep & { readonly do: 'parent' })
   | (PanelStep & { readonly do: 'run-command'; readonly name: string })
   | (PanelStep & { readonly do: 'select'; readonly names: readonly string[] })
@@ -66,11 +70,13 @@ export type SandboxStep = (
     }
   | { readonly chord: KeyChord; readonly command: string; readonly do: 'bind' }
   | { readonly chord: KeyChord; readonly do: 'unbind' }
+  | { readonly do: 'allow-access' | 'plug' | 'unlock' | 'unplug'; readonly phone: string }
   | { readonly do: 'reset-keys' }
   | { readonly do: 'setting'; readonly key: string; readonly value: SettingValue }
 ) &
   StepCore;
 
+/** The rows of each folder a panel showed, by its segments joined with `/`; off the startup disk `<zone>:` first. */
 type Folders = Readonly<Record<string, readonly SandboxEntry[]>>;
 
 /**
@@ -90,29 +96,38 @@ type PanelStep = { readonly panel: PanelId };
 
 type SandboxEntry = Omit<EntryView, 'id' | 'selected'>;
 
-/** A panel listed again after the operation a step ended: its folder (segments joined with `/`) and its rows. */
-type SandboxListing = { readonly folder: string; readonly rows: readonly SandboxEntry[] };
+/**
+ * A panel listed again after the operation a step ended: its folder (segments joined with `/`), its zone when that is
+ * not the startup disk, and its rows.
+ */
+type SandboxListing = { readonly folder: string; readonly rows: readonly SandboxEntry[]; readonly zone?: string };
 
 type StepCore = {
   readonly events: readonly Event[];
   readonly folder: string;
+  /** The zone of `folder`, when it is not the startup disk. */
+  readonly folderZone?: string;
   readonly listed?: Readonly<Partial<Record<PanelId, SandboxListing>>>;
   readonly refusal: null | Refusal;
 };
 
 /**
  * The steps only the core's runner plays: they change the keymap or the settings under the replay's fixed snapshot,
- * run a program of the sandbox (the flow of the user commands on screen is `user-commands.spec.ts`), or play a core
- * command from the menu, which is native.
+ * run a program of the sandbox (the flow of the user commands on screen is `user-commands.spec.ts`), play a core
+ * command from the menu, which is native, or are done to a phone and its cable, not to the screen.
  */
 const CORE_ONLY_STEPS: ReadonlySet<SandboxStep['do']> = new Set([
+  'allow-access',
   'bind',
   'command',
+  'plug',
   'reset-keys',
   'run-command',
   'save-command',
   'setting',
   'unbind',
+  'unlock',
+  'unplug',
 ]);
 
 /** Whether the case holds a step only the core's runner plays: the UI does not replay it. */
@@ -152,28 +167,45 @@ export const sandboxCases = (): readonly SandboxCases[] => {
  * rows with ids by position (1, 2, …), the cursor on the first row, `parent: false` (the JSON's rows already hold
  * the parent row).
  */
-const folderView = (sandboxCase: SandboxCase, folder: string): PanelView => {
-  const rows = sandboxCase.folders[folder];
+const folderView = (sandboxCase: SandboxCase, folder: string, zone?: string): PanelView => {
+  const rows = sandboxCase.folders[folderKey(folder, zone)];
 
   if (rows === undefined) {
-    throw new Error(`The case "${sandboxCase.name}" lists no folder "${folder}"`);
+    throw new Error(`The case "${sandboxCase.name}" lists no folder "${folderKey(folder, zone)}"`);
   }
 
-  return rowsView({ folder, rows });
+  return rowsView(sandboxCase, { folder, rows, ...(zone === undefined ? {} : { zone }) });
+};
+
+/** The key of `folder` among the case's folders. */
+export const folderKey = (folder: string, zone?: string): string => (zone === undefined ? folder : `${zone}:${folder}`);
+
+/** The zone of the case named `name`, as the core showed it at the start. */
+export const zoneNamed = (sandboxCase: SandboxCase, name: string): ZoneView => {
+  const zone = sandboxCase.zones?.find((candidate) => candidate.name === name);
+
+  if (zone === undefined) {
+    throw new Error(`The case "${sandboxCase.name}" has no zone "${name}"`);
+  }
+
+  return zone;
 };
 
 /** The `PanelView` of `rows` in `folder`, as `folderView` builds it. */
-const rowsView = ({ folder, rows }: SandboxListing): PanelView => {
+const rowsView = (sandboxCase: SandboxCase, { folder, rows, zone }: SandboxListing): PanelView => {
   const entries = rows.map((row, position): EntryView => ({ ...row, id: position + 1, selected: false }));
 
-  return panelView({
+  const view = panelView({
     cursor: entries.length === 0 ? null : 1,
     entries,
     // A sandbox's home is `home` below its root, the startup disk's root in a sandbox.
     home: ['home'],
     parent: false,
     segments: folder === '' ? [] : folder.split('/'),
+    ...(zone === undefined ? {} : { zone: zoneNamed(sandboxCase, zone).id }),
   });
+
+  return zone === undefined ? view : { ...view, space: zoneNamed(sandboxCase, zone).space };
 };
 
 /** The panels the operation a step ended listed again, left first, as the core sent them. */
@@ -184,12 +216,16 @@ export const listedAgain = (step: SandboxStep): readonly (readonly [PanelId, San
     return listing === undefined ? [] : [[panel, listing] as const];
   });
 
-const relisted = (step: SandboxStep): Event[] =>
-  listedAgain(step).map(([panel, listing]) => ({ panel, type: 'panel-changed', view: rowsView(listing) }));
+const relisted = (sandboxCase: SandboxCase, step: SandboxStep): Event[] =>
+  listedAgain(step).map(([panel, listing]) => ({
+    panel,
+    type: 'panel-changed',
+    view: rowsView(sandboxCase, listing),
+  }));
 
 /**
- * The `hello` answer: both panels on `home`, the left active, the case's actions and keymap; zones, locale and theme
- * as `browseSnapshot()`.
+ * The `hello` answer: both panels on `home`, the left active, the case's actions, keymap and zones (those of
+ * `browseSnapshot()` for a case without phones); locale and theme as `browseSnapshot()`.
  */
 export const caseSnapshot = (sandboxCase: SandboxCase): Snapshot => ({
   ...browseSnapshot({
@@ -198,6 +234,7 @@ export const caseSnapshot = (sandboxCase: SandboxCase): Snapshot => ({
   }),
   actions: [...sandboxCase.actions],
   keymap: [...sandboxCase.keymap],
+  ...(sandboxCase.zones === undefined ? {} : { zones: [...sandboxCase.zones] }),
 });
 
 const scripted = (step: SandboxStep, events: readonly Event[]): Scripted =>
@@ -206,7 +243,7 @@ const scripted = (step: SandboxStep, events: readonly Event[]): Scripted =>
 const listed = (sandboxCase: SandboxCase, step: SandboxPanelStep): Event => ({
   panel: step.panel,
   type: 'panel-changed',
-  view: folderView(sandboxCase, step.folder),
+  view: folderView(sandboxCase, step.folder, step.folderZone),
 });
 
 /**
@@ -296,8 +333,8 @@ export const effective = (sandboxCase: SandboxCase, step: SandboxStep): null | S
 
 /**
  * The answers of the case's steps, a sequence per command in step order: `openEntry` (`open`), `openParent`
- * (`parent`), `select` (one per name of `select`), `runAction` (`run`) — each a refused step's
- * `refusing(refusal)`, an `open` or `parent` `answering(null, [panel-changed of folderView(step.folder), …events])`,
+ * (`parent`), `openZone` (`open-zone`), `select` (one per name of `select`), `runAction` (`run`) — each a refused step's
+ * `refusing(refusal)`, an `open`, `parent` or `open-zone` `answering(null, [panel-changed of folderView(step.folder), …events])`,
  * the others `answering(null, events)`, a `run` followed by the `panel-changed` of each panel its operation listed
  * again; `answerQuestion` (`answer`) the same, but for an answer the question does not offer, which no one can give.
  * `selectByMask` (`select-by-mask` and `unselect-by-mask`, in step order) answers as `run` does: the question it asks.
@@ -306,16 +343,9 @@ export const effective = (sandboxCase: SandboxCase, step: SandboxStep): null | S
  */
 export const caseAnswers = (sandboxCase: SandboxCase): Parameters<typeof mockCore>[1] => {
   const opened = (step: SandboxStep): Scripted[] =>
-    step.do === 'answer' ||
-    step.do === 'bind' ||
-    step.do === 'reset-keys' ||
-    step.do === 'save-command' ||
-    step.do === 'setting' ||
-    step.do === 'unbind'
-      ? []
-      : [scripted(step, [listed(sandboxCase, step), ...step.events])];
+    'panel' in step ? [scripted(step, [listed(sandboxCase, step), ...step.events])] : [];
   const ran = (step: SandboxStep): Scripted[] =>
-    playable(sandboxCase, step) ? [scripted(step, [...step.events, ...relisted(step)])] : [];
+    playable(sandboxCase, step) ? [scripted(step, [...step.events, ...relisted(sandboxCase, step)])] : [];
   const selected = (step: SandboxStep): Scripted[] =>
     step.do === 'select' ? step.names.map((_name, index) => scripted(step, index === 0 ? step.events : [])) : [];
   const turns = (
@@ -333,6 +363,7 @@ export const caseAnswers = (sandboxCase: SandboxCase): Parameters<typeof mockCor
   for (const [command, sequenced] of [
     ['openEntry', turns(['open'], opened)],
     ['openParent', turns(['parent'], opened)],
+    ['openZone', turns(['open-zone'], opened)],
     ['runAction', turns(['run'], ran)],
     ['answerQuestion', turns(['answer'], ran)],
     ['select', turns(['select'], selected)],

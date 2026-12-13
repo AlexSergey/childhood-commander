@@ -8,9 +8,9 @@ use std::time::{Duration, Instant};
 
 use commander_core::{
     ActionDescriptor, ActionId, Applies, Clock, Entry, EntryKind, Event, FunctionKeys, KeyChord, Keymaps, Locales,
-    Location, Module, ModuleContext, ModuleDescriptor, ModuleError, ModuleId, Operations, Order, Outcome, Outcomes,
-    Preset, SettingDescriptor, SettingKey, SettingKind, SettingValue, SettingsSchema, SettingsStore, Shape, Structured,
-    Target, UserCommands, ZoneId,
+    Location, Module, ModuleContext, ModuleDescriptor, ModuleError, ModuleId, NoZoneOperations, Operations, Order,
+    Outcome, Outcomes, Preset, SettingDescriptor, SettingKey, SettingKind, SettingValue, SettingsSchema, SettingsStore,
+    Shape, Structured, Target, UserCommands, ZoneId, ZoneInfo, ZoneKey, ZoneKind, ZoneOperations, ZoneState,
 };
 use commander_testing::{
     FakeClock, FakeContent, FakeFolderSource, FakePrograms, FakeZones, FixedKeyboard, Gate, MemoryRecent,
@@ -103,8 +103,8 @@ pub(crate) fn engine_with_settings(
     modules: Vec<Box<dyn Module>>,
     store: MemorySettingsStore,
 ) -> Setup {
-    let ports = (Arc::new(FakeClock::at(0)), Arc::new(RecordingOperations::new()));
-    assemble(tree_source(tree), modules, SHUTDOWN_LIMIT, ports.0, ports.1, Arc::new(store), None)
+    let clock = Arc::new(FakeClock::at(0));
+    assemble(tree_source(tree), modules, SHUTDOWN_LIMIT, clock, recording(), Arc::new(store), None)
 }
 
 /// `engine_on` over the given clock and operations port.
@@ -124,15 +124,46 @@ pub(crate) fn engine_with_shutdown_limit(tree: &[Node<'_>], limit: Duration) -> 
 
 /// `engine_on` with no modules whose list files are read from `content`.
 pub(crate) fn engine_over_content(tree: &[Node<'_>], content: Arc<FakeContent>) -> Setup {
-    let (clock, operations) = (Arc::new(FakeClock::at(0)), Arc::new(RecordingOperations::new()));
-    let store = Arc::new(MemorySettingsStore::new());
-    assemble(tree_source(tree), Vec::new(), SHUTDOWN_LIMIT, clock, operations, store, Some(content))
+    let (clock, store) = (Arc::new(FakeClock::at(0)), Arc::new(MemorySettingsStore::new()));
+    assemble(tree_source(tree), Vec::new(), SHUTDOWN_LIMIT, clock, recording(), store, Some(content))
 }
 
 /// `engine_on` with no modules over `source`, the startup disk's source (built at `root()`).
 pub(crate) fn engine_over_source(source: FakeFolderSource) -> Setup {
-    let (clock, operations) = (Arc::new(FakeClock::at(0)), Arc::new(RecordingOperations::new()));
-    assemble(source, Vec::new(), SHUTDOWN_LIMIT, clock, operations, Arc::new(MemorySettingsStore::new()), None)
+    let (clock, store) = (Arc::new(FakeClock::at(0)), Arc::new(MemorySettingsStore::new()));
+    assemble(source, Vec::new(), SHUTDOWN_LIMIT, clock, recording(), store, None)
+}
+
+/// `engine_on` whose operations on the disk run on `on_disk` and those that touch another zone on `on_zones`.
+pub(crate) fn engine_with_both_ports(
+    tree: &[Node<'_>],
+    modules: Vec<Box<dyn Module>>,
+    on_disk: Arc<dyn Operations>,
+    on_zones: Arc<dyn ZoneOperations>,
+) -> Setup {
+    let (clock, store) = (Arc::new(FakeClock::at(0)), Arc::new(MemorySettingsStore::new()));
+    assemble(tree_source(tree), modules, SHUTDOWN_LIMIT, clock, (on_disk, on_zones), store, None)
+}
+
+/// A zone named by its key, its root at `root`.
+pub(crate) fn zone_info(key: &str, kind: ZoneKind, root: PathBuf) -> ZoneInfo {
+    ZoneInfo {
+        key: ZoneKey::new(key),
+        kind,
+        name: key.to_owned(),
+        root,
+        space: None,
+        state: ZoneState::Ready,
+        parts: None,
+    }
+}
+
+/// The port of the operations on the disk and that of the others.
+type OperationPorts = (Arc<dyn Operations>, Arc<dyn ZoneOperations>);
+
+/// `RecordingOperations` on the disk, every run elsewhere refused.
+fn recording() -> OperationPorts {
+    (Arc::new(RecordingOperations::new()), Arc::new(NoZoneOperations))
 }
 
 fn build(
@@ -142,7 +173,8 @@ fn build(
     clock: Arc<dyn Clock>,
     operations: Arc<dyn Operations>,
 ) -> Setup {
-    assemble(tree_source(tree), modules, limit, clock, operations, Arc::new(MemorySettingsStore::new()), None)
+    let ports = (operations, Arc::new(NoZoneOperations) as _);
+    assemble(tree_source(tree), modules, limit, clock, ports, Arc::new(MemorySettingsStore::new()), None)
 }
 
 fn tree_source(tree: &[Node<'_>]) -> FakeFolderSource {
@@ -154,7 +186,7 @@ fn assemble(
     modules: Vec<Box<dyn Module>>,
     limit: Duration,
     clock: Arc<dyn Clock>,
-    operations: Arc<dyn Operations>,
+    (operations, zone_operations): OperationPorts,
     store: Arc<MemorySettingsStore>,
     content: Option<Arc<FakeContent>>,
 ) -> Setup {
@@ -165,6 +197,7 @@ fn assemble(
         zones: Arc::clone(&zones) as Arc<dyn commander_core::Zones>,
         clock,
         operations,
+        zone_operations,
         settings: Arc::clone(&store) as Arc<dyn SettingsStore>,
         programs: Arc::new(FakePrograms::new()),
         selection_list: Arc::new(MemorySelectionList::new()),

@@ -197,7 +197,7 @@ pub(super) fn prefix_of(
 }
 
 /// Clears `UF_IMMUTABLE` on `path`, opened as itself (a link is never followed); the flags it had.
-pub(super) fn clear_lock(path: &Path) -> io::Result<u32> {
+pub(crate) fn clear_lock(path: &Path) -> io::Result<u32> {
     let item = open_as_itself(path)?;
     let flags = fstat(&item).map_err(io::Error::from)?.st_flags;
     commander_macos::set_flags(item.as_fd(), flags & !commander_macos::UF_IMMUTABLE)?;
@@ -205,7 +205,7 @@ pub(super) fn clear_lock(path: &Path) -> io::Result<u32> {
 }
 
 /// Sets `flags` back on `path`, opened as itself.
-pub(super) fn restore_flags(path: &Path, flags: u32) -> io::Result<()> {
+pub(crate) fn restore_flags(path: &Path, flags: u32) -> io::Result<()> {
     commander_macos::set_flags(open_as_itself(path)?.as_fd(), flags)
 }
 
@@ -217,7 +217,7 @@ fn open_as_itself(path: &Path) -> io::Result<std::os::fd::OwnedFd> {
 /// Why the existing item at `path` is protected, its owner, flags and mode read with `symlink_metadata` (no read
 /// access needed, so an item the user cannot read is still judged). One whose metadata cannot be read at all is asked
 /// as read-only: never replaced without the protected question.
-fn protection_of(path: &Path) -> Option<Why> {
+pub(crate) fn protection_of(path: &Path) -> Option<Why> {
     match fs::symlink_metadata(path) {
         Ok(metadata) => {
             protection(metadata.uid(), metadata.st_flags(), metadata.mode(), commander_macos::effective_uid())

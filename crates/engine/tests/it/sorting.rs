@@ -12,7 +12,7 @@ use commander_core::{
     AnswerKey, ByteSize, CommandError, CursorMove, EntryId, Event, FOLDERS_FIRST_SETTING, FolderArg, KeyCommand,
     LEFT_SORT_SETTING, ListingState, MenuItem, Output, PANEL_COUNTED, PANEL_SUMMARY_AT_LEAST, PanelId, PanelView,
     RIGHT_SORT_SETTING, SelectRequest, SettingValue, SizeScope, SizeView, Sort, SortDirection, SortKey, SourceError,
-    StoreError, StoredSettings, Text, UserCommand, UserCommandId, ZoneInfo, ZoneKey, ZoneKind, core_text,
+    StoreError, StoredSettings, Text, UserCommand, UserCommandId, ZoneInfo, ZoneKey, ZoneKind, ZoneState, core_text,
 };
 use commander_testing::{FakeFolderSource, FakePrograms, Gate, MemorySelectionList, MemorySettingsStore, Node};
 use helpers::*;
@@ -397,6 +397,8 @@ mod positive {
             name: "Stick".to_owned(),
             root: root.into(),
             space: None,
+            state: ZoneState::Ready,
+            parts: None,
         };
         let key = stick.key.clone();
         let source = FakeFolderSource::new(root, &[Node::File("photo.jpg", 9)]).unwrap();

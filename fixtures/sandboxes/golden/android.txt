@@ -1,0 +1,996 @@
+feature android
+case 1 negative: a phone whose files are not allowed yet says what to do on it
+  step 1 open-zone right My phone
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=19, selected=0)
+    open-failed panel=Right reason=core.source.locked()
+  tree unchanged
+  phones unchanged
+case 2 negative: a phone that only charges says what to choose
+  step 1 open-zone right My phone
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=19, selected=0)
+    open-failed panel=Right reason=core.source.charging()
+  tree unchanged
+  phones unchanged
+case 3 negative: a phone another program holds is busy
+  step 1 open-zone right My phone
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=19, selected=0)
+    open-failed panel=Right reason=core.source.busy()
+  tree unchanged
+  phones unchanged
+case 4 negative: a phone has no Trash
+  step 1 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor right a.jpg
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 run right file-operations.trash
+    operation-started id=1 kind=trash title=core.operation.title.trash(count=1)
+    operation-finished id=1 outcome=refused display=dialog summary=core.outcome.trash.refused() lines=[] reason=core.operation.refused.no-trash(zone=My phone — Internal)
+  tree unchanged
+  phones unchanged
+  phone My phone — Internal DCIM/a.jpg size 3: ok
+case 5 negative: a cancelled delete deletes nothing
+  step 1 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor right a.jpg
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 run right file-operations.delete
+    operation-started id=1 kind=delete-permanently title=core.operation.title.delete-permanently(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=delete title=core.question.delete.title(count=1) fields=[] answers=[confirm cancel*]
+  step 5 answer cancel
+    question-closed id=1
+    operation-finished id=1 outcome=cancelled display=strip summary=core.outcome.delete-permanently.cancelled(count=0, failed=0) lines=[]
+  tree unchanged
+  phones unchanged
+  phone My phone — Internal DCIM/a.jpg size 3: ok
+case 6 negative: a program gets no file of a phone
+  step 1 save-command Open
+    SettingChanged { key: "commands.list", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("placeholder"), "placeholder": Object {"kind": String("cursor-path")}}], "folder": Object {"kind": String("active-folder")}, "group": Null, "id": Number(1), "name": String("Open"), "output": String("hidden"), "program": String("/sandbox/home/n6/run.sh")}])) }
+    keymap-changed bindings=58 actions=11
+  step 2 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 cursor right a.jpg
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 run-command right Open
+    refused not-on-disk
+  tree unchanged
+  phones unchanged
+  after home/n6/run.sh.txt absent: ok
+case 7 negative: a link is not copied to a phone
+  step 1 open left n7
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n7 total=3 rows=0..3 [.. .. to-a] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 cursor left to-a
+    panel-changed panel=Left folder=/home/n7 total=3 rows=0..3 [.. .. to-a] cursor=to-a@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 5 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=planning items=0/?
+    operation-finished id=1 outcome=done display=dialog summary=core.outcome.copy.done(count=0, failed=0) lines=[refused:core.report.refused.link(name=to-a, zone=My phone — Internal)]
+    panel-changed panel=Left folder=/home/n7 total=3 rows=0..3 [.. .. to-a] cursor=to-a@2 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n7 total=3 rows=0..3 [.. .. to-a] cursor=to-a@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  phones unchanged
+  phone My phone — Internal DCIM/to-a absent: ok
+case 8 negative: a name the phone refuses is not copied
+  step 1 open left n8
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n8 total=2 rows=0..2 [.. .. a:b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 cursor left a:b.txt
+    panel-changed panel=Left folder=/home/n8 total=2 rows=0..2 [.. .. a:b.txt] cursor=a:b.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=planning items=0/?
+    operation-finished id=1 outcome=done display=dialog summary=core.outcome.copy.done(count=0, failed=0) lines=[refused:core.report.refused.invalid-character(character=:, name=a:b.txt)]
+    panel-changed panel=Left folder=/home/n8 total=2 rows=0..2 [.. .. a:b.txt] cursor=a:b.txt@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n8 total=2 rows=0..2 [.. .. a:b.txt] cursor=a:b.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  phones unchanged
+  phone My phone — Internal DCIM/a:b.txt absent: ok
+case 9 negative: a phone pulled out while it is listed keeps the panel where it was
+  step 1 open-zone right My phone — Internal
+    zones-changed [/sandbox]
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=19, selected=0)
+    open-failed panel=Right reason=core.source.gone()
+  tree unchanged
+  phones unchanged
+case 10 negative: a phone pulled out while a file is sent has no file under its name
+  step 1 open left n10
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n10 total=2 rows=0..2 [.. .. big.bin] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 cursor left big.bin
+    panel-changed panel=Left folder=/home/n10 total=2 rows=0..2 [.. .. big.bin] cursor=big.bin@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 6 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-finished id=1 outcome=failed display=dialog summary=core.outcome.copy.failed(count=0, failed=1) lines=[failed:core.report.left-unfinished(left=/DCIM/.big.bin.ccpart-1-1, name=big.bin, zone=My phone — Internal) failed:core.report.failed.gone(name=big.bin)] reason=core.operation.zone-gone()
+    zones-changed [/sandbox]
+    panel-changed panel=Left folder=/home/n10 total=2 rows=0..2 [.. .. big.bin] cursor=big.bin@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n10 total=2 rows=0..2 [.. .. big.bin] cursor=big.bin@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home total=0 rows=0..0 [- .. -] cursor=none selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Ready status=core.panel.zone-gone()
+  tree unchanged
+  phones unchanged
+  phone My phone — Internal DCIM/big.bin absent: ok
+case 11 negative: a file larger than the free space is not sent
+  step 1 open left n11
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n11 total=2 rows=0..2 [.. .. big.bin] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 cursor left big.bin
+    panel-changed panel=Left folder=/home/n11 total=2 rows=0..2 [.. .. big.bin] cursor=big.bin@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 6 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=0/1
+    operation-finished id=1 outcome=done display=dialog summary=core.outcome.copy.done(count=0, failed=1) lines=[failed:core.report.failed.no-space(name=big.bin)]
+    panel-changed panel=Left folder=/home/n11 total=2 rows=0..2 [.. .. big.bin] cursor=big.bin@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n11 total=2 rows=0..2 [.. .. big.bin] cursor=big.bin@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  phones unchanged
+  phone My phone — Internal DCIM/big.bin absent: ok
+case 12 negative: a skipped conflict keeps the phone's file
+  step 1 open left n12
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n12 total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 cursor left a.jpg
+    panel-changed panel=Left folder=/home/n12 total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 6 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    question-asked id=2 kind=conflict title=core.question.conflict.title(name=a.jpg) fields=[] answers=[replace keep-both rename-existing replace-if-older replace-if-size-differs skip* cancel]
+  step 7 answer skip
+    question-closed id=2
+    operation-progress id=1 phase=acting items=0/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.answered(name=a.jpg)]
+    panel-changed panel=Left folder=/home/n12 total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n12 total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  phones unchanged
+  phone My phone — Internal DCIM/a.jpg size 5: ok
+case 13 negative: another case of a name is a conflict
+  step 1 open left n13
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n13 total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. A.JPG] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 cursor left a.jpg
+    panel-changed panel=Left folder=/home/n13 total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 6 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    question-asked id=2 kind=conflict title=core.question.conflict.title(name=A.JPG) fields=[] answers=[replace keep-both rename-existing replace-if-older replace-if-size-differs skip* cancel]
+  step 7 answer skip
+    question-closed id=2
+    operation-progress id=1 phase=acting items=0/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.answered(name=a.jpg)]
+    panel-changed panel=Left folder=/home/n13 total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n13 total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. A.JPG] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. A.JPG] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  phones unchanged
+  phone My phone — Internal DCIM/A.JPG size 5: ok
+  phone My phone — Internal DCIM/a.jpg absent: ok
+case 14 negative: a phone that cannot rename keeps the old file when asked to
+  step 1 open left n14
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n14 total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 cursor left a.jpg
+    panel-changed panel=Left folder=/home/n14 total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 6 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    question-asked id=2 kind=conflict title=core.question.conflict.title(name=a.jpg) fields=[] answers=[replace keep-both replace-if-older replace-if-size-differs skip* cancel]
+  step 7 answer replace
+    question-closed id=2
+    question-asked id=3 kind=conflict title=core.question.delete-first.title(name=a.jpg) fields=[] answers=[replace keep-both skip* cancel]
+  step 8 answer skip
+    question-closed id=3
+    operation-progress id=1 phase=acting items=0/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.answered(name=a.jpg)]
+    panel-changed panel=Left folder=/home/n14 total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n14 total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  phones unchanged
+  phone My phone — Internal DCIM/a.jpg size 5: ok
+case 15 negative: after the cable was out nothing is deleted
+  step 1 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor right a.jpg
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 run right file-operations.delete
+    operation-started id=1 kind=delete-permanently title=core.operation.title.delete-permanently(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=delete title=core.question.delete.title(count=1) fields=[] answers=[confirm cancel*]
+  step 5 unplug My phone
+    question-closed id=1
+    operation-finished id=1 outcome=failed display=dialog summary=core.outcome.delete-permanently.failed(count=0, failed=0) lines=[] reason=core.operation.zone-gone()
+    zones-changed [/sandbox]
+    panel-changed panel=Right folder=/home total=0 rows=0..0 [- .. -] cursor=none selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Ready status=core.panel.zone-gone()
+  step 6 plug My phone
+    zones-changed [/sandbox, My phone — Internal]
+    phone My phone opened=2
+  step 7 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 8 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  phones unchanged
+  phone My phone — Internal DCIM/a.jpg size 3: ok
+case 16 negative: an answer that cannot be read lists nothing
+  step 1 open-zone right My phone — Internal
+    zones-changed [/sandbox, My phone:core.source.silent]
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=19, selected=0)
+    open-failed panel=Right reason=core.source.silent()
+  tree unchanged
+  phones unchanged
+case 17 negative: a phone that cannot rename refuses a rename
+  step 1 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor right a.jpg
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 run right file-operations.rename
+    operation-started id=1 kind=rename title=core.operation.title.rename(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-finished id=1 outcome=refused display=dialog summary=core.outcome.rename.refused() lines=[] reason=core.operation.refused.no-rename(zone=My phone — Internal)
+  tree unchanged
+  phones unchanged
+  phone My phone — Internal DCIM/a.jpg size 3: ok
+case 18 negative: one of two entries of one file is never replaced
+  step 1 open left n18
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n18 total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 cursor left a.jpg
+    panel-changed panel=Left folder=/home/n18 total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 6 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    question-asked id=2 kind=conflict title=core.question.conflict.title(name=a.jpg) fields=[] answers=[replace keep-both rename-existing replace-if-older replace-if-size-differs skip* cancel]
+  step 7 answer replace
+    question-closed id=2
+    operation-progress id=1 phase=acting items=0/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=0, failed=0) lines=[skipped:core.report.skipped.one-file(name=a.jpg, other=A.JPG, zone=My phone — Internal)]
+    panel-changed panel=Left folder=/home/n18 total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n18 total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. a.jpg] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  tree unchanged
+  phones unchanged
+  phone My phone — Internal DCIM/a.jpg size 5: ok
+  phone My phone — Internal DCIM/A.JPG size 5: ok
+case 19 negative: a delete of one of two entries of one file says so
+  step 1 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 3 cursor right a.jpg
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. a.jpg] cursor=a.jpg@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 run right file-operations.delete
+    operation-started id=1 kind=delete-permanently title=core.operation.title.delete-permanently(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=delete title=core.question.delete.title(count=1) fields=[] answers=[confirm cancel*]
+  step 5 answer cancel
+    question-closed id=1
+    operation-finished id=1 outcome=cancelled display=strip summary=core.outcome.delete-permanently.cancelled(count=0, failed=0) lines=[]
+  tree unchanged
+  phones unchanged
+  phone My phone — Internal DCIM/a.jpg size 5: ok
+  phone My phone — Internal DCIM/A.JPG size 5: ok
+case 20 positive: both storages of a phone are places
+  step 1 open-zone left My phone — Internal
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open-zone right My phone — Card
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Card folder=/ total=1 rows=0..1 [Music .. Music] cursor=Music@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open left DCIM
+    panel-changed panel=Left zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 parent left
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  phones unchanged
+case 21 positive: a phone whose files are allowed shows its storages
+  step 1 unlock My phone
+    zones-changed [/sandbox, My phone — Internal]
+    phone My phone opened=1
+  step 2 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  phones unchanged
+case 22 positive: two files of one name are two rows, each copied as itself
+  step 1 open-zone left My phone — Internal
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open left DCIM
+    panel-changed panel=Left zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 3 open right p3
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p3 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 4 select left a.jpg, a (2).jpg
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. a.jpg] cursor=..@0 selected=1 listing=Ready status=core.panel.summary.sized(count=2, selected=1, size=3B)
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. a.jpg] cursor=..@0 selected=2 listing=Ready status=core.panel.summary.sized(count=2, selected=2, size=8B)
+  step 5 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=2)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/2
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=2) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 6 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/2
+    operation-progress id=1 phase=acting items=2/2
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=2, failed=0) lines=[]
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. a.jpg] cursor=..@0 selected=2 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+    panel-changed panel=Right folder=/home/p3 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p3 total=3 rows=0..3 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  tree changed
+    ~ home/p3
+    + home/p3/a (2).jpg
+    + home/p3/a.jpg
+  phones unchanged
+  after home/p3/a.jpg size 3: ok
+  after home/p3/a (2).jpg size 5: ok
+case 23 positive: a folder is copied to a phone and checked
+  step 1 open left p4
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p4 total=2 rows=0..2 [.. .. trip] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 cursor left trip
+    panel-changed panel=Left folder=/home/p4 total=2 rows=0..2 [.. .. trip] cursor=trip@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 6 answer confirm verify=true
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=verifying items=0/1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=verifying items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p4 total=2 rows=0..2 [.. .. trip] cursor=trip@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p4 total=2 rows=0..2 [.. .. trip] cursor=trip@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  tree unchanged
+  phones changed
+    + My phone — Internal DCIM/trip folder @1780272000
+    + My phone — Internal DCIM/trip/1.jpg size 3 @1700000000
+    + My phone — Internal DCIM/trip/sub folder @1780272000
+    + My phone — Internal DCIM/trip/sub/2.jpg size 6 @1700000000
+  phone My phone — Internal DCIM/trip/1.jpg text "one": ok
+  phone My phone — Internal DCIM/trip/sub/2.jpg text "second": ok
+  after home/p4/trip/1.jpg text "one": ok
+case 24 positive: a folder is copied from a phone
+  step 1 open-zone left My phone — Internal
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open left DCIM
+    panel-changed panel=Left zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. trip] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right p5
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p5 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 4 cursor left trip
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. trip] cursor=trip@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 6 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. trip] cursor=trip@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. trip] cursor=trip@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/p5 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p5 total=2 rows=0..2 [.. .. trip] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p5
+    + home/p5/trip
+    + home/p5/trip/1.jpg
+    + home/p5/trip/sub
+    + home/p5/trip/sub/2.jpg
+  phones unchanged
+  phone My phone — Internal DCIM/trip/1.jpg size 3: ok
+  after home/p5/trip/1.jpg size 3: ok
+  after home/p5/trip/sub/2.jpg size 5: ok
+case 25 positive: a file goes from one phone to the other
+  step 1 open-zone left My phone — Internal
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open left DCIM
+    panel-changed panel=Left zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open-zone right Other phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=Other phone — Internal folder=/ total=1 rows=0..1 [b.jpg .. b.jpg] cursor=b.jpg@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 cursor left a.jpg
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 6 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right zone=Other phone — Internal folder=/ total=1 rows=0..1 [b.jpg .. b.jpg] cursor=b.jpg@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=Other phone — Internal folder=/ total=2 rows=0..2 [a.jpg .. b.jpg] cursor=b.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  tree unchanged
+  phones changed
+    + Other phone — Internal a.jpg size 3 @1767323045
+  phone My phone — Internal DCIM/a.jpg size 3: ok
+  phone Other phone — Internal a.jpg size 3: ok
+case 26 positive: a move to a phone removes the Mac's file last
+  step 1 open left p7
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p7 total=2 rows=0..2 [.. .. b.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 cursor left b.jpg
+    panel-changed panel=Left folder=/home/p7 total=2 rows=0..2 [.. .. b.jpg] cursor=b.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 run left file-operations.move
+    operation-started id=1 kind=move title=core.operation.title.move(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.move.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 6 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.move.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p7 total=2 rows=0..2 [.. .. b.jpg] cursor=b.jpg@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p7 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. b.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  tree changed
+    ~ home/p7
+    - home/p7/b.jpg
+  phones changed
+    + My phone — Internal DCIM/b.jpg size 5 @1700000000
+  phone My phone — Internal DCIM/b.jpg text "moved": ok
+  phone My phone — Internal DCIM/a.jpg size 3: ok
+  after home/p7 folder: ok
+  after home/p7/b.jpg absent: ok
+case 27 positive: a move from a phone removes the phone's file last
+  step 1 open-zone left My phone — Internal
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open left DCIM
+    panel-changed panel=Left zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. b.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 3 open right p8
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p8 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 4 cursor left a.jpg
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. b.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 5 run left file-operations.move
+    operation-started id=1 kind=move title=core.operation.title.move(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.move.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 6 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.move.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. b.jpg] cursor=a.jpg@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. b.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/p8 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p8 total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree changed
+    ~ home/p8
+    + home/p8/a.jpg
+  phones changed
+    - My phone — Internal DCIM/a.jpg size 3 @1767323045
+  phone My phone — Internal DCIM/a.jpg absent: ok
+  phone My phone — Internal DCIM/b.jpg size 5: ok
+  after home/p8/a.jpg size 3: ok
+  after home/p8/b.jpg absent: ok
+case 28 positive: a move within a phone
+  step 1 open-zone left My phone — Internal
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=My phone — Internal folder=/ total=2 rows=0..2 [DCIM .. Pictures] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=2 rows=0..2 [DCIM .. Pictures] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 3 open left DCIM
+    panel-changed panel=Left zone=My phone — Internal folder=/ total=2 rows=0..2 [DCIM .. Pictures] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 open right Pictures
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=2 rows=0..2 [DCIM .. Pictures] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/Pictures total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 5 cursor left a.jpg
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 6 run left file-operations.move
+    operation-started id=1 kind=move title=core.operation.title.move(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.move.title(count=1) fields=[destination:text] answers=[confirm* cancel]
+  step 7 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.move.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=My phone — Internal folder=/DCIM total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+    panel-changed panel=Right zone=My phone — Internal folder=/Pictures total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/Pictures total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  phones changed
+    - My phone — Internal DCIM/a.jpg size 3 @1767323045
+    + My phone — Internal Pictures/a.jpg size 3 @1767323045
+  phone My phone — Internal DCIM/a.jpg absent: ok
+  phone My phone — Internal DCIM folder: ok
+  phone My phone — Internal Pictures/a.jpg size 3: ok
+case 29 positive: a rename on a phone
+  step 1 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor right a.jpg
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 run right file-operations.rename
+    operation-started id=1 kind=rename title=core.operation.title.rename(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/?
+    question-asked id=1 kind=form title=core.question.name.rename.title() fields=[name:text] answers=[confirm* cancel]
+  step 5 answer confirm name=b.jpg
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/?
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.rename.done(count=1, failed=0) lines=[]
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. b.jpg] cursor=b.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  phones changed
+    - My phone — Internal DCIM/a.jpg size 3 @1767323045
+    + My phone — Internal DCIM/b.jpg size 3 @1767323045
+  phone My phone — Internal DCIM/a.jpg absent: ok
+  phone My phone — Internal DCIM/b.jpg size 3: ok
+case 30 positive: a copy under a new name on a phone loses the date and says so
+  step 1 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor right a.jpg
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 run right file-operations.copy-as
+    operation-started id=1 kind=copy-as title=core.operation.title.copy-as(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/?
+    question-asked id=1 kind=notes title=core.question.name.copy-as.title() fields=[name:text] answers=[confirm* cancel]
+  step 5 answer confirm name=b.jpg
+    question-closed id=1
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy-as.done(count=1, failed=0) lines=[kept-partly:core.report.kept-partly(lost=[core.metadata.modified()], name=a.jpg)]
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. b.jpg] cursor=b.jpg@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  tree unchanged
+  phones changed
+    + My phone — Internal DCIM/b.jpg size 3 @1780272000
+  phone My phone — Internal DCIM/a.jpg size 3: ok
+  phone My phone — Internal DCIM/b.jpg size 3: ok
+case 31 positive: a new folder and a new empty file
+  step 1 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 run right file-operations.make-folder
+    operation-started id=1 kind=make-folder title=core.operation.title.make-folder(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/?
+    question-asked id=1 kind=form title=core.question.name.new-folder.title() fields=[name:text] answers=[confirm* cancel]
+  step 4 answer confirm name=new
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/?
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.make-folder.done(count=1, failed=0) lines=[]
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. a.jpg] cursor=new@1 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 5 run right file-operations.make-file
+    operation-started id=2 kind=make-file title=core.operation.title.make-file(count=1)
+    operation-progress id=2 phase=planning items=0/?
+    operation-progress id=2 phase=confirming items=0/?
+    question-asked id=2 kind=form title=core.question.name.new-file.title() fields=[name:text] answers=[confirm* cancel]
+  step 6 answer confirm name=new.txt
+    question-closed id=2
+    operation-progress id=2 phase=acting items=0/?
+    operation-finished id=2 outcome=done display=strip summary=core.outcome.make-file.done(count=1, failed=0) lines=[]
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. a.jpg] cursor=new@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=4 rows=0..4 [.. .. new.txt] cursor=new.txt@3 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  tree unchanged
+  phones changed
+    + My phone — Internal DCIM/new folder @1780272000
+    + My phone — Internal DCIM/new.txt size 0 @1780272000
+  phone My phone — Internal DCIM/new folder: ok
+  phone My phone — Internal DCIM/new.txt size 0: ok
+case 32 positive: the selected files move into a new folder
+  step 1 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=4 rows=0..4 [.. .. c.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 3 select right a.jpg, b.jpg
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=4 rows=0..4 [.. .. c.jpg] cursor=..@0 selected=1 listing=Ready status=core.panel.summary.sized(count=3, selected=1, size=3B)
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=4 rows=0..4 [.. .. c.jpg] cursor=..@0 selected=2 listing=Ready status=core.panel.summary.sized(count=3, selected=2, size=8B)
+  step 4 run right file-operations.move-to-new-folder
+    operation-started id=1 kind=move-to-new-folder title=core.operation.title.move-to-new-folder(count=2)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/?
+    question-asked id=1 kind=form title=core.question.name.move-to-new-folder.title() fields=[name:text] answers=[confirm* cancel]
+  step 5 answer confirm name=batch
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/?
+    operation-progress id=1 phase=acting items=2/2
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.move-to-new-folder.done(count=2, failed=0) lines=[]
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=4 rows=0..4 [.. .. c.jpg] cursor=..@0 selected=2 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. c.jpg] cursor=batch@1 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  tree unchanged
+  phones changed
+    - My phone — Internal DCIM/a.jpg size 3 @1767323045
+    - My phone — Internal DCIM/b.jpg size 5 @1767323045
+    + My phone — Internal DCIM/batch folder @1780272000
+    + My phone — Internal DCIM/batch/a.jpg size 3 @1767323045
+    + My phone — Internal DCIM/batch/b.jpg size 5 @1767323045
+  phone My phone — Internal DCIM/a.jpg absent: ok
+  phone My phone — Internal DCIM/b.jpg absent: ok
+  phone My phone — Internal DCIM/batch/a.jpg size 3: ok
+  phone My phone — Internal DCIM/batch/b.jpg size 5: ok
+  phone My phone — Internal DCIM/c.jpg size 7: ok
+case 33 positive: a folder is deleted with what is in it
+  step 1 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 3 cursor right trip
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. a.jpg] cursor=trip@1 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 run right file-operations.delete
+    operation-started id=1 kind=delete-permanently title=core.operation.title.delete-permanently(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=delete title=core.question.delete.title(count=1) fields=[] answers=[confirm cancel*]
+  step 5 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=0/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.delete-permanently.done(count=1, failed=0) lines=[]
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. a.jpg] cursor=trip@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  phones changed
+    - My phone — Internal DCIM/trip folder @1767323045
+    - My phone — Internal DCIM/trip/1.jpg size 3 @1767323045
+    - My phone — Internal DCIM/trip/2.jpg size 5 @1767323045
+  phone My phone — Internal DCIM/trip absent: ok
+  phone My phone — Internal DCIM/trip/1.jpg absent: ok
+  phone My phone — Internal DCIM/a.jpg size 3: ok
+case 34 positive: a replacement on a phone that renames
+  step 1 open left p15
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p15 total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 cursor left a.jpg
+    panel-changed panel=Left folder=/home/p15 total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 6 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    question-asked id=2 kind=conflict title=core.question.conflict.title(name=a.jpg) fields=[] answers=[replace keep-both rename-existing replace-if-older replace-if-size-differs skip* cancel]
+  step 7 answer replace
+    question-closed id=2
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p15 total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p15 total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  phones changed
+    - My phone — Internal DCIM/a.jpg size 5 @1767323045
+    + My phone — Internal DCIM/a.jpg size 3 @1700000000
+  phone My phone — Internal DCIM/a.jpg text "mac": ok
+  after home/p15/a.jpg text "mac": ok
+case 35 positive: a replacement on a phone that cannot, accepted
+  step 1 open left p16
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p16 total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 cursor left a.jpg
+    panel-changed panel=Left folder=/home/p16 total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 6 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    question-asked id=2 kind=conflict title=core.question.conflict.title(name=a.jpg) fields=[] answers=[replace keep-both replace-if-older replace-if-size-differs skip* cancel]
+  step 7 answer replace
+    question-closed id=2
+    question-asked id=3 kind=conflict title=core.question.delete-first.title(name=a.jpg) fields=[] answers=[replace keep-both skip* cancel]
+  step 8 answer replace
+    question-closed id=3
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p16 total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p16 total=2 rows=0..2 [.. .. a.jpg] cursor=a.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  phones changed
+    - My phone — Internal DCIM/a.jpg size 5 @1767323045
+    + My phone — Internal DCIM/a.jpg size 3 @1700000000
+  phone My phone — Internal DCIM/a.jpg text "mac": ok
+  after home/p16/a.jpg text "mac": ok
+case 36 positive: a phone that drops dates, as the first one does, says so
+  step 1 open left p17
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p17 total=2 rows=0..2 [.. .. b.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 cursor left b.jpg
+    panel-changed panel=Left folder=/home/p17 total=2 rows=0..2 [.. .. b.jpg] cursor=b.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 5 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 6 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[kept-partly:core.report.kept-partly(lost=[core.metadata.modified()], name=b.jpg)]
+    panel-changed panel=Left folder=/home/p17 total=2 rows=0..2 [.. .. b.jpg] cursor=b.jpg@1 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p17 total=2 rows=0..2 [.. .. b.jpg] cursor=b.jpg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. b.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  tree unchanged
+  phones changed
+    + My phone — Internal DCIM/b.jpg size 3 @1780272000
+  phone My phone — Internal DCIM/b.jpg text "mac": ok
+case 37 positive: a selection is saved on a phone and loaded again
+  step 1 open left p18
+    panel-changed panel=Left folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p18 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 2 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. b.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 select right a.jpg
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. b.jpg] cursor=..@0 selected=1 listing=Ready status=core.panel.summary.sized(count=2, selected=1, size=3B)
+  step 5 command right save-selection
+    active-panel-changed panel=Right
+    question-asked id=1 kind=form title=core.question.save-selection.title() fields=[file:text form:choice] answers=[confirm* cancel]
+  step 6 answer confirm
+    question-closed id=1
+    operation-started id=1 kind=write-text title=core.operation.title.write-text(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=acting items=0/?
+    operation-progress id=1 phase=acting items=0/?
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.write-text.done(count=1, failed=0) lines=[]
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=3 rows=0..3 [.. .. b.jpg] cursor=..@0 selected=1 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=4 rows=0..4 [.. .. selection.txt] cursor=selection.txt@3 selected=1 listing=Ready status=core.panel.summary.sized(count=3, selected=1, size=3B)
+  step 7 command right unselect-all
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=4 rows=0..4 [.. .. selection.txt] cursor=selection.txt@3 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 8 command right load-selection
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=4 rows=0..4 [.. .. selection.txt] cursor=selection.txt@3 selected=0 listing=Ready status=core.panel.list.reading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=4 rows=0..4 [.. .. selection.txt] cursor=selection.txt@3 selected=1 listing=Ready status=core.panel.list.loaded-all(selected=1)
+  step 9 run right file-operations.copy
+    operation-started id=2 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=2 phase=planning items=0/?
+    operation-progress id=2 phase=confirming items=0/1
+    question-asked id=2 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 10 answer confirm
+    question-closed id=2
+    operation-progress id=2 phase=acting items=0/1
+    operation-progress id=2 phase=acting items=1/1
+    operation-finished id=2 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p18 total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p18 total=2 rows=0..2 [.. .. a.jpg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=4 rows=0..4 [.. .. selection.txt] cursor=selection.txt@3 selected=1 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=4 rows=0..4 [.. .. selection.txt] cursor=selection.txt@3 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  tree changed
+    ~ home/p18
+    + home/p18/a.jpg
+  phones changed
+    + My phone — Internal DCIM/selection.txt size 6 @1780272000
+  phone My phone — Internal DCIM/selection.txt text "a.jpg\n": ok
+  after home/p18/a.jpg size 3: ok
+  after home/p18/b.jpg absent: ok
+case 38 positive: a phone's folder is sized
+  step 1 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right DCIM
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. trip] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor right trip
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. trip] cursor=trip@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 command right count-entries
+    active-panel-changed panel=Right
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. trip] cursor=trip@1 selected=0 listing=Ready status=core.panel.counting(size=0B)
+    panel-changed panel=Right zone=My phone — Internal folder=/DCIM total=2 rows=0..2 [.. .. trip] cursor=trip@1 selected=0 listing=Ready status=core.panel.counted(files=2, folders=1, links=0, size=1024B)
+  tree unchanged
+  phones unchanged
+case 39 positive: a phone that leaves and comes back as its files are allowed shows its storages
+  step 1 allow-access My phone
+    zones-changed [/sandbox, My phone — Internal]
+    phone My phone opened=2
+  step 2 open-zone right My phone — Internal
+    panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  phones unchanged

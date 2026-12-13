@@ -13,6 +13,7 @@ const KIND_LABELS: Readonly<Record<LineKind, UiKey>> = {
   'deleted-permanently': 'ui.outcome.kind.deleted-permanently',
   failed: 'ui.outcome.kind.failed',
   'kept-partly': 'ui.outcome.kind.kept-partly',
+  note: 'ui.outcome.kind.note',
   refused: 'ui.outcome.kind.refused',
   skipped: 'ui.outcome.kind.skipped',
 };

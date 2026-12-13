@@ -23,6 +23,7 @@ const names: readonly IconName[] = [
   'lock',
   'minus',
   'parent',
+  'phone',
   'search',
   'startup-disk',
   'volume',
@@ -105,7 +106,7 @@ describe('icons', () => {
     });
 
     it('maps every zone kind to an icon', () => {
-      expect(zoneKinds.map(iconForZone)).toEqual(['startup-disk', 'volume', 'volume', 'volume']);
+      expect(zoneKinds.map(iconForZone)).toEqual(['startup-disk', 'volume', 'phone', 'volume']);
     });
 
     it("a row shows its kind's icon before its name", () => {
@@ -140,7 +141,7 @@ describe('icons', () => {
       show(
         <modernKit.ZoneTabs
           freeSpace={null}
-          tabs={[{ current: true, id: 1, kind: 'startup-disk', name: 'Mac', open: vi.fn() }]}
+          tabs={[{ current: true, id: 1, kind: 'startup-disk', name: 'Mac', notice: null, open: vi.fn(), parts: null }]}
         />,
       );
 

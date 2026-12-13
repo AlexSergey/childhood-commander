@@ -391,7 +391,7 @@ fn rename(run: &mut Run<'_>, found: &Found, target: &Path) -> Result<Named, Oper
 }
 
 /// `target` names `found` itself, its name differing only by case.
-fn case_of(found: &Found, target: &Path) -> bool {
+pub(crate) fn case_of(found: &Found, target: &Path) -> bool {
     let lower = |path: &Path| path.file_name().map(|name| name.to_string_lossy().to_lowercase());
     lower(&found.path) == lower(target)
         && look(target).is_ok_and(|there| (there.device, there.inode) == (found.device, found.inode))
@@ -417,10 +417,14 @@ fn copy_as(
     }
     run.items_total = Some(planned.items());
     run.bytes_total = planned.size();
-    if copy::act(run, &planned, options, Acts::CopyAs)? == Acted::Taken {
+    match copy::act(run, &planned, options, Acts::CopyAs)? {
         // Planned again under the next answer, with its own lines.
-        run.report.lines.truncate(lines);
-        return Ok(Named::Taken);
+        Acted::Taken => {
+            run.report.lines.truncate(lines);
+            return Ok(Named::Taken);
+        }
+        Acted::Nothing => {}
+        Acted::Done => run.report.partly = run.report.items_done == 0 || !planned.refused.is_empty(),
     }
     Ok(if run.report.items_done > 0 { Named::Done } else { Named::Left })
 }

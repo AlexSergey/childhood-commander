@@ -22,7 +22,7 @@ use crate::{ReachError, Role};
 mod confirm;
 mod select;
 
-pub(crate) use confirm::confirm;
+pub(crate) use confirm::{confirm, without_dots};
 use select::{Candidate, with_existing, within_limits, without_clashes};
 
 /// What a copy or a move will do, found before anything is written.

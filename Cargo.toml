@@ -11,8 +11,10 @@ license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 blake3 = { version = "=1.8.9", default-features = false, features = ["std"] }
+futures-core = { version = "=0.3.34", default-features = false }
 libc = "=0.2.191"
 notify = { version = "=8.2.2", default-features = false, features = ["macos_fsevent"] }
+nusb = "=0.2.9"
 objc2 = "=0.6.5"
 objc2-foundation = { version = "=0.3.2", default-features = false, features = [
   "std",
@@ -85,6 +87,8 @@ strip = "symbols"
 # debug info (set `debug = true` locally for a debugging session).
 [profile.dev]
 debug = "line-tables-only"
+# The incremental cache fills the disk; `CARGO_INCREMENTAL=1` brings it back for one's own session.
+incremental = false
 
 # Fast file operations in debug builds: dependencies are optimized, the workspace's own code is not. Dependencies carry
 # no debug info at all.
