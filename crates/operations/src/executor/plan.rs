@@ -29,6 +29,8 @@ use select::{Candidate, with_existing, within_limits, without_clashes};
 pub(crate) struct TransferPlan {
     /// The folder the items land in.
     pub destination: PathBuf,
+    /// The run made that folder itself.
+    pub is_destination_new: bool,
     /// The destination's volume.
     pub facts: VolumeFacts,
     /// In the walk's order: each kept item; folders before their content.
@@ -197,6 +199,7 @@ pub(crate) fn plan(
     refused.sort_by_key(|(order, _)| *order);
     Ok(TransferPlan {
         destination: destination.to_path_buf(),
+        is_destination_new: false,
         acts: candidates
             .into_iter()
             .map(|candidate| PlannedAct {

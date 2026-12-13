@@ -31,8 +31,6 @@
 //! - a source that went away while the destination was typed is said as missing itself, where the disk says it of the
 //!   destination;
 //! - a source written to while a move copies it is not copied, where the disk keeps it beside its copy;
-//! - a refusal of the reach after the first act ends the run failed, with its report (`copy.rs`,
-//!   `a_refusal_after_an_act_ends_failed_with_its_report`), where the disk ends it refused, without one;
 //! - a move from a read-only volume is refused before its question (`move_across.rs`), where the disk copies the items and
 //!   then cannot remove them;
 //! - a read-only destination is said before the destination is admitted (`plan.rs`);

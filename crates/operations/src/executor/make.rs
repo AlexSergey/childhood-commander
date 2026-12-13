@@ -15,6 +15,7 @@ use commander_core::{
 use rustix::fs::{Mode, OFlags, mkdirat, open, openat};
 use rustix::io::Errno;
 
+use super::plan::TransferPlan;
 use super::{Run, name_of, plan, transfer};
 use crate::disk_copier::errno_error;
 use crate::{Admitted, ReachError, Role};
@@ -53,7 +54,7 @@ pub(crate) fn run_into_new_folder(
     run.report.land_on = Some(made.into());
     // The folder is made: a refusal now ends the run failed, its report landing on the folder.
     let plan = match plan::plan(run, items, &folder, Transfer::Move, None) {
-        Ok(plan) => plan,
+        Ok(plan) => TransferPlan { is_destination_new: true, ..plan },
         Err(refusal) => {
             let error = refusal.into_error(run);
             return Err(failed_once_made(run, error));

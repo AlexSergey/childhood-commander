@@ -1,41 +1,30 @@
 //! A file or a link copied: written under a temporary name in its target's folder, checked, then given its real name by
 //! the exclusive rename (a name taken meanwhile is asked as a conflict, the temporary file kept) or by the swap of a
 //! Replace; a Resume appends to the existing file in place. Any failure removes the temporary file through the deletion
-//! point, so no half file ever has a real name. A copy that stands for something that goes, the old item of a Replace or
-//! the source of a move, is handed to the disk before it takes its name; the old item then waits for `settle.rs`.
+//! point, so no half file ever has a real name. A copy that stands for something that goes, the old item of a Replace
+//! or the source of a move, is handed to the disk before it takes its name; the old item then waits for `settle.rs`.
 
 use std::fs::{self, File};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use commander_core::{
     ByteSize, CopyError, LineKind, OperationError, Phase, Prefix, REPORT_FAILED_CHANGED, REPORT_FAILED_EXISTS,
-    REPORT_FAILED_VERIFY, REPORT_KEPT_REPLACED, REPORT_KEPT_TEMPORARY, REPORT_SKIPPED_CHANGED,
-    REPORT_SKIPPED_KIND_DIFFERS, TextArg,
+    REPORT_FAILED_VERIFY, REPORT_KEPT_TEMPORARY, REPORT_SKIPPED_CHANGED, REPORT_SKIPPED_KIND_DIFFERS, TextArg,
 };
 use rustix::fs::{AtFlags, CWD, Timespec, Timestamps, UTIME_OMIT, readlinkat, statat, symlinkat, utimensat};
 
-use super::super::conflict::{Resolution, clear_lock, free_exact, prefix_of, restore_flags};
-use super::super::make::taken_names;
+use super::super::conflict::{Resolution, clear_lock, prefix_of, restore_flags};
 use super::super::plan::PlannedAct;
 use super::super::temp_name::temp_name;
 use super::super::verify::same_content;
-use super::super::walk::{FoundKind, Identity, look, unchanged};
+use super::super::walk::{Found, FoundKind, Identity, look, unchanged};
 use super::super::{Run, said};
 use super::{
-    Acting, ItemFailure, KEEP, Placed, TAKEN_ATTEMPTS, again_or, named_taken, remember, report_kept, resolve, sibling,
+    Acting, ItemFailure, KEEP, OldItem, TAKEN_ATTEMPTS, again_or, named_taken, remember, report_kept, resolve, sibling,
 };
-use crate::deletion::{self, Removal, RenameError, rename_new, swap};
+use crate::deletion::{self, RenameError, rename_new, swap};
 use crate::disk_copier::{errno_error, io_error, regular_file};
 use crate::{Admitted, Role};
-
-/// How a file was placed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Copied {
-    /// Under a name that was free.
-    New,
-    /// Over an existing item: swapped in, or appended to by a Resume.
-    Replaced,
-}
 
 /// How a written temporary file takes its real name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,8 +46,9 @@ enum Failure {
 struct Written {
     temp: Admitted,
     /// The file itself, opened before it got the permissions of its source, which may not let it be read; none of a
-    /// link, which is an entry of its folder alone.
-    file: Option<File>,
+    /// link, which is an entry of its folder alone. One that could not be opened fails the item only where it has to be
+    /// synced.
+    file: Option<Result<File, CopyError>>,
 }
 
 impl From<ItemFailure> for Failure {
@@ -74,13 +64,13 @@ impl From<OperationError> for Failure {
 }
 
 /// One file (or link) into the temporary name, checked, renamed into place; the temporary file removed on any failure.
-/// A target planned taken is asked about first.
+/// A target planned taken is asked about first. The copy as it was placed.
 pub(super) fn copy_file(
     run: &mut Run<'_>,
     acting: &mut Acting<'_>,
     act: &PlannedAct,
     more: bool,
-) -> Result<Copied, ItemFailure> {
+) -> Result<Found, ItemFailure> {
     run.stop_if_cancelled()?;
     if !unchanged(&act.source) {
         return Err(ItemFailure::Skip(said(REPORT_SKIPPED_CHANGED, &act.source.path)));
@@ -101,7 +91,7 @@ fn apply(
     act: &PlannedAct,
     resolution: Resolution,
     more: bool,
-) -> Result<Copied, ItemFailure> {
+) -> Result<Found, ItemFailure> {
     match resolution {
         Resolution::Skip(text) => Err(ItemFailure::Skip(text)),
         Resolution::Fail(text) => Err(ItemFailure::Fail(text)),
@@ -128,7 +118,7 @@ fn written(
     target: &Path,
     placement: Placement,
     more: bool,
-) -> Result<Copied, ItemFailure> {
+) -> Result<Found, ItemFailure> {
     let bytes = run.report.bytes_done;
     loop {
         let attempt = temporary(run, acting, act, target)
@@ -194,8 +184,13 @@ fn temporary(run: &mut Run<'_>, acting: &Acting<'_>, act: &PlannedAct, target: &
 
 /// A file's bytes into `temp`: a clone within one APFS volume (a refused clone falls back), else the data in blocks,
 /// `bytes_done` growing with each, then the metadata but the flags. The file written, opened.
-fn write_file(run: &mut Run<'_>, acting: &Acting<'_>, act: &PlannedAct, temp: &Admitted) -> Result<File, Failure> {
-    let opened = || regular_file(temp.path()).map(File::from).map_err(Failure::Copy);
+fn write_file(
+    run: &mut Run<'_>,
+    acting: &Acting<'_>,
+    act: &PlannedAct,
+    temp: &Admitted,
+) -> Result<Result<File, CopyError>, Failure> {
+    let opened = || regular_file(temp.path()).map(File::from);
     let ports = run.ports;
     let cancel = run.cancel;
     let source = &act.source.path;
@@ -205,7 +200,7 @@ fn write_file(run: &mut Run<'_>, acting: &Acting<'_>, act: &PlannedAct, temp: &A
                 // A clone keeps the source's lock, which would refuse the rename; the flags come back after it.
                 clear_lock(temp.path()).map_err(|error| Failure::Copy(io_error(&error)))?;
                 add_bytes(run, act.source.size);
-                return opened();
+                return Ok(opened());
             }
             Err(CopyError::CloneUnsupported) => {}
             Err(error) => return Err(Failure::Copy(error)),
@@ -219,13 +214,13 @@ fn write_file(run: &mut Run<'_>, acting: &Acting<'_>, act: &PlannedAct, temp: &A
             run.tell(Phase::Acting, name);
         })
         .map_err(Failure::Copy)?;
-    let file = opened()?;
+    let file = opened();
     ports.copier.copy_metadata(source, temp.path(), &KEEP).map_err(Failure::Copy)?;
     Ok(file)
 }
 
-/// A link as itself: its target read and written as a new link at `temp`, its dates set on the link; the target is never
-/// read.
+/// A link as itself: its target read and written as a new link at `temp`, its dates set on the link; the target is
+/// never read.
 fn write_link(source: &Path, temp: &Path) -> Result<(), Failure> {
     let copy = |errno| Failure::Copy(errno_error(errno));
     let points_to = readlinkat(CWD, source, Vec::new()).map_err(copy)?;
@@ -263,9 +258,9 @@ fn check(run: &mut Run<'_>, acting: &Acting<'_>, act: &PlannedAct, temp: &Admitt
 }
 
 /// The checked temporary file given its real name: the exclusive rename, or the swap of a Replace. A name taken
-/// meanwhile is asked as a conflict, the temporary file kept and the answer applied to it; one this run placed itself (two
-/// spellings of one name the plan did not catch) fails the item, never replaced. Before a copy takes the name of an old
-/// item, and before one of a move takes any, its bytes are handed to the disk, once.
+/// meanwhile is asked as a conflict, the temporary file kept and the answer applied to it; one this run placed itself
+/// (two spellings of one name the plan did not catch) fails the item, never replaced. Before a copy takes the name of
+/// an old item, and before one of a move takes any, its bytes are handed to the disk, once.
 fn place(
     run: &mut Run<'_>,
     acting: &mut Acting<'_>,
@@ -274,7 +269,14 @@ fn place(
     target: &Path,
     placement: Placement,
     more: bool,
-) -> Result<Copied, Failure> {
+) -> Result<Found, Failure> {
+    let itself = match look(temp.path()) {
+        Ok(itself) => itself,
+        Err(error) => {
+            discard(run, act, temp);
+            return Err(Failure::Copy(io_error(&error)));
+        }
+    };
     let mut unsynced = file.as_ref();
     let mut target = target.to_path_buf();
     let mut placement = placement;
@@ -282,30 +284,34 @@ fn place(
     loop {
         if (acting.acts.moves() || placement != Placement::New)
             && let Some(file) = unsynced.take()
-            && let Err(error) = run.system.plain_sync(file)
         {
-            discard(run, act, temp);
-            return Err(Failure::Copy(io_error(&error)));
+            let synced = file.as_ref().map_err(Clone::clone);
+            let synced = synced.and_then(|file| run.system.plain_sync(file).map_err(|error| io_error(&error)));
+            if let Err(error) = synced {
+                discard(run, act, temp);
+                return Err(Failure::Copy(error));
+            }
         }
         let placed = match placement {
             Placement::New => rename_into_place(run, temp, &target),
             Placement::Replace { unlock, answered } => {
-                swap_into_place(run, acting, act, temp, &target, unlock, answered)
+                let copy = Found { path: target.clone(), ..itself.clone() };
+                swap_into_place(run, acting, act, (temp, &copy), &target, unlock, answered)
             }
         };
-        let copied = match placed {
-            Ok(Some(copied)) => copied,
+        match placed {
+            Ok(true) => {}
             // The item to replace is gone, or another item took its name: the exclusive rename meets that one, asked
             // about as a name taken meanwhile.
-            Ok(None) if placement != Placement::New => {
+            Ok(false) if placement != Placement::New => {
                 placement = Placement::New;
                 continue;
             }
-            Ok(None) if named_taken(acting, act) => {
+            Ok(false) if named_taken(acting, act) => {
                 discard(run, act, temp);
                 return Err(ItemFailure::Taken.into());
             }
-            Ok(None) => {
+            Ok(false) => {
                 taken += 1;
                 if taken >= TAKEN_ATTEMPTS {
                     discard(run, act, temp);
@@ -342,39 +348,39 @@ fn place(
                 discard(run, act, temp);
                 return Err(failure);
             }
-        };
+        }
         finish(run, acting, act, &target);
-        return Ok(copied);
+        return Ok(Found { path: target, ..itself });
     }
 }
 
-/// `rename_new(temp, target)`; `None` when the name is taken.
-fn rename_into_place(run: &mut Run<'_>, temp: &Admitted, target: &Path) -> Result<Option<Copied>, Failure> {
+/// `rename_new(temp, target)`; false when the name is taken.
+fn rename_into_place(run: &mut Run<'_>, temp: &Admitted, target: &Path) -> Result<bool, Failure> {
     let to = run.admit(target, Role::New)?;
     match rename_new(temp, &to) {
-        Ok(()) => Ok(Some(Copied::New)),
-        Err(RenameError::Exists) => Ok(None),
+        Ok(()) => Ok(true),
+        Err(RenameError::Exists) => Ok(false),
         Err(RenameError::Io(error)) => Err(Failure::Copy(io_error(&error))),
     }
 }
 
 /// A Replace: the existing item's lock cleared only now when the user answered Replace for it, the temporary file
-/// swapped with it; the old item, now at the temporary name, goes once the new one is on the disk for good. A failed swap
-/// sets the lock back. `None` when the item the user answered about (`answered`) is no longer at the name: gone, or
+/// swapped with it; the old item, now at the temporary name, goes once the new one is on the disk for good. A failed
+/// swap sets the lock back. False when the item the user answered about (`answered`) is no longer at the name: gone, or
 /// another item put there since, which is never swapped out without its own answer. One that is no longer a file or a
 /// link (Replace is never offered for a folder) is not swapped.
 fn swap_into_place(
     run: &mut Run<'_>,
     acting: &mut Acting<'_>,
     act: &PlannedAct,
-    temp: &Admitted,
+    (temp, copy): (&Admitted, &Found),
     target: &Path,
     unlock: bool,
     answered: Identity,
-) -> Result<Option<Copied>, Failure> {
-    let Ok(existing) = look(target) else { return Ok(None) };
+) -> Result<bool, Failure> {
+    let Ok(existing) = look(target) else { return Ok(false) };
     if existing.identity() != answered {
-        return Ok(None);
+        return Ok(false);
     }
     if !matches!(existing.kind, FoundKind::File | FoundKind::Link) {
         return Err(ItemFailure::Skip(said(REPORT_SKIPPED_CHANGED, target)).into());
@@ -390,62 +396,9 @@ fn swap_into_place(
             RenameError::Exists => CopyError::Exists,
         }));
     }
-    acting.dues.old(&existing, temp.path(), target, &act.source.path);
-    Ok(Some(Copied::Replaced))
-}
-
-/// The old item a Replace swapped to the temporary name, removed through the deletion point; one that cannot be removed
-/// is kept (`keep_old`). A refused admission refuses the run, after the line of `keep_old`.
-pub(in crate::executor) fn put_away_old(
-    run: &mut Run<'_>,
-    placed: &mut Placed,
-    hidden: &Path,
-    target: &Path,
-    removal: Removal,
-) -> Result<(), OperationError> {
-    match run.admit(hidden, Role::Existing) {
-        Ok(old) if deletion::remove(&old, removal).is_ok() => Ok(()),
-        _ => keep_old(run, placed, hidden, target),
-    }
-}
-
-/// The old item a Replace swapped to the temporary name stays, never hidden in silence: it is given back a visible free
-/// name of its own (its exact name numbered, never a lossy text) by the exclusive rename, remembered in `placed`, and a
-/// line says where it is; when even that fails, the line names its hidden path. A refused admission refuses the run,
-/// after that line.
-pub(in crate::executor) fn keep_old(
-    run: &mut Run<'_>,
-    placed: &mut Placed,
-    hidden: &Path,
-    target: &Path,
-) -> Result<(), OperationError> {
-    let old = match run.admit(hidden, Role::Existing) {
-        Ok(old) => old,
-        Err(refusal) => {
-            kept_at(run, target, hidden);
-            return Err(refusal);
-        }
-    };
-    let visible = visible_name(target)
-        .filter(|to| run.reach.admit(to, Role::New).is_ok_and(|admitted| rename_new(&old, &admitted).is_ok()));
-    let at = visible.as_deref().unwrap_or(hidden);
-    remember(placed, at);
-    kept_at(run, target, at);
-    Ok(())
-}
-
-/// A free name in `target`'s folder for the old item of that name: its exact name numbered; none for a name that is not
-/// UTF-8 or when the folder cannot be read.
-fn visible_name(target: &Path) -> Option<PathBuf> {
-    let (folder, name) = (target.parent()?, target.file_name()?.to_str()?);
-    let free = free_exact(name, FoundKind::File, &taken_names(folder).ok()?)?;
-    Some(folder.join(free))
-}
-
-/// The line of an old item a Replace could not remove, kept at `at`.
-pub(in crate::executor) fn kept_at(run: &mut Run<'_>, target: &Path, at: &Path) {
-    let text = said(REPORT_KEPT_REPLACED, target).with("kept", TextArg::Path(at.to_string_lossy().into_owned()));
-    run.line(LineKind::Failed, text);
+    let old = OldItem::swapped(temp.path(), target, existing.kind.removal(), locked);
+    acting.dues.old(old, existing.size, copy, &act.source.path);
+    Ok(true)
 }
 
 /// A Resume: right before the append, the existing file checked again as the start of the source; one that changed is
@@ -457,7 +410,7 @@ fn resume(
     act: &PlannedAct,
     length: u64,
     more: bool,
-) -> Result<Copied, ItemFailure> {
+) -> Result<Found, ItemFailure> {
     loop {
         run.stop_if_cancelled()?;
         let prefix = match prefix_of(&act.target, &act.source.path, length, run.cancel) {
@@ -487,13 +440,13 @@ fn resume(
             again_or(run, acting, act, &error, more)?;
             continue;
         }
-        if look(&act.target).map(|now| now.size).ok() != Some(act.source.size) {
+        let Some(now) = look(&act.target).ok().filter(|now| now.size == act.source.size) else {
             return Err(ItemFailure::Fail(said(REPORT_FAILED_CHANGED, &act.source.path)));
-        }
+        };
         // A failure to set it is seen by the read-back and reported as a loss.
         let _ = ports.copier.copy_metadata(&act.source.path, target.path(), &KEEP);
         finish(run, acting, act, &act.target);
-        return Ok(Copied::Replaced);
+        return Ok(now);
     }
 }
 
@@ -523,6 +476,8 @@ fn add_bytes(run: &mut Run<'_>, bytes: u64) {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use commander_core::ReportLine;
 
     use super::*;
@@ -541,31 +496,8 @@ mod tests {
         (sandbox, target, hidden)
     }
 
-    fn kept(target: &Path, at: &Path) -> ReportLine {
-        let text = said(REPORT_KEPT_REPLACED, target).with("kept", TextArg::Path(at.to_string_lossy().into_owned()));
-        ReportLine { kind: LineKind::Failed, text }
-    }
-
     mod negative {
         use super::*;
-
-        #[test]
-        fn an_old_item_that_cannot_be_removed_is_given_back_a_visible_name() {
-            let (sandbox, target, hidden) = swapped("a.txt");
-
-            let mut placed = Placed::new();
-            let lines = with_run(&sandbox, Vec::new(), |run| {
-                put_away_old(run, &mut placed, &hidden, &target, Removal::File).unwrap();
-                run.report.lines.clone()
-            });
-
-            let visible = sandbox.path("home/dst/a (2).txt");
-            let old = look(&visible).unwrap();
-            assert_eq!(placed, Placed::from([(old.device, old.inode)]));
-            assert_eq!(lines, [kept(&target, &visible)]);
-            assert_eq!(fs::read_to_string(visible.join("inside")).unwrap(), "old");
-            assert!(fs::symlink_metadata(&hidden).is_err());
-        }
 
         #[test]
         fn a_temporary_file_that_cannot_be_removed_is_reported_where_it_hides() {
@@ -586,19 +518,6 @@ mod tests {
             let at = TextArg::Path(hidden.to_string_lossy().into_owned());
             let text = said(REPORT_KEPT_TEMPORARY, &sandbox.path("home/a.txt")).with("kept", at);
             assert_eq!(lines, [ReportLine { kind: LineKind::Failed, text }]);
-            assert!(hidden.join("inside").exists());
-        }
-
-        #[test]
-        fn an_old_item_without_a_free_name_is_reported_where_it_hides() {
-            let (sandbox, target, hidden) = swapped("a (9999).txt");
-
-            let lines = with_run(&sandbox, Vec::new(), |run| {
-                put_away_old(run, &mut Placed::new(), &hidden, &target, Removal::File).unwrap();
-                run.report.lines.clone()
-            });
-
-            assert_eq!(lines, [kept(&target, &hidden)]);
             assert!(hidden.join("inside").exists());
         }
     }
@@ -623,22 +542,6 @@ mod tests {
             });
 
             assert_eq!(lines, []);
-        }
-
-        #[test]
-        fn the_old_item_is_removed() {
-            let sandbox = test_sandbox();
-            let target = sandbox.path("home/a.txt");
-            let hidden = sandbox.path("home/.a.txt.ccpart-1-1");
-            fs::write(&hidden, "old").unwrap();
-
-            let lines = with_run(&sandbox, Vec::new(), |run| {
-                put_away_old(run, &mut Placed::new(), &hidden, &target, Removal::File).unwrap();
-                run.report.lines.clone()
-            });
-
-            assert_eq!(lines, []);
-            assert!(fs::symlink_metadata(&hidden).is_err());
         }
     }
 }

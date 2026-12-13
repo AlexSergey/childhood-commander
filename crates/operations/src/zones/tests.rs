@@ -1,26 +1,31 @@
 use std::path::PathBuf;
 
-use commander_core::{CopyOptions, ZoneError, ZoneId, ZoneKey, ZoneKind};
+use commander_core::{AnswerKey, CopyOptions, LineKind, ZoneError, ZoneId, ZoneKey, ZoneKind};
 use commander_testing::{
-    FakeCopier, FakeFolderSource, FakeTrash, FakeVolumes, FakeZones, MemoryZoneFiles, ScriptedQuestions, ZoneCallKind,
-    apfs_volume,
+    FakeCopier, FakeFolderSource, FakeTrash, FakeVolumes, FakeZones, MemoryZoneFiles, ScriptedQuestions, ScriptedReply,
+    ZoneCallKind, apfs_volume,
 };
 
 use super::*;
+use crate::system::watched::{Watched, broken, well};
 use crate::test_sandbox::{TestSandbox, test_sandbox};
 use crate::{DiskCopier, ZoneRule};
 
 const KEY: &str = "phone:test:1";
+/// Where the old `a.jpg` hides.
+const OLD: &str = ".a.jpg.ccpart-1-1";
 
 fn at(zone: u32, path: impl Into<PathBuf>) -> Location {
     Location { zone: ZoneId::new(zone), path: path.into() }
 }
 
-/// What the run of `operation` ends with, the Mac being zone 1 and `phone` zone 2; no question is answered.
-fn run(
+/// What the run of `operation` ends with, the Mac being zone 1 and `phone` zone 2, the Mac over `system`.
+fn run_over(
     sandbox: &TestSandbox,
     phone: &Arc<MemoryZoneFiles>,
     operation: &Operation,
+    system: Arc<dyn System>,
+    questions: &ScriptedQuestions,
 ) -> Result<OperationReport, OperationError> {
     let info = commander_core::ZoneInfo {
         key: ZoneKey::new(KEY),
@@ -42,10 +47,18 @@ fn run(
     let reach = ZoneReach::new(Reach::Sandbox(sandbox.root.clone()), ZoneRule::Only(Arc::new(|_| true)));
     let place = |key: &str, kind| ZonePlace { key: ZoneKey::new(key), kind, name: key.to_owned() };
     let places = [(ZoneId::new(1), place("/", ZoneKind::StartupDisk)), (ZoneId::new(2), place(KEY, ZoneKind::Phone))];
+    let executor = ZoneExecutor::new(reach, Arc::new(zones), ports).over(system);
+    executor.run(operation, &ZonePlaces::new(places.into()), &CancelToken::new(), &mut Vec::new(), questions)
+}
+
+/// `run_over` the Mac's own system; no question is answered.
+fn run(
+    sandbox: &TestSandbox,
+    phone: &Arc<MemoryZoneFiles>,
+    operation: &Operation,
+) -> Result<OperationReport, OperationError> {
     let questions = ScriptedQuestions::new(Vec::new());
-    let executor = ZoneExecutor::new(reach, Arc::new(zones), ports);
-    let ended =
-        executor.run(operation, &ZonePlaces::new(places.into()), &CancelToken::new(), &mut Vec::new(), &questions);
+    let ended = run_over(sandbox, phone, operation, Arc::new(MacSystem), &questions);
     assert_eq!(questions.questions(), []);
     ended
 }
@@ -54,8 +67,32 @@ fn phone() -> Arc<MemoryZoneFiles> {
     Arc::new(MemoryZoneFiles::new(&[("/DCIM/a.jpg", b"a")]))
 }
 
+/// `/DCIM/a.jpg`, copied over an old one of `home/docs`.
+fn replacing(sandbox: &TestSandbox) -> Operation {
+    std::fs::write(sandbox.path("home/docs/a.jpg"), "old").unwrap();
+    let to = Destination::Into(at(1, sandbox.path("home/docs")));
+    Operation::Copy { items: vec![at(2, "/DCIM/a.jpg")], to, options: CopyOptions::default() }
+}
+
+fn confirmed_and_replaced() -> ScriptedQuestions {
+    ScriptedQuestions::new(vec![ScriptedReply::key(AnswerKey::Confirm), ScriptedReply::key(AnswerKey::Replace)])
+}
+
 mod negative {
     use super::*;
+
+    #[test]
+    fn an_old_file_stays_when_the_folder_of_its_new_one_is_not_synced() {
+        let sandbox = test_sandbox();
+        let copy = replacing(&sandbox);
+        let system = Watched::new(sandbox.path("home"), broken("full docs"));
+
+        let report = run_over(&sandbox, &phone(), &copy, system, &confirmed_and_replaced()).unwrap();
+
+        assert_eq!(report.lines.iter().filter(|line| line.kind == LineKind::Failed).count(), 1);
+        let text = |path| std::fs::read_to_string(sandbox.path(path)).unwrap();
+        assert_eq!((text("home/docs/a.jpg"), text("home/docs/a (2).jpg")), ("a".to_owned(), "old".to_owned()));
+    }
 
     #[test]
     fn an_item_under_another_name_in_another_folder_is_not_plain() {
@@ -102,6 +139,38 @@ mod negative {
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn an_old_file_of_the_mac_goes_after_the_folder_of_its_new_one_is_synced() {
+        let sandbox = test_sandbox();
+        let copy = replacing(&sandbox);
+        let system = Watched::new(sandbox.path("home"), well());
+
+        run_over(&sandbox, &phone(), &copy, Arc::<Watched>::clone(&system), &confirmed_and_replaced()).unwrap();
+
+        let seen = system.seen();
+        assert_eq!(seen.len(), 2, "{seen:?}");
+        assert!(seen[0].1.contains(&"docs/a.jpg=old".to_owned()));
+        assert_eq!(seen[1].0, "full docs");
+        assert!(seen[1].1.contains(&"docs/a.jpg=a".to_owned()) && seen[1].1.contains(&format!("docs/{OLD}=old")));
+        assert!(!sandbox.path("home/docs").join(OLD).exists());
+    }
+
+    #[test]
+    fn a_new_folder_of_the_mac_is_on_the_disk_in_its_own_before_a_source_goes() {
+        let sandbox = test_sandbox();
+        let phone = phone();
+        let parent = at(1, sandbox.path("home/docs"));
+        let into = Operation::MoveToNewFolder { items: vec![at(2, "/DCIM/a.jpg")], parent, name: "new".to_owned() };
+        let system = Watched::new(sandbox.path("home"), well());
+        let questions = ScriptedQuestions::new(vec![ScriptedReply::key(AnswerKey::Confirm)]);
+
+        let report = run_over(&sandbox, &phone, &into, Arc::<Watched>::clone(&system), &questions).unwrap();
+
+        assert_eq!(report.items_done, 1);
+        let order: Vec<String> = system.seen().into_iter().map(|(what, _)| what).collect();
+        assert_eq!(order, ["full docs/new/.a.jpg.ccpart-1-1", "full docs/new", "full docs"]);
+    }
 
     #[test]
     fn a_copy_of_nothing_is_done() {

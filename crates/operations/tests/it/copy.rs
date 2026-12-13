@@ -217,7 +217,8 @@ mod negative {
             false
         });
 
-        assert!(matches!(ran.result, Err(OperationError::Refused { .. })));
+        // Folders were made by then, so the report comes with it.
+        assert!(matches!(ran.result, Err(OperationError::Failed { .. })), "{:?}", ran.result);
         assert_eq!(fs::metadata(sandbox.home("dst/t")).unwrap().permissions().mode() & 0o777, 0o750);
         assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
         assert_eq!(temporary_names(&sandbox), none());

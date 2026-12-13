@@ -58,7 +58,10 @@ pub(super) fn into_new(run: &mut ZoneRun<'_>, from: &Side, confirmed: &Confirmed
     if confirmed.plan.way == Route::Move {
         within::act(run, from, confirmed)
     } else {
-        copy::act(run, from, confirmed, Some(Moving::of(from, confirmed)))
+        let mut moving = Moving::of(from, confirmed);
+        // The new folder is a name in its own.
+        moving.settled_below = moving.settled_below.parent().unwrap_or(moving.settled_below);
+        copy::act(run, from, confirmed, Some(moving))
     }
 }
 
@@ -100,8 +103,9 @@ fn chosen(
 pub(super) struct Moving<'a> {
     from: &'a Side,
     to: &'a Side,
-    /// The folder the items land in.
-    destination: &'a Path,
+    /// The folder the items land in; its own folder when this run made it. The entries of it and of all below it that
+    /// the items came into are on the disk for good before a source goes.
+    settled_below: &'a Path,
     /// Everything that goes, also what is inside its folders.
     kept: Vec<&'a ZoneItem>,
     /// The folders of which the plan left something out.
@@ -118,7 +122,7 @@ impl<'a> Moving<'a> {
     }
 
     pub(super) fn new((from, to): (&'a Side, &'a Side), destination: &'a Path, kept: Vec<&'a ZoneItem>) -> Moving<'a> {
-        Moving { from, to, destination, kept, short: HashSet::new(), settled: HashSet::new() }
+        Moving { from, to, settled_below: destination, kept, short: HashSet::new(), settled: HashSet::new() }
     }
 
     /// Whether the plan left out something of `folder`, which has its line: so the folder stays.
@@ -169,7 +173,7 @@ impl<'a> Moving<'a> {
     /// So are `folder` and those above it up to the destination: one that this run made is a name in the folder above,
     /// and all that is in it would go with that name. Each once.
     fn settle_folders(&mut self, folder: &Path) -> Result<(), ZoneError> {
-        let below = folder.ancestors().take_while(|at| at.starts_with(self.destination) && *at != self.destination);
+        let below = folder.ancestors().take_while(|at| at.starts_with(self.settled_below) && *at != self.settled_below);
         for made in below {
             if let Some(above) = made.parent()
                 && !self.settled.contains(made)

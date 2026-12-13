@@ -589,20 +589,32 @@ the second is measured by plan [023](../plans/023-android-devices/readme.md), st
   1. the copy, whole and with its metadata, is handed to the disk (a plain sync) before it takes its name. A failure is
      the item's: the copy is removed, the old file keeps its name, and Retry and Skip are offered;
   2. it takes its name; the old file of a Replace hides under the temporary name, the source stays where it is;
-  3. the folder of the copy and each one above it, up to the destination, is handed to the disk, then one full sync, which
-     empties the disk's own cache too. A volume that has no full sync gets a plain one (`settled`,
-     `crates/operations/src/system.rs`, the one function for both executors); any other error keeps all that waits: an old
-     file gets a visible name (`core.report.kept.replaced`), a source stays (`core.report.kept.source-not-removed`), and
-     the item does not count;
-  4. the old file goes, then the source, if it is still as it was when its copy began, then the emptied folders. The item
+  3. the folder of the copy and each one above it, up to the destination, is handed to the disk (a destination that the
+     run made, "Move to new folder", with its own folder too), then one full sync for each disk among them, which empties
+     the disk's own cache. A volume that has no full sync gets a plain one (`settled`,
+     `crates/operations/src/system.rs`, the one function for both executors);
+  4. the copy is looked at again in its place: the same item (device, inode, kind), as long as it was written. A disk
+     that went away and came back, or a user who removed the copy, leaves none, and then nothing goes;
+  5. the old file goes, if it is still the one that was put aside and nobody wrote to it, then the source, if it is still
+     as it was when its copy began, then the emptied folders. One that somebody removed already needs nothing. The item
      counts.
 
-  A full sync takes about 3 ms, the copy of a small file 0.5 ms, so steps 3 and 4 are done for a group: at most 128
-  entries (files, folders and top items) or 64 MiB of old files and sources. They are done at once before a question, so
-  that no old file hides while the user is asked (after "Skip all" or an answer for all there is no question); before a
-  full disk is said, as the old files that wait take room; and at every end of the run, a cancel too. A cancel is looked
-  at between files, and what was copied by then is finished. The app killed, or the power gone, inside a group leaves at
-  most that many old files under their hidden names, each whole beside its new one, and sources beside their copies.
+  A folder that cannot be opened or synced, as it was renamed or its disk broke, holds up only what was copied into it or
+  below it. Of a copy that does not stand by 3 and 4 the old file gets a visible name, with the lock it had
+  (`core.report.kept.replaced`), the source stays (`core.report.kept.source-not-removed`), and the item does not count. An
+  old file whose folder somebody renamed is named by the hidden path it had.
+
+  A full sync takes about 3 ms, the copy of a small file 0.5 ms, so steps 3 to 5 are done for a group. It ends with the
+  128th act of the run since the first that waits, or before the 64 MiB that are copied meanwhile (the old files count
+  too), also when these acts replace nothing: so an old file hides for about the time of one such group, and a large file
+  is never written while one hides. The group is settled at once before a question, so that no old file hides while the
+  user is asked; before a full disk is said, as the old files that wait take room; before an act whose source or target is
+  a source that waits; and at every end of the run, a cancel too. A cancel is looked at between files, and what was copied
+  by then is finished. The app killed, a crash of the run, or the power gone inside a group leaves at most that many old
+  files under their hidden names, each whole beside its new one, and sources beside their copies.
+- **After its first act no copy or move ends `Refused`** (`ended`, `executor/transfer.rs`), as that end carries no report and the
+  panels are not listed again: a reach that refuses in the middle of a copy or a move ends it `Failed`
+  (`core.operation.stopped`), with every line.
 - **Not synced:**
   - a copy that replaces nothing, and a Resume: no file goes, the source stays as it is. After a power cut such a copy
     may be empty or cut, though the report called it done;
@@ -612,9 +624,12 @@ the second is measured by plan [023](../plans/023-android-devices/readme.md), st
   synced as any copy is: the bytes of a source that was written a moment ago may not be on the disk either, and the sync
   costs next to nothing.
 - **A saved list** is synced in full before it takes its name, and its folder before the old list goes
-  (`executor/write.rs`).
-- **Tests:** `crates/operations/src/executor/copy/settle/tests.rs`: each sees every file of the tree at every sync, and
-  makes each kind of sync fail.
+  (`executor/write.rs`), by the same looks.
+- **From a phone to the Mac** (`put_away`, `zones/place.rs`) the folder of the new file is synced in full before the old
+  one of a Replace goes; when that fails the old one gets a visible name. A move into a new folder syncs the folder that
+  holds it too (`zones/transfer.rs`).
+- **Tests:** `crates/operations/src/executor/copy/settle/tests.rs` and `zones/tests.rs`: each sees every file of the tree
+  at every sync, makes each kind of sync fail, or changes the copy, the hidden file, the source or a folder at a sync.
 
 ## A development build writes only inside a sandbox
 

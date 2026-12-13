@@ -61,6 +61,6 @@ about by plan 006's conflict question; the sandbox gained the `command` step.
 Decided during the build: the compare's case enum is `CompareCase` (C11); a written list keeps the selection (C5).
 Caught by the reviews: a third copy of the name fold (one fold now, `471e0f4`). Known issue recorded: a reach refused
 after a Replace swap leaves the old item hidden with no report line
-([`operations-replace-refused-leaves-hidden-old`](../../../known-issues/operations-replace-refused-leaves-hidden-old.md)).
+([`operations-replace-refused-leaves-hidden-old`](../../../known-issues/fixed/operations-replace-refused-leaves-hidden-old.md)).
 Hand check pending: compare from the menu on two real folders, save then load a list, saving onto an existing
 `selection.txt`.

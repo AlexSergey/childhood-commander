@@ -82,7 +82,7 @@ a link is sized as itself with its listed size (0 B on the local disk); the brea
 Defects the reviews caught: the guard refused every real move into a new folder, and a refusal after the folder was
 made was reported as nothing changed; sizing edge cases; a count of an unknown zone that said a tally; a third copy of
 the name fold. Known issue recorded: a reach refused after a Replace swap leaves the old item hidden with no report
-line ([`operations-replace-refused-leaves-hidden-old`](../../known-issues/operations-replace-refused-leaves-hidden-old.md)).
+line ([`operations-replace-refused-leaves-hidden-old`](../../known-issues/fixed/operations-replace-refused-leaves-hidden-old.md)).
 The final review's minor findings are the controller's fix wave, after this checkpoint.
 
 The user's look: pending, with the hand checks: the selection's keys in both presets and ⌘A in a field and outside it

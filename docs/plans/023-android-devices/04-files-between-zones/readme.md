@@ -63,7 +63,7 @@ or deleted on a phone before 07.
    time limits.
 7. **After the first act nothing is "refused".** A reach that refuses in the middle ends the run `Failed` with its
    report, as a `Refused` end carries none (the disk's known issue
-   [`operations-replace-refused-leaves-hidden-old`](../../../known-issues/operations-replace-refused-leaves-hidden-old.md)
+   [`operations-replace-refused-leaves-hidden-old`](../../../known-issues/fixed/operations-replace-refused-leaves-hidden-old.md)
    is not repeated).
 8. **A run holds its phones' sessions** from its plan to its end or its cancel (04/02, `PhoneFiles`), without a limit: a
    phone whose events failed is opened anew only after it. `Stuck` and a pulled cable end a run at once all the same.

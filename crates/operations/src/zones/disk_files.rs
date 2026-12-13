@@ -53,6 +53,11 @@ impl DiskFiles {
         DiskFiles { reach, ports, folder, system: Arc::new(MacSystem) }
     }
 
+    /// The same disk over a system that a test may see or make fail.
+    pub(crate) fn over(self, system: Arc<dyn System>) -> DiskFiles {
+        DiskFiles { system, ..self }
+    }
+
     /// The same disk for another folder of it.
     pub(crate) fn at(&self, folder: &Path) -> DiskFiles {
         DiskFiles {

@@ -1,8 +1,8 @@
 //! The move, the rename and the copy under a new name. A move within one volume renames each top item exclusively (the
 //! inode kept), a conflict asked as for a copy and two folders merged item by item. Across volumes it is the copy's
-//! acts, each source removed through the deletion point only after its copy is checked (permanently: the item
-//! exists at the destination). A rename or a copy under a new name is one item in its own folder, asked by the name
-//! question.
+//! acts, each source removed through the deletion point only after its copy is checked and on the disk for good
+//! (permanently: the item exists at the destination). A rename or a copy under a new name is one item in its own
+//! folder, asked by the name question.
 
 use std::collections::HashSet;
 use std::ffi::OsStr;
@@ -12,10 +12,10 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 use commander_core::{
-    CopyError, CopyOptions, LineKind, Location, NameProblem, NamePurpose, OPERATION_REFUSED_READ_ONLY, OperationError,
-    OperationReport, Phase, REPORT_FAILED_EXISTS, REPORT_FAILED_LOCKED, REPORT_FAILED_SPECIAL,
-    REPORT_KEPT_SOURCE_CHANGED, REPORT_SKIPPED_ANSWERED, REPORT_SKIPPED_CHANGED, REPORT_SKIPPED_KIND_DIFFERS, Transfer,
-    core_text, name_field, name_question,
+    CopyError, CopyOptions, LineKind, Location, NameProblem, NamePurpose, OPERATION_REFUSED_READ_ONLY,
+    OPERATION_STOPPED, OperationError, OperationReport, Phase, REPORT_FAILED_EXISTS, REPORT_FAILED_LOCKED,
+    REPORT_FAILED_SPECIAL, REPORT_KEPT_SOURCE_CHANGED, REPORT_SKIPPED_ANSWERED, REPORT_SKIPPED_CHANGED,
+    REPORT_SKIPPED_KIND_DIFFERS, TextArg, Transfer, core_text, name_field, name_question,
 };
 
 use super::conflict::{Resolution, clear_lock, decide_moving, restore_flags};
@@ -72,7 +72,7 @@ fn move_within(run: &mut Run<'_>, plan: &TransferPlan) -> Result<(), OperationEr
                 run.report.done.push(act.source.path.clone());
             }
             Ok(false) => {}
-            Err(failure) => noted(run, failure).map_err(|failure| ended(run, failure))?,
+            Err(failure) => noted(run, failure).map_err(|failure| ended(run, &placed, &plan.destination, failure))?,
         }
     }
     run.tell(Phase::Acting, None);
@@ -105,7 +105,6 @@ fn move_item(run: &mut Run<'_>, placed: &mut Placed, act: &PlannedAct, more: boo
                 }
                 Resolution::Replace { unlock, answered } => {
                     if replace(run, placed, act, &target, unlock, answered)? {
-                        placed.insert((act.source.device, act.source.inode));
                         return Ok(true);
                     }
                 }
@@ -202,6 +201,7 @@ fn replace(
             RenameError::Exists => CopyError::Exists,
         }));
     }
+    placed.insert((act.source.device, act.source.inode));
     let removal = existing.kind.removal();
     let old = match run.admit(&act.source.path, Role::Existing) {
         Ok(old) => old,
@@ -230,11 +230,16 @@ pub(super) struct Stamp {
 }
 
 impl Stamp {
-    /// The same item, not written since. `unlinked`: the run removed another name of it (a hard link), which changes its
-    /// status, so that is not compared.
-    fn is_as(self, before: Stamp, unlinked: bool) -> bool {
+    /// The same item, not written since. `unlinked`: the run removed another name of it (a hard link), which changes
+    /// its status, so that is not compared.
+    pub(super) fn is_as(self, before: Stamp, unlinked: bool) -> bool {
         let changed = if unlinked { before.changed } else { self.changed };
         Stamp { changed, ..self } == before
+    }
+
+    /// The same item, whatever was done to it.
+    pub(super) fn is_one_with(self, other: Stamp) -> bool {
+        (self.device, self.inode) == (other.device, other.inode)
     }
 }
 
@@ -251,15 +256,18 @@ pub(super) fn stamp(path: &Path) -> Option<Stamp> {
     })
 }
 
-/// A moved file's or link's source, its copy checked, removed through the deletion point only when it is as it was
-/// when its copy began (`before`); one replaced or written since is kept, with a line saying its copy exists. `gone` holds
-/// the device and the inode of each one removed.
+/// A moved file's or link's source, its copy checked, removed through the deletion point only when it is as it was when
+/// its copy began (`before`); one replaced or written since is kept, with a line saying its copy exists. `gone` holds
+/// the device and the inode of each one removed. One that somebody removed already needs nothing.
 pub(super) fn remove_moved(
     run: &mut Run<'_>,
     source: &Found,
     before: Option<Stamp>,
     gone: &mut HashSet<(u64, u64)>,
 ) -> Result<(), ItemFailure> {
+    if is_gone(&source.path) {
+        return Ok(());
+    }
     let itself = (source.device, source.inode);
     let is_as_it_was =
         before.zip(stamp(&source.path)).is_some_and(|(before, now)| now.is_as(before, gone.contains(&itself)));
@@ -272,16 +280,15 @@ pub(super) fn remove_moved(
     Ok(())
 }
 
-/// A moved folder's source, everything inside it moved, removed as an empty folder; false when it is kept (something
-/// is still in it, or it could not be removed: a line says why).
-pub(super) fn remove_moved_folder(run: &mut Run<'_>, source: &Path) -> bool {
-    match remove_emptied(run, source) {
-        Ok(removed) => removed,
-        Err(failure) => {
-            let _ = noted(run, failure);
-            false
-        }
-    }
+/// Nothing is at `path`, in a folder that is there: a disk that went away took nothing from the user.
+fn is_gone(path: &Path) -> bool {
+    look(path).is_err_and(|error| error.kind() == ErrorKind::NotFound) && path.parent().is_some_and(Path::is_dir)
+}
+
+/// A moved folder's source, everything inside it moved, removed as an empty folder; false when something is still in
+/// it.
+pub(super) fn remove_moved_folder(run: &mut Run<'_>, source: &Path) -> Result<bool, ItemFailure> {
+    if is_gone(source) { Ok(true) } else { remove_emptied(run, source) }
 }
 
 /// An emptied source folder removed; false when it still holds something.
@@ -312,10 +319,17 @@ fn noted(run: &mut Run<'_>, failure: ItemFailure) -> Result<(), ItemFailure> {
     Ok(())
 }
 
-/// The run's end for a cancel or a refusal inside an item.
-fn ended(run: &Run<'_>, failure: ItemFailure) -> OperationError {
+/// The run's end for a cancel or a refusal inside an item. The reach's own words say that nothing was done: once the
+/// run changed something there are others, with its report.
+pub(super) fn ended(run: &Run<'_>, placed: &Placed, destination: &Path, failure: ItemFailure) -> OperationError {
     match failure {
-        ItemFailure::Refused(reason) => OperationError::Refused { reason },
+        ItemFailure::Refused(reason) if placed.is_empty() => OperationError::Refused { reason },
+        ItemFailure::Refused(reason) => {
+            let path = reason.args().get("path").cloned();
+            let path = path.unwrap_or_else(|| TextArg::Path(destination.to_string_lossy().into_owned()));
+            let reason = core_text(OPERATION_STOPPED).with("path", path);
+            OperationError::Failed { reason, report: Box::new(run.report.clone()) }
+        }
         _ => run.cancelled(),
     }
 }

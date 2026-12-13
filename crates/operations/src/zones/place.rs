@@ -514,9 +514,9 @@ pub(super) fn finish(
     end
 }
 
-/// The old file of a Replace, at the hidden name `hidden` since the swap: removed when it is the one the user answered
-/// about; else, or when it stays, it gets a visible name beside `target` and is said, with its hidden path when it gets
-/// none. `Some` ends the run; the new file has its name all the same.
+/// The old file of a Replace, at the hidden name `hidden` since the swap: removed when the swap is on the Mac's disk
+/// for good and it is the one the user answered about; else, or when it stays, it gets a visible name beside `target`
+/// and is said, with its hidden path when it gets none. `Some` ends the run; the new file has its name all the same.
 fn put_away(
     run: &mut ZoneRun<'_>,
     acting: &mut Acting<'_>,
@@ -525,6 +525,9 @@ fn put_away(
     target: &Path,
 ) -> Option<ItemEnd> {
     let to = acting.to;
+    // The new file was put on the disk before the swap; a phone has no such act.
+    let folder = target.parent().unwrap_or(target);
+    let is_settled = to.disk.as_ref().is_none_or(|disk| disk.settle(folder).is_ok());
     let old = match to.files().look(hidden, &CancelToken::new()) {
         Ok(None) => return None,
         Ok(Some(old)) => old,
@@ -540,7 +543,7 @@ fn put_away(
             return Some(run.refused(hidden, &error));
         }
     };
-    if same_item(to, answered, &old) {
+    if is_settled && same_item(to, answered, &old) {
         match acted(remove_in_zone(&admitted)) {
             Acted::Done(()) | Acted::Refused(ZoneError::NotFound) => return None,
             Acted::Unknown(error) => {

@@ -1,7 +1,8 @@
-//! What goes once the copy that stands for it is on the disk for good: the old file of a Replace, hidden until then, and
-//! the source of a move to another volume. Each such copy is handed to the disk before it takes its name (`place`,
-//! `file.rs`); here the folders of a group of them are, then one full sync empties the disk's own cache, then what waits
-//! goes, in the order it was copied. A full sync takes longer than the copy of a small file, so they share it.
+//! What goes once the copy that stands for it is on the disk for good: the old file of a Replace, hidden until then,
+//! and the source of a move to another volume. Each such copy is handed to the disk before it takes its name (`place`,
+//! `file.rs`); here the folders of a group of them are, then one full sync empties the disk's own cache. Then what
+//! waits goes, in the order it was copied, each only while its copy is still in its place. A full sync takes longer
+//! than the copy of a small file, so they share it.
 
 use std::collections::{BTreeSet, HashSet};
 use std::fs::File;
@@ -9,33 +10,33 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use commander_core::{
-    CoreKey, LineKind, OperationError, REPORT_KEPT_FOLDER_NOT_REMOVED, REPORT_KEPT_SOURCE_NOT_REMOVED,
-    REPORT_WHY_NOT_SETTLED, Text, TextArg, core_text,
+    CoreKey, LineKind, REPORT_KEPT_FOLDER_NOT_REMOVED, REPORT_KEPT_SOURCE_NOT_REMOVED, REPORT_WHY_NOT_SETTLED,
+    REPORT_WHY_PERMISSION_DENIED, Text, TextArg, core_text,
 };
 use rustix::fs::{Mode, OFlags, open};
 
+use super::super::plan::PlannedAct;
 use super::super::transfer::{Stamp, remove_moved, remove_moved_folder};
-use super::super::walk::Found;
+use super::super::walk::{Found, look};
 use super::super::{Run, said};
-use super::{Acting, ItemFailure, count_item, keep_old, put_away_old};
+use super::{Acting, ItemFailure, OldItem, count_item, put_away};
 use crate::Role;
-use crate::deletion::Removal;
 use crate::system::settled;
 
-/// The most that waits for one full sync.
+/// The most acts of the run that one full sync waits for, also those of which nothing goes.
 const GROUP: usize = 128;
-/// The most bytes of old files and of sources that wait: the disk has no room of theirs until they go.
+/// The most bytes copied meanwhile, with those of the old files: these take room until they go, and hide.
 const GROUP_BYTES: u64 = 64 << 20;
 
 /// What is done once the copies before it are on the disk for good.
 #[derive(Debug)]
 enum Due {
-    /// The old item of a Replace goes, hidden at `hidden` since the copy of `source` took its name `target`.
-    Old { hidden: PathBuf, target: PathBuf, removal: Removal, source: PathBuf },
+    /// The old item of a Replace goes, `copy` in its place since; `source` is what was copied.
+    Old { old: OldItem, copy: Found, source: PathBuf },
     /// The source of a move goes, if it is as it was when its copy began.
-    Source { found: Found, before: Option<Stamp> },
-    /// The source of a folder goes, everything in it moved.
-    Folder { source: PathBuf },
+    Source { found: Found, before: Option<Stamp>, copy: Found },
+    /// The source of a folder goes, everything in it moved into `copy`.
+    Folder { source: PathBuf, copy: Option<Found> },
     /// A top item counts as done, if all of it is.
     Top { source: PathBuf },
 }
@@ -46,6 +47,8 @@ pub(super) struct Dues {
     queue: Vec<Due>,
     /// The folders that hold the copies it waits for.
     folders: BTreeSet<PathBuf>,
+    /// The acts since the first that waits, and their bytes.
+    acts: usize,
     bytes: u64,
     /// The sources that went, by device and inode.
     gone: HashSet<(u64, u64)>,
@@ -58,31 +61,61 @@ impl Dues {
 
     /// No more should wait.
     pub(super) fn is_full(&self) -> bool {
-        self.queue.len() >= GROUP || self.bytes >= GROUP_BYTES
+        self.acts >= GROUP || self.bytes >= GROUP_BYTES
+    }
+
+    /// An act of `bytes` is over: while anything waits, it counts.
+    pub(super) fn pass(&mut self, bytes: u64) {
+        if !self.is_empty() {
+            self.acts += 1;
+            self.bytes = self.bytes.saturating_add(bytes);
+        }
+    }
+
+    /// What waits has to be done before `act`: it is so large that the group would wait too long for it, or its source
+    /// or its target is a source that waits.
+    pub(super) fn must_go_before(&self, act: &PlannedAct) -> bool {
+        let waits = |path: &Path| {
+            self.queue.iter().any(|due| match due {
+                Due::Source { found, .. } => found.path == path,
+                Due::Folder { source, .. } => source == path,
+                Due::Old { .. } | Due::Top { .. } => false,
+            })
+        };
+        !self.is_empty()
+            && (self.bytes.saturating_add(act.source.size) > GROUP_BYTES
+                || waits(&act.source.path)
+                || waits(&act.target))
     }
 
     /// Whether the old item of a Replace hides in `folder`.
     pub(super) fn hides_in(&self, folder: &Path) -> bool {
-        self.queue.iter().any(|due| matches!(due, Due::Old { hidden, .. } if hidden.parent() == Some(folder)))
+        self.queue.iter().any(|due| matches!(due, Due::Old { old, .. } if old.is_in(folder)))
     }
 
-    /// `old`, swapped out of `target` to `hidden` by the copy of `source`.
-    pub(super) fn old(&mut self, old: &Found, hidden: &Path, target: &Path, source: &Path) {
-        self.wait(target, old.size);
-        let (hidden, target, source) = (hidden.to_path_buf(), target.to_path_buf(), source.to_path_buf());
-        self.queue.push(Due::Old { hidden, target, removal: old.kind.removal(), source });
+    /// Whether any old item hides: it takes room on the destination.
+    pub(super) fn hides_any(&self) -> bool {
+        self.queue.iter().any(|due| matches!(due, Due::Old { .. }))
     }
 
-    /// The file or the link `found`, `before` when its copy beside `target` began.
-    pub(super) fn source(&mut self, found: &Found, before: Option<Stamp>, target: &Path) {
-        self.wait(target, found.size);
-        self.queue.push(Due::Source { found: found.clone(), before });
+    /// `old`, of `bytes`, whose place `copy`, the copy of `source`, took.
+    pub(super) fn old(&mut self, old: OldItem, bytes: u64, copy: &Found, source: &Path) {
+        self.bytes = self.bytes.saturating_add(bytes);
+        self.wait_for(copy.path.parent());
+        self.queue.push(Due::Old { old, copy: copy.clone(), source: source.to_path_buf() });
     }
 
-    /// The folder `source`, all of it copied to `target`.
-    pub(super) fn folder(&mut self, source: &Path, target: &Path) {
-        self.wait(target, 0);
-        self.queue.push(Due::Folder { source: source.to_path_buf() });
+    /// The file or the link `found`, `before` when its `copy` began.
+    pub(super) fn source(&mut self, found: &Found, before: Option<Stamp>, copy: Found) {
+        self.wait_for(copy.path.parent());
+        self.queue.push(Due::Source { found: found.clone(), before, copy });
+    }
+
+    /// The folder `source`, all of it copied to `target`, which was `copy` when it was opened. `target` is synced
+    /// itself: its dates and rights were just set.
+    pub(super) fn folder(&mut self, source: &Path, target: &Path, copy: Option<Found>) {
+        self.wait_for(Some(target));
+        self.queue.push(Due::Folder { source: source.to_path_buf(), copy });
     }
 
     /// The top item `source`, all of it copied.
@@ -90,68 +123,68 @@ impl Dues {
         self.queue.push(Due::Top { source });
     }
 
-    fn wait(&mut self, target: &Path, bytes: u64) {
-        self.bytes = self.bytes.saturating_add(bytes);
-        if let Some(folder) = target.parent().filter(|folder| !self.folders.contains(*folder)) {
+    fn wait_for(&mut self, folder: Option<&Path>) {
+        if let Some(folder) = folder.filter(|folder| !self.folders.contains(*folder)) {
             self.folders.insert(folder.to_path_buf());
         }
     }
+
+    /// What waits, with the folders to sync for it; nothing waits then.
+    fn take(&mut self) -> (Vec<Due>, BTreeSet<PathBuf>) {
+        (self.acts, self.bytes) = (0, 0);
+        (std::mem::take(&mut self.queue), std::mem::take(&mut self.folders))
+    }
 }
 
-/// All that waits is done: the copies are put on the disk for good, then what they stand for goes. When that fails,
-/// nothing goes: an old item gets a visible name, a source stays, and each has its line. No cancel is looked at: what was
-/// copied is finished. A refusal of the reach is handed back once everything has its line.
-pub(super) fn settle(run: &mut Run<'_>, acting: &mut Acting<'_>) -> Result<(), OperationError> {
+/// All that waits is done: the copies are put on the disk for good, then what they stand for goes, if its copy is in
+/// its place still. Of a copy that is not, or whose folder could not be synced, nothing goes: the old item gets a
+/// visible name, the source stays, and each has its line. No cancel is looked at: what was copied is finished. A
+/// refusal of the reach keeps its item alone; the next act meets it.
+pub(super) fn settle(run: &mut Run<'_>, acting: &mut Acting<'_>) {
     if acting.dues.is_empty() {
-        return Ok(());
+        return;
     }
-    let queue = std::mem::take(&mut acting.dues.queue);
-    let folders = std::mem::take(&mut acting.dues.folders);
-    acting.dues.bytes = 0;
-    let (is_settled, mut refusal) = match on_disk_for_good(run, &acting.plan.destination, &folders) {
-        Ok(synced) => (synced.is_ok(), None),
-        Err(error) => (false, Some(error)),
+    let (queue, folders) = acting.dues.take();
+    let destination = acting.plan.destination.as_path();
+    // A folder that the run made is a name in the one above it.
+    let top = destination.parent().filter(|_| acting.plan.is_destination_new).unwrap_or(destination);
+    let failed = not_on_disk(run, top, &folders);
+    let stands = |copy: &Found| {
+        !failed.iter().any(|folder| copy.path.starts_with(folder)) && look(&copy.path).is_ok_and(|now| now == *copy)
     };
     let mut stayed: Vec<PathBuf> = Vec::new();
     for due in queue {
-        let whole = |source: &Path| !stayed.iter().any(|kept| kept.starts_with(source));
+        let is_whole = |source: &Path| !stayed.iter().any(|kept| kept.starts_with(source));
         let kept = match due {
-            Due::Old { hidden, target, removal, source } => {
-                let put = if is_settled {
-                    put_away_old(run, &mut acting.placed, &hidden, &target, removal)
-                } else {
-                    keep_old(run, &mut acting.placed, &hidden, &target)
-                };
-                let is_refused = put.is_err();
-                refusal = refusal.or(put.err());
-                (is_refused || !is_settled).then_some(source)
+            Due::Old { old, copy, source } => {
+                let is_replaced = stands(&copy);
+                put_away(run, &mut acting.placed, &old, is_replaced);
+                (!is_replaced).then_some(source)
             }
-            Due::Source { found, before } => {
-                let removed = if is_settled {
-                    remove_moved(run, &found, before, &mut acting.dues.gone)
+            Due::Source { found, before, copy } => {
+                let removed = if stands(&copy) {
+                    remove_moved(run, &found, before, &mut acting.dues.gone).map(|()| true)
                 } else {
-                    Err(ItemFailure::Fail(not_settled(REPORT_KEPT_SOURCE_NOT_REMOVED, &found.path)))
+                    Err(ItemFailure::Fail(kept_for(
+                        REPORT_KEPT_SOURCE_NOT_REMOVED,
+                        &found.path,
+                        REPORT_WHY_NOT_SETTLED,
+                    )))
                 };
-                let is_kept = removed.is_err();
-                match removed {
-                    Ok(()) | Err(ItemFailure::Cancelled | ItemFailure::Taken) => {}
-                    Err(ItemFailure::Skip(text)) => run.line(LineKind::Skipped, text),
-                    Err(ItemFailure::Fail(text)) => run.line(LineKind::Failed, text),
-                    Err(ItemFailure::Refused(reason)) => {
-                        refusal = refusal.or(Some(OperationError::Refused { reason }));
-                    }
-                }
-                is_kept.then_some(found.path)
+                (!went(run, removed, REPORT_KEPT_SOURCE_NOT_REMOVED, &found.path)).then_some(found.path)
             }
             // What is kept in it has its line.
-            Due::Folder { source } if !whole(&source) => None,
-            Due::Folder { source } if !is_settled => {
-                run.line(LineKind::Failed, not_settled(REPORT_KEPT_FOLDER_NOT_REMOVED, &source));
-                Some(source)
+            Due::Folder { source, .. } if !is_whole(&source) => None,
+            Due::Folder { source, copy, .. } => {
+                let removed = if copy.as_ref().is_some_and(stands) {
+                    remove_moved_folder(run, &source)
+                } else {
+                    Err(ItemFailure::Fail(kept_for(REPORT_KEPT_FOLDER_NOT_REMOVED, &source, REPORT_WHY_NOT_SETTLED)))
+                };
+                (!went(run, removed, REPORT_KEPT_FOLDER_NOT_REMOVED, &source)).then_some(source)
             }
-            Due::Folder { source } => (!remove_moved_folder(run, &source)).then_some(source),
             Due::Top { source } => {
-                if whole(&source) {
+                if is_whole(&source) {
                     count_item(run, source);
                 }
                 None
@@ -162,39 +195,50 @@ pub(super) fn settle(run: &mut Run<'_>, acting: &mut Acting<'_>) -> Result<(), O
             stayed.push(source);
         }
     }
-    refusal.map_or(Ok(()), Err)
 }
 
-/// The entries of `folders`, and of those above them up to `destination`, are on the disk for good, with every file that
-/// was handed to the disk before: a folder that the run made is a name in the one above it. The inner error is the
-/// disk's, the outer one the reach's.
-pub(in crate::executor) fn on_disk_for_good(
-    run: &Run<'_>,
-    destination: &Path,
-    folders: &BTreeSet<PathBuf>,
-) -> Result<io::Result<()>, OperationError> {
-    let mut all: BTreeSet<&Path> = BTreeSet::from([destination]);
-    for folder in folders {
-        all.extend(folder.ancestors().take_while(|at| at.starts_with(destination)));
-    }
-    // A folder comes after all that is in it, so `destination` is the last: its full sync covers the others.
-    for folder in all.into_iter().rev() {
-        // Admitted by a name in it, which is never made: `home` itself never is.
-        run.admit(&folder.join("settled"), Role::New)?;
-        let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-        let synced = open(folder, flags, Mode::empty()).map_err(io::Error::from).map(File::from).and_then(|opened| {
-            if folder == destination { settled(run.system, &opened) } else { run.system.plain_sync(&opened) }
-        });
-        if synced.is_err() {
-            return Ok(synced);
+/// Whether `source` went; one that did not has its line, but for a folder that still holds something. `key` says that
+/// it was kept.
+fn went(run: &mut Run<'_>, removed: Result<bool, ItemFailure>, key: CoreKey, source: &Path) -> bool {
+    match removed {
+        Ok(is_gone) => return is_gone,
+        Err(ItemFailure::Skip(text)) => run.line(LineKind::Skipped, text),
+        Err(ItemFailure::Fail(text)) => run.line(LineKind::Failed, text),
+        Err(ItemFailure::Refused(_)) => {
+            run.line(LineKind::Failed, kept_for(key, source, REPORT_WHY_PERMISSION_DENIED));
         }
+        Err(ItemFailure::Cancelled | ItemFailure::Taken) => {}
     }
-    Ok(Ok(()))
+    false
 }
 
-/// `source` was kept: its copy may not be on the disk for good.
-fn not_settled(key: CoreKey, source: &Path) -> Text {
-    said(key, source).with("why", TextArg::List(vec![core_text(REPORT_WHY_NOT_SETTLED)]))
+/// Puts the entries of `folders`, and of those above them up to `top`, on the disk for good, with every file that was
+/// handed to the disk before. The folders where that failed: nothing in them, or below them, may be taken for safe.
+pub(in crate::executor) fn not_on_disk(run: &Run<'_>, top: &Path, folders: &BTreeSet<PathBuf>) -> Vec<PathBuf> {
+    let mut all: BTreeSet<&Path> = BTreeSet::from([top]);
+    for folder in folders {
+        all.extend(folder.ancestors().take_while(|at| at.starts_with(top)));
+    }
+    // A folder comes after all that is in it, so the last one of a disk is above all others of it: its full sync
+    // empties the disk's cache for them too.
+    let all: Vec<(&Path, Option<u64>)> =
+        all.into_iter().rev().map(|folder| (folder, look(folder).ok().map(|found| found.device))).collect();
+    let is_synced = |index: usize, (folder, disk): (&Path, Option<u64>)| -> io::Result<()> {
+        let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        let opened = File::from(open(folder, flags, Mode::empty())?);
+        let is_last = all[index + 1..].iter().all(|(_, other)| *other != disk);
+        if is_last { settled(run.system, &opened) } else { run.system.plain_sync(&opened) }
+    };
+    let failed = all.iter().enumerate().filter(|(index, (folder, disk))| {
+        // Admitted by a name in it, which is never made: `home` itself never is.
+        run.admit(&folder.join("settled"), Role::New).is_err() || is_synced(*index, (folder, *disk)).is_err()
+    });
+    failed.map(|(_, (folder, _))| folder.to_path_buf()).collect()
+}
+
+/// `source` was kept, for `why`.
+fn kept_for(key: CoreKey, source: &Path, why: CoreKey) -> Text {
+    said(key, source).with("why", TextArg::List(vec![core_text(why)]))
 }
 
 #[cfg(test)]

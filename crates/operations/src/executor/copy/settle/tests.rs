@@ -1,86 +1,28 @@
 //! What a copy puts on the disk for good before anything goes: each test sees the tree at every sync.
 
 use std::fs::{self, File, FileTimes};
-use std::io;
+use std::os::fd::AsFd;
+use std::os::macos::fs::MetadataExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use commander_core::{
-    AnswerKey, CancelToken, CopyError, CopyOptions, Destination, LineKind, Location, Operation, OperationError,
-    OperationReport, Operations, Question, Questions, REPORT_KEPT_FOLDER_NOT_REMOVED, REPORT_KEPT_REPLACED,
-    REPORT_KEPT_SOURCE_CHANGED, REPORT_KEPT_SOURCE_NOT_REMOVED, REPORT_WHY_NOT_SETTLED, Reply, ReportLine, Text,
-    TextArg, Unanswered, ZoneId, core_text,
+    AnswerKey, CancelToken, CopyError, CopyOptions, Destination, LineKind, Location, OPERATION_STOPPED, Operation,
+    OperationError, OperationReport, Operations, Question, Questions, REPORT_FAILED_LOCKED,
+    REPORT_KEPT_FOLDER_NOT_REMOVED, REPORT_KEPT_REPLACED, REPORT_KEPT_SOURCE_CHANGED, REPORT_KEPT_SOURCE_NOT_REMOVED,
+    REPORT_WHY_NOT_SETTLED, REPORT_WHY_PERMISSION_DENIED, Reply, ReportLine, SANDBOX_MARKER, Text, TextArg, Unanswered,
+    ZoneId, core_text,
 };
 use commander_testing::{FakeCopier, FakeTrash, FakeVolumes, ScriptedQuestions, ScriptedReply, apfs_volume};
-use rustix::fs::getpath;
 use rustix::io::Errno;
 
 use crate::executor::said;
 use crate::io_kind::io_kind;
-use crate::system::{MacSystem, System};
+use crate::system::watched::{Answer, Sync, Watched, broken, files, sync, well};
 use crate::test_sandbox::{TestSandbox, test_sandbox};
 use crate::{DiskCopier, DiskPorts, Executor, Reach};
-
-/// One sync: how, of what, and every file there was then, with its text.
-type Sync = (String, Vec<String>);
-
-/// What a test answers a sync with, by how and of what it is.
-type Answer = Box<dyn Fn(&str) -> Option<Errno> + Send + core::marker::Sync>;
-
-/// The Mac's system without its syncs: it notes each, and answers what the test says.
-struct Watched {
-    home: PathBuf,
-    answer: Answer,
-    seen: Mutex<Vec<Sync>>,
-}
-
-impl Watched {
-    fn sync(&self, how: &str, file: &File) -> io::Result<()> {
-        let path = PathBuf::from(getpath(file)?.into_string().unwrap());
-        let what = format!("{how} {}", path.strip_prefix(&self.home).unwrap().display());
-        self.seen.lock().unwrap().push((what.clone(), files(&self.home)));
-        (self.answer)(&what).map_or(Ok(()), |errno| Err(errno.into()))
-    }
-}
-
-impl System for Watched {
-    fn full_sync(&self, file: &File) -> io::Result<()> {
-        self.sync("full", file)
-    }
-
-    fn plain_sync(&self, file: &File) -> io::Result<()> {
-        self.sync("plain", file)
-    }
-
-    fn clear_lock(&self, path: &Path) -> io::Result<u32> {
-        MacSystem.clear_lock(path)
-    }
-
-    fn restore_flags(&self, path: &Path, flags: u32) -> io::Result<()> {
-        MacSystem.restore_flags(path, flags)
-    }
-}
-
-/// Every file below `home`, as `path=text`, sorted.
-fn files(home: &Path) -> Vec<String> {
-    let mut found = Vec::new();
-    let mut folders = vec![home.to_path_buf()];
-    while let Some(folder) = folders.pop() {
-        for entry in fs::read_dir(&folder).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                folders.push(path);
-            } else {
-                let text = String::from_utf8(fs::read(&path).unwrap()).unwrap();
-                found.push(format!("{}={text}", path.strip_prefix(home).unwrap().display()));
-            }
-        }
-    }
-    found.sort();
-    found
-}
 
 /// A sandbox whose `home` holds only what the test puts there, `dst` on another volume.
 struct Disk {
@@ -153,7 +95,7 @@ impl Disk {
     }
 
     fn run_until(&self, operation: &Operation, questions: &dyn Questions, answer: Answer, cancel: &CancelToken) -> Ran {
-        let home = self.path("");
+        let home = self.sandbox.path("home");
         let far = if self.same_volume { 1 } else { 2 };
         let volumes =
             FakeVolumes::new().with(self.sandbox.root.path(), apfs_volume(1)).with(&self.path("dst"), apfs_volume(far));
@@ -162,24 +104,13 @@ impl Disk {
             copier: Arc::new(FakeCopier::new(Arc::new(DiskCopier))),
             volumes: Arc::new(volumes),
         };
-        let home = PathBuf::from(home.to_str().unwrap().trim_end_matches('/'));
-        let watched = Arc::new(Watched { home, answer, seen: Mutex::new(Vec::new()) });
+        let watched = Watched::new(home, answer);
         let reach = Reach::Sandbox(self.sandbox.root.clone());
         let executor = Executor::new(reach, ports).over(Arc::<Watched>::clone(&watched));
         let result = executor.run(operation, cancel, &mut Vec::new(), questions);
-        let syncs = watched.seen.lock().unwrap().clone();
+        let syncs = watched.seen();
         Ran { result, syncs }
     }
-}
-
-/// Every sync is done.
-fn well() -> Answer {
-    Box::new(|_| None)
-}
-
-/// The sync `what` fails as a broken disk does.
-fn broken(what: &'static str) -> Answer {
-    Box::new(move |asked| (asked == what).then_some(Errno::IO))
 }
 
 /// The transfer question confirmed, then `replies`.
@@ -193,10 +124,6 @@ fn replace() -> ScriptedReply {
 
 fn replace_all() -> ScriptedReply {
     ScriptedReply::Answer { answer: AnswerKey::Replace, for_all: true, values: Vec::new() }
-}
-
-fn sync(what: &str, files: &[&str]) -> Sync {
-    (what.to_owned(), files.iter().map(|file| (*file).to_owned()).collect())
 }
 
 fn failed(text: Text) -> ReportLine {
@@ -276,15 +203,22 @@ mod negative {
     }
 
     #[test]
-    fn a_folder_that_is_not_synced_keeps_every_source_of_a_move() {
-        for what in ["plain dst/t/in", "plain dst/t", "full dst"] {
+    fn a_folder_that_is_not_synced_keeps_the_sources_of_what_is_in_it() {
+        type Row = (&'static str, &'static [&'static str], &'static [&'static str], u64);
+        let rows: [Row; 3] = [
+            ("plain dst/t/in", &["b"], &["dst/c=c", "dst/t/a=a", "dst/t/in/b=b", "t/in/b=b"], 1),
+            ("plain dst/t", &["a", "b"], &["dst/c=c", "dst/t/a=a", "dst/t/in/b=b", "t/a=a", "t/in/b=b"], 1),
+            ("full dst", &["a", "b", "c"], &["c=c", "dst/c=c", "dst/t/a=a", "dst/t/in/b=b", "t/a=a", "t/in/b=b"], 0),
+        ];
+        for (what, kept, left, done) in rows {
             let disk = disk(&[("t/a", "a"), ("t/in/b", "b"), ("c", "c")]);
 
             let ran = disk.run(&disk.moving(&["t", "c"]), &answers(&[]), broken(what));
 
-            assert_eq!(ran.report().lines, [source_kept("a"), source_kept("b"), source_kept("c")], "{what}");
-            assert_eq!(ran.report().items_done, 0, "{what}");
-            assert_eq!(disk.files(), ["c=c", "dst/c=c", "dst/t/a=a", "dst/t/in/b=b", "t/a=a", "t/in/b=b"], "{what}");
+            let kept: Vec<ReportLine> = kept.iter().map(|name| source_kept(name)).collect();
+            assert_eq!(ran.report().lines, kept, "{what}");
+            assert_eq!(ran.report().items_done, done, "{what}");
+            assert_eq!(disk.files(), left, "{what}");
         }
     }
 
@@ -380,6 +314,222 @@ mod negative {
         assert_eq!((ran.report().items_done, ran.report().lines.len()), (0, 1));
     }
 
+    /// At the sync `at`, `act` is done to the tree.
+    fn at(at: &'static str, act: impl Fn() + Send + std::marker::Sync + 'static) -> Answer {
+        Box::new(move |what| {
+            if what == at {
+                act();
+            }
+            None
+        })
+    }
+
+    /// `from` of the fixture's `home` is at `to` by then.
+    fn renamed(disk: &Disk, from: &str, to: &str) -> impl Fn() + Send + std::marker::Sync + 'static {
+        let (from, to) = (disk.path(from), disk.path(to));
+        move || {
+            let moved = std::process::Command::new("/bin/mv").arg(&from).arg(&to).status().unwrap();
+            assert!(moved.success());
+        }
+    }
+
+    #[test]
+    fn a_copy_that_is_not_there_any_more_keeps_its_source() {
+        for (is_replaced, left) in
+            [(false, vec!["a.txt=new", "dst/away=new"]), (true, vec!["a.txt=new", "dst/a.txt=his", "dst/away=new"])]
+        {
+            let disk = disk(&[("a.txt", "new")]);
+            let (away, copy) = (renamed(&disk, "dst/a.txt", "dst/away"), disk.path("dst/a.txt"));
+            let act = move || {
+                away();
+                if is_replaced {
+                    fs::write(&copy, "his").unwrap();
+                }
+            };
+
+            let ran = disk.run(&disk.moving(&["a.txt"]), &answers(&[]), at("full dst", act));
+
+            assert_eq!(ran.report().lines, [source_kept("a.txt")], "{is_replaced}");
+            assert_eq!(ran.report().items_done, 0);
+            assert_eq!(disk.files(), left);
+        }
+    }
+
+    #[test]
+    fn a_copy_cut_while_it_waits_keeps_its_source() {
+        let disk = disk(&[("a.txt", "new")]);
+        let copy = disk.path("dst/a.txt");
+
+        let ran =
+            disk.run(&disk.moving(&["a.txt"]), &answers(&[]), at("full dst", move || fs::write(&copy, "").unwrap()));
+
+        assert_eq!(ran.report().lines, [source_kept("a.txt")]);
+        assert_eq!(disk.files(), ["a.txt=new", "dst/a.txt="]);
+    }
+
+    #[test]
+    fn a_folder_of_copies_with_an_empty_one_in_its_place_keeps_every_source() {
+        let disk = disk(&[("t/a", "a"), ("t/b", "b")]);
+        fs::create_dir(disk.path("t/none")).unwrap();
+        let (away, folder) = (renamed(&disk, "dst/t", "dst/away"), disk.path("dst/t"));
+        let act = move || {
+            away();
+            fs::create_dir(&folder).unwrap();
+        };
+
+        let ran = disk.run(&disk.moving(&["t"]), &answers(&[]), at("full dst", act));
+
+        let why = TextArg::List(vec![core_text(REPORT_WHY_NOT_SETTLED)]);
+        let none = said(REPORT_KEPT_FOLDER_NOT_REMOVED, Path::new("none")).with("why", why);
+        assert_eq!(ran.report().lines, [source_kept("a"), source_kept("b"), failed(none)]);
+        assert_eq!(disk.files(), ["dst/away/a=a", "dst/away/b=b", "t/a=a", "t/b=b"]);
+        assert!(disk.path("t/none").is_dir());
+    }
+
+    #[test]
+    fn an_old_file_whose_new_one_is_not_there_any_more_is_kept() {
+        let disk = disk(&[("a.txt", "new"), ("dst/a.txt", "old")]);
+        let away = renamed(&disk, "dst/a.txt", "dst/away");
+
+        let ran = disk.run(&disk.copy(&["a.txt"]), &answers(&[replace()]), at("full dst", away));
+
+        assert_eq!(ran.report().lines, [old_kept(&disk.path("dst/a.txt"), &disk.path("dst/a (2).txt"))]);
+        assert_eq!(ran.report().items_done, 0);
+        assert_eq!(disk.files(), ["a.txt=new", "dst/a (2).txt=old", "dst/away=new"]);
+    }
+
+    #[test]
+    fn a_folder_renamed_while_it_waits_holds_up_nothing_else() {
+        let disk = disk(&[("t1/a", "a"), ("t2/b", "b"), ("dst/t1/a", "old"), ("dst/t2/b", "old")]);
+        let away = renamed(&disk, "dst/t1", "dst/away");
+
+        let ran =
+            disk.run(&disk.copy(&["t1", "t2"]), &answers(&[replace_all()]), at("plain dst/t2/.b.ccpart-1-1", away));
+
+        assert_eq!(ran.report().lines, [old_kept(&disk.path("dst/t1/a"), &disk.path("dst/t1/.a.ccpart-1-1"))]);
+        assert_eq!(ran.report().done, [disk.path("t2")]);
+        assert_eq!(disk.files(), ["dst/away/.a.ccpart-1-1=old", "dst/away/a=a", "dst/t2/b=b", "t1/a=a", "t2/b=b"]);
+    }
+
+    #[test]
+    fn a_refusal_while_an_old_file_waits_ends_failed_with_its_line() {
+        let disk = disk(&[("a", "a"), ("b", "b"), ("dst/a", "old"), ("dst/b", "old")]);
+        let marker = disk.sandbox.path(SANDBOX_MARKER);
+        let gone = move || fs::write(&marker, "no marker").unwrap();
+
+        let ran = disk.run(&disk.copy(&["a", "b"]), &answers(&[replace_all()]), at("plain dst/.b.ccpart-1-1", gone));
+
+        let Err(OperationError::Failed { reason, report }) = &ran.result else { unreachable!("{:?}", ran.result) };
+        assert_eq!(reason.key(), core_text(OPERATION_STOPPED).key());
+        assert!(
+            report.lines.contains(&old_kept(&disk.path("dst/a"), &disk.path("dst/.a.ccpart-1-1"))),
+            "{:?}",
+            report.lines
+        );
+        assert_eq!(report.items_done, 0);
+        assert_eq!(disk.files(), ["a=a", "b=b", "dst/.a.ccpart-1-1=old", "dst/a=a", "dst/b=old"]);
+    }
+
+    #[test]
+    fn a_refusal_in_the_settle_keeps_all_that_waits() {
+        let disk = disk(&[("a", "a"), ("b", "b"), ("dst/a", "old")]);
+        let marker = disk.sandbox.path(SANDBOX_MARKER);
+        let gone = move || fs::write(&marker, "no marker").unwrap();
+
+        // The folders are synced; right before the removals nothing may be changed any more.
+        let ran = disk.run(&disk.moving(&["a", "b"]), &answers(&[replace()]), at("full dst", gone));
+
+        // `a` is settled at the end with `b`: one full sync.
+        let why = TextArg::List(vec![core_text(REPORT_WHY_PERMISSION_DENIED)]);
+        let kept = |name| failed(said(REPORT_KEPT_SOURCE_NOT_REMOVED, Path::new(name)).with("why", why.clone()));
+        let old = old_kept(&disk.path("dst/a"), &disk.path("dst/.a.ccpart-1-1"));
+        assert_eq!(ran.report().lines, [old, kept("a"), kept("b")]);
+        assert_eq!(ran.report().items_done, 0);
+        assert_eq!(disk.files(), ["a=a", "b=b", "dst/.a.ccpart-1-1=old", "dst/a=a", "dst/b=b"]);
+    }
+
+    #[test]
+    fn a_hidden_old_file_that_was_written_to_is_shown_and_never_removed() {
+        let disk = disk(&[("a.txt", "new"), ("dst/a.txt", "old")]);
+        let hidden = disk.path("dst/.a.txt.ccpart-1-1");
+
+        let ran = disk.run(
+            &disk.copy(&["a.txt"]),
+            &answers(&[replace()]),
+            at("full dst", move || fs::write(&hidden, "older").unwrap()),
+        );
+
+        assert_eq!(ran.report().lines, [old_kept(&disk.path("dst/a.txt"), &disk.path("dst/a (2).txt"))]);
+        assert_eq!(disk.files(), ["a.txt=new", "dst/a (2).txt=older", "dst/a.txt=new"]);
+    }
+
+    #[test]
+    fn a_hidden_old_file_that_is_gone_already_is_no_failure() {
+        let disk = disk(&[("a.txt", "new"), ("dst/a.txt", "old")]);
+        let away = renamed(&disk, "dst/.a.txt.ccpart-1-1", "dst/his");
+
+        let ran = disk.run(&disk.copy(&["a.txt"]), &answers(&[replace()]), at("full dst", away));
+
+        assert_eq!((ran.report().items_done, ran.report().lines.len()), (1, 0));
+        assert_eq!(disk.files(), ["a.txt=new", "dst/a.txt=new", "dst/his=old"]);
+    }
+
+    #[test]
+    fn a_source_that_is_gone_already_is_no_failure() {
+        let disk = disk(&[("a.txt", "new")]);
+        let away = renamed(&disk, "a.txt", "his");
+
+        let ran = disk.run(&disk.moving(&["a.txt"]), &answers(&[]), at("full dst", away));
+
+        assert_eq!((ran.report().items_done, ran.report().lines.len()), (1, 0));
+        assert_eq!(disk.files(), ["dst/a.txt=new", "his=new"]);
+    }
+
+    #[test]
+    fn a_locked_old_file_that_is_kept_is_locked_again() {
+        let disk = disk(&[("a.txt", "new"), ("dst/a.txt", "old")]);
+        let set = |path: &Path, flags| {
+            commander_macos::set_flags(File::open(path).unwrap().as_fd(), flags).unwrap();
+        };
+        set(&disk.path("dst/a.txt"), commander_macos::UF_IMMUTABLE);
+
+        let ran = disk.run(&disk.copy(&["a.txt"]), &answers(&[replace(), replace()]), broken("full dst"));
+
+        let kept = disk.path("dst/a (2).txt");
+        let flags = fs::symlink_metadata(&kept).unwrap().st_flags();
+        set(&kept, 0);
+        assert!(commander_macos::is_locked(flags));
+        assert_eq!(ran.report().lines, [old_kept(&disk.path("dst/a.txt"), &kept)]);
+    }
+
+    #[test]
+    fn a_source_that_cannot_go_keeps_its_folder_alone() {
+        let disk = disk(&[("t/a", "a"), ("t/b", "b"), ("c", "c")]);
+        let set = |path: &str, flags| {
+            commander_macos::set_flags(File::open(disk.path(path)).unwrap().as_fd(), flags).unwrap();
+        };
+        set("t/a", commander_macos::UF_IMMUTABLE);
+
+        let ran = disk.run(&disk.moving(&["t", "c"]), &answers(&[]), well());
+
+        set("t/a", 0);
+        set("dst/t/a", 0);
+        assert_eq!(ran.report().lines, [failed(said(REPORT_FAILED_LOCKED, Path::new("a")))]);
+        assert_eq!(ran.report().done, [disk.path("c")]);
+        assert_eq!(disk.files(), ["dst/c=c", "dst/t/a=a", "dst/t/b=b", "t/a=a"]);
+    }
+
+    #[test]
+    fn an_item_whose_source_waits_already_is_not_copied_twice() {
+        let disk = disk(&[("t/f", "f")]);
+
+        let ran = disk.run(&disk.moving(&["t", "t/f"]), &answers(&[]), well());
+
+        assert_eq!(ran.report().lines.len(), 1, "{:?}", ran.report().lines);
+        assert_eq!(ran.report().lines[0].kind, LineKind::Skipped);
+        assert_eq!(disk.files(), ["dst/t/f=f"]);
+    }
+
     /// Looks at the tree when each question is asked.
     struct Looking<'a> {
         script: ScriptedQuestions,
@@ -409,6 +559,69 @@ mod negative {
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn an_old_file_goes_before_a_large_file_is_written() {
+        let disk = disk(&[("a", "a"), ("dst/a", "old")]);
+        File::create(disk.path("big")).unwrap().set_len(65 << 20).unwrap();
+
+        let ran = disk.run(&disk.copy(&["a", "big"]), &answers(&[replace()]), well());
+
+        assert_eq!(ran.report().items_done, 2);
+        assert_eq!(ran.syncs[1..], [sync("full dst", &["a=a", "big=large", "dst/.a.ccpart-1-1=old", "dst/a=a"])]);
+    }
+
+    #[test]
+    fn an_old_file_waits_for_one_group_of_new_files_at_most() {
+        let disk = disk(&[("t/a", "a"), ("dst/t/a", "old")]);
+        for n in 0..300 {
+            disk.write(&format!("t/b{n}"), "new");
+        }
+
+        let ran = disk.run(&disk.copy(&["t"]), &answers(&[replace()]), well());
+
+        assert_eq!((ran.report().items_done, ran.report().lines.len()), (1, 0));
+        let (last, files) = ran.syncs.last().unwrap();
+        let copied = files.iter().filter(|file| file.starts_with("dst/t/b")).count();
+        assert_eq!((last.as_str(), ran.syncs.len()), ("full dst", 3));
+        assert!((100..=128).contains(&copied), "{copied}");
+    }
+
+    #[test]
+    fn a_new_folder_that_gets_the_items_is_on_the_disk_in_its_own() {
+        let disk = disk(&[("a", "a")]);
+        let into =
+            Operation::MoveToNewFolder { items: vec![disk.at("a")], parent: disk.at("dst"), name: "new".to_owned() };
+
+        let ran = disk.run(&into, &answers(&[]), well());
+
+        assert_eq!(ran.order(), ["plain dst/new/.a.ccpart-1-1", "plain dst/new", "full dst"]);
+        assert_eq!((ran.report().items_done, disk.files()), (1, vec!["dst/new/a=a".to_owned()]));
+    }
+
+    #[test]
+    fn an_empty_folder_is_synced_itself_before_its_source_goes() {
+        let disk = disk(&[]);
+        fs::create_dir(disk.path("empty")).unwrap();
+
+        let ran = disk.run(&disk.moving(&["empty"]), &answers(&[]), well());
+
+        assert_eq!(ran.order(), ["plain dst/empty", "full dst"]);
+        assert!(!disk.path("empty").exists());
+    }
+
+    #[test]
+    fn a_verified_move_waits_for_the_disk_too() {
+        let disk = disk(&[("a", "a")]);
+        let items = vec![disk.at("a")];
+        let moving =
+            Operation::Move { items, to: Destination::Into(disk.at("dst")), options: CopyOptions { verify: true } };
+
+        let ran = disk.run(&moving, &answers(&[]), well());
+
+        assert_eq!(ran.order(), ["plain dst/.a.ccpart-1-1", "full dst"]);
+        assert_eq!(disk.files(), ["dst/a=a"]);
+    }
 
     #[test]
     fn a_replace_syncs_the_new_file_then_its_folder_then_removes_the_old_one() {

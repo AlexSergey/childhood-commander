@@ -9,9 +9,9 @@ use std::path::Path;
 use crate::copying::*;
 use crate::support::{Meanwhile, Sandbox, confirm, fakes, run, run_cancelling, sandbox};
 use commander_core::{
-    AnswerKey, CopyOptions, Destination, FieldValue, LineKind, OPERATION_REFUSED_INTO_ITSELF, Operation,
-    OperationError, Phase, QuestionBody, REPORT_FAILED_EXISTS, REPORT_FAILED_VERIFY, REPORT_KEPT_SOURCE_CHANGED,
-    REPORT_SKIPPED_ANSWERED, REPORT_SKIPPED_CHANGED,
+    AnswerKey, CopyOptions, Destination, FieldValue, LineKind, OPERATION_REFUSED_INTO_ITSELF, OPERATION_STOPPED,
+    Operation, OperationError, Phase, QuestionBody, REPORT_FAILED_EXISTS, REPORT_FAILED_VERIFY,
+    REPORT_KEPT_SOURCE_CHANGED, REPORT_SKIPPED_ANSWERED, REPORT_SKIPPED_CHANGED, SANDBOX_MARKER, core_text,
 };
 use commander_testing::{CopierCall, Node, ScriptedQuestions, ScriptedReply};
 use helpers::*;
@@ -111,6 +111,30 @@ mod negative {
         let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["t"], "far"), &questions);
 
         assert_eq!(ran.result.unwrap().done, none());
+    }
+
+    #[test]
+    fn a_refusal_after_an_item_moved_ends_failed_with_the_report() {
+        for same_volume in [true, false] {
+            let sandbox = sandbox(&[Node::File("a", 1), Node::File("b", 1), Node::Folder("dst")]);
+            let (ports, _) = ports(&sandbox, "dst", disk(), same_volume);
+            let questions = ScriptedQuestions::new(vec![confirm(&[])]);
+            let marker = sandbox.root.path().join(SANDBOX_MARKER);
+
+            let ran =
+                run_cancelling(&sandbox.executor(ports), &moving(&sandbox, &["a", "b"], "dst"), &questions, |told| {
+                    if told.phase == Phase::Acting && told.current.as_deref() == Some("b") {
+                        fs::write(&marker, "no marker").unwrap();
+                    }
+                    false
+                });
+
+            let Err(OperationError::Failed { reason, report }) = ran.result else { unreachable!("{:?}", ran.result) };
+            assert_eq!(reason.key(), core_text(OPERATION_STOPPED).key());
+            assert!(exists(&sandbox.home("dst/a")) && exists(&sandbox.home("b")));
+            // Within one volume it moved whole; else its source could not go any more, and says so.
+            assert_eq!((report.items_done == 1, report.lines.len()), (same_volume, usize::from(!same_volume)));
+        }
     }
 
     #[test]

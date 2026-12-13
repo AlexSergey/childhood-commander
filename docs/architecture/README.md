@@ -615,10 +615,10 @@ makes the folder and moves the items into it by their route.
 
 In the disk's executor a copy that replaces a file, and a move to another volume, remove nothing themselves: the old file
 and the source wait in `Dues` (`executor/copy/settle.rs`) until `settle` has put the copies on the disk for good, a group
-at a time, and a top item counts as done only then, so `items_done` grows by groups and `bytes_done` by blocks. The syncs
-are behind `System` (`system.rs`), which both executors share and the tests replace. Measured on 2026-12-13 on an internal
-SSD, 1 000 files of 4 KiB in one folder, release build, before and after: a Replace 531 and 555 ms, a move 478 and 467 ms;
-with a full sync for each file 6.3 and 5.8 s. In 1 000 folders of one file: 562 and 637 ms, 791 and 893 ms.
+at a time, and found each in its place still; a top item counts as done only then, so `items_done` grows by groups and
+`bytes_done` by blocks. The syncs are behind `System` (`system.rs`), which both executors share and the tests replace. Measured on 2026-12-13 on an internal
+SSD, 1 000 files of 4 KiB in one folder, release build, before and after: a Replace 531 and 569 ms, a move 478 and 474 ms;
+with a full sync for each file 6.3 and 5.8 s. In 1 000 folders of one file: 562 and 668 ms, 791 and 904 ms.
 
 An operation or a module asks the user through the port `Questions` (`crates/core/src/questions.rs`) and waits for a
 `Reply` or an `Unanswered`. Every question is built by the core (`delete_question`, `transfer_question` with

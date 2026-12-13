@@ -9,6 +9,9 @@ use rustix::io::Errno;
 
 use crate::executor;
 
+#[cfg(test)]
+pub(crate) mod watched;
+
 /// The calls themselves, without a rule.
 pub(crate) trait System: Send + Sync {
     /// All of `file` on the disk for good, the disk's own cache emptied too.
