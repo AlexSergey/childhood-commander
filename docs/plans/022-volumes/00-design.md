@@ -71,7 +71,7 @@ that maybe removable drives?" — the volumes stay here, the servers became plan
 ### Files on volumes of other systems (`commander-operations`)
 
 A card or a stick is often FAT or exFAT, which are expected (01/02 measures it) to lack the two calls our copy rests on:
-the rename that never replaces and the atomic swap. **Proposed, not decided** ("Open questions", 1): on such a volume,
+the rename that never replaces and the atomic swap. **Decided by the user** (decision 7): on such a volume,
 and there alone, a name is taken by an empty file of our own first and a Replace is done by renames, each stop told in
 the report. What the volume cannot keep is said once. No operation goes on into another volume mounted inside a folder.
 Nothing old is removed before the new is on the disk for good.
@@ -142,7 +142,7 @@ Both probes are `#[ignore]`d tests, run by hand, never by a hook. The writing on
 empty folder on an image that the person attached with `hdiutil attach -nobrowse -mountpoint`, so `/Volumes` is not
 touched. It refuses a folder on the device of `/` or of the temporary folder, makes one folder of its own, and removes
 only what it made, through the deletion point. In 06/03 the same probe runs on a real disk and on a network disk, each
-with the user's word at that time ("Open questions", 2).
+with the user's word at that time ("Open questions").
 
 ### Where the code lives
 
@@ -406,7 +406,7 @@ in a release build (`#[cfg(not(debug_assertions))]`). The app chooses it by its 
 
 ### Files on other disks (`commander-operations`)
 
-1 and 2 are **proposed**: they wait for the user ("Open questions", 1). On the Mac's own disk they change nothing: each
+1 and 2 are **the user's decision 7**. On the Mac's own disk they change nothing: each
 fallback is reached only by the error `ENOTSUP` of the call it stands for, and only on a file system 01/02 measured
 (`msdos`, `exfat`, by `fstatfs` of the opened folder). Elsewhere the error stays an error and the item fails as today. A
 network file system joins that list in 06/03, when the probe ran on one.
@@ -422,7 +422,7 @@ network file system joins that list in 06/03, when the probe ran on one.
    aside, the new one takes the name, the old one takes the path the new one came from (its temporary name; in a move
    within the volume the source's own): what a swap leaves, so what the callers do after a success does not change. Each
    of the three is the rename of 1. The new file is complete, checked and synced before the first. No step removes or
-   writes over a file with something in it, but for the instant named in open question 1; the old one is removed last,
+   writes over a file with something in it, but for the instant named in decision 7; the old one is removed last,
    by the caller, after 5.
 
    | It stops | What is there | What is done |
@@ -623,7 +623,7 @@ app, bindings, UI, the mock, the goldens).
       session, the list, the watch, the epoch), its `act` answering `Unsupported` until 05/01; the dependencies, the
       reading probe; its answers in the table above.
    2. *What other disks do with files*: the writing probe on images of four file systems; the table filled, the
-      assumptions corrected, and **the user asked before 04/01** (open question 1).
+      assumptions corrected. An answer that breaks decision 7 goes back to the user before 04/01.
 2. **`02-volumes-as-zones`**
    1. *The list*: `LocalZones` over `Disks`, names, keys, the epoch in `ZoneTable`, mounts elsewhere, hidden ones,
       `FakeDisks`, `Host.disks`, `SpaceProbe` in place of `VolumeProbe`; `notify`, the volumes folder in the app and in
@@ -637,8 +637,8 @@ app, bindings, UI, the mock, the goldens).
    3. *The limit of a listing*: `LimitedSource`, `NotAnswering`, `stale`, the refusals, listed again when it answers.
    4. *The last listing*: kept per network zone, shown for a zone opened anew.
 4. **`04-files-on-other-disks`**
-   1. *The name* (**waits for the user**): `rename_new` and the rename without the flag, the line, the guard's number.
-   2. *The Replace* (**waits for the user**): `swap` by three renames, every line of its table, the callers,
+   1. *The name*: `rename_new` and the rename without the flag, the line, the guard's number.
+   2. *The Replace*: `swap` by three renames, every line of its table, the callers,
       `DiskFiles` on the same.
    3. *What the disk keeps*: `VolumeKeeps`, the dates, one line for the permissions, the `._` files.
    4. *Never into another disk*: the mount points of a walk, the device before each make.
@@ -665,15 +665,7 @@ themselves: 02/01 → 02/02 → 02/03 (one `LocalZones`), 03/01 → 03/02 → 03
 
 ## Open questions
 
-1. **How does a file get its name on a disk without the exclusive rename?** Proposed ("Files on other disks", 1 and 2):
-   an empty file of our own takes the name and the finished file is renamed onto it; a Replace is three renames. No file
-   that was there before is replaced without its question. But what another program writes into our empty file in that
-   instant is lost. A pulled cable, or the app's end in that moment, can leave an empty file under the real name, or the
-   old file of a Replace under a hidden name, and after the app's end no report says so. **Recommended: yes, on FAT and
-   exFAT alone, once 01/02 measured them**, a network file system only after the probe ran on one (06/03). With a no,
-   such disks stay without copies, as today. **Waiting for it: 04/01 and 04/02**, asked with the measurements of 01/02;
-   no other step waits.
-2. **Which disks are there for the last step?** A USB stick, a memory card, an external disk with two partitions, a
+1. **Which disks are there for the last step?** A USB stick, a memory card, an external disk with two partitions, a
    network disk: only the user knows. **Recommended: at least a stick or a card, and one network disk.** Writing to each
    needs the user's word at that time, with files made for it. Without a network disk its fallback stays off, and its
    copies go to the known issues. **Waiting for it: 06/03** alone.
@@ -696,15 +688,22 @@ The user's decisions of 2026-12-11:
 The user's decisions of 2026-12-13 (the recommended ones, on the user's instruction "take the recommended answers"):
 
 4. **This plan is also about files on such disks**: what keeps a copy from FAT, exFAT and network volumes is closed here
-   (plan 04), its measuring step first. How is not decided by it: "Open questions", 1.
+   (plan 04), its measuring step first. How: decision 7.
 5. **Measured on disk images**: small images may be attached for step 01/02, at a folder of our own and hidden from the
    list of disks.
 6. **Other partitions of the Mac's own disk** are shown and used, without Eject, Unmount and Mount: macOS may ask for an
    administrator's password there, and the app never does.
+7. **How a file gets its name on a disk without the exclusive rename** (the user's yes of 2026-12-13): an empty file of
+   our own takes the name and the finished file is renamed onto it; a Replace is three renames. On FAT and exFAT alone,
+   once 01/02 measured them; a network file system only after the probe ran on one (06/03). No file that was there
+   before is replaced without its question. What it costs: what another program writes into our empty file in that
+   instant is lost; a pulled cable, or the app's end in that moment, can leave an empty file under the real name, or the
+   old file of a Replace under a hidden name, and after the app's end no report says so.
 
 ## Agent's calls (to check)
 
-1. **The way around the missing rename is not among these calls**: it is open question 1. The other two ways looked at:
+1. **The way around the missing rename is not among these calls**: it is the user's decision 7. The other two ways
+   looked at:
    looking first and renaming after, without the empty file, is simpler and could replace a file of another's; refusing
    such disks is the safe answer if the user says no. The proposed way makes an exception to [no half file under a real
    name](../../restrictions/deletion-safety.md), written there by 04/01.

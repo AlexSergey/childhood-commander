@@ -54,8 +54,8 @@ files are written when the design is approved. It starts when plan [023](../023-
    2. The docs
    3. Real disks by hand
 
-04 can be built beside 02 and 03. Two questions are open (the design's "Open questions"): steps 04/01 and 04/02 wait for
-01/02 and the user's answer to the first, 06/03 for the user's disks, the second. No other step waits.
+04 can be built beside 02 and 03. Steps 04/01 and 04/02 wait for what
+01/02 measures. One question is open (the design's "Open questions"): which disks the user has, for 06/03.
 
 ## Acceptance
 
@@ -64,7 +64,7 @@ files are written when the design is approved. It starts when plan [023](../023-
 - A read-only volume refuses a write before the operation is planned.
 - A network volume that stops answering is reported within seconds, the window stays responsive and the last listing
   stays shown, marked as not current.
-- If the user agrees to the first open question: a file copies to a FAT and an exFAT disk and back, and replaces one
+- A file copies to a FAT and an exFAT disk and back, and replaces one
   there. Nothing that was there is replaced without the question. After a cable pulled meanwhile every old file is
   whole, at its name or where the report says.
 - A move to another disk removes its source only when the disk has the copy for good.
