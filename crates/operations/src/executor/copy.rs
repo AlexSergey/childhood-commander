@@ -120,6 +120,10 @@ impl From<OperationError> for ItemFailure {
     }
 }
 
+/// The items a run placed, made or gave another name, by device and inode: one that a later item of the run meets fails
+/// that item, whatever was answered for all, and is never replaced nor merged into.
+pub(super) type Placed = HashSet<(u64, u64)>;
+
 /// What the acts of one copy share.
 struct Acting<'p> {
     /// The confirmed plan.
@@ -128,9 +132,7 @@ struct Acting<'p> {
     verify: bool,
     /// Every source and the destination are on one APFS volume: a file is cloned.
     same_apfs: bool,
-    /// The items this run placed, by device and inode: a clash the plan missed (two spellings of one name) meets one
-    /// of them and fails, never replaces.
-    placed: HashSet<(u64, u64)>,
+    placed: Placed,
     /// What acting the plan does beyond the copy.
     acts: Acts,
 }
@@ -163,7 +165,7 @@ pub(crate) fn act(
         plan,
         verify: options.verify,
         same_apfs: plan.same_volume && plan.facts.clones,
-        placed: HashSet::new(),
+        placed: Placed::new(),
         acts,
     };
     let mut open: Vec<OpenFolder> = Vec::new();
@@ -231,7 +233,9 @@ fn copy_moving(run: &mut Run<'_>, acting: &mut Acting<'_>, act: &PlannedAct, mor
     }
 }
 
-/// The resolution of a conflict: a move never offers Resume (its copy is written whole and checked).
+/// The resolution of a conflict: what this run placed or renamed fails the item without a question (a clash the plan
+/// missed, two spellings of one name, or an existing item under its new name); a move never offers Resume (its copy is
+/// written whole and checked).
 fn resolve(
     run: &mut Run<'_>,
     acting: &Acting<'_>,
@@ -239,6 +243,9 @@ fn resolve(
     existing: &Found,
     more: bool,
 ) -> Result<Resolution, OperationError> {
+    if acting.placed.contains(&(existing.device, existing.inode)) {
+        return Ok(Resolution::Fail(said(REPORT_FAILED_EXISTS, &act.source.path)));
+    }
     if acting.acts.moves() { decide_moving(run, act, existing, more) } else { decide(run, act, existing, more) }
 }
 
@@ -303,16 +310,14 @@ fn make_folder(
     let mut taken = 0;
     loop {
         if let Some(there) = existing.take() {
-            // A clash the plan missed (two spellings of one name) meets a folder this run made: never merged.
-            if acting.placed.contains(&(there.device, there.inode)) {
-                return Err(ItemFailure::Fail(said(REPORT_FAILED_EXISTS, &act.source.path)));
-            }
             match resolve(run, acting, act, &there, more)? {
                 Resolution::Merge => return Ok(opened(target, false)),
                 Resolution::Skip(text) => return Err(ItemFailure::Skip(text)),
                 Resolution::Fail(text) => return Err(ItemFailure::Fail(text)),
                 Resolution::KeepBoth(name) => target = sibling(&target, &name),
-                Resolution::RenameExisting(name) => rename_existing(run, &target, &sibling(&target, &name))?,
+                Resolution::RenameExisting(name) => {
+                    rename_existing(run, &mut acting.placed, &target, &sibling(&target, &name))?;
+                }
                 // Never offered for a folder against another kind.
                 Resolution::Replace { .. } | Resolution::Resume(_) => {
                     return Err(ItemFailure::Skip(said(REPORT_SKIPPED_KIND_DIFFERS, &act.source.path)));
@@ -322,9 +327,7 @@ fn make_folder(
         let admitted = run.admit(&target, Role::New)?;
         match make_new_folder(&admitted) {
             Ok(()) => {
-                if let Ok(made) = look(&target) {
-                    acting.placed.insert((made.device, made.inode));
-                }
+                remember(&mut acting.placed, &target);
                 return Ok(opened(target, true));
             }
             Err(Errno::EXIST) if named_taken(acting, act) => return Err(ItemFailure::Taken),
@@ -387,14 +390,29 @@ fn report_kept(run: &mut Run<'_>, source: &Path, copy: &Path) {
     }
 }
 
-/// The existing item at `existing` given the free name `to`, exclusively.
-pub(super) fn rename_existing(run: &mut Run<'_>, existing: &Path, to: &Path) -> Result<(), ItemFailure> {
+/// The existing item at `existing` given the free name `to`, exclusively, and remembered in `placed`.
+pub(super) fn rename_existing(
+    run: &mut Run<'_>,
+    placed: &mut Placed,
+    existing: &Path,
+    to: &Path,
+) -> Result<(), ItemFailure> {
     let from = run.admit(existing, Role::Existing)?;
     let to = run.admit(to, Role::New)?;
     match rename_new(&from, &to) {
-        Ok(()) => Ok(()),
+        Ok(()) => {
+            remember(placed, to.path());
+            Ok(())
+        }
         Err(RenameError::Exists) => Err(ItemFailure::Fail(CopyError::Exists.text(&name_of(existing)))),
         Err(RenameError::Io(error)) => Err(ItemFailure::Fail(io_error(&error).text(&name_of(existing)))),
+    }
+}
+
+/// What is at `path` now is the run's: no later item of it replaces it.
+pub(super) fn remember(placed: &mut Placed, path: &Path) {
+    if let Ok(now) = look(path) {
+        placed.insert((now.device, now.inode));
     }
 }
 

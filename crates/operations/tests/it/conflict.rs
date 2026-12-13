@@ -10,8 +10,8 @@ use std::time::{Duration, SystemTime};
 use crate::copying::*;
 use crate::support::{Meanwhile, Sandbox, confirm, run, sandbox};
 use commander_core::{
-    AnswerKey, CopyError, LineKind, Question, QuestionBody, REPORT_FAILED_NO_FREE_NAME, REPORT_SKIPPED_ANSWERED,
-    REPORT_SKIPPED_NOT_OLDER, ReportLine, Why,
+    AnswerKey, CopyError, LineKind, Question, QuestionBody, REPORT_FAILED_EXISTS, REPORT_FAILED_NO_FREE_NAME,
+    REPORT_SKIPPED_ANSWERED, REPORT_SKIPPED_NOT_OLDER, ReportLine, Why,
 };
 use commander_testing::{Node, ScriptedQuestions};
 use helpers::*;
@@ -276,6 +276,55 @@ mod negative {
         assert_eq!(report.lines, [line(LineKind::Failed, REPORT_FAILED_NO_FREE_NAME, "a (9999).txt")]);
         assert_eq!(fs::read_dir(sandbox.home("dst")).unwrap().count(), 1);
         assert_eq!(temporary_names(&sandbox), none());
+    }
+
+    #[test]
+    fn an_item_this_run_renamed_is_never_replaced_for_all() {
+        let sandbox = with_files(&[("n", "new n", "old n"), ("o", "new o", "old o")]);
+        fs::write(sandbox.home("n (2)"), "new n (2)").unwrap();
+        let (ports, _) = ports(&sandbox, "dst", disk(), false);
+        let replies = vec![confirm(&[]), key(AnswerKey::RenameExisting), for_all(AnswerKey::Replace)];
+        let questions = ScriptedQuestions::new(replies);
+
+        let ran = run(&sandbox.executor(ports), &copy(&sandbox, &["n", "o", "n (2)"], "dst"), &questions);
+
+        let report = ran.result.unwrap();
+        assert_eq!(report.lines, [line(LineKind::Failed, REPORT_FAILED_EXISTS, "n (2)")]);
+        assert_eq!(report.items_done, 2);
+        assert_eq!(read(&sandbox.home("dst/n (2)")), "old n");
+        assert_eq!(read(&sandbox.home("dst/o")), "new o");
+        assert_eq!(temporary_names(&sandbox), none());
+    }
+
+    #[test]
+    fn an_item_renamed_onto_a_name_planned_as_taken_is_never_replaced_for_all() {
+        let sandbox = with_files(&[("n", "new n", "old n"), ("o", "new o", "old o"), ("n (2)", "new 2", "old 2")]);
+        let (ports, _) = ports(&sandbox, "dst", disk(), false);
+        let replies = vec![confirm(&[]), key(AnswerKey::RenameExisting), for_all(AnswerKey::Replace)];
+        let tree = &sandbox.tree;
+        // The name the plan saw taken is free when the old item is renamed.
+        let questions = Meanwhile::new(replies, 1, || {
+            tree.rename("sandbox/home/dst/n (2)", "sandbox/home/dst/aside").unwrap();
+        });
+
+        let ran = run(&sandbox.executor(ports), &copy(&sandbox, &["n", "o", "n (2)"], "dst"), &questions);
+
+        assert_eq!(ran.result.unwrap().lines, [line(LineKind::Failed, REPORT_FAILED_EXISTS, "n (2)")]);
+        assert_eq!(read(&sandbox.home("dst/n (2)")), "old n");
+        assert_eq!(temporary_names(&sandbox), none());
+    }
+
+    #[test]
+    fn a_folder_this_run_renamed_is_never_merged_into() {
+        let sandbox = sandbox(&[Node::File("dst/n/own", 1), Node::File("n (2)/x", 1)]);
+        fs::write(sandbox.home("n"), "new n").unwrap();
+        let (ports, _) = ports(&sandbox, "dst", disk(), false);
+        let questions = ScriptedQuestions::new(vec![confirm(&[]), key(AnswerKey::RenameExisting)]);
+
+        let ran = run(&sandbox.executor(ports), &copy(&sandbox, &["n", "n (2)"], "dst"), &questions);
+
+        assert_eq!(ran.result.unwrap().lines, [line(LineKind::Failed, REPORT_FAILED_EXISTS, "n (2)")]);
+        assert!(exists(&sandbox.home("dst/n (2)/own")) && !exists(&sandbox.home("dst/n (2)/x")));
     }
 }
 

@@ -97,10 +97,12 @@ setup (plan 001) and adapted to a file manager, to be confirmed by the user.
   the failure says that the item was left unlocked.
   The executor of the zones (`crates/operations/src/zones/conflict.rs`, `place.rs`) asks the same questions in the same
   order. It swaps or renames an existing item only while that is the very one the user answered about (its id, kind,
-  size, date and protection); another one is asked about again. What the run itself placed, or gave another
-  name to keep it, is never replaced by a later item, also after an answer for all (the disk's executor misses the
-  second: [known issue](../known-issues/operations-replace-for-all-reaches-a-renamed-item.md)). Tests:
-  `crates/operations/tests/it/zones/conflict.rs`, and `parity.rs`, which compares both executors.
+  size, date and protection); another one is asked about again.
+  In both executors, what the run itself placed, or gave another name to keep it, is never replaced by a later item nor
+  merged into, also after an answer for all: the later item fails (`core.report.failed.exists`). The disk's tells such an
+  item by its device and inode (`Placed`, `crates/operations/src/executor/copy.rs`), in a copy and in both kinds of
+  move. Tests: `crates/operations/tests/it/conflict.rs`, `transfer.rs` and `zones/conflict.rs`, and `zones/parity.rs`,
+  which compares both executors.
   Where a zone can only rename onto a free name and its answers prove nothing, as a phone's (`zones/replace.rs`,
   `proof.rs`):
   - An item that does not stand alone, one of two entries that may be one file or one of two items of exactly one name,

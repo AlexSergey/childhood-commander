@@ -12,10 +12,6 @@
 //! - within one volume nothing is cloned, so the bytes of the copy count against the free space;
 //! - the rename of the existing item is made right before the copy takes its name, not before it is written, so a copy
 //!   that fails has renamed nothing; and when that rename fails the user is asked, where the disk fails the item;
-//! - an existing item that this run renamed is never replaced by it, also after Replace for all, where the disk
-//!   replaces it (`docs/known-issues/operations-replace-for-all-reaches-a-renamed-item.md`);
-//! - so is an existing item that is another name of one it renamed (a hard link): on the disk an item is told by its
-//!   inode, and the copy that lands there fails without a question (safe, and no row: the disk's asks);
 //! - a numbered name that is there in another Unicode form is passed over, where the disk asks about that name as well,
 //!   unless the answer was for all;
 //! - a Retry begins again at the source, so a conflict that was not answered for all is asked again;
@@ -383,25 +379,6 @@ mod negative {
                      answer ReplaceIfSizeDiffers, answer Skip, answer Cancel"],
                 )
             },
-            differs(
-                Row {
-                    answers: then(vec![key(AnswerKey::RenameExisting), for_all(AnswerKey::Replace)]),
-                    ..row(
-                        "an item that lands on one this run renamed",
-                        &[("n", "new"), ("o", "new"), ("n (2)", "new"), ("dst/n", "old n"), ("dst/o", "old o")],
-                        &["n", "o", "n (2)"],
-                        "done, 3 items, 9 bytes, whole ~/n ~/o ~/n (2)",
-                    )
-                },
-                &[
-                    "- end: 3 items, 9 bytes, whole ~/n ~/o ~/n (2)",
-                    "+ end: 2 items, 6 bytes, Failed report.failed.exists n (2), whole ~/n ~/o",
-                    "- last told: 3 of 3 items, 9 of 9 bytes",
-                    "+ last told: 2 of 3 items, 6 of 9 bytes",
-                    "- ~/dst/n (2): file \"new\", date 1600000000.000000000",
-                    "+ ~/dst/n (2): file \"old n\", date 1500000000.000000000",
-                ],
-            ),
         ]
     }
 
@@ -829,6 +806,25 @@ mod positive {
                 vec![key(AnswerKey::RenameExisting)],
                 "done, 1 items, 3 bytes, whole ~/a.txt",
             ),
+            Row {
+                answers: then(vec![key(AnswerKey::RenameExisting), for_all(AnswerKey::Replace)]),
+                ..row(
+                    "an item that lands on one this run renamed",
+                    &[("n", "new"), ("o", "new"), ("n (2)", "new"), ("dst/n", "old n"), ("dst/o", "old o")],
+                    &["n", "o", "n (2)"],
+                    "done, 2 items, 6 bytes, Failed report.failed.exists n (2), whole ~/n ~/o",
+                )
+            },
+            Row {
+                before: |sandbox| fs::hard_link(sandbox.home("dst/n"), sandbox.home("dst/o")).unwrap(),
+                answers: then(vec![key(AnswerKey::RenameExisting)]),
+                ..row(
+                    "an item that lands on another name of one this run renamed",
+                    &[("n", "new"), ("o", "new"), ("dst/n", "old")],
+                    &["n", "o"],
+                    "done, 1 items, 3 bytes, Failed report.failed.exists o, whole ~/n",
+                )
+            },
             Row {
                 answers: then(vec![key(AnswerKey::Replace)]),
                 ..row("merge", MERGED, &["src"], "done, 1 items, 4 bytes, whole ~/src")

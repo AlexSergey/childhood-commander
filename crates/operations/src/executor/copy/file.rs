@@ -19,7 +19,9 @@ use super::super::temp_name::temp_name;
 use super::super::verify::same_content;
 use super::super::walk::{FoundKind, Identity, look, unchanged};
 use super::super::{Run, said};
-use super::{Acting, ItemFailure, KEEP, TAKEN_ATTEMPTS, named_taken, report_kept, resolve, retry_or, sibling};
+use super::{
+    Acting, ItemFailure, KEEP, Placed, TAKEN_ATTEMPTS, named_taken, remember, report_kept, resolve, retry_or, sibling,
+};
 use crate::deletion::{self, Removal, RenameError, rename_new, swap};
 use crate::disk_copier::{errno_error, io_error};
 use crate::{Admitted, Role};
@@ -102,7 +104,7 @@ fn apply(
         }
         Resolution::KeepBoth(name) => written(run, acting, act, &sibling(&act.target, &name), Placement::New, more),
         Resolution::RenameExisting(name) => {
-            super::rename_existing(run, &act.target, &sibling(&act.target, &name))?;
+            super::rename_existing(run, &mut acting.placed, &act.target, &sibling(&act.target, &name))?;
             written(run, acting, act, &act.target, Placement::New, more)
         }
         Resolution::Resume(length) => resume(run, acting, act, length, more),
@@ -267,7 +269,9 @@ fn place(
     loop {
         let placed = match placement {
             Placement::New => rename_into_place(run, temp, &target),
-            Placement::Replace { unlock, answered } => swap_into_place(run, temp, &target, unlock, answered),
+            Placement::Replace { unlock, answered } => {
+                swap_into_place(run, &mut acting.placed, temp, &target, unlock, answered)
+            }
         };
         let copied = match placed {
             Ok(Some(copied)) => copied,
@@ -290,22 +294,19 @@ fn place(
                 // The name is taken: what is there now is asked about.
                 let Ok(existing) = look(&target) else { continue };
                 let here = PlannedAct { target: target.clone(), ..act.clone() };
-                let resolution = if acting.placed.contains(&(existing.device, existing.inode)) {
-                    Resolution::Fail(said(REPORT_FAILED_EXISTS, &act.source.path))
-                } else {
-                    match resolve(run, acting, &here, &existing, more) {
-                        Ok(resolution) => resolution,
-                        Err(error) => {
-                            discard(run, act, temp);
-                            return Err(error.into());
-                        }
+                let resolution = match resolve(run, acting, &here, &existing, more) {
+                    Ok(resolution) => resolution,
+                    Err(error) => {
+                        discard(run, act, temp);
+                        return Err(error.into());
                     }
                 };
                 match resolution {
                     Resolution::Replace { unlock, answered } => placement = Placement::Replace { unlock, answered },
                     Resolution::KeepBoth(name) => target = sibling(&target, &name),
                     Resolution::RenameExisting(name) => {
-                        if let Err(failure) = super::rename_existing(run, &target, &sibling(&target, &name)) {
+                        let free = sibling(&target, &name);
+                        if let Err(failure) = super::rename_existing(run, &mut acting.placed, &target, &free) {
                             discard(run, act, temp);
                             return Err(failure.into());
                         }
@@ -345,6 +346,7 @@ fn rename_into_place(run: &mut Run<'_>, temp: &Admitted, target: &Path) -> Resul
 /// link (Replace is never offered for a folder) is not swapped.
 fn swap_into_place(
     run: &mut Run<'_>,
+    renamed: &mut Placed,
     temp: &Admitted,
     target: &Path,
     unlock: bool,
@@ -368,16 +370,17 @@ fn swap_into_place(
             RenameError::Exists => CopyError::Exists,
         }));
     }
-    put_away_old(run, temp.path(), target, existing.kind.removal()).map_err(Failure::Swapped)?;
+    put_away_old(run, renamed, temp.path(), target, existing.kind.removal()).map_err(Failure::Swapped)?;
     Ok(Some(Copied::Replaced))
 }
 
 /// The old item a Replace swapped to the temporary name, removed through the deletion point. It is never left hidden
 /// in silence: one that cannot be removed is given back a visible free name of its own (its exact name numbered, never
-/// a lossy text) by the exclusive rename, and a line says where it is; when even that fails, the line names its hidden
-/// path. A refused admission refuses the run, after that line.
+/// a lossy text) by the exclusive rename, remembered in `placed`, and a line says where it is; when even that fails, the
+/// line names its hidden path. A refused admission refuses the run, after that line.
 pub(in crate::executor) fn put_away_old(
     run: &mut Run<'_>,
+    placed: &mut Placed,
     hidden: &Path,
     target: &Path,
     removal: Removal,
@@ -394,7 +397,9 @@ pub(in crate::executor) fn put_away_old(
     }
     let visible = visible_name(target)
         .filter(|to| run.reach.admit(to, Role::New).is_ok_and(|admitted| rename_new(&old, &admitted).is_ok()));
-    kept_at(run, target, visible.as_deref().unwrap_or(hidden));
+    let at = visible.as_deref().unwrap_or(hidden);
+    remember(placed, at);
+    kept_at(run, target, at);
     Ok(())
 }
 
@@ -469,9 +474,7 @@ fn finish(run: &mut Run<'_>, acting: &mut Acting<'_>, act: &PlannedAct, placed: 
         let _ = run.ports.copier.copy_flags(&act.source.path, placed);
         report_kept(run, &act.source.path, placed);
     }
-    if let Ok(now) = look(placed) {
-        acting.placed.insert((now.device, now.inode));
-    }
+    remember(&mut acting.placed, placed);
 }
 
 /// This attempt's temporary file of `act` removed through the deletion point; one that stays is never left in silence:
@@ -519,12 +522,15 @@ mod tests {
         fn an_old_item_that_cannot_be_removed_is_given_back_a_visible_name() {
             let (sandbox, target, hidden) = swapped("a.txt");
 
+            let mut placed = Placed::new();
             let lines = with_run(&sandbox, Vec::new(), |run| {
-                put_away_old(run, &hidden, &target, Removal::File).unwrap();
+                put_away_old(run, &mut placed, &hidden, &target, Removal::File).unwrap();
                 run.report.lines.clone()
             });
 
             let visible = sandbox.path("home/dst/a (2).txt");
+            let old = look(&visible).unwrap();
+            assert_eq!(placed, Placed::from([(old.device, old.inode)]));
             assert_eq!(lines, [kept(&target, &visible)]);
             assert_eq!(fs::read_to_string(visible.join("inside")).unwrap(), "old");
             assert!(fs::symlink_metadata(&hidden).is_err());
@@ -557,7 +563,7 @@ mod tests {
             let (sandbox, target, hidden) = swapped("a (9999).txt");
 
             let lines = with_run(&sandbox, Vec::new(), |run| {
-                put_away_old(run, &hidden, &target, Removal::File).unwrap();
+                put_away_old(run, &mut Placed::new(), &hidden, &target, Removal::File).unwrap();
                 run.report.lines.clone()
             });
 
@@ -596,7 +602,7 @@ mod tests {
             fs::write(&hidden, "old").unwrap();
 
             let lines = with_run(&sandbox, Vec::new(), |run| {
-                put_away_old(run, &hidden, &target, Removal::File).unwrap();
+                put_away_old(run, &mut Placed::new(), &hidden, &target, Removal::File).unwrap();
                 run.report.lines.clone()
             });
 

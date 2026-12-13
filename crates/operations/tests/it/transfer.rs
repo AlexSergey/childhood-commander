@@ -10,8 +10,8 @@ use crate::copying::*;
 use crate::support::{Meanwhile, Sandbox, confirm, fakes, run, run_cancelling, sandbox};
 use commander_core::{
     AnswerKey, CopyOptions, Destination, FieldValue, LineKind, OPERATION_REFUSED_INTO_ITSELF, Operation,
-    OperationError, Phase, QuestionBody, REPORT_FAILED_VERIFY, REPORT_KEPT_SOURCE_CHANGED, REPORT_SKIPPED_ANSWERED,
-    REPORT_SKIPPED_CHANGED,
+    OperationError, Phase, QuestionBody, REPORT_FAILED_EXISTS, REPORT_FAILED_VERIFY, REPORT_KEPT_SOURCE_CHANGED,
+    REPORT_SKIPPED_ANSWERED, REPORT_SKIPPED_CHANGED,
 };
 use commander_testing::{CopierCall, Node, ScriptedQuestions, ScriptedReply};
 use helpers::*;
@@ -51,6 +51,56 @@ mod helpers {
 
 mod negative {
     use super::*;
+
+    /// Moves `n`, `o` and `n (2)` onto `n` and `o`: the first existing one is renamed, all others are to be replaced.
+    fn lands_on_a_renamed_item(same_volume: bool) {
+        let sandbox = sandbox(&[Node::Folder("dst")]);
+        for (name, text) in [("n", "new"), ("o", "new"), ("n (2)", "new"), ("dst/n", "old n"), ("dst/o", "old o")] {
+            fs::write(sandbox.home(name), text).unwrap();
+        }
+        let (ports, _) = ports(&sandbox, "dst", disk(), same_volume);
+        let for_all = ScriptedReply::Answer { answer: AnswerKey::Replace, for_all: true, values: Vec::new() };
+        let questions = ScriptedQuestions::new(vec![confirm(&[]), key(AnswerKey::RenameExisting), for_all]);
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["n", "o", "n (2)"], "dst"), &questions);
+
+        let report = ran.result.unwrap();
+        assert_eq!(report.lines, [line(LineKind::Failed, REPORT_FAILED_EXISTS, "n (2)")]);
+        assert_eq!(report.items_done, 2);
+        assert_eq!(read(&sandbox.home("dst/n (2)")), "old n");
+        assert_eq!(read(&sandbox.home("n (2)")), "new");
+        assert_eq!(read(&sandbox.home("dst/o")), "new");
+        assert_eq!(temporary_names(&sandbox), none());
+    }
+
+    #[test]
+    fn an_item_a_move_swapped_in_is_never_replaced_by_a_later_one() {
+        let sandbox = sandbox(&[Node::Folder("dst"), Node::Folder("sub")]);
+        // One name in two Unicode forms: the plan sees no clash.
+        let (one, other) = ("\u{439}", "\u{438}\u{306}");
+        for (name, text) in [(one, "first"), (&format!("sub/{other}"), "second"), (&format!("dst/{one}"), "old")] {
+            fs::write(sandbox.home(name), text).unwrap();
+        }
+        let (ports, _, _) = fakes(&sandbox);
+        let for_all = ScriptedReply::Answer { answer: AnswerKey::Replace, for_all: true, values: Vec::new() };
+        let questions = ScriptedQuestions::new(vec![confirm(&[]), for_all]);
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &[one, &format!("sub/{other}")], "dst"), &questions);
+
+        assert_eq!(ran.result.unwrap().lines, [line(LineKind::Failed, REPORT_FAILED_EXISTS, other)]);
+        assert_eq!(read(&sandbox.home(&format!("dst/{one}"))), "first");
+        assert_eq!(read(&sandbox.home(&format!("sub/{other}"))), "second");
+    }
+
+    #[test]
+    fn an_item_a_move_within_a_volume_renamed_is_never_replaced_for_all() {
+        lands_on_a_renamed_item(true);
+    }
+
+    #[test]
+    fn an_item_a_move_across_volumes_renamed_is_never_replaced_for_all() {
+        lands_on_a_renamed_item(false);
+    }
 
     #[test]
     fn a_folder_with_a_skipped_child_is_not_done() {

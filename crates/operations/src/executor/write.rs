@@ -16,7 +16,7 @@ use rustix::fs::{Mode, OFlags, open, openat};
 use rustix::io::Errno;
 
 use super::conflict::{Resolution, clear_lock, decide_written, restore_flags};
-use super::copy::{ItemFailure, put_away_old, rename_existing};
+use super::copy::{ItemFailure, Placed, put_away_old, rename_existing};
 use super::make::{a_folder_not_a_link, unreadable};
 use super::temp_name::temp_name;
 use super::walk::{FoundKind, Identity, look};
@@ -70,7 +70,8 @@ pub(crate) fn run(
                 Resolution::Fail(text) => return Err(failed(run, text)),
                 Resolution::KeepBoth(free) => (folder.join(free), Placement::New),
                 Resolution::RenameExisting(free) => {
-                    rename_existing(run, &named, &folder.join(free)).map_err(|failure| ended(run, failure))?;
+                    rename_existing(run, &mut Placed::new(), &named, &folder.join(free))
+                        .map_err(|failure| ended(run, failure))?;
                     (named, Placement::New)
                 }
                 Resolution::Replace { unlock, answered } => (named, Placement::Replace { unlock, answered }),
@@ -172,7 +173,7 @@ fn place(run: &mut Run<'_>, temp: &Admitted, target: &Path, placement: Placement
         };
         return Err(discarded(run, temp, target, error));
     }
-    put_away_old(run, temp.path(), target, Removal::File).map_err(|failure| ended(run, failure))
+    put_away_old(run, &mut Placed::new(), temp.path(), target, Removal::File).map_err(|failure| ended(run, failure))
 }
 
 /// The temporary file removed after `error`, handed back with the report so far (a temporary file that stays has its

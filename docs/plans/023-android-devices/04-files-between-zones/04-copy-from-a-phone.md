@@ -390,8 +390,7 @@ After the review of part B:
 
 - **What the run gave another name is remembered as what it placed is**: an existing item renamed to make room, and an
   old file kept under a visible name. A later item of the run that lands on one fails (`failed.exists`), whatever was
-  answered for all. The disk's executor does not do so yet:
-  [`operations-replace-for-all-reaches-a-renamed-item`](../../../known-issues/operations-replace-for-all-reaches-a-renamed-item.md).
+  answered for all. The disk's executor does the same since the fix right after this plan.
 - **A removal in step L that nobody answered is said by `core.report.unknown`** with the hidden name, and ends the run
   after the item's own line; so does a zone lost at the look before it, whose hidden file is said as left.
 - Another program's file at the hidden name is neither removed nor said: the line would have its owner delete it.

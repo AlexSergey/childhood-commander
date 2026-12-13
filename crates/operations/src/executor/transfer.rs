@@ -4,7 +4,6 @@
 //! exists at the destination). A rename or a copy under a new name is one item in its own folder, asked by the name
 //! question.
 
-use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
 use std::io::ErrorKind;
@@ -19,7 +18,9 @@ use commander_core::{
 };
 
 use super::conflict::{Resolution, clear_lock, decide_moving, restore_flags};
-use super::copy::{self, Acted, Acts, ItemFailure, TAKEN_ATTEMPTS, kept_at, rename_existing, retry_or, sibling};
+use super::copy::{
+    self, Acted, Acts, ItemFailure, Placed, TAKEN_ATTEMPTS, kept_at, remember, rename_existing, retry_or, sibling,
+};
 use super::make::{asked_again, taken_names_but, unreadable};
 use super::plan::{self, PlannedAct, TransferPlan};
 use super::walk::{Found, FoundKind, Identity, look, unchanged};
@@ -28,10 +29,6 @@ use crate::Role;
 use crate::deletion::{Removal, RemoveError, RenameError, remove, rename_case, rename_new, swap};
 use crate::disk_copier::io_error;
 use crate::reach::io_refusal;
-
-/// The items a move within one volume placed, by device and inode (a rename keeps both): a clash the plan missed meets
-/// one of them and fails, never replaces.
-type Placed = HashSet<(u64, u64)>;
 
 /// Plans `items` into `to`, asks the transfer question, then moves: a rename within one volume, a copy and a removal of
 /// each checked source across volumes.
@@ -102,9 +99,12 @@ fn move_item(run: &mut Run<'_>, placed: &mut Placed, act: &PlannedAct, more: boo
                 Resolution::Skip(text) => return Err(ItemFailure::Skip(text)),
                 Resolution::Fail(text) => return Err(ItemFailure::Fail(text)),
                 Resolution::KeepBoth(name) => target = sibling(&target, &name),
-                Resolution::RenameExisting(name) => rename_existing(run, &target, &sibling(&target, &name))?,
+                Resolution::RenameExisting(name) => {
+                    rename_existing(run, placed, &target, &sibling(&target, &name))?;
+                }
                 Resolution::Replace { unlock, answered } => {
-                    if replace(run, act, &target, unlock, answered)? {
+                    if replace(run, placed, act, &target, unlock, answered)? {
+                        placed.insert((act.source.device, act.source.inode));
                         return Ok(true);
                     }
                 }
@@ -172,6 +172,7 @@ fn merge(run: &mut Run<'_>, placed: &mut Placed, source: &Found, target: &Path) 
 /// exclusive rename then meets and asks about.
 fn replace(
     run: &mut Run<'_>,
+    placed: &mut Placed,
     act: &PlannedAct,
     target: &Path,
     unlock: bool,
@@ -209,6 +210,7 @@ fn replace(
         }
     };
     if remove(&old, removal).is_err() {
+        remember(placed, &act.source.path);
         kept_at(run, target, &act.source.path);
     }
     Ok(true)
