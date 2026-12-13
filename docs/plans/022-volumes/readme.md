@@ -55,7 +55,8 @@ files are written when the design is approved. It starts when plan [023](../023-
    3. Real disks by hand
 
 04 can be built beside 02 and 03. Steps 04/01 and 04/02 wait for what
-01/02 measures. One question is open (the design's "Open questions"): which disks the user has, for 06/03.
+01/02 measures. 06/03 runs on the
+user's USB stick and external SSD (decision 8).
 
 ## Acceptance
 

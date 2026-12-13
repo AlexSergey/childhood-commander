@@ -142,7 +142,7 @@ Both probes are `#[ignore]`d tests, run by hand, never by a hook. The writing on
 empty folder on an image that the person attached with `hdiutil attach -nobrowse -mountpoint`, so `/Volumes` is not
 touched. It refuses a folder on the device of `/` or of the temporary folder, makes one folder of its own, and removes
 only what it made, through the deletion point. In 06/03 the same probe runs on a real disk and on a network disk, each
-with the user's word at that time ("Open questions").
+with the user's word at that time (decision 8).
 
 ### Where the code lives
 
@@ -471,7 +471,7 @@ today.
 | --- | --- | --- | --- | --- |
 | Browsing, sizes, lists | as today | with the limit of 5 s | as today | refused, "not mounted" |
 | Copy from it | as today | as today; a hang holds that run alone, the window goes on | as today | — |
-| Copy to it, rename | exFAT, FAT: by the fallbacks, if the user agrees | fails as today until 06/03 measured one | refused at once | — |
+| Copy to it, rename | exFAT, FAT: by the fallbacks (decision 7) | fails as today until 06/03 measured one | refused at once | — |
 | New folder, new file | as today | as today | refused at once | — |
 | Delete to the Trash | by macOS, else the question | mostly the question | refused at once | — |
 | Eject, unmount, mount | eject, unmount | eject | as its disk | mount |
@@ -652,7 +652,7 @@ app, bindings, UI, the mock, the goldens).
 6. **`06-cases-and-docs`**
    1. *The cases*: `[[case.disk]]`, the steps, `volumes.toml`, its goldens, the UI's play.
    2. *The docs* listed above.
-   3. *Real disks by hand* (**waits for the user's disks**), on a release build: the writing probe first, a network
+   3. *Real disks by hand* (a USB stick and an external SSD, decision 8), on a release build: the writing probe first, a network
       disk's file system added to the fallbacks when it passed; a stick, a card, an image and a network volume; every
       operation with copies of files made for it; a cable pulled while copying; the network cut while listing; an eject
       with a file open elsewhere; then `npm run pre-push`, the conclusions and the user's look.
@@ -665,10 +665,7 @@ themselves: 02/01 → 02/02 → 02/03 (one `LocalZones`), 03/01 → 03/02 → 03
 
 ## Open questions
 
-1. **Which disks are there for the last step?** A USB stick, a memory card, an external disk with two partitions, a
-   network disk: only the user knows. **Recommended: at least a stick or a card, and one network disk.** Writing to each
-   needs the user's word at that time, with files made for it. Without a network disk its fallback stays off, and its
-   copies go to the known issues. **Waiting for it: 06/03** alone.
+None left.
 
 ## Decisions
 
@@ -699,6 +696,9 @@ The user's decisions of 2026-12-13 (the recommended ones, on the user's instruct
    before is replaced without its question. What it costs: what another program writes into our empty file in that
    instant is lost; a pulled cable, or the app's end in that moment, can leave an empty file under the real name, or the
    old file of a Replace under a hidden name, and after the app's end no report says so.
+8. **The disks for the last step** (the user, 2026-12-13): a USB stick and an external SSD; no memory card and no
+   network disk was named. Writing to each needs the user's word at that time, with files made for it. Without a network
+   disk the way of decision 7 stays off there, and copies to network disks go to the known issues.
 
 ## Agent's calls (to check)
 
