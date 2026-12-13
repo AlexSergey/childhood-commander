@@ -18,8 +18,8 @@ use commander_testing::{
 
 use rustix::io::Errno;
 
-use super::system::{MacSystem, System};
 use super::{DiskFiles, LEFT_UNLOCKED, LOCKED, items_of, made_folder, renamed_item};
+use crate::system::{MacSystem, System};
 use crate::test_sandbox::{TestSandbox, test_sandbox};
 use crate::{DiskCopier, DiskPorts, Reach};
 

@@ -493,8 +493,9 @@ the second is measured by plan [023](../plans/023-android-devices/readme.md), st
   number, cut to the destination's name limit), created exclusively; then its size, or with the verify its BLAKE3 hash
   read back past the system's cache (`executor/verify.rs`), is compared; then `rename_new` gives it its name
   (`RENAME_EXCL`: a name taken meanwhile is asked as a conflict, never replaced). A Replace swaps the finished file
-  with the existing one (`swap`) and only then removes the old one, now under the temporary name; an old item that
-  cannot be removed is never left hidden in silence: it gets back a visible free name of its own and a report line
+  with the existing one (`swap`); the old one, now under the temporary name, is removed only once the new one is on the
+  disk for good ("Nothing old goes before its copy is on the disk"); an old item that cannot be removed, or whose new one
+  could not be synced, is never left hidden in silence: it gets back a visible free name of its own and a report line
   (`core.report.kept.replaced`) says where it is, or names its hidden path when even that fails. A name that keeps
   being taken and gone again is looked at a few times only, then the item fails (`core.report.failed.exists`). A
   cancel, a full disk, a failed check or any other failure removes the temporary file through the deletion point. A
@@ -542,15 +543,12 @@ the second is measured by plan [023](../plans/023-android-devices/readme.md), st
   inside was moved. A skipped, failed or cancelled item keeps its source.
 - **Why:** a source removed before its copy is whole and checked could be lost with the copy.
 - **Enforced by:** the executor (`crates/operations/src/executor/copy.rs`, `transfer.rs`): a move's conflict never
-  offers Resume, so each copy is written whole and checked. Right after an item's checked copy took its name, the source
-  is removed through the deletion point permanently, not to the Trash (the item exists at the destination), only when it
+  offers Resume, so each copy is written whole and checked. Once an item's checked copy has its name and is on the disk
+  for good (the next rule), the source is removed through the deletion point permanently, not to the Trash (the item exists at the destination), only when it
   is as it was when its copy began: the same item (device, inode, type) with the same size, modification and
   status-change times. A source replaced or written since is kept, and a line says its copy exists
   (`core.report.kept.source-changed`). A folder's source is removed post-order as an empty folder, only when no item
-  inside failed or was skipped. Tests: `crates/operations/tests/it/transfer.rs`. **Not held yet:** without the verify
-  the copy is not synced to the disk before its source goes, so a pulled cable or a power cut in that moment can lose
-  both ([known issue](../known-issues/operations-old-file-goes-before-the-copy-is-synced.md)); so it is with the old
-  file of a Replace.
+  inside failed or was skipped. Tests: `crates/operations/tests/it/transfer.rs`.
 - **Between the Mac and a phone, and between two phones** (`crates/operations/src/zones/transfer.rs`): each file is
   first copied as a copy is, checked and under its name, the old one of a Replace put away. Then, with no cancel looked
   at any more:
@@ -567,7 +565,8 @@ the second is measured by plan [023](../plans/023-android-devices/readme.md), st
 
   A source that stays because a sync failed, it could not be looked at or its removal was refused has a line that says
   that it was copied, that the original was kept, and why (`core.report.kept.source-not-removed`; a locked one
-  `core.report.failed.locked`). The disk's executor still says of such a source that it could not be written.
+  `core.report.failed.locked`). The disk's executor says the same after a failed sync; of a source whose removal was
+  refused it still says that it could not be written.
 
   The item counts only after 4 was answered. Whatever is refused or not known before 4 keeps the source; a removal that
   nobody answered is said as unknown (`core.report.unknown`), is never sent again and ends the run. A folder goes after
@@ -579,6 +578,43 @@ the second is measured by plan [023](../plans/023-android-devices/readme.md), st
   that is read only, or that the build does not change, is refused before the question. Tests:
   `crates/operations/tests/it/zones/move_across.rs`; and `crates/e2e/tests/it/phones/moves.rs`, where one file is moved
   once for each request of its move and each way to fail there, and looked for on both sides after it.
+
+## Nothing old goes before its copy is on the disk
+
+- **Rule:** the source of a move to another volume, and the old file of a Replace, are removed only once the copy that
+  stands for them is on the disk for good. When a sync fails, both stay and the report says so.
+- **Why:** the system says that a file is written while its bytes are only in memory. A pulled cable or a power cut right
+  then would lose the copy, and the file it stands for would be gone already.
+- **Enforced by** the disk's executor (`crates/operations/src/executor/copy/settle.rs`), in this order:
+  1. the copy, whole and with its metadata, is handed to the disk (a plain sync) before it takes its name. A failure is
+     the item's: the copy is removed, the old file keeps its name, and Retry and Skip are offered;
+  2. it takes its name; the old file of a Replace hides under the temporary name, the source stays where it is;
+  3. the folder of the copy and each one above it, up to the destination, is handed to the disk, then one full sync, which
+     empties the disk's own cache too. A volume that has no full sync gets a plain one (`settled`,
+     `crates/operations/src/system.rs`, the one function for both executors); any other error keeps all that waits: an old
+     file gets a visible name (`core.report.kept.replaced`), a source stays (`core.report.kept.source-not-removed`), and
+     the item does not count;
+  4. the old file goes, then the source, if it is still as it was when its copy began, then the emptied folders. The item
+     counts.
+
+  A full sync takes about 3 ms, the copy of a small file 0.5 ms, so steps 3 and 4 are done for a group: at most 128
+  entries (files, folders and top items) or 64 MiB of old files and sources. They are done at once before a question, so
+  that no old file hides while the user is asked (after "Skip all" or an answer for all there is no question); before a
+  full disk is said, as the old files that wait take room; and at every end of the run, a cancel too. A cancel is looked
+  at between files, and what was copied by then is finished. The app killed, or the power gone, inside a group leaves at
+  most that many old files under their hidden names, each whole beside its new one, and sources beside their copies.
+- **Not synced:**
+  - a copy that replaces nothing, and a Resume: no file goes, the source stays as it is. After a power cut such a copy
+    may be empty or cut, though the report called it done;
+  - a move within one volume, also its Replace: no byte is written. The rename, the swap and the removal are changes of
+    one volume's directory, which its file system keeps in their order.
+- **A clone** (a copy within one APFS volume) writes no bytes, it shares those of its source. One that replaces a file is
+  synced as any copy is: the bytes of a source that was written a moment ago may not be on the disk either, and the sync
+  costs next to nothing.
+- **A saved list** is synced in full before it takes its name, and its folder before the old list goes
+  (`executor/write.rs`).
+- **Tests:** `crates/operations/src/executor/copy/settle/tests.rs`: each sees every file of the tree at every sync, and
+  makes each kind of sync fail.
 
 ## A development build writes only inside a sandbox
 

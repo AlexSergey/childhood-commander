@@ -351,6 +351,16 @@ mod positive {
     use super::*;
 
     #[test]
+    fn a_conflict_is_answered_only_after_an_answer_for_all() {
+        let answers = Answers::new(vec![say(AnswerKey::Replace), say_for_all(AnswerKey::Replace)]);
+        let mut policies = RunPolicies::default();
+        for is_answered in [false, true] {
+            policies.conflict(&pair(1, 2), true, &answers).unwrap();
+            assert_eq!(policies.is_conflict_answered(), is_answered);
+        }
+    }
+
+    #[test]
     fn delete_first_for_all_is_reused() {
         for (key, decision) in [
             (AnswerKey::Replace, DeleteFirstDecision::DeleteOld),

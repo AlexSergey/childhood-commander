@@ -6,8 +6,8 @@ use std::io::{self, Read, Write};
 use commander_core::{ByteSize, CancelToken, NewFile, ZoneError};
 use rustix::fs::{Timespec, Timestamps, UTIME_OMIT, futimens};
 
-use super::system::{System, settled};
 use super::{not_cancelled, refused};
+use crate::system::{System, settled};
 
 /// The most bytes of one read and write: the token is asked before each.
 const BLOCK: u64 = 1024 * 1024;
@@ -80,5 +80,5 @@ pub(super) fn send(
         };
         let _ = futimens(file, &times);
     }
-    settled(system, file)
+    settled(system, file).map_err(|error| refused(&error))
 }

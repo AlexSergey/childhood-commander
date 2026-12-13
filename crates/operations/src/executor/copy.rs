@@ -1,9 +1,10 @@
 //! The copy into a folder: planned and confirmed, then acted item by item in the plan's order. A file or a link is
 //! written under a temporary name and renamed into place exclusively (`file.rs`); a folder is made `0700` while it is
 //! filled, its own metadata set after its content; an existing folder is merged. A move across volumes acts the same
-//! and removes each source once its copy is checked.
+//! and removes each source once its copy is checked and on the disk for good (`settle.rs`).
 
 mod file;
+mod settle;
 
 use std::collections::HashSet;
 use std::ffi::OsStr;
@@ -14,13 +15,13 @@ use commander_core::{
     REPORT_FAILED_EXISTS, REPORT_SKIPPED_CHANGED, REPORT_SKIPPED_KIND_DIFFERS, Text, Transfer,
 };
 
-pub(super) use file::{kept_at, put_away_old};
+pub(super) use file::{keep_old, kept_at, put_away_old};
 use rustix::fs::{Mode, OFlags, mkdirat, open};
 use rustix::io::Errno;
 
-use super::conflict::{Resolution, decide, decide_moving};
+use super::conflict::{Resolution, decide, decide_moving, protection_of};
 use super::plan::{self, PlannedAct, TransferPlan};
-use super::transfer::{remove_moved, remove_moved_folder, stamp};
+use super::transfer::stamp;
 use super::walk::Found;
 use super::walk::{FoundKind, look, unchanged};
 use super::{Run, name_of, said};
@@ -29,6 +30,8 @@ use crate::disk_copier::{errno_error, io_error};
 use crate::{Admitted, Role};
 
 use file::copy_file;
+pub(super) use settle::on_disk_for_good;
+use settle::{Dues, settle};
 
 /// What a copy keeps with `copy_metadata`: everything but the flags, set after the rename into place.
 const KEEP: [Metadata; 8] = [
@@ -135,6 +138,35 @@ struct Acting<'p> {
     placed: Placed,
     /// What acting the plan does beyond the copy.
     acts: Acts,
+    /// The folders whose content is being copied, the innermost last.
+    open: Vec<OpenFolder>,
+    /// The top item being copied, and whether all of it was so far.
+    top: Option<(bool, PathBuf)>,
+    /// What waits for the copies to be on the disk for good.
+    dues: Dues,
+}
+
+impl Acting<'_> {
+    /// An item failed: every open folder (each holds it) and its top item are not whole.
+    fn not_whole(&mut self) {
+        self.open.iter_mut().for_each(|folder| folder.whole = false);
+        if let Some((whole, _)) = &mut self.top {
+            *whole = false;
+        }
+    }
+
+    /// `source` was kept: the open folders that hold it and its top item are not whole.
+    fn not_whole_above(&mut self, source: &Path) {
+        self.open
+            .iter_mut()
+            .filter(|folder| source.starts_with(&folder.source))
+            .for_each(|folder| folder.whole = false);
+        if let Some((whole, top)) = &mut self.top
+            && source.starts_with(top)
+        {
+            *whole = false;
+        }
+    }
 }
 
 /// A folder made or merged, whose content is being copied.
@@ -146,15 +178,15 @@ struct OpenFolder {
     made: bool,
     /// Its target is not the planned one (Keep both): nothing planned inside it exists.
     moved: bool,
-    /// Everything inside was copied (and, for a move, its source removed) so far.
+    /// Everything inside was copied (and, for a move, no source of it had to stay) so far.
     whole: bool,
 }
 
 /// Acts a confirmed plan in its order: each act's target taken from the folder it lands in, a folder's metadata set
 /// once its content is done, a top item counted when all its content was copied. For a move across volumes each file's
-/// or link's source is removed right after its copy is checked, if it did not change since its copy began, and a
-/// folder's source post-order only when everything inside was moved; a skipped, failed or cancelled item keeps its
-/// source.
+/// or link's source is removed once its copy is checked and on the disk for good (`settle`), if it did not change since
+/// its copy began, and a folder's source post-order only when everything inside was moved; a skipped, failed or
+/// cancelled item keeps its source.
 pub(crate) fn act(
     run: &mut Run<'_>,
     plan: &TransferPlan,
@@ -167,84 +199,100 @@ pub(crate) fn act(
         same_apfs: plan.same_volume && plan.facts.clones,
         placed: Placed::new(),
         acts,
+        open: Vec::new(),
+        top: None,
+        dues: Dues::default(),
     };
-    let mut open: Vec<OpenFolder> = Vec::new();
+    let acted = act_each(run, &mut acting);
+    if acted.is_err() {
+        acting.not_whole();
+    }
+    // However it ended, what was copied is finished.
+    let finished = finish_all(run, &mut acting);
+    match acted {
+        Ok(()) => {
+            finished?;
+            run.tell(Phase::Acting, None);
+            Ok(if acting.placed.is_empty() { Acted::Nothing } else { Acted::Done })
+        }
+        Err(ItemFailure::Taken) => finished.map(|()| Acted::Taken),
+        Err(ItemFailure::Refused(reason)) => Err(OperationError::Refused { reason }),
+        Err(_) => Err(run.cancelled()),
+    }
+}
+
+/// Every act of the plan; a skip and a failure of an item are written as its line, anything else ends the run.
+fn act_each(run: &mut Run<'_>, acting: &mut Acting<'_>) -> Result<(), ItemFailure> {
+    let plan = acting.plan;
     let mut left_out: Vec<PathBuf> = Vec::new();
-    let mut top_done: Option<(bool, PathBuf)> = None;
     for (index, planned) in plan.acts.iter().enumerate() {
-        while let Some(folder) = open.pop_if(|folder| !planned.source.path.starts_with(&folder.source)) {
-            if !finish_folder(run, &acting, &folder) {
-                not_whole(&mut open, &mut top_done);
-            }
+        while let Some(folder) = acting.open.pop_if(|folder| !planned.source.path.starts_with(&folder.source)) {
+            finish_folder(run, acting, &folder)?;
         }
         if planned.top {
-            count_top(run, top_done.replace((true, planned.source.path.clone())));
+            let last = acting.top.replace((true, planned.source.path.clone()));
+            count_top(run, acting, last);
         }
         if left_out.iter().any(|folder| planned.source.path.starts_with(folder)) {
             continue;
         }
-        let act = landing(planned, open.last());
+        let act = landing(planned, acting.open.last());
         run.tell(Phase::Acting, act.source.path.file_name());
         let more = index + 1 < plan.acts.len();
         let outcome = match act.source.kind {
-            FoundKind::Folder => make_folder(run, &mut acting, &act, more).map(|folder| open.push(folder)),
-            FoundKind::File | FoundKind::Link => copy_moving(run, &mut acting, &act, more),
+            FoundKind::Folder => make_folder(run, acting, &act, more).map(|folder| acting.open.push(folder)),
+            FoundKind::File | FoundKind::Link => copy_moving(run, acting, &act, more),
             // The plan refused every special file; one put there since is left alone.
             FoundKind::Special => Err(ItemFailure::Skip(said(REPORT_SKIPPED_CHANGED, &act.source.path))),
         };
-        let Err(failure) = outcome else { continue };
-        not_whole(&mut open, &mut top_done);
-        if act.source.kind == FoundKind::Folder {
-            left_out.push(act.source.path.clone());
+        if let Err(failure) = outcome {
+            acting.not_whole();
+            if act.source.kind == FoundKind::Folder {
+                left_out.push(act.source.path.clone());
+            }
+            match failure {
+                ItemFailure::Skip(text) => run.line(LineKind::Skipped, text),
+                ItemFailure::Fail(text) => run.line(LineKind::Failed, text),
+                end => return Err(end),
+            }
         }
-        match failure {
-            ItemFailure::Skip(text) => run.line(LineKind::Skipped, text),
-            ItemFailure::Fail(text) => run.line(LineKind::Failed, text),
-            ItemFailure::Cancelled => {
-                finish_all(run, &acting, &mut open, &mut top_done);
-                return Err(run.cancelled());
-            }
-            ItemFailure::Refused(reason) => {
-                finish_all(run, &acting, &mut open, &mut top_done);
-                return Err(OperationError::Refused { reason });
-            }
-            ItemFailure::Taken => {
-                finish_all(run, &acting, &mut open, &mut top_done);
-                return Ok(Acted::Taken);
-            }
+        if acting.dues.is_full() {
+            settle(run, acting)?;
         }
     }
-    finish_all(run, &acting, &mut open, &mut top_done);
-    count_top(run, top_done);
-    run.tell(Phase::Acting, None);
-    Ok(if acting.placed.is_empty() { Acted::Nothing } else { Acted::Done })
+    Ok(())
 }
 
-/// A file or a link copied; for a move, its source removed once the copy is checked, only if the source is as it was
-/// when its copy began.
+/// A file or a link copied; for a move, its source waits for the copy to be on the disk for good.
 fn copy_moving(run: &mut Run<'_>, acting: &mut Acting<'_>, act: &PlannedAct, more: bool) -> Result<(), ItemFailure> {
     match acting.acts {
         Acts::Copy | Acts::CopyAs => copy_file(run, acting, act, more).map(drop),
         Acts::Move => {
             let before = stamp(&act.source.path);
             copy_file(run, acting, act, more)?;
-            remove_moved(run, &act.source, before)
+            acting.dues.source(&act.source, before, &act.target);
+            Ok(())
         }
     }
 }
 
 /// The resolution of a conflict: what this run placed or renamed fails the item without a question (a clash the plan
 /// missed, two spellings of one name, or an existing item under its new name); a move never offers Resume (its copy is
-/// written whole and checked).
+/// written whole and checked). What waits for the disk is settled before a question: none is open while an old file
+/// hides.
 fn resolve(
     run: &mut Run<'_>,
-    acting: &Acting<'_>,
+    acting: &mut Acting<'_>,
     act: &PlannedAct,
     existing: &Found,
     more: bool,
 ) -> Result<Resolution, OperationError> {
     if acting.placed.contains(&(existing.device, existing.inode)) {
         return Ok(Resolution::Fail(said(REPORT_FAILED_EXISTS, &act.source.path)));
+    }
+    let is_merge = act.source.kind == FoundKind::Folder && existing.kind == FoundKind::Folder;
+    if !is_merge && (!run.policies.is_conflict_answered() || protection_of(&existing.path).is_some()) {
+        settle(run, acting)?;
     }
     if acting.acts.moves() { decide_moving(run, act, existing, more) } else { decide(run, act, existing, more) }
 }
@@ -268,22 +316,19 @@ fn landing(planned: &PlannedAct, folder: Option<&OpenFolder>) -> PlannedAct {
     PlannedAct { target, exists, ..planned.clone() }
 }
 
-/// An item failed or a folder's source was kept: every open folder (each holds it) and its top item are not whole.
-fn not_whole(open: &mut [OpenFolder], top: &mut Option<(bool, PathBuf)>) {
-    for folder in open {
-        folder.whole = false;
-    }
-    if let Some((whole, _)) = top {
-        *whole = false;
+/// A top item whose content was all copied counts as done, after what waits before it.
+fn count_top(run: &mut Run<'_>, acting: &mut Acting<'_>, top: Option<(bool, PathBuf)>) {
+    match top {
+        Some((true, source)) if acting.dues.is_empty() => count_item(run, source),
+        Some((true, source)) => acting.dues.top(source),
+        _ => {}
     }
 }
 
-/// A top item whose content was all copied counts as done and is named in the report.
-fn count_top(run: &mut Run<'_>, top: Option<(bool, PathBuf)>) {
-    if let Some((true, source)) = top {
-        run.report.items_done += 1;
-        run.report.done.push(source);
-    }
+/// The top item `source` is done, and is named in the report.
+fn count_item(run: &mut Run<'_>, source: PathBuf) {
+    run.report.items_done += 1;
+    run.report.done.push(source);
 }
 
 /// A new folder made `0700` under its real name (an empty folder is no half item); a name taken, planned or meanwhile,
@@ -338,7 +383,7 @@ fn make_folder(
                 }
                 existing = look(&target).ok();
             }
-            Err(errno) => retry_or(run, act, &errno_error(errno), more)?,
+            Err(errno) => again_or(run, acting, act, &errno_error(errno), more)?,
         }
     }
 }
@@ -353,30 +398,33 @@ fn make_new_folder(target: &Admitted) -> Result<(), Errno> {
 }
 
 /// A made folder's metadata, flags and read-back, after its content; a merged folder is left as it is. For a move, the
-/// source then removed when everything inside was moved. False when a move keeps the source.
-fn finish_folder(run: &mut Run<'_>, acting: &Acting<'_>, folder: &OpenFolder) -> bool {
+/// source then goes in its turn when everything inside was moved.
+fn finish_folder(run: &mut Run<'_>, acting: &mut Acting<'_>, folder: &OpenFolder) -> Result<(), OperationError> {
     if folder.made {
+        // Its permissions may be such that nothing in it can be removed any more.
+        let settled = if acting.dues.hides_in(&folder.target) { settle(run, acting) } else { Ok(()) };
         let copier = run.ports.copier.as_ref();
         // A failure to set them is seen by the read-back and reported as a loss.
         let _ = copier.copy_metadata(&folder.source, &folder.target, &KEEP);
         let _ = copier.copy_flags(&folder.source, &folder.target);
         report_kept(run, &folder.source, &folder.target);
+        settled?;
     }
-    !acting.acts.moves() || (folder.whole && remove_moved_folder(run, &folder.source))
+    if acting.acts.moves() && folder.whole {
+        acting.dues.folder(&folder.source, &folder.target);
+    }
+    Ok(())
 }
 
-/// Every open folder finished, the innermost first.
-fn finish_all(
-    run: &mut Run<'_>,
-    acting: &Acting<'_>,
-    open: &mut Vec<OpenFolder>,
-    top_done: &mut Option<(bool, PathBuf)>,
-) {
-    while let Some(folder) = open.pop() {
-        if !finish_folder(run, acting, &folder) {
-            not_whole(open, top_done);
-        }
+/// Every open folder finished, the innermost first, the last top item counted, and all that waits done.
+fn finish_all(run: &mut Run<'_>, acting: &mut Acting<'_>) -> Result<(), OperationError> {
+    let mut finished = Ok(());
+    while let Some(folder) = acting.open.pop() {
+        finished = finished.and(finish_folder(run, acting, &folder));
     }
+    let top = acting.top.take();
+    count_top(run, acting, top);
+    finished.and(settle(run, acting))
 }
 
 /// The source's and the copy's metadata read back and compared; a loss is a `KeptPartly` line. The owner counts only
@@ -431,6 +479,19 @@ pub(super) fn retry_or(run: &mut Run<'_>, act: &PlannedAct, error: &CopyError, m
     }
 }
 
+/// `retry_or`, once nothing waits for the disk any more. A full disk that got room by that starts the item again.
+fn again_or(
+    run: &mut Run<'_>,
+    acting: &mut Acting<'_>,
+    act: &PlannedAct,
+    error: &CopyError,
+    more: bool,
+) -> Result<(), ItemFailure> {
+    let made_room = !acting.dues.is_empty();
+    settle(run, acting)?;
+    if made_room && *error == CopyError::NoSpace { Ok(()) } else { retry_or(run, act, error, more) }
+}
+
 /// `name` in the folder of `path`.
 pub(super) fn sibling(path: &Path, name: &OsStr) -> PathBuf {
     path.parent().map_or_else(|| PathBuf::from(name), |folder| folder.join(name))
@@ -469,6 +530,9 @@ mod tests {
                 same_apfs: true,
                 placed: HashSet::from([(made.device, made.inode)]),
                 acts: Acts::Copy,
+                open: Vec::new(),
+                top: None,
+                dues: Dues::default(),
             };
             // Planned free (another spelling the plan did not catch): `mkdirat` meets the folder made before.
             let act = PlannedAct {

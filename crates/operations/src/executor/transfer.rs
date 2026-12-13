@@ -4,6 +4,7 @@
 //! exists at the destination). A rename or a copy under a new name is one item in its own folder, asked by the name
 //! question.
 
+use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
 use std::io::ErrorKind;
@@ -228,6 +229,15 @@ pub(super) struct Stamp {
     changed: (i64, i64),
 }
 
+impl Stamp {
+    /// The same item, not written since. `unlinked`: the run removed another name of it (a hard link), which changes its
+    /// status, so that is not compared.
+    fn is_as(self, before: Stamp, unlinked: bool) -> bool {
+        let changed = if unlinked { before.changed } else { self.changed };
+        Stamp { changed, ..self } == before
+    }
+}
+
 /// The stamp of `path` now; `None` when it cannot be read.
 pub(super) fn stamp(path: &Path) -> Option<Stamp> {
     let metadata = fs::symlink_metadata(path).ok()?;
@@ -242,13 +252,24 @@ pub(super) fn stamp(path: &Path) -> Option<Stamp> {
 }
 
 /// A moved file's or link's source, its copy checked, removed through the deletion point only when it is as it was
-/// when its copy began (`before`); one replaced or written since is kept, with a line saying its copy exists.
-pub(super) fn remove_moved(run: &mut Run<'_>, source: &Found, before: Option<Stamp>) -> Result<(), ItemFailure> {
-    if before.is_none() || stamp(&source.path) != before {
+/// when its copy began (`before`); one replaced or written since is kept, with a line saying its copy exists. `gone` holds
+/// the device and the inode of each one removed.
+pub(super) fn remove_moved(
+    run: &mut Run<'_>,
+    source: &Found,
+    before: Option<Stamp>,
+    gone: &mut HashSet<(u64, u64)>,
+) -> Result<(), ItemFailure> {
+    let itself = (source.device, source.inode);
+    let is_as_it_was =
+        before.zip(stamp(&source.path)).is_some_and(|(before, now)| now.is_as(before, gone.contains(&itself)));
+    if !is_as_it_was {
         return Err(ItemFailure::Fail(said(REPORT_KEPT_SOURCE_CHANGED, &source.path)));
     }
     let item = run.admit(&source.path, Role::Existing)?;
-    remove(&item, source.kind.removal()).map_err(|error| removal_failure(&source.path, error))
+    remove(&item, source.kind.removal()).map_err(|error| removal_failure(&source.path, error))?;
+    gone.insert(itself);
+    Ok(())
 }
 
 /// A moved folder's source, everything inside it moved, removed as an empty folder; false when it is kept (something

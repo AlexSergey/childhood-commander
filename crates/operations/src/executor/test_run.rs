@@ -6,6 +6,7 @@ use commander_core::{CancelToken, OperationReport, RunPolicies};
 use commander_testing::{FakeCopier, FakeTrash, FakeVolumes, ScriptedQuestions, ScriptedReply, apfs_volume};
 
 use super::Run;
+use crate::system::MacSystem;
 use crate::test_sandbox::TestSandbox;
 use crate::{DiskCopier, DiskPorts, Reach};
 
@@ -28,6 +29,7 @@ pub(crate) fn with_run<T>(
         number: 1,
         reach: &reach,
         ports: &ports,
+        system: &MacSystem,
         cancel: &cancel,
         progress: &mut progress,
         questions: &questions,

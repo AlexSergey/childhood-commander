@@ -106,10 +106,9 @@ the files it changes again.
   That is read in our code. That FAT, exFAT and network volumes refuse both with `ENOTSUP` is **expected, not
   measured**: if so, no file can be copied to them today, from a phone neither, and nothing renamed there. Only a new
   folder and a new empty file are made without a rename. Plan 04 closes it.
-- **A move to another volume removes its source when the copy has the right size, not when the disk has it for good**:
-  the disk's executor never syncs (only its verify does, and a written list). A cable pulled in that moment can lose
-  both. It is so for every external disk today, whatever its file system; a Replace removes the old file as early. 04/05
-  closes it.
+- **A move to another volume removed its source when the copy had the right size, not when the disk had it for good**,
+  and a Replace its old file as early. Closed right after plan 023 ([deletion
+  safety](../../restrictions/deletion-safety.md), "Nothing old goes before its copy is on the disk").
 - `/` itself is mounted read only (the system's sealed volume), though the user's files under it are not. **The startup
   disk is never read only**, whatever its mount says.
 - A stick pulled out and another one mounted at the same path between two looks keeps its `ZoneId`. The epoch closes it.
@@ -456,7 +455,9 @@ network file system joins that list in 06/03, when the probe ran on one.
 5. **Nothing old goes before the new is on the disk for good.** Before a move to another volume removes a source, and
    before a Replace removes the old file on a volume that does not clone or is not its source's, the new file, its
    folder and each folder the run made above it are synced, by the rule of `settled` (plan 023: a full sync, a plain one
-   only where the disk knows no full one). It moves from `zones/disk_files/system.rs` to where both executors reach it.
+   only where the disk knows no full one). Built ahead of this plan, right after
+   plan 023, for copies onto a name and moves (`executor/copy/settle.rs`, `system.rs`); this plan measures it on the other
+   disks.
    A sync that fails keeps the source or the old file, with a line (`core.report.kept.not-settled`). This is no
    fallback: it holds on every file system and waits for no answer. Its cost is measured before and after
    ([rules](../../rules.md), 3).

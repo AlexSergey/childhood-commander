@@ -1,7 +1,8 @@
 //! A written text (a saved list): every line and its `\n` written under a temporary name in the folder, then given its
 //! name by the exclusive rename or, after the conflict question answered Replace, by the swap, the old file put away
-//! through the deletion point. A folder or a link at the name refuses the run; no link is ever followed.
+//! through the deletion point once the new one is on the disk for good. A folder or a link at the name refuses the run; no link is ever followed.
 
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{ErrorKind, Write};
@@ -16,13 +17,14 @@ use rustix::fs::{Mode, OFlags, open, openat};
 use rustix::io::Errno;
 
 use super::conflict::{Resolution, clear_lock, decide_written, restore_flags};
-use super::copy::{ItemFailure, Placed, put_away_old, rename_existing};
+use super::copy::{ItemFailure, Placed, keep_old, on_disk_for_good, put_away_old, rename_existing};
 use super::make::{a_folder_not_a_link, unreadable};
 use super::temp_name::temp_name;
 use super::walk::{FoundKind, Identity, look};
 use super::{Run, name_of, said};
 use crate::deletion::{self, Removal, RenameError, rename_new, swap};
 use crate::disk_copier::{errno_error, io_error};
+use crate::system::settled;
 use crate::{Admitted, Role};
 
 /// How the written temporary file takes its name.
@@ -128,7 +130,7 @@ fn temporary(
             Err(errno) => return Err(failed(run, errno_error(errno).text(name))),
         };
         let mut file = File::from(fd);
-        let written = file.write_all(bytes).and_then(|()| file.sync_all());
+        let written = file.write_all(bytes).and_then(|()| settled(run.system, &file));
         drop(file);
         if let Err(error) = written {
             discard(run, &temp, &folder.join(name));
@@ -140,7 +142,7 @@ fn temporary(
 
 /// The written temporary file given the name `target`: the exclusive rename, or the swap of a Replace with the file
 /// the user answered about, still there (its lock cleared only now, set back on a failed swap), the old file then put
-/// away through the deletion point. A failure before the placing removes the temporary file.
+/// away through the deletion point once the folder is on the disk for good, else kept. A failure before the placing removes the temporary file.
 fn place(run: &mut Run<'_>, temp: &Admitted, target: &Path, placement: Placement) -> Result<(), OperationError> {
     let Placement::Replace { unlock, answered } = placement else {
         let placed = run.admit(target, Role::New).and_then(|to| {
@@ -173,7 +175,13 @@ fn place(run: &mut Run<'_>, temp: &Admitted, target: &Path, placement: Placement
         };
         return Err(discarded(run, temp, target, error));
     }
-    put_away_old(run, &mut Placed::new(), temp.path(), target, Removal::File).map_err(|failure| ended(run, failure))
+    let placed = &mut Placed::new();
+    let folder = target.parent().unwrap_or(target);
+    match on_disk_for_good(run, folder, &BTreeSet::new()) {
+        Ok(Ok(())) => put_away_old(run, placed, temp.path(), target, Removal::File),
+        Ok(Err(_)) => keep_old(run, placed, temp.path(), target),
+        Err(refusal) => keep_old(run, placed, temp.path(), target).and(Err(refusal)),
+    }
 }
 
 /// The temporary file removed after `error`, handed back with the report so far (a temporary file that stays has its

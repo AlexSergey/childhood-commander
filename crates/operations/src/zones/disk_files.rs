@@ -5,7 +5,6 @@
 //! way) is the last look at the path.
 
 mod bytes;
-mod system;
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, Metadata};
@@ -27,10 +26,10 @@ use crate::disk_copier::regular_file;
 use crate::executor::walk::{FoundKind, look};
 use crate::executor::{case_of, protection_of};
 use crate::io_kind::io_kind;
+use crate::system::{MacSystem, System, settled};
 use crate::{Admitted, DiskPorts, Reach, Role};
 
 use bytes::{DiskReader, send};
-use system::{MacSystem, System, settled};
 
 /// A removal refused because the item is locked: `ZoneError::Failed { kind }`, said as `core.report.failed.locked`.
 pub(crate) const LOCKED: &str = "locked";
@@ -75,7 +74,7 @@ impl DiskFiles {
     /// is never made, as a plan admits its destination: the folder may be the sandbox's `home`, never admitted itself.
     pub(crate) fn settle(&self, folder: &Path) -> Result<(), ZoneError> {
         self.admit(&folder.join("settled"), Role::New)?;
-        settled(self.system.as_ref(), &File::from(folder_itself(folder)?))
+        settled(self.system.as_ref(), &File::from(folder_itself(folder)?)).map_err(|error| refused(&error))
     }
 
     /// Whether `path` is a FIFO, a socket or a device: never opened, refused by the plan.

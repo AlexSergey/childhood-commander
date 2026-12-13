@@ -29,6 +29,7 @@ use commander_core::{
     ReportLine, RunPolicies, Text, TextArg, Trash, Volumes, core_text,
 };
 
+use crate::system::{MacSystem, System};
 use crate::{Admitted, Reach, ReachError, Role};
 
 /// The ports of the executor.
@@ -51,6 +52,7 @@ impl fmt::Debug for DiskPorts {
 pub struct Executor {
     reach: Reach,
     ports: DiskPorts,
+    system: Arc<dyn System>,
     /// The next run's number, from 1: the temporary names' `<run>`.
     runs: AtomicU64,
 }
@@ -58,7 +60,13 @@ pub struct Executor {
 impl Executor {
     /// The executor on `reach`, acting through `ports`.
     pub fn new(reach: Reach, ports: DiskPorts) -> Executor {
-        Executor { reach, ports, runs: AtomicU64::new(1) }
+        Executor { reach, ports, system: Arc::new(MacSystem), runs: AtomicU64::new(1) }
+    }
+
+    /// The same executor over a system that a test sees or makes fail.
+    #[cfg(test)]
+    fn over(self, system: Arc<dyn System>) -> Executor {
+        Executor { system, ..self }
     }
 }
 
@@ -80,6 +88,7 @@ impl Operations for Executor {
             number: self.runs.fetch_add(1, Ordering::Relaxed),
             reach: &self.reach,
             ports: &self.ports,
+            system: self.system.as_ref(),
             cancel,
             progress,
             questions,
@@ -130,6 +139,7 @@ struct Run<'a> {
     number: u64,
     reach: &'a Reach,
     ports: &'a DiskPorts,
+    system: &'a dyn System,
     cancel: &'a CancelToken,
     progress: &'a mut dyn ProgressSink,
     questions: &'a dyn Questions,

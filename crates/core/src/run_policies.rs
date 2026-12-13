@@ -104,6 +104,11 @@ pub struct RunPolicies {
 }
 
 impl RunPolicies {
+    /// A conflict is decided by an answer given "for all": none is asked about any more.
+    pub fn is_conflict_answered(&self) -> bool {
+        self.conflict.is_some()
+    }
+
     /// With a stored policy: decides without asking. Else asks `conflict_question` (with "for all" while `more`
     /// items remain); an answer that is not a conflict answer, Cancel included, is `Cancelled`; an answer given "for
     /// all" is stored. The decision is always made per item.
