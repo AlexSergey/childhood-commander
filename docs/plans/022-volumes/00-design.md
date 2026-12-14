@@ -7,6 +7,9 @@ operations, modules, testing, sandbox, e2e, app, ui, scripts, docs
 [028](../028-servers/00-design.md); this plan keeps the volumes, to be built after plan 023 (the user, 2026-12-11).
 2026-12-13 — the "Implementation" written from the code and macOS's sources; the design corrected where they say
 otherwise.
+2026-12-14 — checked against the code with plan 023 merged and the disk fixes after it; what the file systems do was
+measured on disk images, and the design corrected: HFS+ has no swap, an empty file has no lasting inode on FAT and
+exFAT, a lone `._x` is lost there, and the sync before the old goes is built.
 
 ## Intent
 
@@ -70,11 +73,12 @@ that maybe removable drives?" — the volumes stay here, the servers became plan
 
 ### Files on volumes of other systems (`commander-operations`)
 
-A card or a stick is often FAT or exFAT, which are expected (01/02 measures it) to lack the two calls our copy rests on:
-the rename that never replaces and the atomic swap. **Decided by the user** (decision 7): on such a volume,
-and there alone, a name is taken by an empty file of our own first and a Replace is done by renames, each stop told in
-the report. What the volume cannot keep is said once. No operation goes on into another volume mounted inside a folder.
-Nothing old is removed before the new is on the disk for good.
+A card or a stick is often FAT or exFAT, which lack the two calls our copy rests on (measured): the rename that never
+replaces and the atomic swap. **Decided by the user** (decision 7): on such a volume, and there alone, a name is taken
+by an empty file of our own first and a Replace is done by renames, each stop told in the report. HFS+, often on an
+older external disk, has the first call and lacks the second: there a Replace is three renames that never replace
+(decision 9). What the volume cannot keep is said once. No operation goes on into another volume mounted inside a
+folder. Nothing old is removed before the new is on the disk for good.
 
 ### Testing
 
@@ -88,10 +92,10 @@ Nothing old is removed before the new is on the disk for good.
 ## Implementation
 
 Written on 2026-12-13 from the code of plan 023 at `f084bf8` (its step 04/04 done), checked again at `613251a`, and from
-macOS's headers, manual pages and published sources. Every contract below is exact: a step that needs a change to it
-changes it here first, in the same commit, and names it in its plan's conclusions. What a disk does was read, not tried;
-plan 01 measures it before the rest relies on it ("Measured first"). The plan starts when 023 is merged: a step reads
-the files it changes again.
+macOS's headers, manual pages and published sources; checked on 2026-12-14 at `dcc7e71`, with 023 merged. Every contract
+below is exact: a step that needs a change to it changes it here first, in the same commit, and names it in its plan's
+conclusions. What the file systems do was measured on disk images on 2026-12-14, on macOS 27.2 ("Measured first"); what
+needs a real disk or a network waits for 01/01 and 06/03. A step reads the files it changes again.
 
 ### What exists and this plan changes
 
@@ -103,9 +107,9 @@ the files it changes again.
 - A delete, and the sources of a move, are not checked for a read-only volume; the other writes are, by the executor.
 - **The operations name a file by a rename that never replaces (`RENAME_EXCL`), and replace by an atomic swap
   (`RENAME_SWAP`)**, both in `deletion.rs`; any error but "the name is taken" fails the item, and nothing falls back.
-  That is read in our code. That FAT, exFAT and network volumes refuse both with `ENOTSUP` is **expected, not
-  measured**: if so, no file can be copied to them today, from a phone neither, and nothing renamed there. Only a new
-  folder and a new empty file are made without a rename. Plan 04 closes it.
+  Measured: FAT and exFAT refuse both with `ENOTSUP`, HFS+ the swap alone. So no file can be copied to FAT or exFAT
+  today, from a phone neither, and nothing renamed there; on HFS+ only a Replace fails. A new folder and a new empty
+  file are made without a rename. Plan 04 closes it. Network volumes are not measured.
 - **A move to another volume removed its source when the copy had the right size, not when the disk had it for good**,
   and a Replace its old file as early. Closed right after plan 023 ([deletion
   safety](../../restrictions/deletion-safety.md), "Nothing old goes before its copy is on the disk").
@@ -115,26 +119,35 @@ the files it changes again.
 
 ### Measured first
 
-01/01 prints what macOS says of the disks that are there; 01/02 writes on small disk images (FAT, exFAT, HFS+, APFS) and
-nothing else. A network volume and real cards are measured in 06/03.
+Measured on 2026-12-14 by a throw-away probe on new images of FAT32, FAT16, exFAT, HFS+ and APFS, hidden and at a folder
+of our own (decision 5). 01/02 writes it as a test of the repository and measures the time of the syncs; 01/01 asks
+what macOS says of the disks. A network volume and real disks are measured in 06/03.
 
-| Question | Assumed until measured | If not so |
+| Question | Measured | So |
 | --- | --- | --- |
-| Exclusive rename and swap on FAT, exFAT, HFS+ | refused on FAT and exFAT, `ENOTSUP`; work on HFS+ | where they work the fallbacks are never reached; another error code joins `ENOTSUP` |
-| A plain rename onto an empty file of ours, and of a folder onto a free name | works on FAT and exFAT | 04/01 stops and the design is taken up again with the user |
-| The same, when the finished file is empty too (both may have one inode, and a rename of a file onto itself does nothing) | the name is taken, the old name is gone | an empty file is named by its exclusive make, and the finished one removed |
-| A plain rename of a folder onto a file, and onto a folder with something in it | refused | folders are not renamed on such a disk |
-| A full sync of a file and of a folder on each file system, and its time with 1000 small files | works, or only a plain one | 04/05 says which; a disk that syncs neither keeps every source of a move |
-| Is an item's inode the same after a rename, a write, a new listing? | yes, but all empty files of a FAT volume may share one | the identity of an item there is its name, size and date too |
-| `._` files beside their file | listed, and gone with it | nothing is left out of a walk |
-| A `._x` without its `x`, and a new `x` beside it | it becomes part of the new `x` | it is looked for before a name is taken, and is a taken name |
-| Dates read back | FAT: in steps of 2 s; exFAT: to the second | `date_step` is set by what is seen |
-| Permissions read back on FAT, exFAT | the same for every file | the line of 04/03 is dropped |
-| The description of an image, a stick, a card, an external APFS disk | "Kinds" below | the one function of the kinds changes |
+| Exclusive rename, of a file and of a folder | FAT, exFAT: `ENOTSUP`, but `EEXIST` when the name is taken. HFS+, APFS: works | the fallback of 04/01 on FAT and exFAT alone |
+| Swap | FAT, exFAT **and HFS+**: `ENOTSUP`. APFS: works | the Replace of 04/02 on HFS+ too (decision 9) |
+| A plain rename onto an empty file of ours, also of an empty file | works everywhere; the old name is gone, the bytes and the marks are whole | 04/01 as designed |
+| A plain rename of a folder | onto a free name: works. Onto a file: `ENOTDIR`. Onto a full folder: `ENOTEMPTY`. Onto an empty folder: replaces it | 04/01 as designed |
+| Full and plain sync, of a file and of a folder | both work on all of them | `settled` needs no change; the time of 1000 small files is 01/02's |
+| The inode of a file with something in it | the same after a rename, an append and, on FAT and exFAT, a new mount | identity as today |
+| **The inode of an empty file on FAT, exFAT** | one of its own, the same while it keeps its name and stays empty; **another one after a rename, a first write, a cut to nothing and a new mount** | "Itself after a rename", 04/05 |
+| `._x` beside its `x` on FAT, exFAT | listed; renamed and removed by the system with `x` | left out of a walk |
+| **A `._x` without its `x` on FAT, exFAT** | **removed in silence** once `x` is made, as a file, as a folder or by a rename. HFS+, APFS: stays | looked for before `x` is made, 04/03 |
+| Dates read back | FAT: down to the even second. exFAT: to 10 ms. HFS+: to the second | `date_step` 2 for `msdos`, else 1 |
+| Permissions on FAT, exFAT | every file `0700`, and `chmod` says it is done | one line of the run, 04/03 |
+| Flags on FAT, exFAT | the lock and "hidden" are kept, others refused | compared flag by flag, as today |
+| `VOL_CAP_FMT_NO_PERMISSIONS`; `VOL_CAP_INT_EXTENDED_ATTR` | the first set, the second not, on FAT and exFAT alone | `VolumeKeeps` and `sidecars` read them |
+| The description of an image | protocol `Virtual Interface`, model `Disk Image`, removable and ejectable, "internal" not said; the same for APFS | "Kinds" holds for images |
+| Available capacity "for important usage" | 0 on every image, APFS too; on the Mac's own disk more than `statfs` says | `statfs` where it is 0 |
+
+| Not measured yet | Assumed | If not so |
+| --- | --- | --- |
+| The description of a stick, a card, an external APFS disk | "Kinds" below | the one function of the kinds changes |
 | Eject of an external APFS disk, of a disk with two volumes | macOS's one call ejects the whole disk | 05/01 unmounts each volume of the disk first |
-| Available capacity on exFAT, FAT, HFS+, network | 0 or none: `statfs` is used | the rule holds unchanged |
 | Does reading the kinds and the space ask for access to removable volumes? | no, only reading a folder does | the space is read after the first opening of the zone |
 | An error of a refused access | `EPERM`, "You may not open that folder." | its error joins `PermissionDenied` |
+| The first table on a network volume | as FAT; perhaps no sync of a folder | it stays out of the fallbacks (decision 8); a disk that syncs nothing keeps every source of a move |
 
 Both probes are `#[ignore]`d tests, run by hand, never by a hook. The writing one
 (`crates/operations/src/volume_probe.rs`, compiled in a release build only) needs `COMMANDER_VOLUME_PROBE=<folder>`: an
@@ -405,10 +418,10 @@ in a release build (`#[cfg(not(debug_assertions))]`). The app chooses it by its 
 
 ### Files on other disks (`commander-operations`)
 
-1 and 2 are **the user's decision 7**. On the Mac's own disk they change nothing: each
-fallback is reached only by the error `ENOTSUP` of the call it stands for, and only on a file system 01/02 measured
-(`msdos`, `exfat`, by `fstatfs` of the opened folder). Elsewhere the error stays an error and the item fails as today. A
-network file system joins that list in 06/03, when the probe ran on one.
+1 and 2 are **the user's decisions 7 and 9**. On the Mac's own disk they change nothing: each fallback is reached only
+by the error `ENOTSUP` of the call it stands for, and only on a file system that was measured, by `fstatfs` of the
+opened folder: `msdos` and `exfat` for both, `hfs` for the Replace alone. Elsewhere the error stays an error and the
+item fails as today. A network file system joins that list in 06/03, when the probe ran on one.
 
 1. **A name that never replaces** (`rename_new`). For a folder: nothing is at the new name, then the plain rename, which
    the system itself refuses onto a file or a folder with something in it (at worst an empty folder made in that instant
@@ -420,9 +433,10 @@ network file system joins that list in 06/03, when the probe ran on one.
 2. **A Replace** (`swap(new, old, aside)`, `aside` a free temporary name in the old one's folder): the old one goes
    aside, the new one takes the name, the old one takes the path the new one came from (its temporary name; in a move
    within the volume the source's own): what a swap leaves, so what the callers do after a success does not change. Each
-   of the three is the rename of 1. The new file is complete, checked and synced before the first. No step removes or
-   writes over a file with something in it, but for the instant named in decision 7; the old one is removed last,
-   by the caller, after 5.
+   of the three is the rename of 1; on HFS+ that is the system's own exclusive rename, with no empty file. The new file
+   is complete, checked and handed to the disk before the first. No step removes or writes over a file with something in
+   it, but for the instant named in decision 7; the old one is removed last, by the caller, once the new one is on the
+   disk for good.
 
    | It stops | What is there | What is done |
    | --- | --- | --- |
@@ -438,7 +452,8 @@ network file system joins that list in 06/03, when the probe ran on one.
    and, as `ZoneError::LeftAside`, for `DiskFiles`. It is never tried again. With `placed: false` a copy's temporary
    file is removed and a move's source stays; with `placed: true` nothing is removed, and the item counts as done. A
    lock taken off goes back on the old item where it lies, never on what is at the name now. Its line is
-   `core.report.left-aside`.
+   `core.report.left-aside`. Both lines of 1 and 2 set `Run::has_changed`: such a run never ends `Refused`. An old item
+   aside joins `Dues` only after the third rename, when it lies where a swap leaves it (`OldItem::swapped`).
 3. **What such a disk keeps.** `VolumeFacts` gains `keeps: VolumeKeeps { permissions: bool, date_step: u8 }` and
    `sidecars: bool`, read by `PathLimits` with `getattrlist` (`VOL_CAP_FMT_NO_PERMISSIONS`, no
    `VOL_CAP_INT_EXTENDED_ATTR`; the step is 2 for `msdos`, else 1). `Kept::of` takes `&VolumeKeeps`: a date within the
@@ -446,21 +461,32 @@ network file system joins that list in 06/03, when the probe ran on one.
    the run** (`core.report.kept-partly-disk`) instead of one per file. A walk on a volume with `sidecars` leaves out
    `._x` when `x` is in the same folder, and an item `._x` of the user's when `x` is one too: the system copies, moves
    and removes it with its file.
+   **A `._x` that lies alone is the user's file, and is never lost** (decision 10). Before `x` is made on a volume with
+   `sidecars`, by a rename, a new folder or an empty file, in both executors, `._x` is looked for when there is no `x`:
+   if it is there the item is left out with `core.report.failed.lone-sidecar`, and a new folder or a new file asks its
+   name again with that text. The look and the act are two calls: a `._x` that another program makes in between is lost,
+   as it is with any program. The other way round, an item `._x` is not written to such a volume while `x` is there or
+   comes in the same run, as it would turn into the marks of `x`: `core.report.skipped.sidecar`, and a move keeps its
+   source.
 4. **Never into another disk.** The walk looks at each folder's device: one that differs from its parent's and is a
    mount point (by the mount table, so the system's own joined folders are not meant) is one refused line
    (`core.report.refused.mount-point`) and is never entered; a permanent delete then keeps the folders above it. This
    closes [that known issue](../../known-issues/operations-walk-crosses-mount-points.md). Before a file, a folder or a
    name is made, its folder's device is the plan's, else the run ends `core.operation.zone-gone`: a mount point left
    behind by a pulled disk is a folder of the Mac's own.
-5. **Nothing old goes before the new is on the disk for good.** Before a move to another volume removes a source, and
-   before a Replace removes the old file on a volume that does not clone or is not its source's, the new file, its
-   folder and each folder the run made above it are synced, by the rule of `settled` (plan 023: a full sync, a plain one
-   only where the disk knows no full one). Built ahead of this plan, right after
-   plan 023, for copies onto a name and moves (`executor/copy/settle.rs`, `system.rs`); this plan measures it on the other
-   disks.
-   A sync that fails keeps the source or the old file, with a line (`core.report.kept.not-settled`). This is no
-   fallback: it holds on every file system and waits for no answer. Its cost is measured before and after
-   ([rules](../../rules.md), 3).
+5. **Itself after a rename.** Settled copies, what the run placed and the old file of a Replace are told by their inode,
+   and an empty file on FAT and exFAT gets another one at every rename. Without this an empty file moved to a stick
+   would keep its source and say that the disk did not confirm it, and a later item could replace one the run just
+   placed. So no inode is compared across a rename of our own: the item is looked at right after it, and that look is
+   what is kept. It is taken for ours when the kind, the size and the date are those of the file before, and the inode
+   too unless the file is empty. The places: `place` (`copy/file.rs`), `move_item` and `replace` (`transfer.rs`, which
+   keep the inode the source had), the new list in `write.rs`, and in `zones/` `renamed_item` and `swap`
+   (`disk_files.rs`), `finish` and `at_its_name` (`place.rs`). This is no fallback: it holds on every file system.
+
+**Nothing old goes before the new is on the disk for good** is built (right after plan 023: `executor/copy/settle.rs`,
+`system.rs`; [deletion safety](../../restrictions/deletion-safety.md)): the copies of a group are synced, each is looked
+at again, then the old files and the sources go. Both syncs work on FAT, exFAT and HFS+, so it holds there unchanged;
+01/02 measures its time.
 
 `DiskFiles` (plan 023) calls the same `rename_new` and `swap`, so a copy from a phone to a stick works by them too. The
 Trash does not change: `MacTrash` asks macOS, and a volume without one gets the question of a permanent delete, as
@@ -472,7 +498,7 @@ today.
 | --- | --- | --- | --- | --- |
 | Browsing, sizes, lists | as today | with the limit of 5 s | as today | refused, "not mounted" |
 | Copy from it | as today | as today; a hang holds that run alone, the window goes on | as today | — |
-| Copy to it, rename | exFAT, FAT: by the fallbacks (decision 7) | fails as today until 06/03 measured one | refused at once | — |
+| Copy to it, rename | exFAT, FAT: by the fallbacks (decision 7); HFS+: the Replace alone (decision 9) | fails as today until 06/03 measured one | refused at once | — |
 | New folder, new file | as today | as today | refused at once | — |
 | Delete to the Trash | by macOS, else the question | mostly the question | refused at once | — |
 | Eject, unmount, mount | eject, unmount | eject | as its disk | mount |
@@ -540,7 +566,8 @@ Every limit is a `Duration` given by the app (`SlowLimits`), zero in the tests.
 | `core.report.kept-partly-disk` | That disk does not keep permissions, owners and marks. |
 | `core.report.left-empty` | An empty file “{name}” was left on that disk. |
 | `core.report.left-aside` | “{name}” was being replaced and that stopped: the old one is “{old}”. |
-| `core.report.kept.not-settled` | “{name}” was copied, but the disk did not confirm it; the original was kept. |
+| `core.report.failed.lone-sidecar` | “{name}” was not made: macOS would remove “{sidecar}”, which is there alone. |
+| `core.report.skipped.sidecar` | “{name}” was left out: that disk would take it for the marks of “{of}”. |
 | `core.operation.refused.read-only-zone` | “{zone}” is read only; nothing was done. |
 | `core.report.refused.mount-point` | “{name}” is another disk, and was left alone. |
 | `ui.zone.eject` | Eject {name} |
@@ -557,9 +584,9 @@ Every limit is a `Duration` given by the app (`SlowLimits`), zero in the tests.
   `fat_volume(device)` and `exfat_volume(device)` beside `apfs_volume`.
 - **The fallbacks** are tested on a temporary folder, where macOS does support the flags: the three calls of
   `deletion.rs` go through a crate-private `Renames` value that `Executor` and `DiskFiles` hold, `System` from `new` and
-  `Plain` under `cfg(test)`, which answers `ENOTSUP` to a flag, passes a plain rename on and fails the one a test names:
-  a test for each line of the table of the Replace. They are unit tests in `src`. What a real FAT does is 01/02's and
-  06/03's.
+  `Plain` under `cfg(test)`, which answers `ENOTSUP` to a flag (to both, or as HFS+ to the swap alone), passes a plain
+  rename on and fails the one a test names: a test for each line of the table of the Replace. They are unit tests in
+  `src`. What a real FAT does is 01/02's and 06/03's.
 - **No test a hook runs lists the Mac's disks**, mounts, ejects or opens `/Volumes`: `MacDisks` is made by
   `Host::system` alone and by the reading probe. Its rules (the kind, what is listed, the names, the epoch, the errors)
   are pure functions with tests; the descriptions seen in 01/01 are kept as `fixtures/disks/*.toml`, without names and
@@ -597,13 +624,13 @@ disks, acts only on images, writes only in the sandbox's `home`; a sandbox made 
 ### Docs changed by the plan
 
 [Architecture](../../architecture/README.md) (the zones, the threads, the IPC), [deletion
-safety](../../restrictions/deletion-safety.md) (a name without the exclusive rename, the old file aside, never into
-another disk, the sync before the old goes, what a development build ejects), [privacy](../../restrictions/privacy.md)
-(what is read unasked, a network volume's user name), [dependencies](../../dependencies.md),
-[testing](../../testing.md), [signing](../../deferred/signing-and-notarization.md) (`Info.plist`), [the
-hacks](../../hacks/README.md), the four known issues above moved to `fixed/`, a new one for a run that hangs on a dead
-network volume, and plan [028](../028-servers/00-design.md): its shares are zones of `VolumeKind::Network`, its servers
-take `NotAnswering`, `stale` and `Zones::act` for the disconnect.
+safety](../../restrictions/deletion-safety.md) (a name without the exclusive rename, the old file aside, a lone `._x`,
+never into another disk, what a development build ejects), [privacy](../../restrictions/privacy.md) (what is read
+unasked, a network volume's user name), [dependencies](../../dependencies.md), [testing](../../testing.md),
+[signing](../../deferred/signing-and-notarization.md) (`Info.plist`), [the hacks](../../hacks/README.md), the known
+issues above and [a lone `._x`](../../known-issues/operations-lone-sidecar-is-lost-on-fat-and-exfat.md) moved to
+`fixed/`, a new one for a run that hangs on a dead network volume, and plan [028](../028-servers/00-design.md): its
+shares are zones of `VolumeKind::Network`, its servers take `NotAnswering`, `stale` and `Zones::act` for the disconnect.
 
 ### Plans
 
@@ -612,7 +639,7 @@ take `NotAnswering`, `stale` and `Zones::act` for the disconnect.
 | 01 | `01-measured-first` | 2 | 023 | what macOS says of the disks, what other file systems do |
 | 02 | `02-volumes-as-zones` | 3 | 01/01 | the list, the kinds and read only, the space |
 | 03 | `03-slow-volumes` | 4 | 02 | the zones' worker, the space beside it, the limit, the last listing |
-| 04 | `04-files-on-other-disks` | 5 | 01 | the name, the Replace, what is kept, never into another disk, the sync |
+| 04 | `04-files-on-other-disks` | 5 | 01 | the name, the Replace, what is kept, never into another disk, itself after a rename |
 | 05 | `05-eject-and-mount` | 4 | 02, 03/01 | the system's calls, the engine, the tab, what is not mounted |
 | 06 | `06-cases-and-docs` | 3 | all | `volumes.toml`, the docs, real disks by hand |
 
@@ -623,8 +650,9 @@ app, bindings, UI, the mock, the goldens).
    1. *The disks macOS names*: `disks.rs` of the core with its pure rules, `MacDisks` reading (the mount table, the
       session, the list, the watch, the epoch), its `act` answering `Unsupported` until 05/01; the dependencies, the
       reading probe; its answers in the table above.
-   2. *What other disks do with files*: the writing probe on images of four file systems; the table filled, the
-      assumptions corrected. An answer that breaks decision 7 goes back to the user before 04/01.
+   2. *What other disks do with files*: the writing probe as a test of the repository, on images of four file
+      systems; its answers are those of the table (a difference goes back to the user before 04/01), and the time of the
+      syncs.
 2. **`02-volumes-as-zones`**
    1. *The list*: `LocalZones` over `Disks`, names, keys, the epoch in `ZoneTable`, mounts elsewhere, hidden ones,
       `FakeDisks`, `Host.disks`, `SpaceProbe` in place of `VolumeProbe`; `notify`, the volumes folder in the app and in
@@ -641,9 +669,10 @@ app, bindings, UI, the mock, the goldens).
    1. *The name*: `rename_new` and the rename without the flag, the line, the guard's number.
    2. *The Replace*: `swap` by three renames, every line of its table, the callers,
       `DiskFiles` on the same.
-   3. *What the disk keeps*: `VolumeKeeps`, the dates, one line for the permissions, the `._` files.
+   3. *What the disk keeps*: `VolumeKeeps`, the dates, one line for the permissions, the `._` files, a lone one
+      never lost.
    4. *Never into another disk*: the mount points of a walk, the device before each make.
-   5. *For good before the old goes*: the sync before a move's source and a replaced file are removed, its time.
+   5. *Itself after a rename*: no inode compared across a rename of our own, in both executors. Built first of plan 04.
 5. **`05-eject-and-mount`**
    1. *The system's calls*: `MacDisks::act`, the errors, `GuardedDisks`, the bans and their proof.
    2. *The engine*: `act_on_zone`, `Readers`, leaving, the event, the refusals, the typed folder's zone; the command
@@ -653,14 +682,15 @@ app, bindings, UI, the mock, the goldens).
 6. **`06-cases-and-docs`**
    1. *The cases*: `[[case.disk]]`, the steps, `volumes.toml`, its goldens, the UI's play.
    2. *The docs* listed above.
-   3. *Real disks by hand* (a USB stick and an external SSD, decision 8), on a release build: the writing probe first, a network
-      disk's file system added to the fallbacks when it passed; a stick, a card, an image and a network volume; every
-      operation with copies of files made for it; a cable pulled while copying; the network cut while listing; an eject
-      with a file open elsewhere; then `npm run pre-push`, the conclusions and the user's look.
+   3. *Real disks by hand* (a USB stick and an external SSD, decision 8), on a release build: the writing probe first, a
+      network disk's file system added to the fallbacks when it passed; a stick, a card, an image and a network volume;
+      every operation with copies of files made for it; a cable pulled while copying; the network cut while listing; an
+      eject with a file open elsewhere; then `npm run pre-push`, the conclusions and the user's look.
 
 **In parallel.** 04 touches `commander-operations`, the facts of `commander-core` and `commander-macos`, and no zone: it
-can run beside 02 and 03, in a worktree of its own. 05/01 can run beside 03. 04/03, 04/04 and 04/05 need neither 04/01
-nor 04/02, so they can come first while the user's answer is awaited; 04/02 comes after 04/01 and 04/05. In order by
+can run beside 02 and 03, in a worktree of its own. 05/01 can run beside 03. 04/05 comes first,
+then 04/01, then 04/02; 04/03 and 04/04 need no other step of 04, and the look for a lone `._x` in the fallback is made
+by whichever of 04/01 and 04/03 comes second. In order by
 themselves: 02/01 → 02/02 → 02/03 (one `LocalZones`), 03/01 → 03/02 → 03/03 → 03/04 (one `listing.rs`), 05/02 → 05/03 →
 05/04. The useful builds: after 02 the volumes show truly, after 04 a stick takes files, after 05 it ejects.
 
@@ -701,7 +731,17 @@ The user's decisions of 2026-12-13 (the recommended ones, on the user's instruct
    network disk was named. Writing to each needs the user's word at that time, with files made for it. Without a network
    disk the way of decision 7 stays off there, and copies to network disks go to the known issues.
 
-## Agent's calls (to check)
+The user's decisions of 2026-12-14 (the recommended ones, on the user's instruction "check the design of plan 022
+against the code, work on your own, take the recommended decisions"):
+
+9. **A Replace on HFS+ is three renames too**, as HFS+ was measured to have no swap. Each is the system's own exclusive
+   rename, so no empty file is made and nothing of another program's is replaced. The cost is that of decision 7 for the
+   old file alone: after a pulled cable or the app's end in that moment it may stay under a hidden name.
+10. **A `._x` that lies alone on a FAT or exFAT disk is never lost by us**: `x` is not made beside it, and the report
+    says why. Asking was the other way; a question about a file most programs hide is one few can answer.
+11. **The agent's calls below are taken as they stand.**
+
+## Agent's calls (taken by decision 11)
 
 1. **The way around the missing rename is not among these calls**: it is the user's decision 7. The other two ways
    looked at:
@@ -731,5 +771,7 @@ The user's decisions of 2026-12-13 (the recommended ones, on the user's instruct
 16. A run that hangs inside the system on a dead network volume cannot be cancelled until macOS gives up; the window
     goes on, and it is written down as a known issue.
 17. The fallbacks work only on file systems the probe measured, by name; any other keeps today's error.
-18. A step more than was asked about (04/05): the sync before a move's source goes. Moves to a disk on a cable get
-    slower; without it a pulled cable can lose a file that was "moved".
+18. The sync before a move's source goes was a step more than was asked about; it is built already, for every disk.
+    Moves to a disk on a cable get slower; without it a pulled cable can lose a file that was "moved".
+19. An empty file on FAT or exFAT that somebody wrote to between the question and the act is another file: it is asked
+    about again.
