@@ -138,6 +138,32 @@ mod negative {
     }
 
     #[test]
+    fn a_refusal_after_an_empty_folder_was_merged_ends_failed_with_the_report() {
+        // The folder that goes is a top item, which counts, or one inside another, which does not.
+        for (there, items, counted) in [("e", ["e", "z"], 1), ("t/e", ["t", "z"], 0)] {
+            let into = format!("dst/{there}");
+            let nodes = [Node::Folder(there), Node::File("t/kept", 1), Node::Folder(&into), Node::File("z", 1)];
+            let sandbox = sandbox(&nodes);
+            let (ports, _) = ports(&sandbox, "dst", disk(), true);
+            let questions = ScriptedQuestions::new(vec![confirm(&[])]);
+            let marker = sandbox.root.path().join(SANDBOX_MARKER);
+            let next = if counted == 1 { "z" } else { "kept" };
+
+            let ran = run_cancelling(&sandbox.executor(ports), &moving(&sandbox, &items, "dst"), &questions, |told| {
+                if told.phase == Phase::Acting && told.current.as_deref() == Some(next) {
+                    fs::write(&marker, "no marker").unwrap();
+                }
+                false
+            });
+
+            let Err(OperationError::Failed { reason, report }) = ran.result else { unreachable!("{:?}", ran.result) };
+            assert_eq!(reason.key(), core_text(OPERATION_STOPPED).key());
+            assert!(!exists(&sandbox.home(there)) && exists(&sandbox.home("z")));
+            assert_eq!(report.items_done, counted);
+        }
+    }
+
+    #[test]
     fn cancel_on_the_question_moves_nothing() {
         let sandbox = sandbox(&[Node::File("a.txt", 3), Node::Folder("dst")]);
         let (ports, _, _) = fakes(&sandbox);

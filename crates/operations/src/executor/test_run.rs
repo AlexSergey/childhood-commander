@@ -34,6 +34,7 @@ pub(crate) fn with_run<T>(
         progress: &mut progress,
         questions: &questions,
         report: OperationReport::default(),
+        has_changed: false,
         policies: RunPolicies::default(),
         items_total: None,
         bytes_total: None,

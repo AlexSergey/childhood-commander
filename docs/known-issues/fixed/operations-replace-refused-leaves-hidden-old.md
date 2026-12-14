@@ -29,4 +29,7 @@ between the two, so a folder that the user renamed meanwhile was enough.
 A copy, a move and a saved list keep the old item with its line and go on, or end `Failed` with the report
 (`core.operation.stopped`): once something was changed no run ends `Refused`. Tests:
 `a_refusal_while_an_old_file_waits_ends_failed_with_its_line` and `a_refusal_in_the_settle_keeps_all_that_waits`
-(`executor/copy/settle/tests.rs`), `a_refusal_after_an_item_moved_ends_failed_with_the_report` (`tests/it/transfer.rs`).
+(`executor/copy/settle/tests.rs`), `a_refusal_after_an_item_moved_ends_failed_with_the_report` and
+`a_refusal_after_an_empty_folder_was_merged_ends_failed_with_the_report` (`tests/it/transfer.rs`),
+`a_refusal_after_a_resume_that_failed_midway_ends_failed` (`tests/it/conflict.rs`),
+`a_refusal_after_the_existing_file_was_renamed_ends_failed` (`tests/it/write_text.rs`).

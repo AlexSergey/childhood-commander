@@ -12,10 +12,10 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 use commander_core::{
-    CopyError, CopyOptions, LineKind, Location, NameProblem, NamePurpose, OPERATION_REFUSED_READ_ONLY,
-    OPERATION_STOPPED, OperationError, OperationReport, Phase, REPORT_FAILED_EXISTS, REPORT_FAILED_LOCKED,
-    REPORT_FAILED_SPECIAL, REPORT_KEPT_SOURCE_CHANGED, REPORT_SKIPPED_ANSWERED, REPORT_SKIPPED_CHANGED,
-    REPORT_SKIPPED_KIND_DIFFERS, TextArg, Transfer, core_text, name_field, name_question,
+    CopyError, CopyOptions, LineKind, Location, NameProblem, NamePurpose, OPERATION_REFUSED_READ_ONLY, OperationError,
+    OperationReport, Phase, REPORT_FAILED_EXISTS, REPORT_FAILED_LOCKED, REPORT_FAILED_SPECIAL,
+    REPORT_KEPT_SOURCE_CHANGED, REPORT_SKIPPED_ANSWERED, REPORT_SKIPPED_CHANGED, REPORT_SKIPPED_KIND_DIFFERS, Transfer,
+    core_text, name_field, name_question,
 };
 
 use super::conflict::{Resolution, clear_lock, decide_moving, restore_flags};
@@ -276,6 +276,7 @@ pub(super) fn remove_moved(
     }
     let item = run.admit(&source.path, Role::Existing)?;
     remove(&item, source.kind.removal()).map_err(|error| removal_failure(&source.path, error))?;
+    run.has_changed = true;
     gone.insert(itself);
     Ok(())
 }
@@ -295,7 +296,10 @@ pub(super) fn remove_moved_folder(run: &mut Run<'_>, source: &Path) -> Result<bo
 fn remove_emptied(run: &mut Run<'_>, folder: &Path) -> Result<bool, ItemFailure> {
     let item = run.admit(folder, Role::Existing)?;
     match remove(&item, Removal::EmptyFolder) {
-        Ok(()) => Ok(true),
+        Ok(()) => {
+            run.has_changed = true;
+            Ok(true)
+        }
         Err(RemoveError::NotEmpty) => Ok(false),
         Err(error) => Err(removal_failure(folder, error)),
     }
@@ -319,17 +323,11 @@ fn noted(run: &mut Run<'_>, failure: ItemFailure) -> Result<(), ItemFailure> {
     Ok(())
 }
 
-/// The run's end for a cancel or a refusal inside an item. The reach's own words say that nothing was done: once the
-/// run changed something there are others, with its report.
-pub(super) fn ended(run: &Run<'_>, placed: &Placed, destination: &Path, failure: ItemFailure) -> OperationError {
+/// The run's end for a cancel or a refusal inside an item; what it `placed` is a change too.
+pub(super) fn ended(run: &mut Run<'_>, placed: &Placed, destination: &Path, failure: ItemFailure) -> OperationError {
+    run.has_changed |= !placed.is_empty();
     match failure {
-        ItemFailure::Refused(reason) if placed.is_empty() => OperationError::Refused { reason },
-        ItemFailure::Refused(reason) => {
-            let path = reason.args().get("path").cloned();
-            let path = path.unwrap_or_else(|| TextArg::Path(destination.to_string_lossy().into_owned()));
-            let reason = core_text(OPERATION_STOPPED).with("path", path);
-            OperationError::Failed { reason, report: Box::new(run.report.clone()) }
-        }
+        ItemFailure::Refused(reason) => run.refused(reason, destination),
         _ => run.cancelled(),
     }
 }

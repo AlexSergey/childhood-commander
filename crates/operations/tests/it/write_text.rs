@@ -7,10 +7,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::copying::{Unlock, cancelled, flags, key, line, read, set_flags, temporary_names};
-use crate::support::{Sandbox, fakes, run, sandbox};
+use crate::support::{Sandbox, fakes, run, run_cancelling, sandbox};
 use commander_core::{
-    AnswerKey, ByteSize, DestinationLimits, EntryKind, LineKind, Operation, OperationError, OperationReport, Phase,
-    QuestionBody, REPORT_SKIPPED_ANSWERED, VolumeFacts, Why,
+    AnswerKey, ByteSize, DestinationLimits, EntryKind, LineKind, OPERATION_STOPPED, Operation, OperationError,
+    OperationReport, Phase, QuestionBody, REPORT_SKIPPED_ANSWERED, SANDBOX_MARKER, VolumeFacts, Why, core_text,
 };
 use commander_operations::DiskPorts;
 use commander_testing::{FakeVolumes, Node, ScriptedQuestions, TreeSnapshot, apfs_volume};
@@ -94,6 +94,26 @@ mod negative {
         assert_eq!(report.lines, [line(LineKind::Skipped, REPORT_SKIPPED_ANSWERED, "selection.txt")]);
         assert_eq!(read(&sandbox.home("selection.txt")), "old");
         assert_eq!(temporary_names(&sandbox), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn a_refusal_after_the_existing_file_was_renamed_ends_failed() {
+        let sandbox = with_old_list();
+        let questions = ScriptedQuestions::new(vec![key(AnswerKey::RenameExisting)]);
+        let marker = sandbox.root.path().join(SANDBOX_MARKER);
+        let list = write(&sandbox, "", "selection.txt", &["a"]);
+
+        let ran = run_cancelling(&sandbox.executor(fakes(&sandbox).0), &list, &questions, |told| {
+            if told.phase == Phase::Acting {
+                fs::write(&marker, "no marker").unwrap();
+            }
+            false
+        });
+
+        let Err(OperationError::Failed { reason, .. }) = ran.result else { unreachable!("{:?}", ran.result) };
+        assert_eq!(reason.key(), core_text(OPERATION_STOPPED).key());
+        assert_eq!(read(&sandbox.home("selection (2).txt")), "old");
+        assert!(!sandbox.home("selection.txt").exists());
     }
 
     #[test]

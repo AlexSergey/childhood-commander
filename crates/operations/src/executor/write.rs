@@ -74,7 +74,7 @@ pub(crate) fn run(
                 Resolution::KeepBoth(free) => (folder.join(free), Placement::New),
                 Resolution::RenameExisting(free) => {
                     rename_existing(run, &mut Placed::new(), &named, &folder.join(free))
-                        .map_err(|failure| ended(run, failure))?;
+                        .map_err(|failure| ended(run, folder, failure))?;
                     (named, Placement::New)
                 }
                 Resolution::Replace { unlock, answered } => (named, Placement::Replace { unlock, answered }),
@@ -86,9 +86,9 @@ pub(crate) fn run(
     };
     run.stop_if_cancelled()?;
     run.tell(Phase::Acting, target.file_name());
-    let temp = temporary(run, folder, name, &bytes, &facts.limits)?;
+    let temp = temporary(run, folder, name, &bytes, &facts.limits).map_err(|error| refused(run, folder, error))?;
     run.report.bytes_done = ByteSize::new(length);
-    place(run, &temp, &target, placement)?;
+    place(run, &temp, &target, placement).map_err(|error| refused(run, folder, error))?;
     run.report.items_done = 1;
     run.report.land_on = target.file_name().map(OsStr::to_os_string);
     Ok(run.report.clone())
@@ -206,17 +206,26 @@ fn discarded(run: &mut Run<'_>, temp: &Admitted, target: &Path, error: Operation
 fn discard(run: &mut Run<'_>, temp: &Admitted, target: &Path) {
     if deletion::remove(temp, Removal::File).is_err() && look(temp.path()).is_ok() {
         let at = TextArg::Path(temp.path().to_string_lossy().into_owned());
+        run.has_changed = true;
         run.line(LineKind::Failed, said(REPORT_KEPT_TEMPORARY, target).with("kept", at));
     }
 }
 
-/// The run's end for a failure inside the act: a refusal stays one, a cancel ends it `Cancelled`, anything else fails
-/// it with its words.
-fn ended(run: &Run<'_>, failure: ItemFailure) -> OperationError {
+/// The run's end for a failure inside the act: a refusal stays one while nothing was changed, a cancel ends it
+/// `Cancelled`, anything else fails it with its words.
+fn ended(run: &Run<'_>, folder: &Path, failure: ItemFailure) -> OperationError {
     match failure {
         ItemFailure::Fail(text) | ItemFailure::Skip(text) => failed(run, text),
-        ItemFailure::Refused(reason) => OperationError::Refused { reason },
+        ItemFailure::Refused(reason) => run.refused(reason, folder),
         ItemFailure::Cancelled | ItemFailure::Taken => run.cancelled(),
+    }
+}
+
+/// `error`, but a refusal after the existing file was renamed, or while a temporary file stays, ends the run failed.
+fn refused(run: &Run<'_>, folder: &Path, error: OperationError) -> OperationError {
+    match error {
+        OperationError::Refused { reason } => run.refused(reason, folder),
+        other => other,
     }
 }
 

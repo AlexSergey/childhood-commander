@@ -454,6 +454,7 @@ pub(super) fn rename_existing(
     let to = run.admit(to, Role::New)?;
     match rename_new(&from, &to) {
         Ok(()) => {
+            run.has_changed = true;
             remember(placed, to.path());
             Ok(())
         }

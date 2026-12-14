@@ -1,10 +1,13 @@
 use std::path::PathBuf;
 
-use commander_core::{AnswerKey, CopyOptions, LineKind, ZoneError, ZoneId, ZoneKey, ZoneKind};
+use commander_core::{
+    AnswerKey, CopyOptions, LineKind, REPORT_KEPT_REPLACED, ReportLine, TextArg, ZoneError, ZoneId, ZoneKey, ZoneKind,
+};
 use commander_testing::{
     FakeCopier, FakeFolderSource, FakeTrash, FakeVolumes, FakeZones, MemoryZoneFiles, ScriptedQuestions, ScriptedReply,
     ZoneCallKind, apfs_volume,
 };
+use rustix::io::Errno;
 
 use super::*;
 use crate::system::watched::{Watched, broken, well};
@@ -92,6 +95,54 @@ mod negative {
         assert_eq!(report.lines.iter().filter(|line| line.kind == LineKind::Failed).count(), 1);
         let text = |path| std::fs::read_to_string(sandbox.path(path)).unwrap();
         assert_eq!((text("home/docs/a.jpg"), text("home/docs/a (2).jpg")), ("a".to_owned(), "old".to_owned()));
+    }
+
+    /// The lines of a Replace from the phone, and what `home` holds then: at the sync of the folder `meanwhile` runs,
+    /// and the sync ends with `answer`.
+    fn replaced_while(
+        meanwhile: impl Fn(&TestSandbox) + Send + Sync + 'static,
+        answer: Option<Errno>,
+    ) -> (Vec<ReportLine>, Vec<String>) {
+        let sandbox = Arc::new(test_sandbox());
+        let copy = replacing(&sandbox);
+        let there = Arc::clone(&sandbox);
+        let at_sync = move |what: &str| {
+            if what != "full docs" {
+                return None;
+            }
+            meanwhile(&there);
+            answer
+        };
+        let system = Watched::new(sandbox.path("home"), Box::new(at_sync));
+        let report = run_over(&sandbox, &phone(), &copy, system, &confirmed_and_replaced()).unwrap();
+        (report.lines, crate::system::watched::files(&sandbox.path("home")))
+    }
+
+    #[test]
+    fn an_old_file_that_is_out_of_sight_after_a_failed_sync_is_said() {
+        let renamed = |sandbox: &TestSandbox| {
+            sandbox.tree.rename("sandbox/home/docs", "sandbox/home/moved").unwrap();
+        };
+
+        let (lines, files) = replaced_while(renamed, Some(Errno::IO));
+
+        let [line] = lines.as_slice() else { unreachable!("{lines:?}") };
+        assert_eq!((line.kind, line.text.key().as_str()), (LineKind::Failed, REPORT_KEPT_REPLACED.as_str()));
+        let Some(TextArg::Path(kept)) = line.text.args().get("kept") else { unreachable!("{line:?}") };
+        assert!(kept.ends_with(&format!("home/docs/{OLD}")), "{kept}");
+        assert!(files.contains(&format!("moved/{OLD}=old")), "{files:?}");
+    }
+
+    #[test]
+    fn an_old_file_stays_when_its_new_one_is_gone_or_another_after_the_sync() {
+        let gone = |sandbox: &TestSandbox| sandbox.tree.rename("sandbox/home/docs/a.jpg", "sandbox/a.jpg").unwrap();
+        let cut = |sandbox: &TestSandbox| std::fs::write(sandbox.path("home/docs/a.jpg"), "").unwrap();
+        let ends = [replaced_while(gone, None), replaced_while(cut, None)];
+
+        for (lines, files) in ends {
+            assert_eq!(lines.iter().filter(|line| line.kind == LineKind::Failed).count(), 1, "{lines:?}");
+            assert!(files.iter().any(|file| file.starts_with("docs/a") && file.ends_with("=old")), "{files:?}");
+        }
     }
 
     #[test]

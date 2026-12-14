@@ -24,9 +24,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use commander_core::{
-    ByteSize, CancelToken, Copier, CopyOptions, CoreKey, Destination, LineKind, Location, NamePurpose, Operation,
-    OperationError, OperationProgress, OperationReport, Operations, Phase, ProgressSink, Question, Questions, Reply,
-    ReportLine, RunPolicies, Text, TextArg, Trash, Volumes, core_text,
+    ByteSize, CancelToken, Copier, CopyOptions, CoreKey, Destination, LineKind, Location, NamePurpose,
+    OPERATION_STOPPED, Operation, OperationError, OperationProgress, OperationReport, Operations, Phase, ProgressSink,
+    Question, Questions, Reply, ReportLine, RunPolicies, Text, TextArg, Trash, Volumes, core_text,
 };
 
 use crate::system::{MacSystem, System};
@@ -93,6 +93,7 @@ impl Operations for Executor {
             progress,
             questions,
             report: OperationReport::default(),
+            has_changed: false,
             policies: RunPolicies::default(),
             items_total: None,
             bytes_total: None,
@@ -144,6 +145,8 @@ struct Run<'a> {
     progress: &'a mut dyn ProgressSink,
     questions: &'a dyn Questions,
     report: OperationReport,
+    /// The run changed something on the disk that is no item it placed: it may not end `Refused` any more.
+    has_changed: bool,
     policies: RunPolicies,
     items_total: Option<u64>,
     bytes_total: Option<ByteSize>,
@@ -181,6 +184,18 @@ impl Run<'_> {
     /// Adds a line to the report.
     fn line(&mut self, kind: LineKind, text: Text) {
         self.report.lines.push(ReportLine { kind, text });
+    }
+
+    /// The end for a refusal of the reach inside an act. Its own words say that nothing was done: once the run changed
+    /// something there are others, with its report; they name the path refused, else `folder`.
+    fn refused(&self, reason: Text, folder: &Path) -> OperationError {
+        if !self.has_changed {
+            return OperationError::Refused { reason };
+        }
+        let path = reason.args().get("path").cloned();
+        let path = path.unwrap_or_else(|| TextArg::Path(folder.to_string_lossy().into_owned()));
+        let reason = core_text(OPERATION_STOPPED).with("path", path);
+        OperationError::Failed { reason, report: Box::new(self.report.clone()) }
     }
 
     fn cancelled(&self) -> OperationError {

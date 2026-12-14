@@ -498,7 +498,7 @@ pub(super) fn finish(
     let placed = now.filter(|now| to.files().same_place(written, now));
     acting.remember(placed.unwrap_or_else(|| ZoneItem { path: target.to_path_buf(), ..written.clone() }));
     let end = match (named, way.answered()) {
-        (Named::Swapped(_), Some(answered)) => put_away(run, acting, &written.path, answered, target),
+        (Named::Swapped(new), Some(answered)) => put_away(run, acting, &written.path, answered, &new),
         (Named::PutAside(_, old), _) => remove_old(run, acting, &old),
         _ => None,
     };
@@ -515,21 +515,29 @@ pub(super) fn finish(
 }
 
 /// The old file of a Replace, at the hidden name `hidden` since the swap: removed when the swap is on the Mac's disk
-/// for good and it is the one the user answered about; else, or when it stays, it gets a visible name beside `target`
-/// and is said, with its hidden path when it gets none. `Some` ends the run; the new file has its name all the same.
+/// for good, the new file `new` still in its place, and it is the one the user answered about; else, or when it stays,
+/// it gets a visible name beside `new` and is said, with its hidden path when it gets none or is out of sight. `Some`
+/// ends the run; the new file has its name all the same.
 fn put_away(
     run: &mut ZoneRun<'_>,
     acting: &mut Acting<'_>,
     hidden: &Path,
     answered: &ZoneItem,
-    target: &Path,
+    new: &ZoneItem,
 ) -> Option<ItemEnd> {
     let to = acting.to;
+    let target = new.path.as_path();
     // The new file was put on the disk before the swap; a phone has no such act.
     let folder = target.parent().unwrap_or(target);
     let is_settled = to.disk.as_ref().is_none_or(|disk| disk.settle(folder).is_ok());
+    let is_replaced = is_settled && still(to, new, &CancelToken::new()).is_ok();
     let old = match to.files().look(hidden, &CancelToken::new()) {
-        Ok(None) => return None,
+        Ok(None) if is_replaced => return None,
+        // Its folder was renamed, or its disk went away.
+        Ok(None) => {
+            kept_at(run, REPORT_KEPT_REPLACED, target, hidden);
+            return None;
+        }
         Ok(Some(old)) => old,
         Err(error) => {
             kept_at(run, REPORT_KEPT_REPLACED, target, hidden);
@@ -543,7 +551,7 @@ fn put_away(
             return Some(run.refused(hidden, &error));
         }
     };
-    if is_settled && same_item(to, answered, &old) {
+    if is_replaced && same_item(to, answered, &old) {
         match acted(remove_in_zone(&admitted)) {
             Acted::Done(()) | Acted::Refused(ZoneError::NotFound) => return None,
             Acted::Unknown(error) => {

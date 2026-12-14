@@ -437,6 +437,8 @@ fn resume(
         });
         if let Err(error) = appended {
             run.report.bytes_done = bytes;
+            // What was appended before the failure stays.
+            run.has_changed |= look(target.path()).map_or(true, |now| now.size != length);
             again_or(run, acting, act, &error, more)?;
             continue;
         }
@@ -466,6 +468,7 @@ fn finish(run: &mut Run<'_>, acting: &mut Acting<'_>, act: &PlannedAct, placed: 
 fn discard(run: &mut Run<'_>, act: &PlannedAct, temp: &Admitted) {
     if deletion::remove(temp, act.source.kind.removal()).is_err() && look(temp.path()).is_ok() {
         let at = TextArg::Path(temp.path().to_string_lossy().into_owned());
+        run.has_changed = true;
         run.line(LineKind::Failed, said(REPORT_KEPT_TEMPORARY, &act.source.path).with("kept", at));
     }
 }

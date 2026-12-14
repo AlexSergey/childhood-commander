@@ -82,7 +82,8 @@ impl FakeCopier {
         self
     }
 
-    /// `copy_data` writes the first `bytes` bytes to `to` itself (created new, `std::fs`) and answers `error`.
+    /// `copy_data` writes the first `bytes` bytes to `to` itself (created new, or appended after an offset, `std::fs`)
+    /// and answers `error`.
     #[must_use]
     pub fn failing_at(mut self, bytes: u64, error: CopyError) -> FakeCopier {
         self.failing = Some((bytes, error));
@@ -132,7 +133,7 @@ impl Copier for FakeCopier {
     ) -> Result<(), CopyError> {
         self.record(CopierCall::Data(from.to_path_buf()));
         if let Some((bytes, error)) = &self.failing {
-            write_start(from, to, *bytes).map_err(fake_failure)?;
+            write_start(from, to, offset, *bytes).map_err(fake_failure)?;
             if *bytes > 0 {
                 written(*bytes);
             }
@@ -175,11 +176,20 @@ impl Copier for FakeCopier {
     }
 }
 
-/// The first `bytes` bytes of `from` written to the new file `to`.
-fn write_start(from: &Path, to: &Path, bytes: u64) -> io::Result<()> {
+/// The first `bytes` bytes of `from` after `offset` written to the new file `to`, or after a resume's `offset` to the
+/// end of the one that is there.
+fn write_start(from: &Path, to: &Path, offset: u64, bytes: u64) -> io::Result<()> {
     let mut start = Vec::new();
-    File::open(from)?.take(bytes).read_to_end(&mut start)?;
-    OpenOptions::new().write(true).create_new(true).open(to)?.write_all(&start)
+    let mut source = File::open(from)?;
+    source.seek(SeekFrom::Start(offset))?;
+    source.take(bytes).read_to_end(&mut start)?;
+    let mut options = OpenOptions::new();
+    if offset > 0 {
+        options.append(true)
+    } else {
+        options.write(true).create_new(true)
+    };
+    options.open(to)?.write_all(&start)
 }
 
 /// Inverts the byte at `at` of `path`; a shorter file is left as is.

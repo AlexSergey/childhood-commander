@@ -79,10 +79,10 @@ impl Swapped {
     }
 
     fn put_away(&self) -> Vec<ReportLine> {
-        let (hidden, target) = (self.sandbox.path(HIDDEN), self.sandbox.path("home/c.txt"));
+        let (hidden, new) = (self.sandbox.path(HIDDEN), item(&self.side, &self.sandbox, "home/c.txt"));
         let facts = self.side.files().facts().unwrap();
         let mut acting = Acting::new(&self.side, &self.side, &facts, false);
-        let lines = self.lines(|run| assert_eq!(put_away(run, &mut acting, &hidden, &self.answered, &target), None));
+        let lines = self.lines(|run| assert_eq!(put_away(run, &mut acting, &hidden, &self.answered, &new), None));
         // What was given a visible name is never replaced by this run, though its id changed with the rename.
         let visible = self.side.files().look(&self.sandbox.path("home/c (2).txt"), &CancelToken::new()).unwrap();
         assert!(visible.is_none_or(|visible| acting.placed_here(&visible)));
@@ -157,12 +157,13 @@ mod negative {
         let swapped = swapped();
         let marker = format!("sandbox/{}", commander_core::SANDBOX_MARKER);
         swapped.sandbox.tree.rename(&marker, "marker-aside").unwrap();
-        let (hidden, target) = (swapped.sandbox.path(HIDDEN), swapped.sandbox.path("home/c.txt"));
+        let hidden = swapped.sandbox.path(HIDDEN);
+        let new = item(&swapped.side, &swapped.sandbox, "home/c.txt");
 
         let facts = swapped.side.files().facts().unwrap();
         let mut acting = Acting::new(&swapped.side, &swapped.side, &facts, false);
         let lines = swapped.lines(|run| {
-            let end = put_away(run, &mut acting, &hidden, &swapped.answered, &target);
+            let end = put_away(run, &mut acting, &hidden, &swapped.answered, &new);
             assert!(matches!(end, Some(ItemEnd::Refused(_))), "{end:?}");
         });
 

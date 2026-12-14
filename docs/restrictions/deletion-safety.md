@@ -612,9 +612,10 @@ the second is measured by plan [023](../plans/023-android-devices/readme.md), st
   a source that waits; and at every end of the run, a cancel too. A cancel is looked at between files, and what was copied
   by then is finished. The app killed, a crash of the run, or the power gone inside a group leaves at most that many old
   files under their hidden names, each whole beside its new one, and sources beside their copies.
-- **After its first act no copy or move ends `Refused`** (`ended`, `executor/transfer.rs`), as that end carries no report and the
-  panels are not listed again: a reach that refuses in the middle of a copy or a move ends it `Failed`
-  (`core.operation.stopped`), with every line.
+- **Once it changed something no copy, move or saved list ends `Refused`** (`Run::refused`, `executor.rs`), as that end
+  carries no report and the panels are not listed again: a reach that refuses in the middle of one ends it `Failed`
+  (`core.operation.stopped`), with every line. An emptied folder that a merge removed, an existing item that was renamed,
+  a part that a failed Resume appended and a temporary file that could not be removed are changes too.
 - **Not synced:**
   - a copy that replaces nothing, and a Resume: no file goes, the source stays as it is. After a power cut such a copy
     may be empty or cut, though the report called it done;
@@ -626,7 +627,8 @@ the second is measured by plan [023](../plans/023-android-devices/readme.md), st
 - **A saved list** is synced in full before it takes its name, and its folder before the old list goes
   (`executor/write.rs`), by the same looks.
 - **From a phone to the Mac** (`put_away`, `zones/place.rs`) the folder of the new file is synced in full before the old
-  one of a Replace goes; when that fails the old one gets a visible name. A move into a new folder syncs the folder that
+  one of a Replace goes, and the new one looked at again; when either fails the old one gets a visible name, or, out of
+  sight with its folder, a line with the hidden path it had. A move into a new folder syncs the folder that
   holds it too (`zones/transfer.rs`).
 - **Tests:** `crates/operations/src/executor/copy/settle/tests.rs` and `zones/tests.rs`: each sees every file of the tree
   at every sync, makes each kind of sync fail, or changes the copy, the hidden file, the source or a folder at a sync.

@@ -10,8 +10,9 @@ use std::time::{Duration, SystemTime};
 use crate::copying::*;
 use crate::support::{Meanwhile, Sandbox, confirm, run, sandbox};
 use commander_core::{
-    AnswerKey, CopyError, LineKind, Question, QuestionBody, REPORT_FAILED_EXISTS, REPORT_FAILED_NO_FREE_NAME,
-    REPORT_SKIPPED_ANSWERED, REPORT_SKIPPED_NOT_OLDER, ReportLine, Why,
+    AnswerKey, CopyError, LineKind, OPERATION_STOPPED, OperationError, Question, QuestionBody, REPORT_FAILED_EXISTS,
+    REPORT_FAILED_NO_FREE_NAME, REPORT_SKIPPED_ANSWERED, REPORT_SKIPPED_NOT_OLDER, ReportLine, SANDBOX_MARKER, Why,
+    core_text,
 };
 use commander_testing::{Node, ScriptedQuestions};
 use helpers::*;
@@ -131,6 +132,24 @@ mod negative {
         assert!(is_conflict(&asked[2]) && !offered(&asked[2]).contains(&AnswerKey::Resume));
         assert_eq!(read(&sandbox.home("dst/a.txt")), "aX");
         assert_eq!(temporary_names(&sandbox), none());
+    }
+
+    #[test]
+    fn a_refusal_after_a_resume_that_failed_midway_ends_failed() {
+        let sandbox = with_files(&[("a.txt", "abcd", "ab")]);
+        let broken = CopyError::Failed { kind: "other".to_owned() };
+        let (ports, _) = ports(&sandbox, "dst", disk().failing_at(1, broken), false);
+        let marker = sandbox.root.path().join(SANDBOX_MARKER);
+        // The retry finds another file than the one answered about, and asks again.
+        let answers = [AnswerKey::Resume, AnswerKey::Retry, AnswerKey::Replace].map(key);
+        let replies = [confirm(&[])].into_iter().chain(answers).collect();
+        let questions = Meanwhile::new(replies, 2, || fs::write(&marker, "no marker").unwrap());
+
+        let ran = run(&sandbox.executor(ports), &copy(&sandbox, &["a.txt"], "dst"), &questions);
+
+        let Err(OperationError::Failed { reason, .. }) = ran.result else { unreachable!("{:?}", ran.result) };
+        assert_eq!(reason.key(), core_text(OPERATION_STOPPED).key());
+        assert_eq!(read(&sandbox.home("dst/a.txt")), "abc");
     }
 
     #[test]
