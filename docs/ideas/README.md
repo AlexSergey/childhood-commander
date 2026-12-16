@@ -57,4 +57,3 @@ One file per idea, `<topic>.md`:
 | [One search field from empty to content](./search-window-flow.md) | 2026-12-10 | user | recent files when empty, loose name matches, then content matches; for plan 012 |
 | [Groups in the list](./grouping-in-the-list.md) | 2026-12-10 | user | entries grouped by kind or date under collapsible headers; to think over |
 | [Copying from damaged media](./copy-from-damaged-media.md) | 2026-12-10 | user | a rescue copy that retries, skips unreadable blocks and reports what was lost |
-| [An agent drives the running app](./agent-control.md) | 2026-12-16 | user | a local, opt-in control interface for AI agents: commands and reads, never past the safety rules |

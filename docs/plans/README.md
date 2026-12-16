@@ -47,7 +47,8 @@ test of the command arguments (its `answer_question` takes `for_all`);
 plan 005 does the exact names (its step 01/02) and the deferred
 operation outcome (done by 005/04/02). On 2026-12-11, plans 026, 021 and 009 built, the user moved 027 out of the
 order (not a priority now) and put the volumes after 023, splitting plan 022: its volumes stay 022, its servers
-became the draft 028: 007 → 023 → 022. The other drafts are ordered when 022 is reached.
+became the draft 028: 007 → 023 → 022. The other drafts are ordered when 022 is reached. On 2026-12-16 the user put
+the draft 029 (an agent drives the running app) next after 022.
 
 | #   | Global plan                                                                              | Status         | Version | Modules                                                                    |
 | --- | ---------------------------------------------------------------------------------------- | -------------- | ------- | -------------------------------------------------------------------------- |
@@ -79,3 +80,4 @@ became the draft 028: 007 → 023 → 022. The other drafts are ordered when 022
 | 026 | [Select by mask](./026-select-by-mask/readme.md) | 🔨 in progress | 0.1.0 | core, engine, operations, modules, testing, sandbox, e2e, app, ui, docs |
 | 027 | [Copy and move in the background](./027-background-copy/readme.md) | 📝 draft | 0.1.0 | core, engine, operations, testing, sandbox, e2e, app, ui, docs |
 | 028 | [Servers: FTP, SFTP, SMB and WebDAV](./028-servers/readme.md) | 📝 draft | 0.1.0 | core, engine, system, macos, remote, store, operations, testing, sandbox, e2e, app, ui, deny, scripts, docs |
+| 029 | [An agent drives the running app](./029-agent-control/readme.md) | 📝 draft | 0.1.0 | core, engine, control, operations, testing, e2e, app, ui, scripts, docs |
