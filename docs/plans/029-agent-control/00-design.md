@@ -81,6 +81,27 @@ The tools are few and generic, so a new action of a module needs no new tool:
   its items, its notes and the answers it offers; the progress of a running operation; the view of a module.
 - **`read_report`**: the last `OperationFinished`, its summary and lines, worded.
 - **`read_log`**: what this session did, the agent's commands and their results, as the window's list shows them.
+- **`read_trace`**: the debug journal of the operations (below), from a given run on.
+
+### The debug journal of operations
+
+A run that ends without a line says nothing of how it went: during 022's check on a real disk the user could only say
+"no error seen" after two Replaces, while what mattered was which way the core took (the system's swap or the three
+renames), what each call of the disk answered and what was looked at again. So every operation can write a **debug
+journal**: for each item its steps in order (the call, its arguments as paths of the run, the system's answer or
+errno, the way round chosen and why, each identity look and its result, the syncs), with a monotonic counter, never the
+wall clock, and the run's id.
+
+- **Off by default**; turned on by the user per session, by the same switch as the agent or one of its own, in every
+  build (open question 8). It writes a file in the app's own log folder, one per run, rotated by count and size; never
+  a file's contents, never the user's names outside the paths of the run itself; the privacy rule
+  ([`../../restrictions/README.md`](../../restrictions/README.md)) is checked against it.
+- **One writer**: a `Trace` port of the core, passed to the executor and the zones' engine as the clock and the Trash
+  are; the null trace when off, so the operations' code has no branch of its own and the tests use a recording fake.
+- **Read** by the agent (`read_trace`), by the user in the viewer, and by a hand check, which holds the journal
+  against what the act must have done ("on msdos: three renames, no swap asked").
+- It is not the report: the report stays the user's words; the journal is for checking the core.
+
 
 The window draws only what the core gives (rule of [`../../../CLAUDE.md`](../../../CLAUDE.md), "No business logic in
 the UI"), so the core's state worded is what the screen says. What only the web view holds (the scroll, the focus ring,
@@ -218,8 +239,11 @@ A check by hand keeps its table of acts (as 022's step 06/03 has), each row in a
 3. **The connection**: the socket, the bridge, the menu action, one session, the docs' line for an agent's
    configuration; the bundle carries the bridge.
 4. **The window**: the mark, the list, Disconnect, "answered by the agent" in the report; the dictionaries.
-5. **Checks an agent can run**: the form in `docs/testing.md`, one check written in it and run by an agent with the
-   user watching; the docs (architecture, privacy, deletion safety, dependencies, testing).
+5. **The debug journal**: the `Trace` port, the null and the file trace, the executor's and the zones' steps written
+   to it, the switch, the rotation, `read_trace`; its tests by a recording fake.
+6. **Checks an agent can run**: the form in `docs/testing.md`, one check written in it and run by an agent with the
+   user watching, the journal held against each act; the docs (architecture, privacy, deletion safety, dependencies,
+   testing).
 
 ## Open questions
 
@@ -238,12 +262,15 @@ A check by hand keeps its table of acts (as 022's step 06/03 has), each row in a
 6. **The first check in the new form**: 022's acts again on the disks, or the next plan's check by hand?
 7. **In which builds**: every build, off by default (recommended, as 022's check runs a release build), or development
    builds only?
+8. **The debug journal's switch**: its own, or the agent's; and whether a development build has it on by default.
 
 ## Decisions
 
 1. **The request** (the user, 2026-12-16): a local control interface of the running app through which the agent clicks
    through the checks by hand itself, over a standard protocol through which agents call tools; the user watches and
    confirms. Planned as a draft, to be taken next after plan 022.
+2. **The debug journal** (the user, 2026-12-16): every operation's steps written to a journal the agent can read to
+   check what the core did, as a plan of 029 (not a plan of its own).
 
 ## Agent's calls (to check)
 

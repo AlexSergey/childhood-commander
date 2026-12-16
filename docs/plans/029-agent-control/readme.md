@@ -22,7 +22,9 @@ last step does by hand.
 2. **The control crate**: the tools, the reads, the waits, on the composed engine; its tests.
 3. **The connection**: the local socket, the bridge the agent starts, turning it on and off, the session.
 4. **The window**: the mark, the list of what the agent did, the question the user answers, disconnect.
-5. **Checks an agent can run**: the form of a hand check, one real check written in it and run, the docs.
+5. **The debug journal**: every operation's steps, the system's answers and the way chosen, written when turned on;
+   read by the agent and the user.
+6. **Checks an agent can run**: the form of a hand check, one real check written in it and run, the docs.
 
 ## Acceptance
 
