@@ -33,6 +33,7 @@ mod run_log;
 mod same_disk;
 mod sandbox_root;
 mod sidecar;
+mod steps;
 mod system;
 #[cfg(test)]
 mod test_sandbox;

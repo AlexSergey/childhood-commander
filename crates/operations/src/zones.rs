@@ -36,10 +36,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use commander_core::{
     CancelToken, Destination, Location, NamePurpose, OPERATION_ZONE_GONE, Operation, OperationError, OperationReport,
-    ProgressSink, Questions, RunPolicies, Transfer, ZoneOperations, ZonePlace, ZonePlaces, Zones, core_text,
+    ProgressSink, Questions, RunPolicies, RunTrace, TraceEnd, Transfer, ZoneOperations, ZonePlace, ZonePlaces, Zones,
+    core_text,
 };
 
 use crate::deletion::Renames;
+use crate::steps::items_of;
 use crate::system::{MacSystem, System};
 use crate::{DiskPorts, Reach, ReachError, ZoneReach};
 
@@ -84,12 +86,13 @@ impl ZoneExecutor {
         ZoneExecutor { renames, ..self }
     }
 
-    /// The side of a run whose items are in `folder`, or land there. A zone's files are asked for here alone, once a
-    /// run.
-    fn side(&self, End { place, folder }: End<'_>) -> Result<Side, OperationError> {
+    /// The side of a run whose items are in `folder`, or land there, writing to the run's journal. A zone's files are
+    /// asked for here alone, once a run.
+    fn side(&self, End { place, folder }: End<'_>, trace: &RunTrace) -> Result<Side, OperationError> {
         if place.kind.is_on_disk() {
             let files = DiskFiles::new(self.reach.disk().clone(), Arc::clone(&self.disk), folder.to_path_buf());
             let files = files.over(Arc::clone(&self.system)).renaming(self.renames.clone());
+            let files = files.tracing(trace.clone());
             return Ok(Side::on_disk(place.clone(), files));
         }
         let files = self.zones.files(&place.key).ok_or_else(zone_gone)?;
@@ -117,7 +120,23 @@ impl ZoneOperations for ZoneExecutor {
             let place = |end: Option<End<'_>>| end.map(|end| end.place.clone());
             return Ok(dry_run::run(dry_run, &self.reach, operation, (place(from), place(to))));
         }
-        let side = |end: Option<End<'_>>| end.map(|end| self.side(end)).transpose();
+        let trace = RunTrace::begin(&self.disk.trace, operation.kind(), items_of(operation));
+        let result = self.run_traced(operation, (from, to), (cancel, progress, questions), &trace);
+        trace.end(TraceEnd::of(&result));
+        result
+    }
+}
+
+impl ZoneExecutor {
+    /// `run` between its begin and its end in the journal.
+    fn run_traced(
+        &self,
+        operation: &Operation,
+        (from, to): (Option<End<'_>>, Option<End<'_>>),
+        (cancel, progress, questions): (&CancelToken, &mut dyn ProgressSink, &dyn Questions),
+        trace: &RunTrace,
+    ) -> Result<OperationReport, OperationError> {
+        let side = |end: Option<End<'_>>| end.map(|end| self.side(end, trace)).transpose();
         let (from, to) = (side(from)?, side(to)?);
         let mut run = ZoneRun {
             number: self.runs.fetch_add(1, Ordering::Relaxed),
@@ -133,6 +152,7 @@ impl ZoneOperations for ZoneExecutor {
             acted: false,
             shut: Shut::default(),
             has_failed: false,
+            trace: trace.clone(),
         };
         match (operation, from, to) {
             (

@@ -424,6 +424,7 @@ dependencies = [
 name = "commander-app"
 version = "0.1.0"
 dependencies = [
+ "commander-control",
  "commander-core",
  "commander-engine",
  "commander-macos",
@@ -445,6 +446,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "commander-control"
+version = "0.1.0"
+dependencies = [
+ "commander-core",
+ "commander-engine",
+ "commander-testing",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "commander-core"
 version = "0.1.0"
 dependencies = [
@@ -460,6 +473,7 @@ name = "commander-e2e"
 version = "0.1.0"
 dependencies = [
  "commander-app",
+ "commander-control",
  "commander-core",
  "commander-engine",
  "commander-macos",
@@ -601,6 +615,7 @@ version = "0.1.0"
 dependencies = [
  "commander-core",
  "rustix",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
 ]

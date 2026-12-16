@@ -44,6 +44,9 @@
     "allow-run-user-command",
     "allow-find-commands",
     "allow-breakdown",
+    "allow-set-agent-control",
+    "allow-disconnect-agent",
+    "allow-set-debug-journal",
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize"
   ]

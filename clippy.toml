@@ -64,3 +64,10 @@ disallowed-methods = [
   { path = "tauri::path::PathResolver::home_dir", reason = "the home folder is looked up once, in the app's setup; everything else gets its roots injected" },
   { path = "std::thread::sleep", reason = "nothing waits on the clock: wait on a channel, a barrier or an event (docs/testing.md, deterministic tests)" },
 ]
+
+# No port, not even the loopback one: the app's only listener is a Unix domain socket (docs/restrictions/privacy.md).
+disallowed-types = [
+  { path = "std::net::TcpListener", reason = "no port, not even the loopback one (docs/restrictions/privacy.md)" },
+  { path = "std::net::TcpStream", reason = "no port, not even the loopback one (docs/restrictions/privacy.md)" },
+  { path = "std::net::UdpSocket", reason = "no port, not even the loopback one (docs/restrictions/privacy.md)" },
+]

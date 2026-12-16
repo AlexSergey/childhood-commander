@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::agent::AgentView;
 use crate::breakdown::BreakdownView;
 use crate::commands::Described;
 use crate::confirmations::AlwaysAskedView;
@@ -56,6 +57,8 @@ pub struct Snapshot {
     pub buttons: ButtonBarView,
     /// The breakdown open now, if any.
     pub breakdown: Option<BreakdownView>,
+    /// The agent's session, while one is open.
+    pub agent: Option<AgentView>,
 }
 
 /// The button bar as the UI draws it.
@@ -595,6 +598,7 @@ mod tests {
                 menu: MenuBar::default(),
                 buttons: ButtonBarView::none(),
                 breakdown: None,
+                agent: None,
             };
             let json = serde_json::to_value(&snapshot).unwrap();
             assert_eq!(json["functionKeys"], "standard");

@@ -11,7 +11,7 @@ use commander_core::{
     OperationReport, REPORT_FAILED_LOCKED, REPORT_KEPT_FOLDER_NOT_REMOVED, REPORT_KEPT_ONE_FOLDER,
     REPORT_KEPT_SOURCE_CHANGED, REPORT_KEPT_SOURCE_NOT_REMOVED, REPORT_REFUSED_MOUNT_POINT, REPORT_WHY_FAILED,
     REPORT_WHY_GONE, REPORT_WHY_NOT_SETTLED, REPORT_WHY_PERMISSION_DENIED, REPORT_WHY_SILENT, REPORT_WHY_UNSUPPORTED,
-    Text, TextArg, Transfer, ZoneError, ZoneItem, core_text,
+    Text, TextArg, TraceAct, TraceResult, TraceStep, Transfer, ZoneError, ZoneItem, core_text,
 };
 
 use super::check::untouched;
@@ -80,10 +80,19 @@ pub(super) fn way_of(
     }
     let first = items.first().map_or(folder, |item| &item.path);
     let way = chosen((from, first), (to, folder), moving).map_err(|refusal| run.ended(refusal.into_end()))?;
-    way.ok_or_else(|| {
+    let way = way.ok_or_else(|| {
         let zone = TextArg::Text(to.name().to_owned());
         OperationError::Refused { reason: core_text(OPERATION_REFUSED_NO_COPY_WITHIN).with("zone", zone) }
-    })
+    })?;
+    run.trace.step(|| {
+        let (way, why) = match way {
+            Route::Stream => ("stream", "other-device"),
+            Route::Move => ("move", "zone-moves-itself"),
+            Route::Within => ("within", "zone-copies-within"),
+        };
+        TraceStep::new(TraceAct::Way("route"), Vec::new(), TraceResult::Chose { way, why })
+    });
+    Ok(way)
 }
 
 /// The route of the run. The disk is a device of its own, and is not asked: a folder that is not there has no facts.
@@ -154,7 +163,7 @@ impl<'a> Moving<'a> {
         let folder = item.path.parent().unwrap_or(&item.path);
         let settled = self.settle(folder).and_then(|()| self.settle_folders(folder));
         settled.map_err(|error| not_settled(run, source, self.to, error))?;
-        stands(self.to, item, proof).map_err(|error| stays(run, source, self.to, error))?;
+        stands(&run.trace, self.to, item, proof).map_err(|error| stays(run, source, self.to, error))?;
         let now = self.from.files().look(&source.path, &CancelToken::new());
         let now = match now {
             // One that got another case of its name since is at another path, with the same id.
@@ -242,7 +251,7 @@ fn remove_moved(
     let unknown = || ItemEnd::Fail(ZoneError::Unconfirmed.text(&name_of(path), from.name()));
     let admitted = run.reach.admit_item(&from.zone, item).map_err(|error| run.refused(path, &error))?;
     run.acted = true;
-    match acted(remove_in_zone(&admitted)) {
+    match acted(remove_in_zone(&run.trace, &admitted)) {
         Acted::Done(()) => {}
         Acted::Refused(ZoneError::NotEmpty) if item.kind == EntryKind::Folder => return Ok(false),
         Acted::Refused(error) => return Err(kept(run, item, from, &error)),

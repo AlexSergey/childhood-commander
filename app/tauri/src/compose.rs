@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use commander_core::{
-    BuildMode, Clock, DescriptorError, Disks, JoinedZones, KeyboardSettings, ModuleId, Operations, Programs,
-    SpaceProbe, UsbBus, Volumes, Zones,
+    AgentPlace, BuildMode, Clock, DescriptorError, Disks, JoinedZones, KeyboardSettings, ModuleId, Operations,
+    Programs, SpaceProbe, Trace, UsbBus, Volumes, Zones,
 };
 use commander_engine::{Engine, EngineConfig, EngineError, Ports, Registry, RegistryError};
 use commander_macos::{MacDisks, MacKeyboard};
@@ -17,7 +17,9 @@ use commander_operations::{
     DiskCopier, DiskPorts, DiskRule, DryRun, Executor, GuardedDisks, GuardedOperations, GuardedPrograms, JsonlRunLog,
     Reach, RunId, RunLogError, SandboxError, SandboxRoot, ZoneExecutor, ZoneReach, ZoneRule,
 };
-use commander_store::{DataFolder, DataFolderError, FileRecentStore, FileSelectionList, FileSettingsStore};
+use commander_store::{
+    DataFolder, DataFolderError, FileJournal, FileRecentStore, FileSelectionList, FileSettingsStore,
+};
 use commander_system::{LocalContent, LocalVolumes, LocalZones, SlowLimits, SystemClock, SystemPrograms, SystemSpace};
 use tauri::RunEvent;
 
@@ -188,6 +190,8 @@ pub struct Composition {
     pub build: BuildMode,
     /// The Mac's own disks, for the end of the app (`MacDisks::close`); `None` for simulated ones.
     pub disks: Option<Arc<MacDisks>>,
+    /// Where an agent's session acts: `Sandbox` for `Mode::Sandbox`, `RealDisk` for a dry run and a release build.
+    pub agent_place: AgentPlace,
 }
 
 impl fmt::Debug for Composition {
@@ -201,7 +205,8 @@ impl fmt::Debug for Composition {
 /// `disk_rule` of `mode` and `host.disks`) with `host.space` and `host.slow` and of `PhoneZones` over `host.usb` with
 /// `host.phone_rules`, `host.clock`, the settings file in the data folder, and `GuardedOperations` with the reach made
 /// from `mode` in front of the `Executor` on the same reach as the operations port; the executor's ports are the Trash
-/// of `mode` (`trash_for`), `DiskCopier` and `host.volumes`. The operations that touch a zone off the disk go to the
+/// of `mode` (`trash_for`), `DiskCopier`, `host.volumes` and the debug journal, `FileJournal` in the data folder (off at
+/// every start; the engine's `journal` too). The operations that touch a zone off the disk go to the
 /// `ZoneExecutor`, on the same reach and ports and the `zone_rule` of `mode` and `host.usb`. The programs' port is
 /// `GuardedPrograms` with the same reach in front of `host.programs`, and the selection's list file is
 /// `FileSelectionList` in the data folder, and the remembered masks are `FileRecentStore` (`recent.json`) in it. The
@@ -210,6 +215,12 @@ pub fn compose(paths: Paths, host: Host, mode: Mode) -> Result<Composition, Comp
     let trash = trash_for(&mode, &host.volumes);
     let rule = zone_rule(&mode, &host.usb);
     let disk_rule = disk_rule(&mode, &host.disks);
+    let agent_place = match mode {
+        Mode::Sandbox { .. } => AgentPlace::Sandbox,
+        Mode::DryRun { .. } => AgentPlace::RealDisk,
+        #[cfg(not(debug_assertions))]
+        Mode::Release => AgentPlace::RealDisk,
+    };
     let (reach, build) = match mode {
         Mode::DryRun { log } => (Reach::DryRun(DryRun::new(log, tell_log_stopped)), BuildMode::DryRun),
         Mode::Sandbox { root } => {
@@ -219,8 +230,13 @@ pub fn compose(paths: Paths, host: Host, mode: Mode) -> Result<Composition, Comp
         #[cfg(not(debug_assertions))]
         Mode::Release => (Reach::RealDisk, BuildMode::Release),
     };
-    let disk =
-        || DiskPorts { trash: Arc::clone(&trash), copier: Arc::new(DiskCopier), volumes: Arc::clone(&host.volumes) };
+    let journal = Arc::new(FileJournal::new(paths.data_folder.clone()));
+    let disk = || DiskPorts {
+        trash: Arc::clone(&trash),
+        copier: Arc::new(DiskCopier),
+        volumes: Arc::clone(&host.volumes),
+        trace: Arc::clone(&journal) as Arc<dyn Trace>,
+    };
     let executor: Arc<dyn Operations> = Arc::new(Executor::new(reach.clone(), disk()));
     let programs: Arc<dyn Programs> = Arc::new(GuardedPrograms::new(reach.clone(), host.programs));
     let operations: Arc<dyn Operations> = Arc::new(GuardedOperations::new(reach.clone(), executor));
@@ -246,9 +262,10 @@ pub fn compose(paths: Paths, host: Host, mode: Mode) -> Result<Composition, Comp
         keyboard: host.keyboard,
         recent: Arc::new(FileRecentStore::new(paths.data_folder)),
         content: Arc::new(LocalContent),
+        journal,
     };
     let engine = Engine::new(registry()?, ports, EngineConfig { home: paths.home })?;
-    Ok(Composition { engine, phones, operations, build, disks: real_disks })
+    Ok(Composition { engine, phones, operations, build, disks: real_disks, agent_place })
 }
 
 /// What this build may change off the disk: a development build only the phone a test simulates, whose keys start with
@@ -351,7 +368,7 @@ fn dry_run_log(folder: &Path, clock: &dyn Clock) -> Option<JsonlRunLog> {
 }
 
 /// The app's one output function: a warning told on stderr.
-fn tell(warning: &str) {
+pub(crate) fn tell(warning: &str) {
     write_warning(&mut io::stderr(), warning);
 }
 

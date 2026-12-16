@@ -3,6 +3,7 @@
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::agent::{AgentLine, AgentSessionId, AgentView};
 use crate::breakdown::BreakdownView;
 use crate::command::{ActionView, ButtonBarView};
 use crate::ids::{ActionId, ModuleId, OperationId, PanelId, QuestionId, ViewId, ZoneId};
@@ -197,6 +198,24 @@ pub enum Event {
         /// The id the UI gave the item.
         item: String,
     },
+    /// An agent's session began.
+    #[serde(rename_all = "camelCase")]
+    AgentConnected {
+        /// The session as the window shows it.
+        agent: AgentView,
+    },
+    /// One command of the agent, as the window lists it.
+    #[serde(rename_all = "camelCase")]
+    AgentCommand {
+        /// The command's line.
+        line: AgentLine,
+    },
+    /// The agent's session ended, whoever ended it.
+    #[serde(rename_all = "camelCase")]
+    AgentDisconnected {
+        /// The session that ended.
+        session: AgentSessionId,
+    },
 }
 
 impl Event {
@@ -255,6 +274,54 @@ mod tests {
         fn menu_activated_is_tagged() {
             let json = serde_json::to_string(&Event::MenuActivated { item: "m12".to_owned() }).unwrap();
             assert_eq!(json, r#"{"type":"menu-activated","item":"m12"}"#);
+        }
+
+        #[test]
+        fn agent_events_are_tagged_with_their_fields() {
+            use crate::agent::{AgentOutcome, AgentPlace};
+            use crate::text::TextArg;
+            use crate::texts::{AGENT_TOOL_OPEN, ERROR_NEEDS_THE_USER, core_text};
+
+            let session = AgentSessionId::new(1);
+            let agent = AgentView { session, place: AgentPlace::RealDisk, lines: Vec::new(), dropped: 0 };
+            assert_eq!(
+                serde_json::to_value(Event::AgentConnected { agent }).unwrap(),
+                serde_json::json!({
+                    "type": "agent-connected",
+                    "agent": {"session": 1, "place": "real-disk", "lines": [], "dropped": 0}
+                })
+            );
+            let line = AgentLine {
+                number: 3,
+                tool: core_text(AGENT_TOOL_OPEN),
+                details: vec!["left".to_owned(), "docs".to_owned()],
+                outcome: AgentOutcome::Done,
+            };
+            assert_eq!(
+                serde_json::to_value(Event::AgentCommand { line: line.clone() }).unwrap(),
+                serde_json::json!({
+                    "type": "agent-command",
+                    "line": {
+                        "number": 3,
+                        "tool": {"key": "core.agent.tool.open", "args": {}},
+                        "details": ["left", "docs"],
+                        "outcome": {"kind": "done"}
+                    }
+                })
+            );
+            let reason = core_text(ERROR_NEEDS_THE_USER).with("question", TextArg::Count(4));
+            let refused = AgentLine { outcome: AgentOutcome::Refused { reason }, ..line };
+            assert_eq!(
+                serde_json::to_value(Event::AgentCommand { line: refused }).unwrap()["line"]["outcome"],
+                serde_json::json!({
+                    "kind": "refused",
+                    "reason": {"key": "core.error.needs-the-user", "args": {"question": {"kind": "count", "value": 4}}}
+                })
+            );
+            assert_eq!(
+                serde_json::to_value(Event::AgentDisconnected { session }).unwrap(),
+                serde_json::json!({"type": "agent-disconnected", "session": 1})
+            );
         }
 
         #[test]

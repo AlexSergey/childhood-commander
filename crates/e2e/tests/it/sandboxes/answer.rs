@@ -1,9 +1,10 @@
-//! The `answer` step of the runner: its values typed by the shown field's kind, its report words and its JSON, a
-//! secret written `<secret>` in both and never read from the raw map.
+//! The `answer` step of the runner: its values as the player types them by the shown field's kind, its report words
+//! and its JSON, a secret written `<secret>` in both and never read from the raw map.
 
 use std::collections::BTreeMap;
 
-use commander_core::{AnswerKey, FieldAnswer, FieldId, FieldValue, FieldView, FieldViewKind, QuestionView, Secret};
+use commander_control::Given;
+use commander_core::{AnswerKey, FieldView, FieldViewKind, QuestionView};
 use commander_sandbox::{CaseValue, Step};
 use serde::Deserialize;
 use serde::de::value::StrDeserializer;
@@ -15,21 +16,16 @@ fn field_of<'a>(question: &'a QuestionView, id: &str) -> Option<&'a FieldView> {
     question.fields.iter().find(|field| field.id.as_str() == id)
 }
 
-/// The values of an `answer` step, each typed by the kind of the field it names.
-pub(crate) fn typed(values: &BTreeMap<String, CaseValue>, question: &QuestionView) -> Result<Vec<FieldAnswer>, String> {
+/// The values of an `answer` step as the player takes them, to be typed by the kind of the field each names.
+pub(crate) fn given(values: &BTreeMap<String, CaseValue>) -> BTreeMap<String, Given> {
     values
         .iter()
         .map(|(id, value)| {
-            let field = field_of(question, id).ok_or_else(|| format!("`{id}` is not a field of the question"))?;
-            let typed = match (&field.kind, value) {
-                (FieldViewKind::Text { .. }, CaseValue::Text(text)) => FieldValue::Text(text.clone()),
-                (FieldViewKind::Choice { .. }, CaseValue::Text(text)) => FieldValue::Choice(text.clone()),
-                (FieldViewKind::Secret, CaseValue::Text(text)) => FieldValue::Secret(Secret::new(text.clone())),
-                (FieldViewKind::Check { .. }, CaseValue::Check(on)) => FieldValue::Check(*on),
-                _ => return Err(format!("`{id}` is given a value of another shape than the field takes")),
+            let given = match value {
+                CaseValue::Text(text) => Given::Text(text.clone()),
+                CaseValue::Check(on) => Given::Check(*on),
             };
-            let field = FieldId::new(id).map_err(|error| format!("`{id}`: {error}"))?;
-            Ok(FieldAnswer { field, value: typed })
+            (id.clone(), given)
         })
         .collect()
 }

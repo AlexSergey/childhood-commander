@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use commander_core::{
-    AnswerKey, CancelToken, FieldAnswer, FieldValue, OperationReport, RunPolicies, VolumeError, VolumeFacts, Volumes,
-    ZoneFiles, ZoneId, ZoneKey, ZoneKind, ZonePlace,
+    AnswerKey, CancelToken, FieldAnswer, FieldValue, NullTrace, OperationReport, RunPolicies, RunTrace, VolumeError,
+    VolumeFacts, Volumes, ZoneFiles, ZoneId, ZoneKey, ZoneKind, ZonePlace,
 };
 use commander_testing::{
     FakeCopier, FakeTrash, MemoryNode, MemoryZoneFiles, ScriptedQuestions, ScriptedReply, apfs_volume,
@@ -39,6 +39,7 @@ fn mac(sandbox: &TestSandbox) -> Side {
         trash: Arc::new(FakeTrash::new()),
         copier: Arc::new(FakeCopier::new(Arc::new(DiskCopier))),
         volumes: Arc::new(OnlyWhatIsThere),
+        trace: Arc::new(NullTrace),
     };
     let files = DiskFiles::new(Reach::Sandbox(sandbox.root.clone()), Arc::new(ports), sandbox.path("home"));
     Side::on_disk(place("/", ZoneKind::StartupDisk), files)
@@ -68,6 +69,7 @@ fn confirmed(
         acted: false,
         shut: crate::zones::shut::Shut::default(),
         has_failed: false,
+        trace: RunTrace::off(),
     };
     let items = [Location { zone: ZoneId::new(2), path: "/a.jpg".into() }];
     let done =

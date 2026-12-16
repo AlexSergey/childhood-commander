@@ -8,10 +8,13 @@ use commander_core::{
     Refusal, SelectRequest, SettingUpdate, SettingsView, SizeScope, Snapshot, SortKey, UserCommandId, UserCommandsEdit,
     UserCommandsView, ViewId, ZoneAct, ZoneId,
 };
-use commander_engine::Engine;
-use tauri::State;
-use tauri::ipc::Channel;
+use std::sync::Arc;
 
+use commander_engine::Engine;
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, State};
+
+use crate::control::{AgentSwitch, Deaf, Serve, serve_on};
 use crate::events::EventForwarder;
 
 /// The product's name, as the window and the About screen show it.
@@ -262,6 +265,48 @@ pub(crate) fn breakdown(engine: State<'_, Engine>, request: BreakdownRequest) ->
     engine.breakdown(request).map_err(|error| error.refusal())
 }
 
+/// Turns "Let an agent control this window" on or off for this launch.
+#[tauri::command(async)]
+pub(crate) fn set_agent_control(
+    app: AppHandle,
+    engine: State<'_, Engine>,
+    switch: State<'_, AgentSwitch>,
+    on: bool,
+) -> Result<(), Refusal> {
+    let switched = if on {
+        let place = switch.place();
+        // Each connection finds the engine through the app; with none left (the app ending) its stream is dropped.
+        let serving = app.clone();
+        let serve: Serve = Arc::new(move |stream| {
+            if let Some(engine) = serving.try_state::<Engine>() {
+                serve_on(&engine, place, stream);
+            }
+        });
+        // A listening that ended by itself turns the menu's check off.
+        let deaf: Deaf = Box::new(move || {
+            if let Some(engine) = app.try_state::<Engine>() {
+                let _ = engine.set_agent_listening(false);
+            }
+        });
+        switch.turn_on(&engine, serve, deaf)
+    } else {
+        switch.turn_off(&engine)
+    };
+    switched.map_err(|error| error.refusal())
+}
+
+/// Turns the debug journal on or off for this launch.
+#[tauri::command(async)]
+pub(crate) fn set_debug_journal(engine: State<'_, Engine>, on: bool) -> Result<(), Refusal> {
+    engine.set_debug_journal(on).map_err(|error| error.refusal())
+}
+
+/// Ends the agent's session; letting an agent in stays on.
+#[tauri::command(async)]
+pub(crate) fn disconnect_agent(engine: State<'_, Engine>, switch: State<'_, AgentSwitch>) -> Result<(), Refusal> {
+    switch.disconnect(&engine).map_err(|error| error.refusal())
+}
+
 #[cfg(test)]
 mod tests {
     use commander_core::{Event, ListingState, PanelId, PanelView, Snapshot, TextArg};
@@ -278,7 +323,8 @@ mod tests {
     /// A mocked app that manages an engine over a temporary data folder and a fixture home.
     struct Setup {
         app: tauri::App<MockRuntime>,
-        _data: FixtureTree,
+        /// The temporary folder that holds the data folder `data`.
+        data: FixtureTree,
         _disk: FixtureTree,
     }
 
@@ -290,7 +336,7 @@ mod tests {
             Paths { data_folder: DataFolder::open(data.root().join("data")).unwrap(), home: disk.root().join("home") };
         let app = mock_app();
         app.manage(compose(paths, test_host(disk.root()), Mode::DryRun { log: None }).unwrap().engine);
-        Setup { app, _data: data, _disk: disk }
+        Setup { app, data, _disk: disk }
     }
 
     /// A command draft of the program at `program`.
@@ -605,6 +651,30 @@ mod tests {
             let settings = get_settings(setup.app.state::<Engine>()).unwrap();
             let folders_first = settings.settings.iter().find(|setting| setting.key == FOLDERS_FIRST_SETTING).unwrap();
             assert_eq!(folders_first.value, SettingValue::Toggle(false));
+        }
+
+        #[test]
+        fn set_debug_journal_turns_the_journal_on_and_off() {
+            use crate::commands::set_debug_journal;
+
+            let setup = setup();
+            let checked = || {
+                let menu = setup.app.state::<Engine>().snapshot().unwrap().menu;
+                menu.menus.iter().flat_map(|menu| menu.items.clone()).find_map(|item| match item {
+                    commander_core::MenuItem::Command { command: KeyCommand::ToggleDebugJournal, checked, .. } => {
+                        checked
+                    }
+                    _ => None,
+                })
+            };
+            assert_eq!(checked(), Some(false));
+
+            set_debug_journal(setup.app.state::<Engine>(), true).unwrap();
+            assert_eq!(checked(), Some(true));
+            assert!(setup.data.root().join("data").join(commander_store::JOURNAL_FOLDER).is_dir());
+
+            set_debug_journal(setup.app.state::<Engine>(), false).unwrap();
+            assert_eq!(checked(), Some(false));
         }
 
         #[test]

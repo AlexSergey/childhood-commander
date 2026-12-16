@@ -22,8 +22,9 @@ app/ui (React): ipc → state → logic → kit ← themes/<name>; app/ composes
       │  ▲
       │  └──────── events (one channel, one `Event` union) ─────────┐
       ▼  typed commands (generated types), `Result<_, Refusal>`     │
-app/tauri (commander-app): forty one-line commands, the composition root, the event forwarder, the native bar
-      │
+app/tauri (commander-app): forty-three one-line commands, the composition root, the event forwarder, the native bar,
+      │    the listener an agent connects to (agent ─ stdio ─ commander-control-bridge ─ socket ─ the app)
+      │                                       └─ commander-control: a session's tools, played by its `Player`
       ▼
 commander-engine: the module registry, the event bus, the zones and the panels' model, settings in memory,
                   the merged dictionary, one operation at a time
@@ -50,17 +51,19 @@ commander-engine: the module registry, the event bus, the zones and the panels' 
 
 - **The engine depends on the core alone**: everything it needs from outside is a port (a trait) in `commander-core`,
   implemented in another crate and injected by the app: `Engine::new(registry, Ports { zones, clock, operations,
-  zone_operations, settings, programs, selection_list, keyboard, recent, content }, EngineConfig { home })`; `clock`
-  gives whole seconds and, for throttling, milliseconds (`Clock::millis`); `zone_operations` is `ZoneOperations`, the
-  operations that touch a zone off the disk ("Zones"; `ZoneExecutor` in `commander-operations`, `NoZoneOperations`,
-  which refuses every run, in tests without such a zone); `programs` is `Programs`, the user's programs
-  (`SystemPrograms` in `commander-system` behind `GuardedPrograms`, the reach in front of every program, in
+  zone_operations, settings, programs, selection_list, keyboard, recent, content, journal }, EngineConfig { home })`;
+  `clock` gives whole seconds and, for throttling, milliseconds (`Clock::millis`); `zone_operations` is
+  `ZoneOperations`, the operations that touch a zone off the disk ("Zones"; `ZoneExecutor` in `commander-operations`,
+  `NoZoneOperations`, which refuses every run, in tests without such a zone); `programs` is `Programs`, the user's
+  programs (`SystemPrograms` in `commander-system` behind `GuardedPrograms`, the reach in front of every program, in
   `commander-operations`); `selection_list` is `SelectionList`, the list file of a user command's selection
   (`FileSelectionList` in `commander-store`); `keyboard` is `KeyboardSettings`, the system's function-key preference
   (`MacKeyboard` in `commander-macos`); `recent` is `RecentStore`, the remembered lists (`FileRecentStore` in
   `commander-store`, `MemoryRecent` in the tests); `content` is `ContentSource`, the start of a file (`read_head`, never
   through a link (`O_NOFOLLOW`): `LocalContent` in `commander-system`, one adapter for the zones on the disk,
-  `FakeContent` in the tests; plan 013's viewer reuses it). Tests inject the fakes of `commander-testing`.
+  `FakeContent` in the tests; plan 013's viewer reuses it); `journal` is `Journal` (`crates/core/src/trace.rs`), the
+  debug journal's switch and reader: the app's `FileJournal` (`commander-store`), off at every start, `NullTrace` (never
+  on) or `RecordingTrace` in the tests. Tests inject the fakes of `commander-testing`.
 - **Events, not polling**: the engine streams typed events to the UI through one channel; a command returns at once.
 - **The UI's way to a phone is the disk's**: the same commands, the same events, the same questions. It draws a zone's
   notice and shortens the halves of its name; it has no other rule for a phone.
@@ -96,26 +99,28 @@ How to add a module (a feature crate): [`modules.md`](./modules.md).
 
 | Crate                   | Folder              | Status        | Responsibility and API                                                                                                                                                                                                                                                                                                                                                                                                    | May depend on |
 | ----------------------- | ------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `commander-core`        | `crates/core`       | built         | types, ports and contracts, no IO: ids, `Text` and the core's text catalog, `Locale`, `Dictionary`, zones (`JoinedZones`), `FolderSource`, `Trash` (with `TrashError`), `Copier` (with `CopyError`, `Metadata`, `MetadataFacts` and the pure `Kept::of` comparison of what a copy kept), `Volumes` (a folder's device now, never through a link, whether its volume has `._` files, whether it is read only, whether another volume is mounted at a folder, with `VolumeFacts`, what a volume keeps of a file, `VolumeKeeps`, and the pure `DestinationLimits` check), `PanelView`, `Module`, `Operation`, settings, `Event`, `Refusal`, the files of a zone off the disk and what they say (`ZoneFiles`, `ZoneFacts`, `ZoneItem`, `ZoneError`), the port of the operations on them (`ZoneOperations`, `ZonePlaces`), the sandbox marker, the USB ports (`UsbBus`, `UsbLink`, `UsbEvents`; `UsbPhone`, whose `Debug` hides the serial number), the ports of the disks (`crates/core/src/disks.rs`: `Disks`, `DiskInfo`, `VolumeKind`, `ZoneAct`, `DiskError`, the pure rule of a volume's kind, `DiskDescription::kind`, and `SpaceProbe`, the space of a volume)                                                                                                                                                                        | —             |
+| `commander-core`        | `crates/core`       | built         | types, ports and contracts, no IO: ids, `Text` and the core's text catalog, `Locale`, `Dictionary`, zones (`JoinedZones`), `FolderSource`, `Trash` (with `TrashError`), `Copier` (with `CopyError`, `Metadata`, `MetadataFacts` and the pure `Kept::of` comparison of what a copy kept), `Volumes` (a folder's device now, never through a link, whether its volume has `._` files, whether it is read only, whether another volume is mounted at a folder, with `VolumeFacts`, what a volume keeps of a file, `VolumeKeeps`, and the pure `DestinationLimits` check), `PanelView`, `Module`, `Operation`, settings, `Event`, `Refusal`, the files of a zone off the disk and what they say (`ZoneFiles`, `ZoneFacts`, `ZoneItem`, `ZoneError`), the port of the operations on them (`ZoneOperations`, `ZonePlaces`), the sandbox marker, the USB ports (`UsbBus`, `UsbLink`, `UsbEvents`; `UsbPhone`, whose `Debug` hides the serial number), the ports of the disks (`crates/core/src/disks.rs`: `Disks`, `DiskInfo`, `VolumeKind`, `ZoneAct`, `DiskError`, the pure rule of a volume's kind, `DiskDescription::kind`, and `SpaceProbe`, the space of a volume), who answers a question (`agent.rs`: `Answerer`, `AgentPlace`, the pure `agent_may_answer`, the session's view `AgentView`)                                                                                                                                                                        | —             |
 | `commander-macos`       | `crates/macos`      | built         | the only crate with `unsafe` (in its private `ffi`, one operation per block): the macOS calls `rustix` lacks, behind safe functions: `available`, the capacity macOS calls available, what Finder and `df` show (`None` when it fails or says 0), `path_limits` (`PathLimits`: a volume's name length, case sensitivity, file size bits, and whether it keeps permissions and extended attributes, from its capabilities by `fgetattrlist`, `None` when it does not say), `keeps_extended_attributes` (that one capability alone, of an open folder) and `keeps_extended_attributes_at` (by the path, `getattrlist`, for a folder that can be entered but not read), `copy_acl`, `acl_text`, `acl_text_of`, `set_created`, `set_flags`, `is_locked`, `UF_IMMUTABLE`, `effective_uid`, `MacTrash`, the system's Trash with Put Back (`NSFileManager`, through `objc2-foundation`, on the path's exact bytes), composed by the app in a release build only, `MacKeyboard`, the function-key preference (`NSUserDefaults`), `local_time_to_utc`, a local time as a moment by this Mac's time zone (`None` for an hour the clocks skip), `composed`, a name in its composed form (NFC), and `MacDisks`, the core's `Disks`: the mount table, kept true by the notices of DiskArbitration on the thread `commander-disks`, a list in memory that never waits for a disk; its `act` ejects and unmounts through `NSFileManager` and mounts through DiskArbitration (`ffi/acts.rs`, the only file that may), never by force and never one of the Mac's own disks, an unmount only while the mount at the root is still the one listed, waited for at most 60 s with the token looked at every 250 ms, and makes the list anew before it returns; its `ffi` reads the mount table (`getfsstat`, never waiting for a volume), hears DiskArbitration (`DASession`, `DADisk`), unmounts through `NSFileManager`, mounts through `DADisk`, and names a process's program (`proc_name`) | core          |
 | `commander-mtp`         | `crates/mtp`        | built | the client of the phones' file protocol (MTP) and the only crate that reaches USB: `NusbBus`, the core's `UsbBus` through `nusb` (it lists the phones without opening them, claims one interface and never takes it from its holder, every wait limited) and `PhoneZones`, the core's `Zones` of the phones plugged in, composed by the app, each storage's folders found by the phone's handles, which every listing asks anew, and its files read, written, removed, renamed, moved and copied within the phone for the operations (`PhoneFiles`, its requests in `acts.rs`); inside, the protocol's codes, values, containers, datasets and property lists, where no length or count of a phone is trusted, and the rules of a phone's names and dates; what it needs of the Mac is injected (`HostRules`) | core          |
 | `commander-operations`  | `crates/operations` | built         | how far the operations may reach: `SandboxRoot`, `Reach` (strictly inside a sandbox's `home`), `Admitted`, the dry run (`DryRun`, its JSON-lines log), `SandboxTrash` and `RefusingTrash`, two adapters of the core's `Trash` port (the sandbox's admits the item and its place through `Reach` and renames through the single deletion point, exclusively, numbering with the core's `free_name`; a FIFO, socket or device is refused), the single deletion point (`deletion.rs`, the only code that removes, replaces or renames onto a name, on `Admitted` paths: the exclusive rename, the atomic swap of a Replace, the plain rename onto an empty file of ours where the exclusive one is missing (FAT, exFAT) and a Replace by three renames where the swap is (FAT, exFAT, HFS+), the removal of a file, a link or an empty folder, the one call of the Trash; and four functions on the files of a zone off the disk, on `ZoneAdmitted` tokens), `ZoneReach` (the disk's `Reach` joined with a `ZoneRule` for the zones off the disk; hands out `ZoneAdmitted`, the token of one zone and one item or new path), the `ZoneExecutor` (`zones.rs`, `zones/`: the operations with a side off the disk, each side through its `ZoneFiles`, with the questions and the lines of the disk's: every operation but a delete to the Trash, which is refused, and the dry run of each), `DiskFiles` (`zones/`, the Mac's disk as one more `ZoneFiles`, for a run whose other side is a zone off the disk: each path admitted by `Reach` right before its act, built on the executor's own `walk::look`, `protection_of`, `clear_lock` and `restore_flags` and on the deletion point; an item's id holds its last status change, and a written file is on the disk for good before it is called written), `GuardedOperations` (the operations port that puts every path through the reach before the executor), `GuardedPrograms` (the programs port: the reach in front of every program, its folder and its path arguments; a dry run logs a `program` line and starts nothing), `GuardedDisks` (the disks' acts behind the build's `DiskRule`: none in a dry run, disk images alone in a sandbox on the Mac's disks, every one of a test's disks or of a release build), `DiskCopier` (the core's `Copier` through `rustix` and `commander-macos`: the APFS clone, the data in cancellable 1 MiB blocks created exclusively, each kind of metadata on its own, the flags, the read-back and a reader past the cache, never following a link), the executor's frame (`Executor` on `DiskPorts`: the Trash, the copier and the volumes; the phases told in the progress; each act's path admitted again right before it): a new folder and a new file (the name asked with the start name proposed, checked against the volume's limits, created exclusively and never replacing, asked again when taken meanwhile) and the delete (to the Trash without a walk, each item checked again before its act; a Trash that cannot take an item asks the no-Trash question, default Cancel, for it and every item left before any permanent delete; permanently, the walk (`walk.rs`, never following a link, a FIFO never opened, a folder at which another volume is mounted listed as `Mounted` and never entered nor removed) removed post-order, a folder only when nothing is left in it, not even a `._` file, a locked item never unlocked, a permission error asked) and the copy (planned and confirmed, then each item written under a hidden temporary name, checked by size or by its BLAKE3 hash read back, renamed into place exclusively, its metadata read back; a link as a link; a folder made `0700` while filled; the conflicts asked, a protected item first, and Replace, Keep both, Rename the existing and Resume applied), the move (within a volume by an exclusive rename, across volumes as a copy whose source is removed only after its copy is checked), the rename and the copy under a new name; the `._` files of FAT and exFAT (`sidecar.rs`: the marks of `x` in `._x` go with `x` and are left out of a walk, a `._x` that lies alone is looked for before `x` is made and never lost, one without marks is an item of its own); the app composes the executor behind the guard in every mode | core, macos   |
 | `commander-system`      | `crates/system`     | built         | the safe adapters of the system: `LocalZones` (the zones of the core's `Disks`, each volume's space read on a thread `commander-space` (`spaces.rs`); no folder is watched), `LimitedSource` (a network volume's listings, each on a thread `commander-slow-listing`, refused after a limit), `SystemSpace` (a volume's space: the capacity macOS calls available, else `statfs`; one rule, `free_on`, for the tab and the copy's question), `LocalFolderSource` (on a volume with `._` files, a `._x` that holds the marks of its `x` beside it is never listed, also with hidden files shown; a lone one is; the names' rule is the core's `sidecar_names`, which the operations use too), `LocalContent` (the start of a file, opened without following a link), `LocalVolumes` (a folder's device by `lstat`; whether a volume is read only by one `fstatfs`; a volume's file system, free space, limits, what it keeps and whether it has `._` files; whether another volume is mounted at a folder, by `statfs` of the folder and the item it names, asked only when the folder's device is not that of the folder it is in), `SystemClock`, `SystemPrograms` (a user command's program run with `std::process` by its absolute path, the argument vector as given, never through a shell; the shown output cut at 64 KiB a stream)                                                                                                                                                                                                                                                                               | core, macos   |
-| `commander-store`       | `crates/store`      | built         | the only crate that touches the app's data folder: `DataFolder`, `FileSettingsStore`, `FileSelectionList` (`selection.txt`, the list file of a user command's selection), `FileRecentStore` (`recent.json`, the remembered masks)                                                                                                                                                                                                                                                                                                                                      | core          |
-| `commander-engine`      | `crates/engine`     | built         | `Engine` (one method per command, `subscribe`, `shutdown`), `Registry`, `EventBus`, `Ports`; its workers: the zones' reader `commander-zones` (`zone_worker.rs`), the acts on a zone `commander-zone-act` (`zone_acts.rs`, with `Readers`, `readers.rs`), the listings, sizings, counts and list reads | core          |
+| `commander-store`       | `crates/store`      | built         | the only crate that touches the app's data folder: `DataFolder`, `FileSettingsStore`, `FileSelectionList` (`selection.txt`, the list file of a user command's selection), `FileRecentStore` (`recent.json`, the remembered masks), `FileJournal` (`journal/`, the debug journal)                                                                                                                                                                                                                                                                                       | core          |
+| `commander-engine`      | `crates/engine`     | built         | `Engine` (one method per command, `subscribe`, `shutdown`), `Registry`, `EventBus`, `Ports`; its workers: the zones' reader `commander-zones` (`zone_worker.rs`), the acts on a zone `commander-zone-act` (`zone_acts.rs`, with `Readers`, `readers.rs`), the listings, sizings, counts and list reads; an agent's session (`agent.rs`: the switch, the session's lines, the agent's answers checked and kept for the report, `Engine::agent_may`, the rule asked of the shown question; `Engine::answer_as`, the one path of every answer, the user's (`answer_question`) and the agent's) and the reads of every reader but the UI (`Engine::peek`, the snapshot without recording the menus sent, `Engine::agent_session`, `Engine::rows`, rows read without moving the panel's window), and `Engine::activate_panel_again`, the player's barrier | core          |
+| `commander-control`     | `crates/control`    | built         | the control of the running app by an agent: `Player`, which plays the engine's commands as a person would and waits for their end (the sandbox runner of the e2e tests plays its cases through it, writing its lines as its `Witness`); the Model Context Protocol (MCP)'s messages, JSON-RPC 2.0 one per line (`protocol.rs`), the tools and their schemas (`tools.rs`), each call a line of the session in the window (`agent_note`); the reads in the window's words (`words.rs`, `tools/reads.rs`); the acts (`tools/acts.rs`, `answer.rs`, `wait.rs`) played through `Player`, each closed by its end and the barrier and answered with the acted result (`done`, or `running` when its end did not come within the session's guard, nothing undone; the question shown after it, the report of an operation that ended during it), a name refused before the engine when no row shows it (`tools/refused.rs`); a call on a session the engine already ended refused `disconnected` before anything is read or played; every text an agent gives (a detail of its line, the name or command in a refusal) kept to its first 200 characters and `…` (`AGENT_TEXT_CHARS`, `agent_text` in the core); its reads through `Engine::peek`, which leaves the menus last sent to the UI as they are; `Session` and `serve` on a stream it is given; the bridge (`src/bin/bridge.rs`); only the app and the e2e tests depend on it | core, engine  |
 | `commander-module-<id>` | `modules/<id>`      | built         | one feature behind `Module`; never knows another module (`demo`: development only, registered in a debug build; `file-operations`: registered in every build; `hotkeys`: owns the keymap, no action, registered first in every build; `commands`: owns the user commands, no action, registered in every build after `file-operations`)                                                                                                                                                                                                                                                                                                                                        | core          |
 | `commander-testing`     | `crates/testing`    | built         | fixture trees, `TreeSnapshot`, the fakes of every port (the disks, `FakeDisks`, and their space, `FakeSpace`, phones that answer on the wire, `FakePhone` and `FakeUsbBus`, and a zone's files in memory, `MemoryZoneFiles`, among them), `ModuleHarness` and `check_module` (dev only)                                                                                                                                                                                                                                                                                                                     | core          |
 | `commander-sandbox`     | `crates/sandbox`    | built         | development only: the case files, their checks and the generator (the locked flag of a case's file comes from `commander-macos`); a dev-dependency of `commander-e2e` alone                                                                                                                                                                                                                                                                                                               | core, macos |
 | `commander-e2e`         | `crates/e2e`        | built         | end-to-end and golden tests of the core (tests only)                                                                                                                                                                                                                                                                                                                                                                      | anything      |
-| `commander-app`         | `app/tauri`         | built         | the composition root: `compose` (`Paths`, `Host`, `HostDisks`, `Usb`, `Mode`, `Composition`), the phones among the zones, the modes, the Trash of each mode, the modules, the commands, the event forwarder                                                                                                                                                                                                                                                                         | anything      |
+| `commander-app`         | `app/tauri`         | built         | the composition root: `compose` (`Paths`, `Host`, `HostDisks`, `Usb`, `Mode`, `Composition`), the phones among the zones, the modes, the Trash of each mode, the modules, the commands, the event forwarder, the listener an agent connects to and the Help menu's switch (`control.rs`, `control/`: `SocketPlace`, `AgentControl`, `AgentSwitch`, `serve_on`)                                                                                                                                                                                                                                                                         | anything      |
 
 The "May depend on" column lists normal dependencies; `commander-testing` is allowed as a dev-dependency of any crate,
 and a module never depends on another module. The column is the constant `TABLE` (and `MODULE_ALLOWED`) of
 [`scripts/check-crate-deps.ts`](../../scripts/check-crate-deps.ts), which reads `cargo metadata` and fails on any edge
 outside it and on a crate that is not in it (`npm run check:crate-deps`, in the pre-push hook and CI). The guard also
 fails on a crate root without `#![forbid(unsafe_code)]` (every crate but `commander-macos`), on a module that reaches
-`std::process` or `std::env` or has a build script, and on code of `crates/` or `modules/` that starts a program by
-its bare name.
+`std::process` or `std::env` or has a build script, on code of `crates/` or `modules/` that starts a program by its
+bare name, and on a crate other than `commander-app` and `commander-e2e` that depends on `commander-control` (a normal,
+dev or build dependency): only the app and the e2e tests depend on it.
 
 Rules of the layout:
 
@@ -313,6 +318,33 @@ while it calls a watcher. `MacDisks` holds `looking` over a look's read of the m
 (the table, the disks being ejected, the watcher), the spaces' (`Spaces`), the states of the network volumes
 (`LimitedSource`), the readers' count (`Readers`) and the engine's own lock are each taken alone. The engine's lock is
 never held while the readers are waited for or the system acts.
+
+**The threads of the agent's connection** (plan 029), in the shell (`app/tauri/src/control.rs`):
+
+| Thread | Started by | Waits for | Its limit | Ended by |
+| --- | --- | --- | --- | --- |
+| `commander-control` | `AgentControl::start`, once the user lets an agent in | the next connection on the socket; a second agent's line written within 1 s | none: it accepts until stopped; 16 errors of `accept` in a row end it | `AgentControl::stop` (and the quit): the flag and, while the path still holds the socket it bound, a connection of its own to wake it, then joined if it ends within 2 s, else left; a run of errors or a panic ends it, shuts the agent's open connection, then turns the menu's check off; the socket is removed only while the path still holds it |
+| `commander-agent` | `commander-control`, one a connection while none is open | the agent's next line, through the session (`commander_control::serve`) | the session's own (a wait 60 s at most) | the end of its stream: the agent's, or the shut of Disconnect, `stop` or the quit; never joined, and a panic ends that connection only |
+
+**The socket's place** is a folder `childhood-commander` of mode `0700` in the user's own temporary folder of macOS
+(`std::env::temp_dir()`), not the data folder: a socket's path holds at most 103 bytes (`sun_path`), which a path in
+the data folder may pass. The socket is `release.sock` or `dev.sock` by the build, of mode `0600`; the names are
+`commander_control::place`'s, shared with the bridge. A stale socket of an earlier launch is replaced, a live one of
+another copy of the app is left alone, and anything that is not a socket of this user is never removed. The folder is
+used only when its parent vouches for it (`commander_control::place::vouched_by_parent`, one rule for the app and the
+bridge): the folder has its parent's owner, and neither the group nor others may write the parent. Else the switch is
+refused with the parent's path ("may be changed by others", `SocketError::SharedParent`), nothing is made and the check
+stays off: with `TMPDIR=/tmp` an agent cannot be let in.
+
+**The bridge** (`commander-control-bridge`, a binary of `commander-control`, the standard library alone) is what an
+agent starts as its tool server: agent, standard input and output, the bridge, the socket, the app. It copies the bytes
+both ways until either side ends, and only through a socket whose folder is a `0700` folder that is not a link and
+that its parent vouches for (the app's rule above), so it never reaches another user's socket; with the interface off
+it ends at once with one line saying where to turn it on. It exits 0 when the app ends the stream, 64 on bad
+arguments, and 2 with one line on standard error when it is refused, when the socket's side breaks ("The connection to
+Childhood Commander broke: …") or when its thread cannot start.
+It is built by `scripts/build-bridge.ts` before the bundle and shipped beside the app's binary
+(`app/tauri/tauri.bundle.conf.json`, `externalBin`, named only by `npm run build`).
 
 **A path belongs to its zone.** Only the paths of the startup disk and the volumes are the Mac's
 (`ZoneKind::is_on_disk`); a phone's `/DCIM/a.jpg` is not the Mac's, though it reads the same. The files of any other
@@ -702,6 +734,10 @@ cursor and selection; its `ModuleContext` carries the user's `locale`.
   (`prepare_refresh`, `crates/engine/src/listing.rs`): the folder it shows is listed again only if that open fails, and
   the open begins again when the run changed the very folder that is opened. An open that comes while the folder shown
   is being listed again puts that off in the same way (`Panel::begin`).
+- **The debug journal's port**: `DiskPorts.trace` is the core's `Trace` (`crates/core/src/trace.rs`), the writer of
+  the debug journal, as the Trash is a port: a run's `RunTrace` begins from it and builds no step while it is off
+  (`NullTrace` in the tests, `RecordingTrace` to see the steps). The app gives both executors and the engine's
+  `journal` one `FileJournal` (`commander-store`), off at every start.
 
 The executor (`crates/operations/src/executor/`) runs an operation in four phases, each told in the progress: plan,
 confirm, act and report. The plan writes nothing. For a copy or a move (`plan.rs`) it admits the destination and every
@@ -922,7 +958,7 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
 
 ## Events and commands
 
-- **Commands**: forty, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine
+- **Commands**: forty-three, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine
   (but `set_menu` and `popup_menu`, into the shell's own menu in `app/tauri/src/menu.rs`): `app_info`, `subscribe`,
   `hello`, `get_dictionary`, `get_settings`, `update_setting`, `open_zone`, `act_on_zone`, `open_entry`, `open_parent`,
   `open_ancestor`, `move_cursor`, `show_rows`, `select` (`panel`, `request`: `toggle`, `toggle-by-key`, `sweep`, `all`,
@@ -953,7 +989,22 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   and `run_user_command` (`command`, `panel`: it returns once the run has started; `unknown-command`,
   `command-not-applicable`, `not-on-disk`) and `find_commands` (`query`: the palette's lines, best first, each with its
   title, first chord, menu place, whether it can run now and the marked runs of its title; the recent list that breaks
-  ties is in memory only) and `breakdown` (`request`: show, into, back or close; the view comes by `BreakdownChanged`).
+  ties is in memory only) and `breakdown` (`request`: show, into, back or close; the view comes by `BreakdownChanged`)
+  and `set_agent_control` (`on`: turns "Let an agent control this window" on or off for this launch through the
+  shell's `AgentSwitch` in `app/tauri/src/control.rs`; on: the socket listens, then the engine's
+  `set_agent_listening(true)` checks the Help menu's item; off: the socket is removed, then `set_agent_listening(false)`
+  ends the session; a place that cannot be used is refused `control-unavailable` and the check stays off) and
+  `disconnect_agent` (ends the agent's session at once, the stream shut and the engine told; the switch stays on;
+  `no-agent` when no session is open). Each connection is served by a session of `commander-control` in
+  `Composition.agent_place` (`sandbox` in a sandbox build, `real-disk` in any other); the quit turns the switch off
+  before the engine's shutdown. The UI's `toggle-agent-control` (Help menu, palette, no key) sends `set_agent_control`
+  with the opposite of the item's check; an agent never runs it (`not-exposed`). And `set_debug_journal` (`on`: turns
+  the debug journal on or off for this launch through `Engine::set_debug_journal`, which sets `Ports.journal` and
+  checks the Help menu's "Write a debug journal of operations" from the journal's own answer, `MenuChanged` when the
+  check changes; a folder that cannot be made is refused `journal-unreadable` and the check stays off). The UI's
+  `KeyCommand::ToggleDebugJournal` (`toggle-debug-journal`: the Help menu, right after `toggle-agent-control`, the
+  palette, no key) sends `set_debug_journal` with the opposite of the item's check; an agent never runs it
+  (`not-exposed`) and reads the journal by `read_trace` (`Engine::journal`; a run not kept is `journal-unreadable`).
   Their refusals: `no-provider` (no module keeps the keys), `key-taken` (the chord runs another command, named by its
   title), `unknown-command` (a user command that is gone) and `unknown-action`; of the disks (plan 022): `act_on_zone`
   is refused `unknown-zone`, `zone-act-not-offered`, `zone-in-use` (with the running operation's title) and
@@ -1017,10 +1068,14 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   `QuitConfirmed` (Quit was
   answered: the event forwarder passes it on, then ends the app with `AppHandle::exit(0)`, so the run loop's
   `ExitRequested` shuts the engine down as for any quit) and `MenuActivated` (sent by the shell, never by the engine: a
-  native menu item was chosen; `EventForwarder::send` puts it on the same channel). The snapshot carries the bar too
-  (`Snapshot.menu`) and the button bar (`Snapshot.buttons`: whether it is shown, its buttons each with its command's
-  title and whether it can run now; the engine queues `ButtonsChanged` after the event that changed it, when it differs
-  from the one last sent, in `menus.rs` beside the availability).
+  native menu item was chosen; `EventForwarder::send` puts it on the same channel), `AgentConnected` (an agent's
+  session began: its `AgentView`), `AgentCommand` (one command of the agent as the window lists it, numbered from 1;
+  the session keeps the last 500, `AGENT_LINES`, and counts the older ones in `dropped`) and `AgentDisconnected` (the
+  session ended, whoever ended it; its open question stays the user's). The snapshot carries the open session
+  (`Snapshot.agent`, `null` without one; the UI draws the mark and the agent's list from it). The snapshot
+  carries the bar too (`Snapshot.menu`) and the button bar (`Snapshot.buttons`: whether it is shown, its buttons each
+  with its command's title and whether it can run now; the engine queues `ButtonsChanged` after the event that changed
+  it, when it differs from the one last sent, in `menus.rs` beside the availability).
 - **A running operation**: `OperationStarted` carries its kind and title (`core.operation.title.<kind>`) when the
   engine launches it; a refused request sends no start, only its end. Each `OperationProgress` tells its phase
   (planning, confirming, acting, verifying), the item being handled and the seconds left, which the engine computes
@@ -1094,51 +1149,52 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   it is `Media` while the merged keymap binds a function key, the first `hello` shows the keymap owner's one-time
   notice (`core.keys.function-keys.title`, `.text`, a text view of the owner) and sets the owner's hidden notice
   setting (`hotkeys.function-keys-notice`), so it is never shown again; a failed save shows it again next start.
-- **Menus**: a command sits in a menu of the bar by its place (`MenuPlace`: a `MenuId`, a group and an order, the
-  group being what a separator divides), and in a context menu by its `ContextPlace`s; a core command has them in
-  `core_commands`, an action in its descriptor. The pure `menu_bar` and `context_menu`
-  (`crates/core/src/menu.rs`) lay the menus out: the system's leading items, the commands by group, the system's
-  closing items (`SystemItem`: worded and acted by macOS), a menu with nothing in it left out. An item carries the
-  command, its title, its first chord from the merged keymap, whether it is enabled and, for a toggle, whether it is
-  on. What is enabled is the active panel's availability (`Availability`: the cursor on an entry, not the parent row;
-  something selected), by the same rule as `Target::applies`. The user menu (`user_menu`, `MenuBar.user`) holds the user
-  commands in the list's order, a group's commands in one submenu where its first command is, each greyed by the same
-  rule; when it is not empty it is also the Commands menu's submenu "User commands". The engine keeps the bar
-  (`crates/engine/src/menus.rs`): it is in the snapshot and in `KeymapChanged`; whenever the availability differs from
-  the one last sent (the cursor, the selection, a listing, another panel made active) the engine queues `MenuChanged`
-  after the events of the change, under the lock that takes the outbox, and the snapshot is built with the availability
-  it records. Two items are checked, each from its setting: the button bar's toggle and "Folders before files"
-  (`refresh_check` queues `MenuChanged` when either setting changes); the sort lines have no check, as each panel is
-  sorted on its own and its column headers show it. The UI words the bar (`useNativeMenu`: every `Text` resolved in
-  the current locale, each command item's id `m:` and its command's wire form, so a choice made on an older bar still
-  runs what it showed) and sends it with `set_menu`, one at a time and only the newest waiting, once the dictionary is
-  loaded and whenever the bar or the locale changes; the shell builds it natively on the main thread
-  (`app/tauri/src/menu.rs`: a system item is macOS's own, Window and Help are the system's window and help menus) and,
-  for a bar that differs only in what is enabled or checked, only updates those items. The menu library flips a check
-  item itself on every choice, so on a menu event the shell sets the chosen check item back to the last applied bar's
-  `checked` (`restore_check`, on the main thread, in the order the bars are applied, so the last bar always wins;
-  `checked_in` decides it, without a native menu): a choice that changes nothing (a refused save, a command dropped
-  while the keymap is paused) leaves the check as the core has it, and only a `MenuChanged` moves it. A chosen item
-  comes back as `menu-activated` and runs through the keymap's own path (`runCommand`), dropped while the keymap is
-  paused, so a key never runs twice and never under a dialog. A chord is the item's key equivalent only when it cannot
-  take typing from a field: it holds ⌘, or its key is F1–F20 (the core's `KeyChord::is_function_key`) with any
-  modifiers (`menu/accelerator.rs`); any other chord, a ⌃ chord without ⌘ included (⌃A, ⌃E, ⌃K are macOS's
-  text-editing keys), is no key equivalent and the menu shows no key for that item.
-  **Popups**: `popup_menu` shows a menu at a point of the window (`popup_menu_at`) and waits for the build, not for a
-  choice; its items are planned and built as the bar's (`plan_items`), `menu.id` and `menu.title` are not shown, and
-  a chosen item comes back as `menu-activated`. The UI's `popup(items, point)` leaves out the system items and the
-  separators they leave first, last or doubled, names each command item `p:` and its command's wire form (as the
-  bar's `m:`, so an id never resolves to another command) and shows nothing for an empty popup. F9 (`show-menu`)
-  pops the whole bar up as one menu, a submenu per menu, at the active panel's top-left corner (`panelAnchor`:
-  macOS gives no way to open the menu bar itself).
-  F2 (`user-menu`) pops the snapshot's `menu.user` up the same way, a group as a submenu, and does nothing while the
-  user menu is empty; a chosen command runs as its key would (`run-user-command`). The program question's body is
-  drawn by every kit: the program, each argument on its own line (a line break shown as `↵`), the folder and the note.
-  **The context menu** is built by the core from the commands' `context` places with the same `MenuItem` data
-  (`Engine::context_menu`, `crates/engine/src/menus.rs`): the engine chooses the place (`Selection` whenever
-  something is selected, `Entry` otherwise, `Background` for no entry and for the parent row), moves the cursor to
-  the entry and makes the panel active (so an item runs, as its key would, on what the menu was opened on) and
-  answers the items with the merged keymap's chords and the panel's availability; the selection is never changed.
+- **Menus**: a command sits in a menu of the bar by its place (`MenuPlace`: a `MenuId`, a group and an order, the group
+  being what a separator divides), and in a context menu by its `ContextPlace`s; a core command has them in
+  `core_commands`, an action in its descriptor. The pure `menu_bar` and `context_menu` (`crates/core/src/menu.rs`) lay
+  the menus out: the system's leading items, the commands by group, the system's closing items (`SystemItem`: worded and
+  acted by macOS), a menu with nothing in it left out. An item carries the command, its title, its first chord from the
+  merged keymap, whether it is enabled and, for a toggle, whether it is on. What is enabled is the active panel's
+  availability (`Availability`: the cursor on an entry, not the parent row; something selected), by the same rule as
+  `Target::applies`. The user menu (`user_menu`, `MenuBar.user`) holds the user commands in the list's order, a group's
+  commands in one submenu where its first command is, each greyed by the same rule; when it is not empty it is also the
+  Commands menu's submenu "User commands". The engine keeps the bar (`crates/engine/src/menus.rs`): it is in the
+  snapshot and in `KeymapChanged`; whenever the availability differs from the one last sent (the cursor, the selection,
+  a listing, another panel made active) the engine queues `MenuChanged` after the events of the change, under the lock
+  that takes the outbox, and the snapshot is built with the availability it records. Only `Engine::snapshot`, the UI's,
+  records it; every other reader (the agent's session, the player) reads by `Engine::peek`, which records nothing, so a
+  read between a change and its sending loses no `MenuChanged`. Four items are checked: the Help menu's two switches
+  from the engine's own state (`set_agent_listening` and `set_debug_journal` queue `MenuChanged`), and two, each from
+  its setting: the button bar's toggle and "Folders before files" (`refresh_check` queues `MenuChanged` when either
+  setting changes); the sort lines have no check, as each panel is sorted on its own and its column headers show it. The
+  UI words the bar (`useNativeMenu`: every `Text` resolved in the current locale, each command item's id `m:` and its
+  command's wire form, so a choice made on an older bar still runs what it showed) and sends it with `set_menu`, one at
+  a time and only the newest waiting, once the dictionary is loaded and whenever the bar or the locale changes; the
+  shell builds it natively on the main thread (`app/tauri/src/menu.rs`: a system item is macOS's own, Window and Help
+  are the system's window and help menus) and, for a bar that differs only in what is enabled or checked, only updates
+  those items. The menu library flips a check item itself on every choice, so on a menu event the shell sets the chosen
+  check item back to the last applied bar's `checked` (`restore_check`, on the main thread, in the order the bars are
+  applied, so the last bar always wins; `checked_in` decides it, without a native menu): a choice that changes nothing
+  (a refused save, a command dropped while the keymap is paused) leaves the check as the core has it, and only a
+  `MenuChanged` moves it. A chosen item comes back as `menu-activated` and runs through the keymap's own path
+  (`runCommand`), dropped while the keymap is paused, so a key never runs twice and never under a dialog. A chord is the
+  item's key equivalent only when it cannot take typing from a field: it holds ⌘, or its key is F1–F20 (the core's
+  `KeyChord::is_function_key`) with any modifiers (`menu/accelerator.rs`); any other chord, a ⌃ chord without ⌘ included
+  (⌃A, ⌃E, ⌃K are macOS's text-editing keys), is no key equivalent and the menu shows no key for that item. **Popups**:
+  `popup_menu` shows a menu at a point of the window (`popup_menu_at`) and waits for the build, not for a choice; its
+  items are planned and built as the bar's (`plan_items`), `menu.id` and `menu.title` are not shown, and a chosen item
+  comes back as `menu-activated`. The UI's `popup(items, point)` leaves out the system items and the separators they
+  leave first, last or doubled, names each command item `p:` and its command's wire form (as the bar's `m:`, so an id
+  never resolves to another command) and shows nothing for an empty popup. F9 (`show-menu`) pops the whole bar up as one
+  menu, a submenu per menu, at the active panel's top-left corner (`panelAnchor`: macOS gives no way to open the menu
+  bar itself). F2 (`user-menu`) pops the snapshot's `menu.user` up the same way, a group as a submenu, and does nothing
+  while the user menu is empty; a chosen command runs as its key would (`run-user-command`). The program question's body
+  is drawn by every kit: the program, each argument on its own line (a line break shown as `↵`), the folder and the
+  note. **The context menu** is built by the core from the commands' `context` places with the same `MenuItem` data
+  (`Engine::context_menu`, `crates/engine/src/menus.rs`): the engine chooses the place (`Selection` whenever something
+  is selected, `Entry` otherwise, `Background` for no entry and for the parent row), moves the cursor to the entry and
+  makes the panel active (so an item runs, as its key would, on what the menu was opened on) and answers the items with
+  the merged keymap's chords and the panel's availability; the selection is never changed.
 - Every command is listed in `app/tauri/build.rs` (`COMMANDS`) and granted in `app/tauri/capabilities/default.json`;
   the two other permissions are Tauri's own `core:window:allow-start-dragging` and
   `core:window:allow-internal-toggle-maximize`, for the window's drag region (a drag; a double-click zooms); nothing
@@ -1167,6 +1223,12 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
 - The app's own files live in `~/Library/Application Support/io.github.alexsergey.childhood-commander/`, opened once
   as a `DataFolder`: an absolute path, never a symbolic link, created with mode `0700`. Only `commander-store` touches
   it.
+- `journal/` holds the debug journal of the operations (`FileJournal`): one `NNNNNN.jsonl` per run, made `0600` in a
+  `0700` folder that is never a link, one JSON object per line counted by `n` from 1 and never a time; at most 20 files
+  of 4 MiB (the oldest removed before a run's file is made, a file cut with its `cut` line), off at every start and
+  turned on for one launch by the Help menu's "Write a debug journal of operations" (`set_debug_journal`), read on or
+  off. A run whose file cannot be made (the folder gone, the disk full, past run 999999, a rotation that failed) is not
+  written at all, and nothing tells it.
 - `recent.json` holds `{ "format": "recent", "version": 1, "lists": { "masks": [ … ] } }` (`FileRecentStore`, written
   atomically): the lists the app remembers, today the last ten masks. It is read at the start; a missing file is empty
   lists, a broken one is replaced by the next save, a newer one is never written over.
@@ -1274,7 +1336,8 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
   operation or program, the run named `run-<start>-<process>`. A log that cannot be made, or that stops being
   written, is told on stderr by the composition and the dry run goes on without it.
 - **The public composition**: `compose`, `Paths`, `Host`, `Usb`, `Mode`, `Composition` and `module_ids` are the app
-  crate's API, so the sandboxes' runner composes exactly what the app runs.
+  crate's API, so the sandboxes' runner composes exactly what the app runs. `Composition.agent_place` is where an
+  agent's session acts: `Sandbox` for `Mode::Sandbox`, `RealDisk` for a dry run and a release build.
 - **The build in the IPC**: `AppInfo.build` (`BuildMode`: `release`, `dry-run`, or `sandbox` with its canonical
   path) tells the UI which build answers; `compose` names it from the mode and `setup` manages it for `app_info`.
 - **The command**: `npm run dev:sandbox -- <feature|path>` (`scripts/dev-sandbox.ts`) opens `sandbox/<feature>` after
@@ -1303,6 +1366,10 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
 - **The size cell**: a row's `SizeView` becomes the cell's text in `logic/size-text.ts` (`sizeText`): `bytes` and a
   whole `counted` by `formatSize`, a partial one as `ui.size.at-least` ("≥ 4 kB"), `counting` as `ui.size.counting`,
   `unknown` empty; `usePanel` gives the kit the text, so no kit reads a `SizeView`.
+- **The agent's list** (`useAgent`, `kit.AgentLog`): while `snapshot.agent` is set, a list "What the agent did" sits
+  under the panels, its lines from the core (`AgentView.lines`: the tool's words, the details, the outcome with the
+  reason of a refusal; the newest last and in view), folded to its header by the user (the UI's own state, gone with
+  the session). An answer the agent may not give shows as a refused line, the question staying in the window.
 - **The context menu** is asked of the core and popped up natively: a right-click (a ⌃-click too) on a kit's row
   calls `onMenu` (`contextMenu(panel, entry)`), on the panel's background `panel.contextMenu(null, point)`, both at
   the pointer; the keymap's `context-menu` (⇧F10 classic, ⌃Enter Mac) asks for the cursor's entry and opens under the
@@ -1310,6 +1377,13 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
   chosen item comes back as `menu-activated` and runs through `runCommand`.
 - **`FrameProps.banner`** is the development build's banner (`null` in a release build); every kit draws it under the
   window's strip.
+- **The agent's mark**: while `snapshot.agent` is set (`useAgent` in `logic/`, from the snapshot and the events
+  `agent-connected`, `agent-command` and `agent-disconnected`; `null` otherwise) the screen gives the frame
+  `FrameProps.agent`, the kit's `AgentMark`: the words `ui.agent.mark`, an icon and Disconnect (`ui.agent.disconnect`,
+  which sends `disconnect_agent`; a refusal shows in the notice line). The modern kit draws it in the title strip at its
+  end, before the gear, after the panels in the document. Tab is the keymap's panel switch and never reaches it; the
+  keyboard's way to end a session is the Help menu's and the palette's "Let an agent control this window"
+  (`toggle-agent-control`, a command the user may bind), which turns the switch off.
 - Only `ipc/` talks to the Tauri API; the generated IPC types may be imported as types everywhere, never as values.
 - **The notice** shows the last refusal or failure. A user's command that succeeds clears it; a row request the list
   makes as it scrolls or resizes (`show_rows`, sent with the rule `keeps`) does not, as the user did nothing the

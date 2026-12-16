@@ -88,6 +88,7 @@ pub(crate) fn run(
         Ok(_) => return Err(OperationError::Refused { reason: said(OPERATION_REFUSED_NOT_A_FILE, &named) }),
     };
     run.stop_if_cancelled()?;
+    run.trace.next_item();
     run.tell(Phase::Acting, target.file_name());
     let (temp, ours) =
         temporary(run, folder, name, &bytes, &facts.limits).map_err(|error| refused(run, folder, error))?;
@@ -137,7 +138,7 @@ fn temporary(
         };
         let mut file = File::from(fd);
         let written = file.write_all(bytes).and_then(|()| settled(run.system, &file));
-        let mut ours = Ours::of(file);
+        let mut ours = Ours::of(file, temp.path());
         if let Err(error) = written.and_then(|()| ours.is_whole_now()) {
             discard(run, &folder.join(name), &temp, Some(ours));
             return Err(failed(run, io_error(&error).text(name)));
@@ -158,7 +159,7 @@ fn place(
     limits: &DestinationLimits,
 ) -> Result<(), OperationError> {
     let before = match Itself::at(temp.path()) {
-        Ok(before) if ours.is(&before) => before,
+        Ok(before) if ours.is(&before, &run.trace) => before,
         // Another file came to the hidden name: it is neither renamed nor removed.
         looked => {
             let reason = looked
@@ -171,7 +172,7 @@ fn place(
     let Placement::Replace { unlock, answered } = placement else {
         let placed = run.admit(target, Role::New).and_then(|to| {
             run.still_on_the_disk(folder_of(target))?;
-            rename_new(run.renames, temp, &to, sidecars).map_err(|error| not_placed(run, error, target))
+            rename_new(run.renames, &run.trace, temp, &to, sidecars).map_err(|error| not_placed(run, error, target))
         });
         return placed.map_err(|error| discarded(run, (temp, ours), target, error));
     };
@@ -202,7 +203,7 @@ fn place(
             return Err(discarded(run, (temp, ours), target, error));
         }
     };
-    if let Err(error) = swap(run.renames, temp, &to, &was, sidecars, || free_aside(run, target, limits)) {
+    if let Err(error) = swap(run.renames, &run.trace, temp, &to, &was, sidecars, || free_aside(run, target, limits)) {
         let placed = &mut Placed::new();
         let reason = match stopped(run, placed, error, (temp.path(), &before), (target, &was, locked)) {
             Stopped::Placed => return Ok(()),

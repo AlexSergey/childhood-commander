@@ -10,8 +10,11 @@ use rustix::io::Errno;
 use crate::executor;
 use crate::executor::walk::Itself;
 
+mod traced;
 #[cfg(test)]
 pub(crate) mod watched;
+
+pub(crate) use traced::{Traced, Within};
 
 /// The calls themselves, without a rule.
 pub(crate) trait System: Send + Sync {

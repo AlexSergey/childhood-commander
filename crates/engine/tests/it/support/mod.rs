@@ -9,10 +9,10 @@ use std::time::{Duration, Instant};
 use commander_core::{
     ActionDescriptor, ActionId, Applies, ContextPlace, DeleteMode, Event, FunctionKeys, KeyBinding, KeyChord,
     KeyCommand, KeyContext, Keymap, Keymaps, ListingState, Locales, MenuId, MenuPlace, Modifier, Module, ModuleContext,
-    ModuleDescriptor, ModuleError, ModuleId, ModuleView, NoZoneOperations, Operation, Outcomes, PanelId, Preset,
-    Question, Reply, SettingDescriptor, SettingKey, SettingKind, SettingValue, Shape, StoredSettings, Structured,
-    Target, Text, TextArg, TextKey, UserCommand, UserCommands, ViewBody, ZoneId, ZoneInfo, ZoneKey, ZoneKind,
-    ZoneOperations, ZoneState, ZoneView, Zones, encode_commands, encode_trusted,
+    ModuleDescriptor, ModuleError, ModuleId, ModuleView, NoZoneOperations, NullTrace, Operation, Outcomes, PanelId,
+    Preset, Question, Reply, SettingDescriptor, SettingKey, SettingKind, SettingValue, Shape, StoredSettings,
+    Structured, Target, Text, TextArg, TextKey, UserCommand, UserCommands, ViewBody, ZoneId, ZoneInfo, ZoneKey,
+    ZoneKind, ZoneOperations, ZoneState, ZoneView, Zones, encode_commands, encode_trusted,
 };
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_testing::{
@@ -76,6 +76,7 @@ fn ports_over(zones: &Arc<FakeZones>, store: Arc<MemorySettingsStore>, operation
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
         recent: Arc::new(MemoryRecent::new()),
         content: Arc::new(FakeContent::new()),
+        journal: Arc::new(NullTrace),
     }
 }
 

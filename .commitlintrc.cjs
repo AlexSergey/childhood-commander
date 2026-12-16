@@ -10,6 +10,7 @@ module.exports = {
       [
         'app',
         'ci',
+        'control',
         'core',
         'deps',
         'docs',

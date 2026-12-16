@@ -9,15 +9,17 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use commander_core::{
-    ActionId, AnswerKey, BreakdownRequest, CancelToken, Clock, CommandError, ContentSource, CursorMove, Dictionary,
-    EntryId, Event, FieldAnswer, KeyEditorView, KeyboardSettings, KeymapEdit, Locale, Location, MaskMode, MenuItem,
-    OperationId, Operations, PaletteEntry, PanelId, Programs, QuestionId, RecentStore, SelectRequest, SelectionList,
-    SettingUpdate, SettingValue, SettingsSchema, SettingsStore, SettingsView, SizeScope, Snapshot, SortKey,
-    SourceError, Structured, UserCommandId, UserCommandsEdit, UserCommandsView, ViewId, ZoneAct, ZoneId,
+    ActionId, AgentOutcome, AgentPlace, AgentSessionId, AnswerKey, Answerer, BreakdownRequest, CancelToken, Clock,
+    CommandError, ContentSource, CursorMove, Dictionary, EntryId, Event, FieldAnswer, Journal, JournalError,
+    JournalPage, JournalRead, KeyEditorView, KeyboardSettings, KeymapEdit, Locale, Location, MaskMode, MenuItem,
+    OperationId, Operations, PaletteEntry, PanelId, Programs, QuestionId, RecentStore, RowWindow, SelectRequest,
+    SelectionList, SettingUpdate, SettingValue, SettingsSchema, SettingsStore, SettingsView, SizeScope, Snapshot,
+    SortKey, SourceError, Structured, Text, UserCommandId, UserCommandsEdit, UserCommandsView, ViewId, ZoneAct, ZoneId,
     ZoneOperations, Zones, core_dictionary, shipped_locales,
 };
 
 use crate::actions::start_action;
+use crate::agent::{self, Session};
 use crate::breakdown::{self, Breakdown};
 use crate::bus::EventBus;
 use crate::buttons::{buttons_view, edit_buttons};
@@ -90,6 +92,8 @@ pub struct Ports {
     pub recent: Arc<dyn RecentStore>,
     /// Reads a list file's content.
     pub content: Arc<dyn ContentSource>,
+    /// The debug journal's switch and reader (`NullTrace` until plan 05 composes the file's).
+    pub journal: Arc<dyn Journal>,
 }
 
 impl fmt::Debug for Ports {
@@ -231,10 +235,23 @@ impl Engine {
         self.inner.bus.subscribe()
     }
 
-    /// The whole state the UI draws, with the locale and the theme in use.
+    /// The whole state the UI draws, with the locale and the theme in use; its bar becomes the one last sent, so read
+    /// with `peek` anything that is not the UI.
     pub fn snapshot(&self) -> Result<Snapshot, CommandError> {
         let mut state = self.inner.state.lock()?;
-        Ok(snapshot_of(&self.inner.registry, &mut state))
+        Ok(sent_snapshot(&self.inner.registry, &mut state))
+    }
+
+    /// The snapshot as a reader that is not the UI sees it (an agent's session, a player): the menus last sent to the
+    /// UI stay as they were, so no `MenuChanged` or `ButtonsChanged` is lost to the read.
+    pub fn peek(&self) -> Result<Snapshot, CommandError> {
+        let state = self.inner.state.lock()?;
+        Ok(snapshot_of(&self.inner.registry, &state))
+    }
+
+    /// The agent's session open now, if any: a read, no event.
+    pub fn agent_session(&self) -> Result<Option<AgentSessionId>, CommandError> {
+        Ok(self.inner.state.lock()?.agent.session.as_ref().map(|session| session.id))
     }
 
     /// The UI's first call: takes the system's languages (`navigator.languages`), resolves the locale and returns
@@ -246,7 +263,7 @@ impl Engine {
         if let Some(locale) = state.settings.set_languages(system_languages, &shipped_locales()) {
             state.queue(Event::LocaleChanged { locale });
         }
-        let snapshot = snapshot_of(&self.inner.registry, &mut state);
+        let snapshot = sent_snapshot(&self.inner.registry, &mut state);
         let notice = keys::function_keys_notice(&self.inner.registry, &mut state);
         drop(state);
         if let Some(key) = notice {
@@ -452,6 +469,17 @@ impl Engine {
         Ok(())
     }
 
+    /// Publishes `ActivePanelChanged` for the panel active now, changing nothing: the barrier of a reader of the
+    /// events, which a panel switched by the user meanwhile does not undo.
+    pub fn activate_panel_again(&self) -> Result<(), CommandError> {
+        let mut state = self.inner.state.lock()?;
+        let panel = state.panels.active();
+        state.queue(Event::ActivePanelChanged { panel });
+        drop(state);
+        self.inner.send_events();
+        Ok(())
+    }
+
     /// Runs `action` on what `panel` shows and returns once the run has started; the module's views, failures and
     /// navigations arrive as events. `UnknownAction` for an id no module offers, `NotApplicable` when the cursor or
     /// selection does not meet the action's `Applies`, `ActionRunning` while another action runs.
@@ -590,8 +618,23 @@ impl Engine {
         for_all: bool,
         values: Vec<FieldAnswer>,
     ) -> Result<(), CommandError> {
+        self.answer_as(Answerer::User, id, answer, for_all, values)
+    }
+
+    /// `answer_question` for `by`. An agent's answer: `NoAgent` for a session not open; then, the question being the
+    /// shown one, `NeedsTheUser` when `agent_may_answer` refuses (nothing changes, no event); then as the user's.
+    pub fn answer_as(
+        &self,
+        by: Answerer,
+        id: QuestionId,
+        answer: AnswerKey,
+        for_all: bool,
+        values: Vec<FieldAnswer>,
+    ) -> Result<(), CommandError> {
         let mut state = self.inner.state.lock()?;
+        let kept = agent::check_answer(&mut state, by, id, answer)?;
         let (answered, events) = state.questions.answer(id, answer, for_all, values)?;
+        state.agent.answered.extend(kept);
         for event in events {
             state.queue(event);
         }
@@ -642,6 +685,72 @@ impl Engine {
             let _ = self.inner.ports.recent.save(&lists);
         }
         Ok(())
+    }
+
+    /// Whether the agent may give `answer` to the shown question `id` in `place` (`agent_may_answer` with the
+    /// question's asker): a read, no event. `UnknownQuestion` when `id` is not shown.
+    pub fn agent_may(&self, id: QuestionId, answer: AnswerKey, place: AgentPlace) -> Result<bool, CommandError> {
+        agent::may(&self.inner, id, answer, place)
+    }
+
+    /// The menu's check of "Let an agent control this window": the app calls it once its socket listens (`true`) or is
+    /// gone (`false`). Off ends a session (`AgentDisconnected`). `MenuChanged` when the check changes.
+    pub fn set_agent_listening(&self, on: bool) -> Result<(), CommandError> {
+        agent::set_listening(&self.inner, on)
+    }
+
+    /// A session begins: `AgentConnected` with its view. `ControlOff` while not listening, `AgentConnected` (the error)
+    /// while one is open.
+    pub fn agent_connected(&self, place: AgentPlace) -> Result<AgentSessionId, CommandError> {
+        agent::connected(&self.inner, place)
+    }
+
+    /// The session ends, whoever ends it (the agent, Disconnect, the switch, the quit): `AgentDisconnected`; a session
+    /// already ended does nothing. Its open question stays shown, for the user; a running operation runs on.
+    pub fn agent_disconnected(&self, session: AgentSessionId) {
+        agent::disconnected(&self.inner, session);
+    }
+
+    /// Lists one command of `session` in the window: numbered, `AgentCommand`; the oldest line goes past
+    /// `AGENT_LINES`; each detail kept as `agent_text` cuts it. `NoAgent` for a session that is not the open one.
+    pub fn agent_note(
+        &self,
+        session: AgentSessionId,
+        tool: Text,
+        details: Vec<String>,
+        outcome: AgentOutcome,
+    ) -> Result<(), CommandError> {
+        agent::note(&self.inner, session, tool, details, outcome)
+    }
+
+    /// The journal's switch (`Ports.journal`): `MenuChanged` when the check changes; `JournalUnreadable` when the
+    /// folder cannot be made.
+    pub fn set_debug_journal(&self, on: bool) -> Result<(), CommandError> {
+        // The journal's own lock is taken outside the state's: a run may hold it while it writes a line.
+        let journal = &self.inner.ports.journal;
+        journal.set_on(on).map_err(journal_refused)?;
+        let now = journal.is_on();
+        let mut state = self.inner.state.lock()?;
+        if state.agent.journal != now {
+            state.agent.journal = now;
+            let menu = menu_bar_of(&self.inner.registry, &state);
+            state.queue(Event::MenuChanged { menu });
+        }
+        drop(state);
+        self.inner.send_events();
+        Ok(())
+    }
+
+    /// A page of the journal.
+    pub fn journal(&self, read: JournalRead) -> Result<JournalPage, CommandError> {
+        self.inner.ports.journal.read(read).map_err(journal_refused)
+    }
+
+    /// `count` rows of `panel`'s listing from `first`, `count` clamped to `1..=MAX_WINDOW`; a `first` past the
+    /// listing gives no row. The panel's window, its cursor and its events do not change.
+    pub fn rows(&self, panel: PanelId, first: u32, count: u32) -> Result<RowWindow, CommandError> {
+        let state = self.inner.state.lock()?;
+        Ok(state.panels.get(panel).rows_from(first, count))
     }
 
     /// The engine's shared part, for the unit tests that reach into the state.
@@ -728,11 +837,18 @@ pub(crate) fn dictionary_of(inner: &Inner, locale: &Locale) -> Result<Dictionary
     merged(core, registry.translation(locale), registry.english()).map_err(|_| CommandError::Internal)
 }
 
-/// The snapshot; the availability its bar is built with becomes the one last sent, so no older bar follows it.
-fn snapshot_of(registry: &Registry, state: &mut State) -> Snapshot {
+/// The snapshot sent to the UI: the availability its bar is built with, and its button bar, become the ones last
+/// sent, so no older bar follows it.
+fn sent_snapshot(registry: &Registry, state: &mut State) -> Snapshot {
+    let snapshot = snapshot_of(registry, state);
     state.menus.at = availability(state);
+    state.menus.buttons = Some(snapshot.buttons.clone());
+    snapshot
+}
+
+/// The snapshot, the state unchanged.
+fn snapshot_of(registry: &Registry, state: &State) -> Snapshot {
     let buttons = buttons_view(registry, state);
-    state.menus.buttons = Some(buttons.clone());
     let actions = registry.actions(&state.keys.merged.bindings);
     Snapshot {
         left: state.panel_view(PanelId::Left),
@@ -749,6 +865,7 @@ fn snapshot_of(registry: &Registry, state: &mut State) -> Snapshot {
         menu: menu_bar_of(registry, state),
         buttons,
         breakdown: state.breakdown.as_ref().map(Breakdown::view),
+        agent: state.agent.session.as_ref().map(Session::view),
     }
 }
 
@@ -813,6 +930,14 @@ fn refresh_table(inner: &Inner) -> Option<Vec<Prepared>> {
         }
     }
     Some(listings)
+}
+
+/// The journal's refusal as the engine's: a run not kept is named by its number.
+fn journal_refused(error: JournalError) -> CommandError {
+    match error {
+        JournalError::Unreadable { detail } => CommandError::JournalUnreadable { detail },
+        JournalError::NoRun { run } => CommandError::JournalUnreadable { detail: format!("run {run} is not kept") },
+    }
 }
 
 #[cfg(test)]
@@ -1155,6 +1280,52 @@ mod tests {
 
     mod positive {
         use super::*;
+
+        /// Drains what was sent so far: the next `ActivePanelChanged` comes after it.
+        fn settled(setup: &Setup) {
+            setup.engine.activate_panel(PanelId::Left).unwrap();
+            next_event(&setup.events, |event| matches!(event, Event::ActivePanelChanged { .. }));
+        }
+
+        #[test]
+        fn a_read_between_a_change_and_its_sending_loses_no_menu_change() {
+            let setup = engine_on(&[Node::Folder("home"), Node::File("home/a.txt", 1)], Vec::new());
+            both_ready(&setup);
+            setup.engine.hello(&[]).unwrap();
+            settled(&setup);
+            let rows = setup.engine.peek().unwrap().left.rows.entries;
+            let file = rows.iter().find(|entry| entry.name == "a.txt").unwrap().id;
+            let mut state = setup.engine.inner.state.lock_lenient();
+            assert!(!availability(&state).cursor);
+            state.panels.get_mut(PanelId::Left).move_cursor(&CursorMove::To { entry: file }).unwrap();
+            state.queue_panel(PanelId::Left);
+            drop(state);
+
+            // An agent's reads come before the change is sent.
+            assert_eq!(setup.engine.agent_session(), Ok(None));
+            assert!(setup.engine.peek().unwrap().menu.menus.iter().any(|menu| !menu.items.is_empty()));
+            setup.engine.inner.send_events();
+
+            setup.engine.activate_panel(PanelId::Left).unwrap();
+            let next = next_event(&setup.events, |event| {
+                matches!(event, Event::MenuChanged { .. } | Event::ActivePanelChanged { .. })
+            });
+            assert!(matches!(next, Event::MenuChanged { .. }), "{next:?}");
+        }
+
+        #[test]
+        fn activating_the_panel_again_tells_the_active_one_and_changes_nothing() {
+            let setup = engine_on(&[Node::Folder("home")], Vec::new());
+            both_ready(&setup);
+            setup.engine.activate_panel(PanelId::Right).unwrap();
+            next_event(&setup.events, |event| matches!(event, Event::ActivePanelChanged { .. }));
+
+            setup.engine.activate_panel_again().unwrap();
+
+            let next = next_event(&setup.events, |event| matches!(event, Event::ActivePanelChanged { .. }));
+            assert_eq!(next, Event::ActivePanelChanged { panel: PanelId::Right });
+            assert_eq!(setup.engine.peek().unwrap().active, PanelId::Right);
+        }
 
         #[test]
         fn shutdown_cancels_a_running_action_and_reports_nothing() {

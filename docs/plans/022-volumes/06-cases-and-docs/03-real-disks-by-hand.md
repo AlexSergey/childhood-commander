@@ -135,6 +135,9 @@ from it, and the 1 000 files **moved** to it. Beside them the same copy made wit
 and what the syncs cost a move. A folder of 1 000 entries listed. There is no bar yet: the numbers are written, and a
 move that takes more than twice the copy is told to the user as a question, with what could be done.
 
+The acts left for later (19b, 21 to 23, 12, 13 and 16 again on the FAT stick, the SSD's 6 to 16, the speeds) are run
+from [`docs/test-cases/volumes.md`](../../../test-cases/volumes.md) by an agent (plan 029).
+
 ### 5. The end
 
 After S5 `Commander` goes from each disk, the images are detached and removed, the act files go. Each disk is ejected by

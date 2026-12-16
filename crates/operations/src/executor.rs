@@ -16,6 +16,8 @@ pub(crate) mod temp_name;
 mod test_disk;
 #[cfg(test)]
 mod test_run;
+#[cfg(test)]
+mod traced;
 mod transfer;
 pub(crate) mod verify;
 pub(crate) mod walk;
@@ -34,15 +36,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use commander_core::{
     ByteSize, CancelToken, Copier, CopyError, CopyOptions, CoreKey, Destination, LineKind, Location, NamePurpose,
     OPERATION_STOPPED, OPERATION_ZONE_GONE, Operation, OperationError, OperationProgress, OperationReport, Operations,
-    Phase, ProgressSink, Question, Questions, REPORT_LEFT_EMPTY, Reply, ReportLine, RunPolicies, Text, TextArg, Trash,
-    VolumeError, VolumeFacts, Volumes, core_text,
+    Phase, ProgressSink, Question, Questions, REPORT_LEFT_EMPTY, Reply, ReportLine, RunPolicies, RunTrace, Text,
+    TextArg, Trace, TraceEnd, Trash, VolumeError, VolumeFacts, Volumes, core_text,
 };
 
 use crate::deletion::{RenameError, Renames};
 use crate::disk_copier::io_error;
 use crate::same_disk::SameDisk;
 use crate::sidecar::SidecarVolumes;
-use crate::system::{MacSystem, System};
+use crate::steps::items_of;
+use crate::system::{MacSystem, System, Traced, Within};
 use crate::{Admitted, Reach, ReachError, Role};
 
 /// The ports of the executor.
@@ -53,6 +56,8 @@ pub struct DiskPorts {
     pub copier: Arc<dyn Copier>,
     /// What a volume is and what it takes.
     pub volumes: Arc<dyn Volumes>,
+    /// The debug journal's writer: every run of both executors begins its `RunTrace` from it.
+    pub trace: Arc<dyn Trace>,
 }
 
 impl fmt::Debug for DiskPorts {
@@ -104,11 +109,13 @@ impl Operations for Executor {
         progress: &mut dyn ProgressSink,
         questions: &dyn Questions,
     ) -> Result<OperationReport, OperationError> {
+        let trace = RunTrace::begin(&self.ports.trace, operation.kind(), items_of(operation));
+        let system = Traced::new(self.system.as_ref(), trace.clone(), Within::Run(operation));
         let mut run = Run {
             number: self.runs.fetch_add(1, Ordering::Relaxed),
             reach: &self.reach,
             ports: &self.ports,
-            system: self.system.as_ref(),
+            system: &system,
             renames: &self.renames,
             cancel,
             progress,
@@ -121,8 +128,9 @@ impl Operations for Executor {
             bytes_total: None,
             sidecars: SidecarVolumes::default(),
             device: None,
+            trace: trace.clone(),
         };
-        match operation {
+        let result = match operation {
             Operation::MakeFolder { parent, name } => make::run(&mut run, NamePurpose::NewFolder, parent, name),
             Operation::MakeFile { parent, name } => make::run(&mut run, NamePurpose::NewFile, parent, name),
             Operation::Delete { items, mode } => delete::run(&mut run, items, *mode),
@@ -138,7 +146,9 @@ impl Operations for Executor {
             Operation::MoveToNewFolder { items, parent, name } => {
                 make::run_into_new_folder(&mut run, items, parent, name)
             }
-        }
+        };
+        trace.end(TraceEnd::of(&result));
+        result
     }
 }
 
@@ -181,6 +191,8 @@ struct Run<'a> {
     sidecars: SidecarVolumes,
     /// The disk of the folder the run writes into, taken when it is planned.
     device: Option<SameDisk>,
+    /// The run's debug journal: off, it builds no step.
+    trace: RunTrace,
 }
 
 impl Run<'_> {

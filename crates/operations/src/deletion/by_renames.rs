@@ -9,6 +9,7 @@
 use std::os::fd::{AsFd, BorrowedFd};
 use std::path::PathBuf;
 
+use commander_core::{RunTrace, TraceAct, TraceResult, TraceStep};
 use rustix::io::Errno;
 
 use super::by_name::{At, io_error, place_of};
@@ -16,6 +17,7 @@ use super::{Looks, RenameError, Renames, Swapped, folder_itself, rename_looking}
 use crate::Admitted;
 use crate::executor::became::{Became, what_became};
 use crate::executor::walk::Itself;
+use crate::steps::paths;
 
 /// A path of the Replace, and its name in its opened folder.
 #[derive(Clone, Copy)]
@@ -37,6 +39,7 @@ enum Went {
 
 struct Replace<'a> {
     renames: &'a Renames,
+    trace: &'a RunTrace,
     /// The volume has `._` files: a name is looked at before it is taken.
     sidecars: bool,
     new: Place<'a>,
@@ -47,6 +50,7 @@ struct Replace<'a> {
 /// `swap` where the disk has none; `opened` is the folder of `old`, on a volume with `._` files when `sidecars`.
 pub(super) fn replace(
     renames: &Renames,
+    trace: &RunTrace,
     (new, old): (&Admitted, &Admitted),
     (opened, sidecars): (BorrowedFd<'_>, bool),
     answered: &Itself,
@@ -62,6 +66,7 @@ pub(super) fn replace(
     };
     let replace = Replace {
         renames,
+        trace,
         sidecars,
         new: Place { path: new, at: (new_folder.as_fd(), new_name) },
         old: Place { path: old, at: (opened, old_name) },
@@ -73,7 +78,10 @@ pub(super) fn replace(
 impl Replace<'_> {
     fn run(&self, answered: &Itself) -> Result<Swapped, RenameError> {
         let new = self.look(self.new).map_err(io_error)?.ok_or_else(|| io_error(Errno::NOENT))?;
-        if self.look(self.old).map_err(io_error)? != Some(*answered) {
+        let same = self.look(self.old).map_err(io_error)? == Some(*answered);
+        let looked = TraceResult::Same { same };
+        self.trace.step(|| TraceStep::new(TraceAct::Look("answered"), paths(&[self.old.path]), looked));
+        if !same {
             return Err(RenameError::Exists);
         }
         match self.rename(self.old, self.aside, answered, Looks::of(self.sidecars)) {
@@ -112,14 +120,14 @@ impl Replace<'_> {
 
     /// `item` goes from one place to the other, which is free, `looks` saying what is looked for there first.
     fn rename(&self, from: Place<'_>, to: Place<'_>, item: &Itself, looks: Looks) -> Went {
-        let error = match rename_looking(self.renames, (from.path, to.path), looks) {
+        let error = match rename_looking(self.renames, self.trace, (from.path, to.path), looks) {
             Ok(()) => return Went::Done,
             Err(RenameError::Exists) => return Went::Stayed(RenameError::Exists),
             // Nothing was renamed: the look came before any act.
             Err(error @ RenameError::Sidecar(_)) => return Went::Stayed(error),
             Err(error) => error,
         };
-        match what_became(&self.look(from), &self.look(to), item) {
+        match what_became(self.trace, &self.look(from), &self.look(to), item) {
             Became::Done => Went::Done,
             Became::NotDone => Went::Stayed(error),
             Became::Another => Went::Another(error),

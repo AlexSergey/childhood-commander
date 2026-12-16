@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod agent;
 mod answer;
 mod app_info;
 mod breakdown;
@@ -64,6 +65,7 @@ mod source;
 mod target;
 mod text;
 mod texts;
+mod trace;
 mod usb;
 mod user_command;
 mod view;
@@ -72,6 +74,10 @@ mod zone;
 mod zone_files;
 mod zone_operations;
 
+pub use agent::{
+    AGENT_LINES, AGENT_TEXT_CHARS, AgentLine, AgentOutcome, AgentPlace, AgentSessionId, AgentView, Answerer, AskedBy,
+    agent_may_answer, agent_text,
+};
 pub use answer::{Answer, AnswerKey, ForAll};
 pub use app_info::{AppInfo, BuildMode};
 pub use breakdown::{
@@ -178,6 +184,10 @@ pub use source::{Capabilities, Capability, FolderSource, ListingSink, SourceErro
 pub use target::{EntryRef, Target};
 pub use text::{Text, TextArg, TextKey, TextKeyError};
 pub use texts::*;
+pub use trace::{
+    Journal, JournalError, JournalPage, JournalRead, NullTrace, RunTrace, Trace, TraceAct, TraceEnd, TraceResult,
+    TraceRun, TraceStep,
+};
 pub use usb::{PhoneInterface, UsbBus, UsbError, UsbEvents, UsbId, UsbLink, UsbPhone};
 pub use user_command::{
     Arg, Button, ButtonDraft, ButtonId, ButtonSymbol, Definition, ENV_ACTIVE_FOLDER, ENV_CURSOR, ENV_OTHER_FOLDER,

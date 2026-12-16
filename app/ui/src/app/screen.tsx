@@ -7,6 +7,7 @@ import { useI18n } from '../i18n';
 import { useKit } from '../kit';
 import {
   useActionBar,
+  useAgent,
   useBuildBanner,
   useButtonBar,
   useDivider,
@@ -33,6 +34,7 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
   const { t } = useI18n();
   const info = useCore((state) => state.appInfo);
   const actions = useActionBar();
+  const agent = useAgent();
   const banner = useBuildBanner();
   const divider = useDivider();
   const notice = useNotice() ?? themeNotice;
@@ -102,6 +104,21 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
   return (
     <kit.Frame
       actionBar={<kit.ActionBar actions={actions} />}
+      agent={
+        agent === null
+          ? null
+          : {
+              log: (
+                <kit.AgentLog
+                  dropped={agent.log.dropped}
+                  folded={agent.log.folded}
+                  lines={agent.log.lines}
+                  onToggle={agent.log.toggle}
+                />
+              ),
+              mark: <kit.AgentMark onDisconnect={agent.disconnect} />,
+            }
+      }
       banner={banner}
       buttonBar={bar === null ? null : <kit.ButtonBar model={bar} />}
       divider={divider}

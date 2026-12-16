@@ -9,6 +9,7 @@ use commander_core::{
     RecentLists, Space, ViewId, ZoneId,
 };
 
+use crate::agent::AgentState;
 use crate::breakdown::Breakdown;
 use crate::ids::IdCounter;
 use crate::keys::Keys;
@@ -81,6 +82,8 @@ pub(crate) struct State {
     pub(crate) breakdown: Option<Breakdown>,
     /// The tokens of the running acts on zones: set at shutdown, each taken out at its end.
     pub(crate) zone_acts: Vec<CancelToken>,
+    /// The agent's switches, its open session and its answers not yet in a report.
+    pub(crate) agent: AgentState,
     /// Events in the order the state changed; sent outside the lock by one sender at a time.
     outbox: Vec<Event>,
     sending: bool,
@@ -128,6 +131,7 @@ impl State {
             kept: BTreeMap::new(),
             breakdown: None,
             zone_acts: Vec::new(),
+            agent: AgentState::default(),
             outbox: Vec::new(),
             sending: false,
         }

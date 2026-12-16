@@ -1,0 +1,394 @@
+{
+  "tools": [
+    {
+      "description": "Reads what the window shows: both panels (place, folder, rows, cursor, selection, status), the tabs of the places, the open question with the answers you may give, the running operation and this session, in the window's words.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "maximum": 256,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "first": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "panel": {
+            "enum": [
+              "left",
+              "right"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "read_window"
+    },
+    {
+      "description": "Reads the report of the last operation that ended: how it ended, its summary and its lines.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "read_report"
+    },
+    {
+      "description": "Reads this session's commands and their outcomes, as the window lists them.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "maximum": 4294967295,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "read_log"
+    },
+    {
+      "description": "Reads the debug journal of the operations, when the user turned it on in the Help menu.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "limit": {
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "run": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "read_trace"
+    },
+    {
+      "description": "Lists the commands run_command may run: id, title, keys, menu place, and whether it applies now; query filters by title.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "list_commands"
+    },
+    {
+      "description": "Runs a command on a panel by its id: a module's action (with a dot, such as file-operations.copy) or a core command (such as select-all, sort-by-size, eject-zone).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "panel": {
+            "enum": [
+              "left",
+              "right"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "panel",
+          "command"
+        ],
+        "type": "object"
+      },
+      "name": "run_command"
+    },
+    {
+      "description": "Opens in a panel the place whose tab shows this name.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "panel": {
+            "enum": [
+              "left",
+              "right"
+            ],
+            "type": "string"
+          },
+          "zone": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "panel",
+          "zone"
+        ],
+        "type": "object"
+      },
+      "name": "open_zone"
+    },
+    {
+      "description": "Opens the folder of this name in a panel; row tells apart two rows that show the same name.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "panel": {
+            "enum": [
+              "left",
+              "right"
+            ],
+            "type": "string"
+          },
+          "row": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "panel",
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "open"
+    },
+    {
+      "description": "Opens the folder above the panel's folder.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "panel": {
+            "enum": [
+              "left",
+              "right"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "panel"
+        ],
+        "type": "object"
+      },
+      "name": "open_parent"
+    },
+    {
+      "description": "Makes a panel the active one.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "panel": {
+            "enum": [
+              "left",
+              "right"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "panel"
+        ],
+        "type": "object"
+      },
+      "name": "activate_panel"
+    },
+    {
+      "description": "Puts a panel's cursor on the entry of this name; row tells apart two rows that show the same name.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "panel": {
+            "enum": [
+              "left",
+              "right"
+            ],
+            "type": "string"
+          },
+          "row": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "panel",
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "put_cursor"
+    },
+    {
+      "description": "Toggles the selection of each named entry, as a click does.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "names": {
+            "items": {
+              "oneOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "row": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "row"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          },
+          "panel": {
+            "enum": [
+              "left",
+              "right"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "panel",
+          "names"
+        ],
+        "type": "object"
+      },
+      "name": "select"
+    },
+    {
+      "description": "Answers the question the window shows with one of its answers; one that only the user may give is refused and the question stays for the user.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "enum": [
+              "confirm",
+              "cancel",
+              "replace",
+              "skip",
+              "keep-both",
+              "rename-existing",
+              "replace-if-older",
+              "replace-if-size-differs",
+              "resume",
+              "compare",
+              "retry",
+              "skip-all"
+            ],
+            "type": "string"
+          },
+          "forAll": {
+            "type": "boolean"
+          },
+          "question": {
+            "maximum": 4294967295,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": [
+                "string",
+                "boolean"
+              ]
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "question",
+          "answer"
+        ],
+        "type": "object"
+      },
+      "name": "answer"
+    },
+    {
+      "description": "Cancels the running operation; what it did so far stays.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "cancel_operation"
+    },
+    {
+      "description": "Waits until an operation ends, a question is asked, a panel has listed its folder, or the places change; at most limitMs (10 000 unless given).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "limitMs": {
+            "maximum": 60000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "panel": {
+            "enum": [
+              "left",
+              "right"
+            ],
+            "type": "string"
+          },
+          "what": {
+            "enum": [
+              "operation-ended",
+              "question-asked",
+              "panel-listed",
+              "zones-changed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "what"
+        ],
+        "type": "object"
+      },
+      "name": "wait_until"
+    }
+  ]
+}

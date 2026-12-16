@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use commander_core::{
     CancelToken, EntryKind, ErrorDecision, Leftover, LineKind, NameSet, Phase, Placing, REPORT_FAILED_CHANGED,
     REPORT_FAILED_EXISTS, REPORT_FAILED_LEFT_UNLOCKED, REPORT_KEPT_RENAMED, REPORT_KEPT_SOURCE_STOPPED,
-    REPORT_REFUSED_MOUNT_POINT, REPORT_SKIPPED_CHANGED, REPORT_SKIPPED_KIND_DIFFERS, Text, TextArg, ZoneError,
-    ZoneFacts, ZoneItem,
+    REPORT_REFUSED_MOUNT_POINT, REPORT_SKIPPED_CHANGED, REPORT_SKIPPED_KIND_DIFFERS, Text, TextArg, TraceAct,
+    TraceStep, ZoneError, ZoneFacts, ZoneItem,
 };
 
 use super::check::answered_about;
@@ -24,6 +24,7 @@ use super::route::Route;
 use super::run::{ItemEnd, ZoneRun, name_of, said};
 use super::side::Side;
 use super::transfer::Moving;
+use crate::steps::of_zone;
 
 /// How many times a name found taken is looked at again before the item fails: one that keeps coming never holds the
 /// run.
@@ -483,6 +484,7 @@ fn one_folder(
         let admitted = run.reach.admit_new(&to.zone, &target).map_err(|error| run.refused(&target, &error))?;
         run.acted = true;
         let answer = admitted.files().make_folder(admitted.path());
+        run.trace.step(|| TraceStep::new(TraceAct::Call("zone-make-folder"), vec![target.clone()], of_zone(&answer)));
         if let Err(error) = &answer
             && left_of_a_folder(error) == Leftover::Unknown
         {

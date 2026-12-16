@@ -77,6 +77,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          agent={null}
           banner={null}
           buttonBar={null}
           divider={null}
@@ -102,6 +103,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          agent={null}
           banner={null}
           buttonBar={null}
           divider={null}
@@ -124,6 +126,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          agent={null}
           banner={null}
           buttonBar={null}
           divider={null}
@@ -146,6 +149,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          agent={null}
           banner={null}
           buttonBar={null}
           divider={null}
@@ -168,6 +172,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          agent={null}
           banner={null}
           buttonBar={null}
           divider={null}
@@ -191,6 +196,7 @@ describe('modern kit', () => {
       const frame = (settings: React.ReactNode): React.ReactElement => (
         <Frame
           actionBar={<p>actions</p>}
+          agent={null}
           banner={null}
           buttonBar={null}
           divider={null}
@@ -242,6 +248,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          agent={null}
           banner={null}
           buttonBar={<div role="toolbar">Bar</div>}
           divider={null}
@@ -272,6 +279,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          agent={null}
           banner={null}
           buttonBar={null}
           divider={null}
@@ -303,6 +311,7 @@ describe('modern kit', () => {
         <I18nProvider core={dictionary} locale="en">
           <Frame
             actionBar={null}
+            agent={null}
             banner={null}
             buttonBar={null}
             divider={null}
@@ -400,6 +409,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          agent={null}
           banner={null}
           buttonBar={null}
           divider={null}
@@ -527,6 +537,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={<p>bar</p>}
+          agent={null}
           banner={null}
           buttonBar={null}
           divider={null}
@@ -552,6 +563,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          agent={null}
           banner="Sandbox · /Users/me/repo/sandbox/demo"
           buttonBar={null}
           divider={null}
@@ -583,6 +595,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          agent={null}
           banner={null}
           buttonBar={null}
           divider={null}
@@ -616,6 +629,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          agent={null}
           banner={null}
           buttonBar={null}
           divider={divider}
@@ -640,6 +654,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          agent={null}
           banner={null}
           buttonBar={null}
           divider={null}
@@ -666,6 +681,7 @@ describe('modern kit', () => {
       show(
         <Frame
           actionBar={null}
+          agent={null}
           banner={null}
           buttonBar={null}
           divider={null}

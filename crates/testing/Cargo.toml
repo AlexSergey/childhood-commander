@@ -13,5 +13,6 @@ workspace = true
 [dependencies]
 commander-core = { path = "../core" }
 rustix.workspace = true
+serde_json.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true

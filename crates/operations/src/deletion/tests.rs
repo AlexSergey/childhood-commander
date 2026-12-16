@@ -4,6 +4,7 @@ use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::sync::Arc;
 
+use commander_core::RunTrace;
 use commander_testing::{FakeTrash, TreeSnapshot};
 
 use super::plain::Plain;
@@ -25,6 +26,7 @@ mod negative {
 
         let result = swap(
             &Renames::System,
+            &RunTrace::off(),
             &admitted(&sandbox, "home/a.txt", Role::Existing),
             &admitted(&sandbox, "home/docs/none.txt", Role::New),
             &Itself::at(&sandbox.path("home/a.txt")).unwrap(),
@@ -44,6 +46,7 @@ mod negative {
 
         let result = rename_new(
             &Renames::System,
+            &RunTrace::off(),
             &admitted(&sandbox, "home/a.txt", Role::Existing),
             &admitted(&sandbox, "home/docs/b.txt", Role::New),
             false,
@@ -60,6 +63,7 @@ mod negative {
 
         let result = rename_case(
             &Renames::System,
+            &RunTrace::off(),
             &admitted(&sandbox, "home/a.txt", Role::Existing),
             &admitted(&sandbox, "home/docs/b.txt", Role::Existing),
             false,
@@ -74,7 +78,7 @@ mod negative {
     fn remove_refuses_a_folder_that_is_not_empty() {
         let sandbox = test_sandbox();
 
-        let result = remove(&admitted(&sandbox, "home/docs", Role::Existing), Removal::EmptyFolder);
+        let result = remove(&RunTrace::off(), &admitted(&sandbox, "home/docs", Role::Existing), Removal::EmptyFolder);
 
         assert!(matches!(result, Err(RemoveError::NotEmpty)), "{result:?}");
         assert!(sandbox.path("home/docs/b.txt").exists());
@@ -88,7 +92,7 @@ mod negative {
             fs::create_dir(sandbox.path("home/t")).unwrap();
             fs::write(sandbox.path("home/t/._u"), bytes).unwrap();
 
-            let result = remove(&admitted(&sandbox, "home/t", Role::Existing), Removal::EmptyFolder);
+            let result = remove(&RunTrace::off(), &admitted(&sandbox, "home/t", Role::Existing), Removal::EmptyFolder);
 
             assert!(matches!(result, Err(RemoveError::NotEmpty)), "{result:?}");
             assert_eq!(fs::read(sandbox.path("home/t/._u")).unwrap(), bytes);
@@ -108,7 +112,7 @@ mod negative {
         commander_macos::set_flags(file.as_fd(), commander_macos::UF_IMMUTABLE).unwrap();
         let _unlock = Unlock(file);
 
-        let result = remove(&admitted(&sandbox, "home/a.txt", Role::Existing), Removal::File);
+        let result = remove(&RunTrace::off(), &admitted(&sandbox, "home/a.txt", Role::Existing), Removal::File);
 
         assert!(matches!(result, Err(RemoveError::Locked)), "{result:?}");
         assert!(sandbox.path("home/a.txt").exists());
@@ -119,7 +123,7 @@ mod negative {
         let sandbox = test_sandbox();
         symlink(sandbox.path("home/a.txt"), sandbox.path("home/l")).unwrap();
 
-        remove(&admitted(&sandbox, "home/l", Role::Existing), Removal::Link).unwrap();
+        remove(&RunTrace::off(), &admitted(&sandbox, "home/l", Role::Existing), Removal::Link).unwrap();
 
         assert!(fs::symlink_metadata(sandbox.path("home/l")).is_err());
         assert_eq!(fs::read(sandbox.path("home/a.txt")).unwrap().len(), 1);
@@ -132,6 +136,7 @@ mod negative {
 
         rename_new(
             &Renames::System,
+            &RunTrace::off(),
             &admitted(&sandbox, "home/link", Role::Existing),
             &admitted(&sandbox, "home/moved", Role::New),
             false,
@@ -155,7 +160,7 @@ mod positive {
 
         let (from, to) = ("home/empty", "home/EMPTY");
         let (from, to) = (admitted(&sandbox, from, Role::Existing), admitted(&sandbox, to, Role::New));
-        rename_case(&renames, &from, &to, false, || unreachable!("no name is asked for")).unwrap();
+        rename_case(&renames, &RunTrace::off(), &from, &to, false, || unreachable!("no name is asked for")).unwrap();
 
         let names = fs::read_dir(sandbox.path("home")).unwrap().map(|entry| entry.unwrap().file_name());
         assert_eq!(names.filter(|name| name.eq_ignore_ascii_case("empty")).collect::<Vec<_>>(), ["EMPTY"]);
@@ -182,7 +187,7 @@ mod positive {
                 let renames = Renames::Plain(Arc::new(plain));
 
                 let admitted = (admitted(&sandbox, &from, Role::Existing), admitted(&sandbox, &to, Role::New));
-                rename_new(&renames, &admitted.0, &admitted.1, false).unwrap();
+                rename_new(&renames, &RunTrace::off(), &admitted.0, &admitted.1, false).unwrap();
 
                 let after = facts(&to);
                 assert_eq!((before.0 == after.0, before.1), (keeps, after.1), "{name}");
@@ -199,6 +204,7 @@ mod positive {
 
         let swapped = swap(
             &Renames::System,
+            &RunTrace::off(),
             &admitted(&sandbox, "home/a.txt", Role::Existing),
             &admitted(&sandbox, "home/docs/b.txt", Role::Existing),
             &Itself::at(&sandbox.path("home/docs/b.txt")).unwrap(),
@@ -215,7 +221,7 @@ mod positive {
     fn remove_deletes_an_admitted_file() {
         let sandbox = test_sandbox();
 
-        remove(&admitted(&sandbox, "home/a.txt", Role::Existing), Removal::File).unwrap();
+        remove(&RunTrace::off(), &admitted(&sandbox, "home/a.txt", Role::Existing), Removal::File).unwrap();
 
         assert!(fs::symlink_metadata(sandbox.path("home/a.txt")).is_err());
     }
@@ -225,7 +231,7 @@ mod positive {
         let sandbox = test_sandbox();
         fs::create_dir(sandbox.path("home/empty")).unwrap();
 
-        remove(&admitted(&sandbox, "home/empty", Role::Existing), Removal::EmptyFolder).unwrap();
+        remove(&RunTrace::off(), &admitted(&sandbox, "home/empty", Role::Existing), Removal::EmptyFolder).unwrap();
 
         assert!(fs::symlink_metadata(sandbox.path("home/empty")).is_err());
     }
@@ -235,7 +241,7 @@ mod positive {
         let sandbox = test_sandbox();
         let port = FakeTrash::new();
 
-        let moved = trash(&admitted(&sandbox, "home/a.txt", Role::Existing), &port).unwrap();
+        let moved = trash(&RunTrace::off(), &admitted(&sandbox, "home/a.txt", Role::Existing), &port).unwrap();
 
         assert_eq!(moved, Path::new("/fake-trash/a.txt"));
         assert_eq!(port.trashed(), [sandbox.path("home/a.txt")]);
@@ -249,6 +255,7 @@ mod positive {
 
         rename_case(
             &Renames::System,
+            &RunTrace::off(),
             &admitted(&sandbox, "home/a.txt", Role::Existing),
             &admitted(&sandbox, "home/A.txt", Role::New),
             false,
@@ -268,6 +275,7 @@ mod positive {
 
         rename_new(
             &Renames::System,
+            &RunTrace::off(),
             &admitted(&sandbox, "home/a.txt", Role::Existing),
             &admitted(&sandbox, "home/docs/c.txt", Role::New),
             false,

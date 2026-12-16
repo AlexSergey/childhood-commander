@@ -1,4 +1,5 @@
 import type {
+  AgentLine,
   AppInfo,
   Dictionary,
   Event,
@@ -9,7 +10,7 @@ import type {
   Text,
 } from '../ipc/bindings.generated';
 
-import { type CoreState, type OpenView } from './core-state';
+import { AGENT_LINES, type CoreState, type OpenView } from './core-state';
 
 export type Action =
   | Event
@@ -29,6 +30,20 @@ const showView = (views: readonly OpenView[], view: OpenView): readonly OpenView
   views.some((open) => open.id === view.id)
     ? views.map((open) => (open.id === view.id ? view : open))
     : [...views, view];
+
+// The agent's lines with `line` at the end; past `AGENT_LINES` the oldest goes and is counted, as the core keeps them.
+const withAgentLine = (snapshot: Snapshot, line: AgentLine): Snapshot => {
+  const { agent } = snapshot;
+
+  if (agent === null) {
+    return snapshot;
+  }
+
+  const lines = [...agent.lines, line];
+  const over = Math.max(0, lines.length - AGENT_LINES);
+
+  return { ...snapshot, agent: { ...agent, dropped: agent.dropped + over, lines: lines.slice(over) } };
+};
 
 // A setting the core changed takes its new value and loses its problem; settings not loaded yet, or a key the core
 // did not list, change nothing.
@@ -61,6 +76,14 @@ export const reduce = (state: CoreState, action: Action): CoreState => {
       return { ...state, notice: action.reason };
     case 'active-panel-changed':
       return withSnapshot(state, (snapshot) => ({ ...snapshot, active: action.panel }));
+    case 'agent-command':
+      return withSnapshot(state, (snapshot) => withAgentLine(snapshot, action.line));
+    case 'agent-connected':
+      return withSnapshot(state, (snapshot) => ({ ...snapshot, agent: action.agent }));
+    case 'agent-disconnected':
+      return withSnapshot(state, (snapshot) =>
+        snapshot.agent?.session === action.session ? { ...snapshot, agent: null } : snapshot,
+      );
     case 'app-info-loaded':
       return { ...state, appInfo: action.info };
     case 'breakdown-changed':

@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use commander_core::{
-    CancelToken, LineKind, REPORT_FAILED_CHANGED, REPORT_LEFT_REPLACING, TextArg, ZoneError, ZoneItem,
+    CancelToken, LineKind, REPORT_FAILED_CHANGED, REPORT_LEFT_REPLACING, RunTrace, TextArg, ZoneError, ZoneItem,
 };
 
 use super::check::{answered_about, same_facts, still};
@@ -20,6 +20,7 @@ use super::run::{ItemEnd, ZoneRun, said};
 use super::side::Side;
 use crate::deletion::rename_in_zone;
 use crate::executor::temp_name::old_name;
+use crate::steps::chose;
 
 /// What became of an act that renames, moves or removes, by its answer alone; the one place that tells them apart.
 #[derive(Debug, PartialEq, Eq)]
@@ -63,7 +64,7 @@ fn rename_to_any(run: &mut ZoneRun<'_>, side: &Side, item: &ZoneItem, to: &Path)
     let admitted = run.reach.admit_item(&side.zone, item).map_err(|error| run.refused(&item.path, &error))?;
     let name = run.reach.admit_new(&side.zone, to).map_err(|error| run.refused(to, &error))?;
     run.acted = true;
-    let answer = acted(rename_in_zone(&admitted, &name));
+    let answer = acted(rename_in_zone(&run.trace, &admitted, &name));
     if matches!(answer, Acted::OnlySaid | Acted::Unknown(_)) {
         shut_both(run, side, &item.path, to);
     }
@@ -134,17 +135,17 @@ pub(super) fn rename_and_prove(
         Acted::Done(renamed) => renamed,
         Acted::Refused(error) => return Ok(Renamed::NotDone(error)),
         // The list says that nothing was renamed, the zone that it was: its bytes tell.
-        Acted::OnlySaid => return Ok(read_at_the_old_name(side, now, proof)),
+        Acted::OnlySaid => return Ok(read_at_the_old_name(&run.trace, side, now, proof)),
         Acted::Unknown(error) => return Ok(Renamed::Unknown(error)),
     };
-    let Err(error) = stands(side, &renamed, proof) else { return Ok(Renamed::Done(renamed)) };
+    let Err(error) = stands(&run.trace, side, &renamed, proof) else { return Ok(Renamed::Done(renamed)) };
     shut_both(run, side, &now.path, to);
     Ok(if error == ZoneError::Changed { given_back(run, side, &renamed, now, proof) } else { Renamed::Unknown(error) })
 }
 
 /// What an item that is listed at its old name after a rename is.
-fn read_at_the_old_name(side: &Side, item: &ZoneItem, proof: &Proof) -> Renamed {
-    match stands(side, item, proof) {
+fn read_at_the_old_name(trace: &RunTrace, side: &Side, item: &ZoneItem, proof: &Proof) -> Renamed {
+    match stands(trace, side, item, proof) {
         Ok(()) => Renamed::GivenBack,
         Err(ZoneError::Changed) => Renamed::Unproved,
         Err(lost) => Renamed::Unknown(lost),
@@ -166,7 +167,7 @@ fn given_back(run: &mut ZoneRun<'_>, side: &Side, renamed: &ZoneItem, was: &Zone
         return Renamed::Unproved;
     }
     match rename_to_any(run, side, &there, &was.path) {
-        Ok(Acted::Done(back)) => read_at_the_old_name(side, &back, proof),
+        Ok(Acted::Done(back)) => read_at_the_old_name(&run.trace, side, &back, proof),
         Ok(Acted::Unknown(error)) => Renamed::Unknown(error),
         Ok(Acted::Refused(_) | Acted::OnlySaid) | Err(_) => Renamed::Unproved,
     }
@@ -311,6 +312,7 @@ pub(super) fn replace_file(
 ) -> Result<Replaced, Unplaced> {
     let (to, own) = (acting.to, &answered.path);
     let new = still(to, &written.item, &CancelToken::new()).map_err(|error| midway(to, error, source))?;
+    run.trace.step(|| chose("two-renames", "zone-without-swap", vec![new.path.clone(), own.clone()]));
     let old = match hide_the_old(run, acting, source, answered)? {
         Hiding::Done(old) => *old,
         Hiding::Another => return Ok(Replaced::Taken),
@@ -334,7 +336,7 @@ pub(super) fn replace_file(
             return Err(Unplaced::Unknown(not_there(run, acting, source, &old, (&new.path, target), unread)));
         }
         // The new one may lie at the name, whatever the list says; its bytes tell whether it does.
-        Ok(Acted::OnlySaid) => match stands(to, &new, &written.proof) {
+        Ok(Acted::OnlySaid) => match stands(&run.trace, to, &new, &written.proof) {
             Ok(()) => (Stop::of(to, ZoneError::OnlySaid), show(run, acting, &old)),
             Err(error) => {
                 let unread = Unread { error, is_ours: true };
@@ -379,7 +381,11 @@ pub(super) fn read_there(
     (hidden, placed): (&Path, &ZoneItem),
 ) -> Result<(), Unread> {
     let to = acting.to;
-    let whole = if placed.size == source.size { stands(to, placed, &written.proof) } else { Err(ZoneError::Changed) };
+    let whole = if placed.size == source.size {
+        stands(&run.trace, to, placed, &written.proof)
+    } else {
+        Err(ZoneError::Changed)
+    };
     let Err(error) = whole else { return Ok(()) };
     shut_both(run, to, hidden, &placed.path);
     let there = to.files().look(&placed.path, &CancelToken::new());

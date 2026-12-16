@@ -4,7 +4,9 @@
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use commander_core::{CancelToken, EntryKind, FIRST_BYTES, ZoneError, ZoneItem};
+use commander_core::{
+    CancelToken, EntryKind, FIRST_BYTES, RunTrace, TraceAct, TraceResult, TraceStep, ZoneError, ZoneItem,
+};
 
 use super::check::{hashed, same_item};
 use super::run::ItemEnd;
@@ -161,12 +163,17 @@ fn malformed() -> ZoneError {
 }
 
 /// `placed` is at its path now, as `look` says it, and gives what `proof` holds. Every refusal, every other block and
-/// every entry without its file is `Changed`; only a zone that is lost is said as itself.
-pub(crate) fn stands(side: &Side, placed: &ZoneItem, proof: &Proof) -> Result<(), ZoneError> {
+/// every entry without its file is `Changed`; only a zone that is lost is said as itself. The bytes read are written to
+/// the journal as a look that is the same or not, never as what they are.
+pub(crate) fn stands(trace: &RunTrace, side: &Side, placed: &ZoneItem, proof: &Proof) -> Result<(), ZoneError> {
     // Where this is asked no cancel is looked at.
     let go_on = CancelToken::new();
     let gives = |item: &ZoneItem, hash| {
-        first_bytes(side, item, &go_on).and_then(|now| if now == hash { Ok(()) } else { Err(ZoneError::Changed) })
+        first_bytes(side, item, &go_on).and_then(|now| {
+            let same = now == hash;
+            trace.step(|| TraceStep::new(TraceAct::Look("proof"), vec![item.path.clone()], TraceResult::Same { same }));
+            if same { Ok(()) } else { Err(ZoneError::Changed) }
+        })
     };
     let stands =
         listed(side, placed, &go_on).and_then(|now| match (now.kind, proof) {

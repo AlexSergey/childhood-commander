@@ -303,18 +303,18 @@ fn moved(run: &mut ZoneRun<'_>, side: &Side, own: &Own, (into, to): (&ZoneItem, 
         Err(error) => return Went::Not(run.refused(to, &error).into()),
     };
     run.acted = true;
-    let went = match acted(move_in_zone(&admitted, into, &name)) {
+    let went = match acted(move_in_zone(&run.trace, &admitted, into, &name)) {
         Acted::Done(there) => {
             // Another size is another file, whatever its first bytes.
             let is_whole = item.kind == EntryKind::Folder || there.size == item.size;
-            match if is_whole { stands(side, &there, proof) } else { Err(ZoneError::Changed) } {
+            match if is_whole { stands(&run.trace, side, &there, proof) } else { Err(ZoneError::Changed) } {
                 Ok(()) => Went::There(Box::new(there)),
                 Err(error) => Went::Unproved(error),
             }
         }
         Acted::Refused(ZoneError::Exists) => Went::Taken,
         Acted::Refused(error) => Went::Not(midway(side, error, item)),
-        Acted::OnlySaid => stands(side, item, proof).map_or_else(Went::Unproved, |()| Went::Stays),
+        Acted::OnlySaid => stands(&run.trace, side, item, proof).map_or_else(Went::Unproved, |()| Went::Stays),
         Acted::Unknown(error) => Went::Unproved(error),
     };
     if matches!(went, Went::Stays | Went::Unproved(_)) {

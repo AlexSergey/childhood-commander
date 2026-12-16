@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use commander_core::{
     CopyError, CopyOptions, ErrorDecision, Kept, LineKind, Location, Metadata, OperationError, OperationReport, Phase,
     REPORT_FAILED_EXISTS, REPORT_KEPT_RENAMED, REPORT_REFUSED_MOUNT_POINT, REPORT_SKIPPED_CHANGED,
-    REPORT_SKIPPED_KIND_DIFFERS, Text, TextArg, Transfer, VolumeKeeps,
+    REPORT_SKIPPED_KIND_DIFFERS, RunTrace, Text, TextArg, TraceAct, TraceStep, Transfer, VolumeKeeps,
 };
 
 pub(super) use old::{OldItem, Stopped, free_aside, kept_at, lost, put_away, stopped};
@@ -32,6 +32,7 @@ use super::{Run, folder_of, name_of, said, why_not_renamed};
 use crate::deletion::{RenameError, rename_new};
 use crate::disk_copier::errno_error;
 use crate::sidecar::{Clash, clash_where, is_at};
+use crate::steps::{of_errno, paths};
 use crate::{Admitted, Role};
 
 use file::copy_file;
@@ -245,6 +246,7 @@ fn act_each(run: &mut Run<'_>, acting: &mut Acting<'_>) -> Result<(), ItemFailur
     let plan = acting.plan;
     let mut left_out: Vec<PathBuf> = Vec::new();
     for (index, planned) in plan.acts.iter().enumerate() {
+        run.trace.next_item();
         while let Some(folder) = acting.open.pop_if(|folder| !planned.source.path.starts_with(&folder.source)) {
             finish_folder(run, acting, &folder);
         }
@@ -401,7 +403,7 @@ fn make_folder(
         }
         let admitted = run.admit(&target, Role::New)?;
         run.still_on_the_disk(folder_of(&target)).map_err(|_| ItemFailure::Gone)?;
-        match make_new_folder(&admitted, acting.plan.facts.sidecars) {
+        match make_new_folder(&run.trace, &admitted, acting.plan.facts.sidecars) {
             Ok(Some(clash)) => return Err(ItemFailure::of_clash(&clash, &target)),
             Ok(None) => {
                 remember(&mut acting.placed, &target);
@@ -421,8 +423,8 @@ fn make_folder(
 }
 
 /// The admitted path's folder opened without following a link, then, on a volume with `._` files (`sidecars`), what the
-/// name meets there, then `mkdirat` with `0o700`. A clash: nothing was made.
-fn make_new_folder(target: &Admitted, sidecars: bool) -> Result<Option<Clash>, Errno> {
+/// name meets there, then `mkdirat` with `0o700`, written to the run's journal. A clash: nothing was made.
+fn make_new_folder(trace: &RunTrace, target: &Admitted, sidecars: bool) -> Result<Option<Clash>, Errno> {
     let (Some(folder), Some(name)) = (target.path().parent(), target.path().file_name()) else {
         return Err(Errno::INVAL);
     };
@@ -433,7 +435,9 @@ fn make_new_folder(target: &Admitted, sidecars: bool) -> Result<Option<Clash>, E
     {
         return Ok(Some(clash));
     }
-    mkdirat(&folder, name, Mode::from_raw_mode(0o700)).map(|()| None)
+    let made = mkdirat(&folder, name, Mode::from_raw_mode(0o700));
+    trace.step(|| TraceStep::new(TraceAct::Call("make-folder"), paths(&[target]), of_errno(&made)));
+    made.map(|()| None)
 }
 
 /// A made folder's metadata, flags and read-back, after its content, while it is the folder made; a merged folder is
@@ -518,7 +522,7 @@ pub(super) fn rename_existing(
     let from = run.admit(existing, Role::Existing)?;
     let to = run.admit(to, Role::New)?;
     run.still_on_the_disk(folder_of(to.path())).map_err(|_| ItemFailure::Gone)?;
-    let Err(error) = rename_new(run.renames, &from, &to, run.sidecars_of(to.path())) else {
+    let Err(error) = rename_new(run.renames, &run.trace, &from, &to, run.sidecars_of(to.path())) else {
         run.has_changed = true;
         remember(placed, to.path());
         return Ok(());
@@ -527,7 +531,7 @@ pub(super) fn rename_existing(
         return Err(ItemFailure::of_clash(clash, to.path()));
     }
     let is_refused = matches!(error, RenameError::Exists);
-    let why = match if is_refused { Became::NotDone } else { became(existing, to.path(), &before) } {
+    let why = match if is_refused { Became::NotDone } else { became(&run.trace, existing, to.path(), &before) } {
         Became::Done => {
             run.has_changed = true;
             remember(placed, to.path());

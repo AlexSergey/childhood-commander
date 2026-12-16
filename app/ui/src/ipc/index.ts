@@ -145,6 +145,15 @@ export const runUserCommand = (command: UserCommandId, panel: PanelId): Promise<
 /** Opens, enters, leaves or closes the breakdown; the view comes by `breakdown-changed`. */
 export const breakdown = (request: BreakdownRequest): Promise<void> => call('breakdown', { request });
 
+/** Turns "Let an agent control this window" on or off for this launch. */
+export const setAgentControl = (on: boolean): Promise<void> => call('setAgentControl', { on });
+
+/** Ends the agent's session; letting an agent in stays on. */
+export const disconnectAgent = (): Promise<void> => call('disconnectAgent');
+
+/** Turns the debug journal on or off for this launch. */
+export const setDebugJournal = (on: boolean): Promise<void> => call('setDebugJournal', { on });
+
 /** The command palette's lines for `query`, best first (the core ranks and marks them). */
 export const findCommands = (query: string): Promise<readonly PaletteEntry[]> => call('findCommands', { query });
 

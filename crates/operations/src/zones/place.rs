@@ -11,7 +11,8 @@ use commander_core::{
     ByteSize, CancelToken, CoreKey, EntryKind, Kept, Leftover, LineKind, Metadata, NewFile, Phase,
     REPORT_FAILED_BEING_WRITTEN, REPORT_FAILED_CHANGED, REPORT_FAILED_EXISTS, REPORT_FAILED_NO_FREE_NAME,
     REPORT_FAILED_VERIFY, REPORT_KEPT_REPLACED, REPORT_KEPT_TEMPORARY, REPORT_LEFT_ASIDE, REPORT_LEFT_EITHER,
-    REPORT_SKIPPED_CHANGED, REPORT_SKIPPED_KIND_DIFFERS, Text, TextArg, WriteFailure, ZoneError, ZoneItem,
+    REPORT_SKIPPED_CHANGED, REPORT_SKIPPED_KIND_DIFFERS, Text, TextArg, TraceAct, TraceStep, WriteFailure, ZoneError,
+    ZoneItem,
 };
 
 use super::bytes::{Bytes, opened};
@@ -31,6 +32,7 @@ use super::run::{ItemEnd, ZoneRun, name_of, said};
 use super::side::Side;
 use crate::deletion::{remove_in_zone, swap_in_zone};
 use crate::executor::temp_name::temp_name;
+use crate::steps::{chose, of_write};
 
 /// How many hidden names are tried: a zone that calls every name taken never holds the run.
 pub(super) const HIDDEN_NAMES: u32 = 1000;
@@ -234,10 +236,17 @@ pub(super) fn send(
         run.tell(Phase::Acting, source.path.file_name());
     };
     let (files, path) = (admitted.files(), admitted.path());
-    Ok(match bytes {
-        Bytes::Read(reader) => files.write_new(path, &new, reader.as_mut(), cancel, &mut told),
-        Bytes::Within(_) => files.copy_within(source, path, cancel, &mut told),
-    })
+    let (sent, act, from) = match bytes {
+        Bytes::Read(reader) => (files.write_new(path, &new, reader.as_mut(), cancel, &mut told), "zone-write", None),
+        Bytes::Within(_) => {
+            (files.copy_within(source, path, cancel, &mut told), "zone-copy-within", Some(&source.path))
+        }
+    };
+    run.trace.step(|| {
+        let paths = from.into_iter().cloned().chain([path.to_path_buf()]).collect();
+        TraceStep::new(TraceAct::Call(act), paths, of_write(&sent))
+    });
+    Ok(sent)
 }
 
 /// `bytes` under a hidden name beside `target`, one that nothing had. What a failed write left is
@@ -254,6 +263,7 @@ pub(super) fn write_hidden(
     for n in 1..=HIDDEN_NAMES {
         run.stop_if_cancelled()?;
         let path = target.with_file_name(temp_name(name, run.number, n, &acting.facts.limits));
+        run.trace.step(|| chose("hidden-name", "zone-renames", vec![path.clone(), target.to_path_buf()]));
         let WriteFailure { error, left } = match send(run, acting, source, &path, &mut bytes)? {
             Ok(item) => return Ok(Written { item, proof: bytes.proof() }),
             // Someone else's: never written to, never removed.
@@ -431,7 +441,7 @@ fn take_free_name(
             return Err(Stop::of(to, error).into());
         }
         // At its hidden name still, by its bytes, it is removed there; else it may lie at the other one.
-        Acted::OnlySaid if acting.renames() => match stands(to, &ours, &written.proof) {
+        Acted::OnlySaid if acting.renames() => match stands(&run.trace, to, &ours, &written.proof) {
             Ok(()) => return Err(Stop::of(to, ZoneError::OnlySaid).into()),
             Err(error) => return Err(not_counted(run, to, source, (&ours.path, target), &error)),
         },
@@ -494,7 +504,7 @@ fn swap_names(
     // Another one there is none of ours: no later look equals the written one at that path.
     let placed =
         || there(target, &ours).unwrap_or_else(|| Box::new(ZoneItem { path: target.to_path_buf(), ..ours.clone() }));
-    match acted(swap_in_zone(&new, &replaced)) {
+    match acted(swap_in_zone(&run.trace, &new, &replaced)) {
         Acted::Done(()) => Ok(Named::Swapped { new: placed(), old: there(&ours.path, &old) }),
         Acted::Refused(ZoneError::LeftAside { path, placed: is_placed, empty }) => {
             if let Some(name) = empty {
@@ -638,7 +648,7 @@ fn put_away(
         }
     };
     if is_replaced && was.is_some_and(|was| same_item(to, was, &old)) {
-        match acted(remove_in_zone(&admitted)) {
+        match acted(remove_in_zone(&run.trace, &admitted)) {
             Acted::Done(()) | Acted::Refused(ZoneError::NotFound) => return None,
             Acted::Unknown(error) => {
                 let end = unanswered(run, to, target, &error);
@@ -701,7 +711,7 @@ fn discard(run: &mut ZoneRun<'_>, to: &Side, source: &ZoneItem, left: &ZoneItem)
         // Somebody wrote to it.
         Ok(Some(now)) if !same_facts(left, &now) => Err(ZoneError::Changed),
         Ok(Some(now)) => match run.reach.admit_item(&to.zone, &now) {
-            Ok(admitted) => remove_in_zone(&admitted),
+            Ok(admitted) => remove_in_zone(&run.trace, &admitted),
             Err(_) => Err(ZoneError::PermissionDenied),
         },
         // Only the look was not answered: it stays, for sure.

@@ -10,6 +10,7 @@ import { Icon, iconForEntry, iconForZone, type IconName } from './icons';
 import { modernKit } from './index';
 
 const names: readonly IconName[] = [
+  'agent',
   'alert',
   'card',
   'check',

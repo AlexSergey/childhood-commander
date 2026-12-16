@@ -1,6 +1,7 @@
 //! The runner of the case files: each case in a fresh temporary folder, the app composed in sandbox mode, the steps
 //! played through the engine's commands, the tree and the expectations checked, one report per feature.
 
+pub(crate) mod agent;
 mod zones;
 
 use std::collections::BTreeMap;
@@ -12,14 +13,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
-use commander_app::{Host, HostDisks, Mode, Paths, compose};
+use commander_app::{Composition, Host, HostDisks, Mode, Paths, compose};
+use commander_control::{Call, PlayError, Played, Player, Witness, plays, settled, typed};
 use commander_core::{
-    ActionId, ActionView, AnswerKey, Arg, CaseRule, CommandError, CursorMove, DestinationLimits, Dictionary, EntryId,
-    EntryKind, EntryView, Event, FOLDERS_FIRST_SETTING, FolderArg, FunctionKeys, KeyBinding, KeyChord, KeyCommand,
-    KeyContext, KeymapEdit, ListingState, MaskMode, Modifier, OperationKind, OperationOutcome, Output, PANEL_COUNTING,
-    PANEL_LIST_READING, PANEL_SAVE_UNLISTABLE, PanelId, PanelView, Phase, Placeholder, QuestionView, Refusal,
-    SelectHow, SelectRequest, SettingUpdate, SizeScope, SizeView, Snapshot, Sort, SortKey, Text, TextArg, Timestamp,
-    UserCommandDraft, UserCommandsEdit, VolumeFacts, Volumes, ZoneId, ZoneView, core_commands,
+    ActionId, ActionView, Answerer, Arg, CaseRule, DestinationLimits, Dictionary, EntryKind, EntryView, Event,
+    FOLDERS_FIRST_SETTING, FolderArg, FunctionKeys, KeyBinding, KeyChord, KeyCommand, KeyContext, KeymapEdit,
+    ListingState, MaskMode, Modifier, Output, PanelId, PanelView, Placeholder, QuestionView, Refusal, SettingUpdate,
+    SizeView, Snapshot, Sort, Text, TextArg, Timestamp, UserCommandDraft, UserCommandsEdit, VolumeFacts, Volumes,
+    ZoneView, core_commands,
 };
 use commander_engine::Engine;
 use commander_macos::{is_locked, set_flags};
@@ -32,10 +33,11 @@ use serde::Serialize;
 
 use crate::lines::{Names, SANDBOX_PATH, remember, text_line};
 use crate::phones::support::phone_rules;
-use crate::sandboxes::answer::{answer_words, key, masked, secrets, typed};
+use crate::sandboxes::answer::{answer_words, given, key, masked, secrets};
 use crate::sandboxes::disks::{self, CaseDisks};
 use crate::sandboxes::phones::{CasePhones, holds_a_key};
 use crate::support::{GUARD, NO_LIMIT, settle_with_space, view_of};
+use agent::{AgentAnswers, AgentCase, AgentRun};
 use zones::Seen;
 
 /// The sandbox's "now", the generator's and the clock's.
@@ -58,10 +60,21 @@ pub(crate) fn root_reads_a_locked_folder() -> bool {
     fs::read_dir(&locked).is_ok()
 }
 
+/// Who plays a case's steps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Driver {
+    /// The runner on its own player, as built.
+    Direct,
+    /// An agent's session in the sandbox: each step with a tool as a `tools/call`, the others on the session's player.
+    Agent,
+}
+
 /// What a feature's run gives: the text report and the JSON of what the core answered, for the UI's tests.
 pub(crate) struct FeatureRun {
     pub(crate) report: String,
     pub(crate) answers: String,
+    /// In agent mode, what the session left of each case, in the file's order.
+    pub(crate) agent: Vec<AgentCase>,
 }
 
 /// The JSON of a feature: `fixtures/sandboxes/golden/<feature>.json`. What every case answered alike is written once:
@@ -128,6 +141,9 @@ pub(crate) struct UiCase {
     /// The case's sandbox, written `SANDBOX_PATH` in the JSON.
     #[serde(skip)]
     sandbox: String,
+    /// What the agent's session left, in agent mode.
+    #[serde(skip)]
+    pub(crate) agent: Option<AgentCase>,
 }
 
 /// A row as the core lists it, without its id (listing-scoped) and its selection; a date later than the sandbox's
@@ -187,21 +203,27 @@ struct UiListing {
 
 /// Every case of `feature`, negatives first as the file has them: the report and the answers, or why a case failed.
 pub(crate) fn run_feature(feature: &str) -> Result<FeatureRun, String> {
+    run_feature_with(feature, Driver::Direct)
+}
+
+/// `run_feature` with `driver`. `Agent` never writes a golden, whatever `UPDATE_GOLDEN` says.
+pub(crate) fn run_feature_with(feature: &str, driver: Driver) -> Result<FeatureRun, String> {
     let case_file = CaseFile::read(&case_files_folder(), feature).map_err(|error| format!("{feature}: {error}"))?;
     let mut lines = vec![format!("feature {feature}")];
     let mut cases = Vec::new();
     for (index, case) in case_file.cases.iter().enumerate() {
         let number = index + 1;
         lines.push(format!("case {number} {}: {}", kind_word(case.kind), case.name));
-        let (case_lines, ui_case) = run_case(&case_file, case)
+        let (case_lines, ui_case) = run_case(&case_file, case, driver)
             .map_err(|failure| format!("feature {feature}, case {number} `{}`: {failure}", case.name))?;
         lines.extend(case_lines);
         cases.push(ui_case);
     }
+    let agent = cases.iter_mut().filter_map(|case| case.agent.take()).collect();
     let ui = UiCases::of(feature, cases)?;
     let pretty = serde_json::to_string_pretty(&ui).map_err(|error| format!("{feature}: {error}"))? + "\n";
     let answers = ui.cases.iter().fold(pretty, |json, case| json.replace(&case.sandbox, SANDBOX_PATH));
-    Ok(FeatureRun { report: lines.join("\n") + "\n", answers })
+    Ok(FeatureRun { report: lines.join("\n") + "\n", answers, agent })
 }
 
 /// One expectation against the sandbox at `root`: its report text (`home/a.txt size 2048`), or what was found instead.
@@ -284,7 +306,7 @@ fn kind_word(kind: CaseKind) -> &'static str {
 
 /// When dropped, clears the locked flag of each locked file, then gives each folder the mode `RESTORED_MODE` back (a
 /// flag and a mode change, never a removal), so the temporary folder can always be removed.
-struct Restore {
+pub(crate) struct Restore {
     locked: Vec<PathBuf>,
     folders: Vec<PathBuf>,
 }
@@ -359,9 +381,9 @@ fn host_of(case: &Case, sandbox: &Path, disks: &CaseDisks, phones: &CasePhones) 
 
 /// One case in a fresh temporary folder: its lines after the case's own and what the core answered, or why it failed.
 /// Its tree and its phones are asked last, once the app and its threads are gone.
-pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>, UiCase), String> {
+pub(crate) fn run_case(case_file: &CaseFile, case: &Case, driver: Driver) -> Result<(Vec<String>, UiCase), String> {
     let mut phones = CasePhones::of(case);
-    let run = run_with(case_file, case, &mut phones);
+    let run = run_with(case_file, case, &mut phones, driver);
     if run.is_ok() {
         phones.assert_kept();
     } else {
@@ -370,11 +392,33 @@ pub(crate) fn run_case(case_file: &CaseFile, case: &Case) -> Result<(Vec<String>
     run
 }
 
-fn run_with(case_file: &CaseFile, case: &Case, phones: &mut CasePhones) -> Result<(Vec<String>, UiCase), String> {
+/// A case composed in sandbox mode, its panels not listed yet.
+pub(crate) struct ComposedCase {
+    /// The app. Its fields drop in this order: the app and its threads first, then the case's flags and modes given
+    /// back, then the temporary folder removed, which a locked file or a closed folder would keep.
+    pub(crate) composition: Composition,
+    /// Gives the case's locked files and folder modes back when it is dropped.
+    pub(crate) restore: Restore,
+    /// The case's disks, which the app's host simulates.
+    pub(crate) disks: CaseDisks,
+    /// The sandbox's root, as the app opened it.
+    pub(crate) sandbox: PathBuf,
+    /// The sandbox's data folder, relative to `sandbox`: a setting written there is no change of the tree.
+    pub(crate) data: PathBuf,
+    /// The folder beside the sandbox that nothing may change.
+    pub(crate) outside: PathBuf,
+    /// The temporary folder: `sandbox/` and `outside/canary.txt`.
+    pub(crate) tree: FixtureTree,
+}
+
+/// `case` of `case_file` in a fresh temporary folder: the case file generated into its sandbox, the app composed in
+/// sandbox mode on the case's disks and on `phones`. The disks are made here, since their roots are below the sandbox
+/// the app opens.
+pub(crate) fn compose_case(case_file: &CaseFile, case: &Case, phones: &CasePhones) -> Result<ComposedCase, String> {
     let tree = FixtureTree::build(&[Node::Folder("sandbox"), Node::File("outside/canary.txt", 6)])
         .map_err(|error| error.to_string())?;
     let folder = tree.root().join("sandbox");
-    let _restore = Restore::of(case_file, &folder);
+    let restore = Restore::of(case_file, &folder);
     generate(case_file, &folder, Timestamp::from_secs(NOW)).map_err(|error| error.to_string())?;
 
     let root = SandboxRoot::open(&folder).map_err(|error| error.to_string())?;
@@ -385,19 +429,56 @@ fn run_with(case_file: &CaseFile, case: &Case, phones: &mut CasePhones) -> Resul
         data_folder: DataFolder::open(root.data_folder()).map_err(|error| error.to_string())?,
         home: root.home(),
     };
-    let mut disks = CaseDisks::of(case, &sandbox);
+    let disks = CaseDisks::of(case, &sandbox);
     let host = host_of(case, &sandbox, &disks, phones)?;
     let composition = compose(paths, host, Mode::Sandbox { root }).map_err(|error| error.to_string())?;
+    let outside = tree.root().join("outside");
+    Ok(ComposedCase { composition, restore, disks, sandbox, data, outside, tree })
+}
+
+/// The steps' player: the runner's own, or an agent's session on the same receiver.
+enum Plays<'e> {
+    Direct(Player<'e>),
+    Agent(AgentRun<'e>),
+}
+
+impl Plays<'_> {
+    /// Ends the play: in agent mode, every answer counted was reported, and what the session left.
+    fn finish(self, recorder: &Recorder<'_>) -> Result<Option<AgentCase>, String> {
+        match self {
+            Plays::Direct(_) => Ok(None),
+            Plays::Agent(agent) => {
+                recorder.agent.as_ref().map_or(Ok(()), AgentAnswers::left)?;
+                agent.finish().map(Some)
+            }
+        }
+    }
+}
+
+fn run_with(
+    case_file: &CaseFile,
+    case: &Case,
+    phones: &mut CasePhones,
+    driver: Driver,
+) -> Result<(Vec<String>, UiCase), String> {
+    let ComposedCase { tree, sandbox, data, outside, mut disks, composition, restore: _restore } =
+        compose_case(case_file, case, phones)?;
     let engine = &composition.engine;
     let events = engine.subscribe();
     let snapshot = listed_with(engine, &events, phones, &disks)?;
-    let mut player = Player::new(engine, &events, &sandbox, &snapshot, phones, &mut disks);
-    remember(&mut player.names, &snapshot.left);
-    remember(&mut player.names, &snapshot.right);
-    player.keep_folder(&snapshot.left);
-    player.keep_folder(&snapshot.right);
+    let mut recorder = Recorder::new(&sandbox, &snapshot, phones, &mut disks);
+    remember(&mut recorder.names, &snapshot.left);
+    remember(&mut recorder.names, &snapshot.right);
+    recorder.keep_folder(&snapshot.left);
+    recorder.keep_folder(&snapshot.right);
+    let mut plays = match driver {
+        Driver::Direct => Plays::Direct(Player::new(engine, events, GUARD)),
+        Driver::Agent => {
+            recorder.agent = Some(AgentAnswers::new(&case.name));
+            Plays::Agent(AgentRun::open(engine, events, &mut recorder)?)
+        }
+    };
 
-    let outside = tree.root().join("outside");
     let before = TreeSnapshot::take(&sandbox).map_err(|error| error.to_string())?.without(&data);
     let canary = TreeSnapshot::take(&outside).map_err(|error| error.to_string())?;
 
@@ -407,23 +488,33 @@ fn run_with(case_file: &CaseFile, case: &Case, phones: &mut CasePhones) -> Resul
         let number = index + 1;
         let shown = engine.snapshot().map_err(|error| error.to_string())?;
         let question = shown.question;
-        player.lines.push(format!("  step {number} {}", step_words(step, question.as_ref(), &shown.keymap)));
-        player.begin_step();
-        player.play(step, question.as_ref()).map_err(|failure| format!("step {number}: {failure}"))?;
+        recorder.lines.push(format!("  step {number} {}", step_words(step, question.as_ref(), &shown.keymap)));
+        recorder.begin_step();
+        let played = match &mut plays {
+            Plays::Direct(player) => play_step(player, &mut recorder, step, question.as_ref()),
+            Plays::Agent(agent) => agent.play_step(&mut recorder, step, number, question.as_ref()),
+        };
+        played
+            .and(recorder.failure.take().map_or(Ok(()), Err))
+            .map_err(|failure| format!("step {number}: {failure}"))?;
         kept_secret.extend(secrets(step, question.as_ref()));
-        let events = player.end_step();
-        player.lines.extend(player.phones.opened_line(step).map(|line| format!("    {line}")));
-        let panel = player.panel_for(step_side(step))?;
-        let (folder, folder_zone) = (player.folder(panel)?.join("/"), player.seen.zone_of(panel));
-        let refusal = player.refusal.take();
-        let listed = std::mem::take(&mut player.listed);
+        let events = recorder.end_step();
+        recorder.lines.extend(recorder.phones.opened_line(step).map(|line| format!("    {line}")));
+        let panel = panel_for(engine, step_side(step))?;
+        let (folder, folder_zone) = (folder_of(engine, panel)?.join("/"), recorder.seen.zone_of(panel));
+        let refusal = recorder.refusal.take();
+        let listed = std::mem::take(&mut recorder.listed);
         let step = masked(step, question.as_ref());
         ui_steps.push(UiStep { step, folder_zone, folder, events, refusal, listed });
+    }
+    // A report's check that failed after the last step's own check, in its end.
+    if let Some(failure) = recorder.failure.take() {
+        return Err(failure);
     }
     let serialized = serde_json::to_string(&ui_steps)
         .map_err(|error| error.to_string())?
         .replace(&*sandbox.to_string_lossy(), SANDBOX_PATH);
-    let report = player.lines.join("\n");
+    let report = recorder.lines.join("\n");
     let holds =
         |path: &Path| serialized.contains(&*path.to_string_lossy()) || report.contains(&*path.to_string_lossy());
     if [tree.root(), sandbox.as_path()].iter().any(|path| holds(path)) {
@@ -432,20 +523,22 @@ fn run_with(case_file: &CaseFile, case: &Case, phones: &mut CasePhones) -> Resul
     if kept_secret.iter().any(|secret| serialized.contains(secret) || report.contains(secret)) {
         return Err("a golden would hold a secret".to_owned());
     }
+    let agent = plays.finish(&recorder)?;
     let ui_case = UiCase {
         name: case.name.clone(),
         kind: case.kind,
         actions: snapshot.actions,
         keymap: snapshot.keymap,
-        zones: std::mem::take(&mut player.seen.at_start),
-        folders: std::mem::take(&mut player.folders),
+        zones: std::mem::take(&mut recorder.seen.at_start),
+        folders: std::mem::take(&mut recorder.folders),
         steps: ui_steps,
         sandbox: sandbox.to_string_lossy().into_owned(),
+        agent,
     };
 
-    let mut lines = player.lines;
+    let mut lines = recorder.lines;
     // What is left on the disk and on the phones is looked at once the app and its threads are gone.
-    drop((events, composition));
+    drop(composition);
     let answers = serde_json::to_string(&ui_case).map_err(|error| error.to_string())?;
     if let Some(leak) = leaked(&answers).or_else(|| leaked(&lines.join("\n"))) {
         return Err(leak.to_owned());
@@ -483,7 +576,7 @@ fn leaked(text: &str) -> Option<&'static str> {
 
 /// Both panels listed and the zones of the case's phones and disks there, with their space, every event so far
 /// received: no phone or disk comes in a step unless the step says so.
-fn listed_with(
+pub(crate) fn listed_with(
     engine: &Engine,
     events: &Receiver<Event>,
     phones: &CasePhones,
@@ -550,54 +643,10 @@ fn key_words(panel: Side, key: &str, modifiers: &[Modifier], keymap: &[KeyBindin
     let mut words = format!("key {} {}", side_word(panel), chord.label());
     match keymap.iter().find(|binding| binding.chord == chord) {
         None => words.push_str(" unbound"),
-        Some(binding) if core_call(&binding.command).is_none() => words.push_str(" ui-only"),
+        Some(binding) if !plays(&binding.command) => words.push_str(" ui-only"),
         Some(_) => {}
     }
     words
-}
-
-/// What the runner calls on the core for a key's command, as the UI would.
-#[derive(Clone, Copy)]
-enum CoreCall<'a> {
-    MoveCursor(&'a CursorMove),
-    Open,
-    OpenParent,
-    SwitchPanel,
-    ToggleSelect,
-    Select(&'a SelectHow),
-    SelectByMask(MaskMode),
-    RunAction(&'a ActionId),
-    SizeFolders(SizeScope),
-    CancelSizing,
-    CountEntries,
-    ComparePanels,
-    LoadSelection,
-    SaveSelection,
-    SortBy(SortKey),
-    ToggleFoldersFirst,
-}
-
-/// The core call of a key's command; `None` for a command that is the UI's own, for which the runner calls nothing.
-fn core_call(command: &KeyCommand) -> Option<CoreCall<'_>> {
-    Some(match command {
-        KeyCommand::MoveCursor { to } => CoreCall::MoveCursor(to),
-        KeyCommand::Open => CoreCall::Open,
-        KeyCommand::OpenParent => CoreCall::OpenParent,
-        KeyCommand::SwitchPanel => CoreCall::SwitchPanel,
-        KeyCommand::ToggleSelect => CoreCall::ToggleSelect,
-        KeyCommand::Select { how } => CoreCall::Select(how),
-        KeyCommand::SelectByMask { mode } => CoreCall::SelectByMask(*mode),
-        KeyCommand::RunAction { action } => CoreCall::RunAction(action),
-        KeyCommand::SizeFolders { which } => CoreCall::SizeFolders(*which),
-        KeyCommand::CancelSizing => CoreCall::CancelSizing,
-        KeyCommand::CountEntries => CoreCall::CountEntries,
-        KeyCommand::ComparePanels => CoreCall::ComparePanels,
-        KeyCommand::LoadSelection => CoreCall::LoadSelection,
-        KeyCommand::SaveSelection => CoreCall::SaveSelection,
-        KeyCommand::SortBy { key } => CoreCall::SortBy(*key),
-        KeyCommand::ToggleFoldersFirst => CoreCall::ToggleFoldersFirst,
-        _ => return None,
-    })
 }
 
 /// The panel a step is about; an answer is about the question, not a panel, and a cable about a phone or a disk.
@@ -645,105 +694,9 @@ fn panel_of(side: Side) -> PanelId {
     }
 }
 
-/// What a step waits for after its command was taken, before the barrier.
-enum End {
-    /// Nothing: the command published what it changes before it returned.
-    Nothing,
-    /// The panel's listing `Ready` on a folder other than `from`, or its `open-failed`.
-    Listed { panel: PanelId, from: Vec<String> },
-    /// The panel `Ready` in `zone`, or its `open-failed`. Two roots have the same segments, so `Listed` cannot tell them
-    /// apart.
-    Entered { panel: PanelId, zone: ZoneId },
-    /// A module's view, an action's failure, an operation's end or a question.
-    ActionDone,
-    /// A question's end: its `QuestionClosed` when cancelled; else what follows it, a next question, a module's
-    /// view, an action's failure or an operation's end.
-    Answered { cancel: bool },
-    /// The panel's own `active-panel-changed`.
-    Activated { panel: PanelId },
-    /// A user command's run: a question (the next step answers it) or, with none, both panels listed again.
-    Program,
-    /// An operation's end: its `operation-finished`, then a `Ready` `panel-changed` of each panel whose folder the
-    /// operation touched (read from the snapshot taken when the operation started), when it changed anything.
-    Operation,
-    /// A sizing's or a count's end: a `Ready` `panel-changed` of `panel` whose rows hold no `counting` size and whose
-    /// status is neither `core.panel.counting` nor `core.panel.list.reading`.
-    Settled { panel: PanelId },
-    /// A saved list's end: the operation's question (the list file exists), its `operation-finished`, or the
-    /// `panel-changed` of `panel` that says the list cannot be written. The answer's own events are all sent before
-    /// it returns: when none of them is an end and no operation was started, nothing more comes (the panel left the
-    /// folder, nothing was left to save, or the operation ids ran out) and the step ends there.
-    Saved { panel: PanelId },
-    /// A sort's end: the next `panel-changed` of `panel`. The folders' setting sorts the left panel, then the right
-    /// one, so it waits for the right.
-    Sorted { panel: PanelId },
-}
-
-impl End {
-    fn reached(&self, event: &Event) -> bool {
-        match self {
-            End::Nothing => true,
-            End::Listed { panel, from } => match event {
-                Event::PanelChanged { panel: changed, view } => {
-                    changed == panel && view.listing == ListingState::Ready && &view.folder.segments != from
-                }
-                Event::OpenFailed { panel: failed, .. } => failed == panel,
-                _ => false,
-            },
-            End::Entered { panel, zone } => match event {
-                Event::PanelChanged { panel: changed, view } => {
-                    changed == panel && view.listing == ListingState::Ready && view.zone == *zone
-                }
-                Event::OpenFailed { panel: failed, .. } => failed == panel,
-                _ => false,
-            },
-            End::ActionDone => matches!(
-                event,
-                Event::ModuleShows { .. }
-                    | Event::ActionFailed { .. }
-                    | Event::OperationFinished { .. }
-                    | Event::QuestionAsked { .. }
-            ),
-            End::Answered { cancel: true } => matches!(event, Event::QuestionClosed { .. }),
-            End::Answered { cancel: false } => matches!(
-                event,
-                Event::QuestionAsked { .. }
-                    | Event::ModuleShows { .. }
-                    | Event::ActionFailed { .. }
-                    | Event::OperationFinished { .. }
-            ),
-            End::Activated { panel } => {
-                matches!(event, Event::ActivePanelChanged { panel: activated } if activated == panel)
-            }
-            End::Operation => matches!(event, Event::OperationFinished { .. }),
-            End::Program => matches!(event, Event::QuestionAsked { .. }),
-            End::Settled { panel } => match event {
-                Event::PanelChanged { panel: changed, view } => changed == panel && settled(view),
-                _ => false,
-            },
-            End::Saved { panel } => match event {
-                Event::QuestionAsked { .. } | Event::OperationFinished { .. } => true,
-                Event::PanelChanged { panel: changed, view } => {
-                    changed == panel && view.status.key().as_str() == PANEL_SAVE_UNLISTABLE.as_str()
-                }
-                _ => false,
-            },
-            End::Sorted { panel } => matches!(event, Event::PanelChanged { panel: changed, .. } if changed == panel),
-        }
-    }
-}
-
-/// Whether a panel's view shows no sizing or counting under way and no list being read.
-fn settled(view: &PanelView) -> bool {
-    view.listing == ListingState::Ready
-        && [PANEL_COUNTING, PANEL_LIST_READING].iter().all(|key| view.status.key().as_str() != key.as_str())
-        && view.rows.entries.iter().all(|entry| entry.size != SizeView::Counting)
-}
-
-/// Plays the steps of one case on the engine and writes the events they bring, one line each.
-struct Player<'a> {
-    engine: &'a Engine,
-    events: &'a Receiver<Event>,
+/// Writes the events the steps of one case bring, one line each, as the player's `Witness`, and keeps what the JSON
+/// of the UI's cases holds.
+struct Recorder<'a> {
     names: Names,
     root: &'a Path,
     phones: &'a mut CasePhones,
@@ -759,41 +712,23 @@ struct Player<'a> {
     refusal: Option<Refusal>,
     /// Each panel the operation the step ended listed again.
     listed: BTreeMap<PanelId, UiListing>,
-    /// The panel of the last `run` step.
-    acting: Option<PanelId>,
-    /// The panels the running operation touches, from its `operation-started` on.
-    running: Option<Vec<PanelId>>,
-    /// The panels the operation that just finished touched, until they are listed again; none when it changed nothing
-    /// (refused, or cancelled before it acted), as the engine lists nothing again then.
-    ended: Option<Vec<PanelId>>,
-    /// The running operation told its acting phase.
-    acted: bool,
-    /// The mask dialog or the compare form is shown: its answer ends when its command returns, and a refused answer
-    /// keeps the dialog.
-    own_question: bool,
-    /// The panel whose save form is shown: its answer ends in the operation's question or end, or in the status
-    /// line's refusal.
-    saving: Option<PanelId>,
-    /// A user command's run is asking or running: an answer to its question ends in the next question or the run's end.
-    programming: bool,
     /// The panel whose sizing or count the step waits for, and whether its first unsettled `panel-changed` was
     /// written: the later unsettled ones are not (their number follows the machine's speed).
     settling: Option<(PanelId, bool)>,
+    /// A phone failed as the step's end came: the runner ends the step itself, once the places settle.
+    took_over: bool,
+    /// How many refusals the player told: a tool's refusal the engine gave was told before it answered.
+    refusals: usize,
+    /// In agent mode, the agent's answers whose report lines are checked and taken out.
+    agent: Option<AgentAnswers>,
+    /// Why the case fails, found by the agent mode's check of a report.
+    failure: Option<String>,
 }
 
-impl<'a> Player<'a> {
-    fn new(
-        engine: &'a Engine,
-        events: &'a Receiver<Event>,
-        root: &'a Path,
-        start: &Snapshot,
-        phones: &'a mut CasePhones,
-        disks: &'a mut CaseDisks,
-    ) -> Self {
+impl<'a> Recorder<'a> {
+    fn new(root: &'a Path, start: &Snapshot, phones: &'a mut CasePhones, disks: &'a mut CaseDisks) -> Self {
         let seen = Seen::of(start, !phones.is_empty() || !disks.is_empty());
         Self {
-            engine,
-            events,
             names: Names::new(),
             root,
             phones,
@@ -804,565 +739,22 @@ impl<'a> Player<'a> {
             step_events: Vec::new(),
             refusal: None,
             listed: BTreeMap::new(),
-            acting: None,
-            running: None,
-            ended: None,
-            acted: false,
-            own_question: false,
-            saving: None,
-            programming: false,
             settling: None,
+            took_over: false,
+            refusals: 0,
+            agent: None,
+            failure: None,
         }
     }
 }
 
-impl Player<'_> {
-    fn play(&mut self, step: &Step, question: Option<&QuestionView>) -> Result<(), String> {
-        match step {
-            Step::Open { panel, name } => {
-                let panel = panel_of(*panel);
-                let entry = self.entry(panel, name)?;
-                self.open(panel, entry)
-            }
-            Step::Parent { panel } => self.open_parent(panel_of(*panel)),
-            Step::Cursor { panel, name } => {
-                let panel = panel_of(*panel);
-                let entry = self.entry(panel, name)?;
-                let result = self.engine.move_cursor(panel, CursorMove::To { entry });
-                self.finish(result, &End::Nothing)
-            }
-            Step::Select { panel, names } => {
-                let panel = panel_of(*panel);
-                for name in names {
-                    let entry = self.entry(panel, name)?;
-                    self.toggle(panel, entry)?;
-                }
-                Ok(())
-            }
-            Step::Activate { panel } => {
-                let panel = panel_of(*panel);
-                let result = self.engine.activate_panel(panel);
-                self.finish(result, &End::Activated { panel })
-            }
-            Step::Run { panel, action } => {
-                let id = ActionId::parse(action).map_err(|error| format!("`{action}` is not an action: {error}"))?;
-                self.run_action(panel_of(*panel), &id)
-            }
-            Step::Key { panel, key, modifiers } => self.press(*panel, key, modifiers),
-            Step::Setting { key, value } => {
-                let result = self.engine.update_setting(SettingUpdate { key: key.clone(), value: value.clone() });
-                if key != FOLDERS_FIRST_SETTING {
-                    return self.finish(result, &End::Nothing);
-                }
-                let accepted = result.is_ok();
-                self.finish(result, &End::Sorted { panel: PanelId::Right })?;
-                self.order_lines_if(accepted, &[PanelId::Left, PanelId::Right])
-            }
-            Step::Bind { chord, command } => {
-                let command = command_named(command)?;
-                let edit = KeymapEdit::Bind { context: KeyContext::Panels, chord: chord.clone(), command };
-                let result = self.engine.edit_keymap(edit);
-                let bound = result.is_ok();
-                self.finish(result, &End::Nothing)?;
-                if bound {
-                    self.warn_about(chord)?;
-                }
-                Ok(())
-            }
-            Step::Unbind { chord } => {
-                let edit = KeymapEdit::Unbind { context: KeyContext::Panels, chord: chord.clone() };
-                let result = self.engine.edit_keymap(edit);
-                self.finish(result, &End::Nothing)
-            }
-            Step::ResetKeys {} => {
-                let result = self.engine.edit_keymap(KeymapEdit::Reset);
-                self.finish(result, &End::Nothing)
-            }
-            Step::SelectByMask { panel } => self.ask_mask(*panel, MaskMode::Add),
-            Step::UnselectByMask { panel } => self.ask_mask(*panel, MaskMode::Remove),
-            Step::SaveCommand { name, program, args, folder, output, group } => {
-                let draft = CommandWords { name, program, args, folder, output, group: group.as_deref() };
-                self.save_command(&draft)
-            }
-            Step::RunCommand { panel, name } => self.run_command(panel_of(*panel), name),
-            Step::Command { panel, command } => self.command(*panel, command),
-            Step::Answer { answer, for_all, values } => {
-                let question = question.ok_or("no question is shown")?;
-                let answer = key(answer)?;
-                let values = typed(values, question)?;
-                let result = self.engine.answer_question(question.id, answer, *for_all, values);
-                // A Cancel on an operation's question ends the operation too.
-                let end = match &self.running {
-                    _ if self.own_question => End::Nothing,
-                    _ if self.saving.is_some() => match self.saving {
-                        Some(panel) if answer != AnswerKey::Cancel => End::Saved { panel },
-                        _ => End::Answered { cancel: answer == AnswerKey::Cancel },
-                    },
-                    Some(_) if answer == AnswerKey::Cancel => End::Operation,
-                    _ if self.programming && answer != AnswerKey::Cancel => End::Program,
-                    _ => End::Answered { cancel: answer == AnswerKey::Cancel },
-                };
-                // A refused answer keeps the dialog; an accepted one or a Cancel closes it.
-                if result.is_ok() {
-                    self.own_question = false;
-                    self.saving = None;
-                    self.programming &= answer != AnswerKey::Cancel;
-                }
-                self.finish(result, &end)
-            }
-            Step::OpenZone { panel, zone } => self.open_zone(panel_of(*panel), zone),
-            Step::Unplug { .. }
-            | Step::Plug { .. }
-            | Step::Unlock { .. }
-            | Step::AllowAccess { .. }
-            | Step::UnplugDisk { .. }
-            | Step::PlugDisk { .. } => self.cable(step),
-            Step::ZoneAct { zone, act, .. } => self.zone_act(zone, *act),
-        }
-    }
-
-    /// Lists the folder `entry` of `panel`.
-    fn open(&mut self, panel: PanelId, entry: EntryId) -> Result<(), String> {
-        let from = self.folder(panel)?;
-        let result = self.engine.open_entry(panel, entry);
-        self.finish(result, &End::Listed { panel, from })
-    }
-
-    fn open_parent(&mut self, panel: PanelId) -> Result<(), String> {
-        let from = self.folder(panel)?;
-        let end = if from.is_empty() { End::Nothing } else { End::Listed { panel, from } };
-        let result = self.engine.open_parent(panel);
-        self.finish(result, &end)
-    }
-
-    /// A click's toggle: the cursor does not move.
-    fn toggle(&mut self, panel: PanelId, entry: EntryId) -> Result<(), String> {
-        self.select(panel, SelectRequest::Toggle { entry })
-    }
-
-    fn select(&mut self, panel: PanelId, request: SelectRequest) -> Result<(), String> {
-        let result = self.engine.select(panel, request);
-        self.finish(result, &End::Nothing)
-    }
-
-    fn run_action(&mut self, panel: PanelId, action: &ActionId) -> Result<(), String> {
-        self.acting = Some(panel);
-        let result = self.engine.run_action(action, panel);
-        self.finish(result, &End::ActionDone)
-    }
-
-    /// Makes `side`'s panel the active one.
-    fn make_active(&mut self, side: Side) -> Result<(), String> {
-        let panel = panel_of(side);
-        let snapshot = self.engine.snapshot().map_err(|error| error.to_string())?;
-        if snapshot.active != panel {
-            let result = self.engine.activate_panel(panel);
-            self.finish(result, &End::Activated { panel })?;
-        }
-        Ok(())
-    }
-
-    /// Presses a chord on `side`'s panel, made active first: finds its binding in the snapshot's keymap and calls
-    /// what the UI would; a chord nothing binds, and a command that is the UI's own, call nothing.
-    fn press(&mut self, side: Side, key: &str, modifiers: &[Modifier]) -> Result<(), String> {
-        let chord = KeyChord::new(key, modifiers).map_err(|error| format!("`{key}` is not a key: {error}"))?;
-        self.make_active(side)?;
-        let snapshot = self.engine.snapshot().map_err(|error| error.to_string())?;
-        let Some(binding) = snapshot.keymap.iter().find(|binding| binding.chord == chord) else { return Ok(()) };
-        let Some(call) = core_call(&binding.command) else { return Ok(()) };
-        self.call(side, call)
-    }
-
-    /// Plays a core command as the menu would on `side`'s panel, made active first: `command_named` gives its
-    /// `KeyCommand`, `core_call` what to call; a command with no core call calls nothing.
-    fn command(&mut self, side: Side, command: &str) -> Result<(), String> {
-        if command.contains('.') {
-            return Err(format!("`{command}` is an action: use a `run` step"));
-        }
-        let command = command_named(command)?;
-        self.make_active(side)?;
-        match core_call(&command) {
-            Some(call) => self.call(side, call),
-            None => Ok(()),
-        }
-    }
-
-    /// Calls the core as the UI would for `call` on `side`'s panel.
-    fn call(&mut self, side: Side, call: CoreCall<'_>) -> Result<(), String> {
-        let panel = panel_of(side);
-        match call {
-            CoreCall::MoveCursor(to) => {
-                let result = self.engine.move_cursor(panel, to.clone());
-                self.finish(result, &End::Nothing)
-            }
-            CoreCall::Open => match self.cursor_entry(panel)? {
-                Some(entry) => self.open(panel, entry),
-                None => Ok(()),
-            },
-            CoreCall::OpenParent => self.open_parent(panel),
-            CoreCall::SwitchPanel => {
-                let other = panel.other();
-                let result = self.engine.activate_panel(other);
-                self.finish(result, &End::Activated { panel: other })
-            }
-            CoreCall::ToggleSelect => match self.cursor_entry(panel)? {
-                Some(entry) => {
-                    self.settled_by(panel, |engine| engine.select(panel, SelectRequest::ToggleByKey { entry }))
-                }
-                None => Ok(()),
-            },
-            CoreCall::Select(how) => self.select(panel, how.clone().into()),
-            CoreCall::SelectByMask(mode) => self.ask_mask(side, mode),
-            CoreCall::RunAction(action) => self.run_action(panel, action),
-            CoreCall::SizeFolders(which) => {
-                self.settled_by(panel, |engine| engine.size_folders(panel, which))?;
-                self.order_line_if_sorted(panel)
-            }
-            CoreCall::CountEntries => {
-                self.settled_by(panel, |engine| engine.count_entries(panel))?;
-                self.order_line_if_sorted(panel)
-            }
-            CoreCall::SortBy(key) => {
-                let result = self.engine.sort_by(panel, key);
-                let accepted = result.is_ok();
-                self.finish(result, &End::Sorted { panel })?;
-                self.order_lines_if(accepted, &[panel])
-            }
-            CoreCall::ToggleFoldersFirst => {
-                let result = self.engine.toggle_folders_first();
-                let accepted = result.is_ok();
-                self.finish(result, &End::Sorted { panel: PanelId::Right })?;
-                self.order_lines_if(accepted, &[PanelId::Left, PanelId::Right])
-            }
-            CoreCall::CancelSizing => {
-                let result = self.engine.cancel_sizing(panel);
-                self.finish(result, &End::Nothing)
-            }
-            CoreCall::LoadSelection => match self.cursor_entry(panel)? {
-                Some(entry) => self.settled_by(panel, |engine| engine.load_selection(panel, entry)),
-                None => Ok(()),
-            },
-            CoreCall::SaveSelection => {
-                self.acting = Some(panel);
-                let result = self.engine.save_selection(panel);
-                // With nothing to save no form is asked, and no answer is waited for.
-                let asked = result.is_ok() && self.engine.snapshot().is_ok_and(|shown| shown.question.is_some());
-                self.saving = asked.then_some(panel);
-                self.finish(result, &End::Nothing)
-            }
-            CoreCall::ComparePanels => {
-                let result = self.engine.compare_panels();
-                self.own_question = result.is_ok();
-                self.finish(result, &End::Nothing)
-            }
-        }
-    }
-
-    /// Calls the core and waits for `panel`'s sizing or count to settle; its unsettled `panel-changed` lines, but
-    /// the first, are left out.
-    fn settled_by(
-        &mut self,
-        panel: PanelId,
-        call: impl FnOnce(&Engine) -> Result<(), CommandError>,
-    ) -> Result<(), String> {
-        self.settling = Some((panel, false));
-        let result = call(self.engine);
-        let finished = self.finish(result, &End::Settled { panel });
-        self.settling = None;
-        finished
-    }
-
-    /// `order_lines`, when the command that was played was accepted.
-    fn order_lines_if(&mut self, accepted: bool, panels: &[PanelId]) -> Result<(), String> {
-        if accepted { self.order_lines(panels) } else { Ok(()) }
-    }
-
-    /// A line `order <panel> <name>, <name> ..` for each of `panels`: the names of its rows, in the order shown.
-    fn order_lines(&mut self, panels: &[PanelId]) -> Result<(), String> {
-        let snapshot = self.engine.snapshot().map_err(|error| error.to_string())?;
-        for panel in panels {
-            let view = view_of(&snapshot, *panel);
-            let names: Vec<&str> = view.rows.entries.iter().map(|entry| entry.name.as_str()).collect();
-            self.lines.push(format!("    order {} {}", panel_word(*panel), names.join(", ")));
-        }
-        Ok(())
-    }
-
-    /// The order line of `panel` when its sort is not the default, so no other feature's golden holds one.
-    fn order_line_if_sorted(&mut self, panel: PanelId) -> Result<(), String> {
-        let snapshot = self.engine.snapshot().map_err(|error| error.to_string())?;
-        let view = view_of(&snapshot, panel);
-        if view.sort == Sort::default() {
-            return Ok(());
-        }
-        self.order_lines(&[panel])
-    }
-
-    /// The entry under `panel`'s cursor, if any.
-    fn cursor_entry(&self, panel: PanelId) -> Result<Option<EntryId>, String> {
-        let snapshot = self.engine.snapshot().map_err(|error| error.to_string())?;
-        let view = view_of(&snapshot, panel);
-        Ok(view.cursor.map(|at| at.entry))
-    }
-
-    /// A line `warning <the English of the warning>` when the key editor shows one on `chord`.
-    fn warn_about(&mut self, chord: &KeyChord) -> Result<(), String> {
-        let editor = self.engine.key_editor().map_err(|error| error.to_string())?;
-        let english = self.engine.dictionary("en").map_err(|error| error.to_string())?;
-        let warnings = editor.rows.iter().flat_map(|row| &row.chords).filter(|view| view.chord == *chord);
-        for warning in warnings.filter_map(|view| view.warning.as_ref()) {
-            self.lines.push(format!("    warning {}", english_of(warning, &english)));
-        }
-        Ok(())
-    }
-
-    /// Asks for a mask; the command returns once the dialog is asked.
-    fn ask_mask(&mut self, panel: Side, mode: MaskMode) -> Result<(), String> {
-        let result = self.engine.select_by_mask(panel_of(panel), mode);
-        self.own_question = result.is_ok();
-        self.finish(result, &End::Nothing)
-    }
-
-    /// Keeps the rows of a `Ready` view of a folder not seen before, the parent row included.
-    fn keep_folder(&mut self, view: &PanelView) {
-        if view.listing == ListingState::Ready {
-            let folder = view.folder.segments.join("/");
-            self.folders
-                .entry(self.seen.name(view.zone).map_or(folder.clone(), |zone| format!("{zone}:{folder}")))
-                .or_insert_with(|| view.rows.entries.iter().map(UiEntry::from).collect());
-        }
-    }
-
-    /// The id of `name` in `panel`'s current rows.
-    fn entry(&self, panel: PanelId, name: &str) -> Result<EntryId, String> {
-        let snapshot = self.engine.snapshot().map_err(|error| error.to_string())?;
-        let view = view_of(&snapshot, panel);
-        view.rows
-            .entries
-            .iter()
-            .find(|entry| entry.name == name)
-            .map(|entry| entry.id)
-            .ok_or_else(|| format!("`{name}` is not in the {} panel's rows", panel_word(panel)))
-    }
-
-    /// The panel of a step: its own, or the active one for a step about no panel.
-    fn panel_for(&self, side: Option<Side>) -> Result<PanelId, String> {
-        match side {
-            Some(side) => Ok(panel_of(side)),
-            None => Ok(self.engine.snapshot().map_err(|error| error.to_string())?.active),
-        }
-    }
-
-    /// The folder `panel` shows now, by its segments below the zone's root.
-    fn folder(&self, panel: PanelId) -> Result<Vec<String>, String> {
-        let snapshot = self.engine.snapshot().map_err(|error| error.to_string())?;
-        let view = view_of(&snapshot, panel);
-        Ok(view.folder.segments.clone())
-    }
-
-    /// A refused command is its line; otherwise the step's end is awaited. Then the barrier: every event before it
-    /// is a line.
-    fn finish(&mut self, result: Result<(), CommandError>, end: &End) -> Result<(), String> {
-        match result {
-            Err(error) => {
-                let refusal = error.refusal();
-                self.lines.push(format!("    {}", refusal_line(&refusal, self.root)));
-                self.refusal = Some(refusal);
-            }
-            Ok(()) if matches!(end, End::Program) => self.program_ends()?,
-            Ok(()) if matches!(end, End::Saved { .. }) => {
-                self.saved_ends(end)?;
-                if let Some(panels) = self.ended.take() {
-                    self.listed_again(panels)?;
-                }
-            }
-            Ok(()) if !matches!(end, End::Nothing) => {
-                while !end.reached(&self.record()?) {}
-                if self.phones.have_failed() {
-                    return self.places_settle();
-                }
-                // A step whose operation ended waits for its panels to be listed again.
-                if let Some(panels) = self.ended.take() {
-                    self.listed_again(panels)?;
-                }
-            }
-            Ok(()) => {}
-        }
-        self.barrier()
-    }
-
-    /// A saved list's end: the events the answer sent before it returned are written; the step is over when one of
-    /// them is `end`, or when they started no operation (nothing more comes); else the end is awaited.
-    fn saved_ends(&mut self, end: &End) -> Result<(), String> {
-        let mut reached = false;
-        // What comes after the end is waited for in its own turn: a panel listed again already would else be missed.
-        while !reached && let Ok(event) = self.events.try_recv() {
-            reached = self.write(&event) && end.reached(&event);
-        }
-        while !reached && self.running.is_some() {
-            reached = end.reached(&self.record()?);
-        }
-        Ok(())
-    }
-
-    /// Saves the command a `save-command` step writes; a second save of a name changes that command.
-    fn save_command(&mut self, words: &CommandWords<'_>) -> Result<(), String> {
-        let known = self.engine.user_commands().map_err(|error| error.to_string())?.commands;
-        let folder = match words.folder {
-            "active-folder" => FolderArg::ActiveFolder,
-            "other-folder" => FolderArg::OtherFolder,
-            path => FolderArg::Fixed { path: self.in_sandbox(path) },
-        };
-        let draft = UserCommandDraft {
-            id: known.iter().find(|command| command.name == words.name).map(|command| command.id),
-            name: words.name.to_owned(),
-            program: self.in_sandbox(words.program),
-            args: words.args.iter().map(|arg| arg_of(arg)).collect(),
-            folder,
-            output: if words.output == "shown" { Output::Shown } else { Output::Hidden },
-            group: words.group.map(str::to_owned),
-        };
-        let result = self.engine.edit_user_commands(UserCommandsEdit::SaveCommand { command: draft });
-        self.finish(result, &End::Nothing)
-    }
-
-    /// Runs the saved command named `name`; its end is a question or both panels listed again.
-    fn run_command(&mut self, panel: PanelId, name: &str) -> Result<(), String> {
-        let known = self.engine.user_commands().map_err(|error| error.to_string())?.commands;
-        let id = known.iter().find(|command| command.name == name).map(|command| command.id);
-        let id = id.ok_or_else(|| format!("no command is named `{name}`"))?;
-        let result = self.engine.run_user_command(id, panel);
-        self.programming = result.is_ok();
-        self.finish(result, &End::Program)
-    }
-
-    /// A user command's run ends in a question, or in both panels listed again; its `program-failed` and
-    /// `module-shows` come before the listings and are written as they come.
-    fn program_ends(&mut self) -> Result<(), String> {
-        loop {
-            let event = self.events.recv_timeout(GUARD).map_err(|_| "the run did not end within the guard")?;
-            match event {
-                Event::QuestionAsked { .. } => {
-                    self.write(&event);
-                    return Ok(());
-                }
-                Event::PanelChanged { .. } => {
-                    self.programming = false;
-                    return self.listed_again_from(vec![PanelId::Left, PanelId::Right], Some(event));
-                }
-                other => {
-                    self.write(&other);
-                }
-            }
-        }
-    }
-
-    /// The path of a case file's text: `{sandbox}/` at its start stands for the sandbox's root.
-    fn in_sandbox(&self, text: &str) -> PathBuf {
-        text.strip_prefix("{sandbox}/").map_or_else(|| PathBuf::from(text), |rest| self.root.join(rest))
-    }
-
-    fn listed_again(&mut self, panels: Vec<PanelId>) -> Result<(), String> {
-        self.listed_again_from(panels, None)
-    }
-
-    /// Receives events (`first`, when one was received already, then the rest) until a `Ready` `panel-changed` of
-    /// each of `panels` came, keeping its rows; they are written the left panel's first, since the two listings race.
-    fn listed_again_from(&mut self, mut panels: Vec<PanelId>, mut first: Option<Event>) -> Result<(), String> {
-        let mut received = Vec::new();
-        while !panels.is_empty() {
-            let event = match first.take() {
-                Some(event) => event,
-                None => self.events.recv_timeout(GUARD).map_err(|_| "the panels were not listed within the guard")?,
-            };
-            if let Event::PanelChanged { panel, view } = &event
-                && view.listing == ListingState::Ready
-                && panels.contains(panel)
-            {
-                panels.retain(|waiting| waiting != panel);
-                self.listed.insert(*panel, self.listing_of(view));
-            }
-            received.push(event);
-        }
-        received.sort_by_key(|event| match event {
-            Event::PanelChanged { panel: PanelId::Right, .. } => 1,
-            _ => 0,
-        });
-        for event in &received {
-            self.write(event);
-        }
-        Ok(())
-    }
-
-    /// The panels showing a folder an operation of `kind`, started by the last `run` step, touches: both for a copy
-    /// or a move into the other panel's folder; else the acting panel and the other one when it shows the same
-    /// folder. Both when unsure.
-    fn touched_panels(&self, kind: OperationKind) -> Vec<PanelId> {
-        let both = vec![PanelId::Left, PanelId::Right];
-        let (Some(acting), Ok(snapshot)) = (self.acting, self.engine.snapshot()) else { return both };
-        if matches!(kind, OperationKind::Copy | OperationKind::Move) {
-            return both;
-        }
-        let folder = |panel: PanelId| {
-            let view = view_of(&snapshot, panel);
-            (view.zone, &view.folder)
-        };
-        both.into_iter().filter(|panel| *panel == acting || folder(*panel) == folder(acting)).collect()
-    }
-
-    /// Activates the active panel again and records every event up to that `active-panel-changed`, not recorded.
-    fn barrier(&mut self) -> Result<(), String> {
-        let active = self.engine.snapshot().map_err(|error| error.to_string())?.active;
-        self.engine.activate_panel(active).map_err(|error| error.to_string())?;
-        loop {
-            let event = self.events.recv_timeout(GUARD).map_err(|_| "no barrier within the guard".to_owned())?;
-            if matches!(event, Event::ActivePanelChanged { .. }) {
-                return Ok(());
-            }
-            self.write(&event);
-        }
-    }
-
-    /// Receives events within the guard until one says something, and writes it.
-    fn record(&mut self) -> Result<Event, String> {
-        loop {
-            let event =
-                self.events.recv_timeout(GUARD).map_err(|_| "the step did not end within the guard".to_owned())?;
-            if self.write(&event) {
-                return Ok(event);
-            }
-        }
-    }
-
-    /// Receives the next event within the guard and writes its line, if it has one: the caller looks at the snapshot
-    /// again, as an event that says only how much is free changes what the zones tell.
-    fn next(&mut self) -> Result<(), String> {
-        let event = self.events.recv_timeout(GUARD).map_err(|_| "no event within the guard".to_owned())?;
-        self.write(&event);
-        Ok(())
-    }
-
+impl Witness for Recorder<'_> {
     /// Writes the line of `event`, if it has one; `false` for one that no step waits for.
-    fn write(&mut self, event: &Event) -> bool {
-        // The bar's availability follows the cursor and the selection, which the panels' events already show.
-        if matches!(event, Event::MenuChanged { .. } | Event::ButtonsChanged { .. }) || self.seen.is_only_space(event) {
+    fn saw(&mut self, event: &Event) -> bool {
+        let Some(event) = self.as_direct(event) else { return false };
+        let event = event.as_ref();
+        if self.seen.is_only_space(event) {
             return false;
-        }
-        match event {
-            Event::OperationStarted { kind, .. } => {
-                self.running = Some(self.touched_panels(*kind));
-                self.acted = false;
-            }
-            Event::OperationProgress { progress, .. } if progress.phase == Phase::Acting => self.acted = true,
-            Event::OperationFinished { outcome, .. } => {
-                let unchanged = match outcome {
-                    OperationOutcome::Refused { .. } => true,
-                    OperationOutcome::Cancelled { .. } => !self.acted,
-                    OperationOutcome::Done { .. } | OperationOutcome::Failed { .. } => false,
-                };
-                self.ended = self.running.take().filter(|_| !unchanged);
-            }
-            _ => {}
         }
         if let Event::PanelChanged { panel, view } = event {
             remember(&mut self.names, view);
@@ -1380,6 +772,292 @@ impl Player<'_> {
         self.step_events.push(event.clone());
         self.lines.push(self.line_of(event));
         true
+    }
+
+    fn refused(&mut self, refusal: &Refusal) {
+        self.refusals += 1;
+        self.lines.push(format!("    {}", refusal_line(refusal, self.root)));
+        self.refusal = Some(refusal.clone());
+    }
+
+    fn settling(&mut self, panel: Option<PanelId>) {
+        self.settling = panel.map(|panel| (panel, false));
+    }
+
+    fn listed_again(&mut self, panel: PanelId, view: &PanelView) {
+        let listing = self.listing_of(view);
+        self.listed.insert(panel, listing);
+    }
+
+    fn takes_over(&mut self) -> bool {
+        self.took_over = self.phones.have_failed();
+        self.took_over
+    }
+}
+
+/// Plays `call` for a step: a step that did not end within the guard, and a player's error, fail the case; when a
+/// phone failed as it ended, the places settle. Whether the engine took the call.
+fn play(player: &mut Player<'_>, recorder: &mut Recorder<'_>, call: Call<'_>) -> Result<bool, String> {
+    match player.play(call, recorder).map_err(|error| error.to_string())? {
+        Played::Running => Err("the step did not end within the guard".to_owned()),
+        Played::Refused(_) => Ok(false),
+        Played::Done => {
+            if std::mem::take(&mut recorder.took_over) {
+                recorder.places_settle(player)?;
+            }
+            Ok(true)
+        }
+    }
+}
+
+/// Plays one step of a case through the player, its entries and its zones found by their names.
+fn play_step(
+    player: &mut Player<'_>,
+    recorder: &mut Recorder<'_>,
+    step: &Step,
+    question: Option<&QuestionView>,
+) -> Result<(), String> {
+    let words = |error: PlayError| error.to_string();
+    match step {
+        Step::Open { panel, name } => {
+            let panel = panel_of(*panel);
+            let entry = player.entry(panel, name, None).map_err(words)?;
+            play(player, recorder, Call::Open { panel, entry }).map(drop)
+        }
+        Step::Parent { panel } => play(player, recorder, Call::Parent { panel: panel_of(*panel) }).map(drop),
+        Step::Cursor { panel, name } => {
+            let panel = panel_of(*panel);
+            let entry = player.entry(panel, name, None).map_err(words)?;
+            play(player, recorder, Call::Cursor { panel, entry }).map(drop)
+        }
+        Step::Select { panel, names } => {
+            let panel = panel_of(*panel);
+            for name in names {
+                let entry = player.entry(panel, name, None).map_err(words)?;
+                play(player, recorder, Call::Toggle { panel, entry })?;
+            }
+            Ok(())
+        }
+        Step::Activate { panel } => play(player, recorder, Call::Activate { panel: panel_of(*panel) }).map(drop),
+        Step::Run { panel, action } => {
+            let action = ActionId::parse(action).map_err(|error| format!("`{action}` is not an action: {error}"))?;
+            play_command(player, recorder, panel_of(*panel), &KeyCommand::RunAction { action })
+        }
+        Step::Key { panel, key, modifiers } => press(player, recorder, *panel, key, modifiers),
+        Step::Setting { key, value } => {
+            let update = SettingUpdate { key: key.clone(), value: value.clone() };
+            let accepted = play(player, recorder, Call::Setting(update))?;
+            if key != FOLDERS_FIRST_SETTING {
+                return Ok(());
+            }
+            recorder.order_lines_if(player.engine(), accepted, &[PanelId::Left, PanelId::Right])
+        }
+        Step::Bind { chord, command } => {
+            let command = command_named(command)?;
+            let edit = KeymapEdit::Bind { context: KeyContext::Panels, chord: chord.clone(), command };
+            if play(player, recorder, Call::Keymap(edit))? {
+                recorder.warn_about(player.engine(), chord)?;
+            }
+            Ok(())
+        }
+        Step::Unbind { chord } => {
+            let edit = KeymapEdit::Unbind { context: KeyContext::Panels, chord: chord.clone() };
+            play(player, recorder, Call::Keymap(edit)).map(drop)
+        }
+        Step::ResetKeys {} => play(player, recorder, Call::Keymap(KeymapEdit::Reset)).map(drop),
+        Step::SelectByMask { panel } => {
+            play_command(player, recorder, panel_of(*panel), &KeyCommand::SelectByMask { mode: MaskMode::Add })
+        }
+        Step::UnselectByMask { panel } => {
+            play_command(player, recorder, panel_of(*panel), &KeyCommand::SelectByMask { mode: MaskMode::Remove })
+        }
+        Step::SaveCommand { name, program, args, folder, output, group } => {
+            let words = CommandWords { name, program, args, folder, output, group: group.as_deref() };
+            let command = recorder.draft(player.engine(), &words)?;
+            play(player, recorder, Call::UserCommands(UserCommandsEdit::SaveCommand { command })).map(drop)
+        }
+        Step::RunCommand { panel, name } => {
+            let known = player.engine().user_commands().map_err(|error| error.to_string())?.commands;
+            let id = known.iter().find(|command| command.name == *name).map(|command| command.id);
+            let command = id.ok_or_else(|| format!("no command is named `{name}`"))?;
+            play(player, recorder, Call::RunUserCommand { panel: panel_of(*panel), command }).map(drop)
+        }
+        Step::Command { panel, command } => menu_command(player, recorder, *panel, command),
+        Step::Answer { answer, for_all, values } => {
+            let question = question.ok_or("no question is shown")?;
+            let answer = key(answer)?;
+            let values = typed(&given(values), question).map_err(words)?;
+            let call = Call::Answer { by: Answerer::User, question: question.id, answer, for_all: *for_all, values };
+            play(player, recorder, call).map(drop)
+        }
+        Step::OpenZone { panel, zone } => {
+            let zone = player.zone(zone).map_err(words)?;
+            play(player, recorder, Call::OpenZone { panel: panel_of(*panel), zone }).map(drop)
+        }
+        Step::Unplug { .. }
+        | Step::Plug { .. }
+        | Step::Unlock { .. }
+        | Step::AllowAccess { .. }
+        | Step::UnplugDisk { .. }
+        | Step::PlugDisk { .. } => recorder.cable(player, step),
+        Step::ZoneAct { zone, act, .. } => recorder.zone_act(player, zone, *act),
+    }
+}
+
+/// Makes `side`'s panel the active one.
+fn make_active(player: &mut Player<'_>, recorder: &mut Recorder<'_>, side: Side) -> Result<(), String> {
+    let panel = panel_of(side);
+    let snapshot = player.engine().snapshot().map_err(|error| error.to_string())?;
+    if snapshot.active != panel {
+        play(player, recorder, Call::Activate { panel })?;
+    }
+    Ok(())
+}
+
+/// Presses a chord on `side`'s panel, made active first: finds its binding in the snapshot's keymap and calls what
+/// the UI would; a chord nothing binds, and a command that is the UI's own, call nothing.
+fn press(
+    player: &mut Player<'_>,
+    recorder: &mut Recorder<'_>,
+    side: Side,
+    key: &str,
+    modifiers: &[Modifier],
+) -> Result<(), String> {
+    let chord = KeyChord::new(key, modifiers).map_err(|error| format!("`{key}` is not a key: {error}"))?;
+    make_active(player, recorder, side)?;
+    let snapshot = player.engine().snapshot().map_err(|error| error.to_string())?;
+    let Some(binding) = snapshot.keymap.iter().find(|binding| binding.chord == chord) else { return Ok(()) };
+    if !plays(&binding.command) {
+        return Ok(());
+    }
+    play_command(player, recorder, panel_of(side), &binding.command)
+}
+
+/// Plays a core command as the menu would on `side`'s panel, made active first: `command_named` gives its
+/// `KeyCommand`; a command with no core call calls nothing.
+fn menu_command(player: &mut Player<'_>, recorder: &mut Recorder<'_>, side: Side, command: &str) -> Result<(), String> {
+    if command.contains('.') {
+        return Err(format!("`{command}` is an action: use a `run` step"));
+    }
+    let command = command_named(command)?;
+    make_active(player, recorder, side)?;
+    if !plays(&command) {
+        return Ok(());
+    }
+    play_command(player, recorder, panel_of(side), &command)
+}
+
+/// Plays `command` on `panel`; then a sort's order lines, and a sizing's or a count's when the panel is sorted.
+fn play_command(
+    player: &mut Player<'_>,
+    recorder: &mut Recorder<'_>,
+    panel: PanelId,
+    command: &KeyCommand,
+) -> Result<(), String> {
+    let accepted = play(player, recorder, Call::Command { panel, command })?;
+    recorder.after_command(player.engine(), panel, command, accepted)
+}
+
+/// The panel of a step: its own, or the active one for a step about no panel.
+fn panel_for(engine: &Engine, side: Option<Side>) -> Result<PanelId, String> {
+    match side {
+        Some(side) => Ok(panel_of(side)),
+        None => Ok(engine.snapshot().map_err(|error| error.to_string())?.active),
+    }
+}
+
+/// The folder `panel` shows now, by its segments below the zone's root.
+fn folder_of(engine: &Engine, panel: PanelId) -> Result<Vec<String>, String> {
+    let snapshot = engine.snapshot().map_err(|error| error.to_string())?;
+    Ok(view_of(&snapshot, panel).folder.segments.clone())
+}
+
+impl Recorder<'_> {
+    /// What follows a played `command` on `panel`: a sort's order lines, and a sizing's or a count's when the panel is
+    /// sorted.
+    fn after_command(
+        &mut self,
+        engine: &Engine,
+        panel: PanelId,
+        command: &KeyCommand,
+        accepted: bool,
+    ) -> Result<(), String> {
+        match command {
+            KeyCommand::SortBy { .. } => self.order_lines_if(engine, accepted, &[panel]),
+            KeyCommand::ToggleFoldersFirst => self.order_lines_if(engine, accepted, &[PanelId::Left, PanelId::Right]),
+            KeyCommand::SizeFolders { .. } | KeyCommand::CountEntries => self.order_line_if_sorted(engine, panel),
+            _ => Ok(()),
+        }
+    }
+
+    /// `order_lines`, when the command that was played was accepted.
+    fn order_lines_if(&mut self, engine: &Engine, accepted: bool, panels: &[PanelId]) -> Result<(), String> {
+        if accepted { self.order_lines(engine, panels) } else { Ok(()) }
+    }
+
+    /// A line `order <panel> <name>, <name> ..` for each of `panels`: the names of its rows, in the order shown.
+    fn order_lines(&mut self, engine: &Engine, panels: &[PanelId]) -> Result<(), String> {
+        let snapshot = engine.snapshot().map_err(|error| error.to_string())?;
+        for panel in panels {
+            let view = view_of(&snapshot, *panel);
+            let names: Vec<&str> = view.rows.entries.iter().map(|entry| entry.name.as_str()).collect();
+            self.lines.push(format!("    order {} {}", panel_word(*panel), names.join(", ")));
+        }
+        Ok(())
+    }
+
+    /// The order line of `panel` when its sort is not the default, so no other feature's golden holds one.
+    fn order_line_if_sorted(&mut self, engine: &Engine, panel: PanelId) -> Result<(), String> {
+        let snapshot = engine.snapshot().map_err(|error| error.to_string())?;
+        if view_of(&snapshot, panel).sort == Sort::default() {
+            return Ok(());
+        }
+        self.order_lines(engine, &[panel])
+    }
+
+    /// A line `warning <the English of the warning>` when the key editor shows one on `chord`.
+    fn warn_about(&mut self, engine: &Engine, chord: &KeyChord) -> Result<(), String> {
+        let editor = engine.key_editor().map_err(|error| error.to_string())?;
+        let english = engine.dictionary("en").map_err(|error| error.to_string())?;
+        let warnings = editor.rows.iter().flat_map(|row| &row.chords).filter(|view| view.chord == *chord);
+        for warning in warnings.filter_map(|view| view.warning.as_ref()) {
+            self.lines.push(format!("    warning {}", english_of(warning, &english)));
+        }
+        Ok(())
+    }
+
+    /// Keeps the rows of a `Ready` view of a folder not seen before, the parent row included.
+    fn keep_folder(&mut self, view: &PanelView) {
+        if view.listing == ListingState::Ready {
+            let folder = view.folder.segments.join("/");
+            self.folders
+                .entry(self.seen.name(view.zone).map_or(folder.clone(), |zone| format!("{zone}:{folder}")))
+                .or_insert_with(|| view.rows.entries.iter().map(UiEntry::from).collect());
+        }
+    }
+
+    /// The command a `save-command` step writes; a second save of a name changes that command.
+    fn draft(&self, engine: &Engine, words: &CommandWords<'_>) -> Result<UserCommandDraft, String> {
+        let known = engine.user_commands().map_err(|error| error.to_string())?.commands;
+        let folder = match words.folder {
+            "active-folder" => FolderArg::ActiveFolder,
+            "other-folder" => FolderArg::OtherFolder,
+            path => FolderArg::Fixed { path: self.in_sandbox(path) },
+        };
+        Ok(UserCommandDraft {
+            id: known.iter().find(|command| command.name == words.name).map(|command| command.id),
+            name: words.name.to_owned(),
+            program: self.in_sandbox(words.program),
+            args: words.args.iter().map(|arg| arg_of(arg)).collect(),
+            folder,
+            output: if words.output == "shown" { Output::Shown } else { Output::Hidden },
+            group: words.group.map(str::to_owned),
+        })
+    }
+
+    /// The path of a case file's text: `{sandbox}/` at its start stands for the sandbox's root.
+    fn in_sandbox(&self, text: &str) -> PathBuf {
+        text.strip_prefix("{sandbox}/").map_or_else(|| PathBuf::from(text), |rest| self.root.join(rest))
     }
 }
 

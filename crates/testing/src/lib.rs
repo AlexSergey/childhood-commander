@@ -2,8 +2,8 @@
 //! folder, a report of a tree to compare with a golden file, and fakes of the core's ports that need no disk and no
 //! wall clock: `FakeClock`, `FakeContent`, `FakeCopier` (wrapping a real copier), `FakeDisks`, `FakeFolderSource`,
 //! `FakePrograms`, `FakeSpace`, `FakeTrash`, `FakeVolumes`, `FakeZones`, `FixedKeyboard`, `MemorySelectionList`,
-//! `MemorySettingsStore`, `MemoryZoneFiles`, `RecordingOperations` and `ScriptedQuestions`, with the `Gate` that holds
-//! a slow one.
+//! `MemorySettingsStore`, `MemoryZoneFiles`, `RecordingOperations`, `RecordingTrace` and `ScriptedQuestions`, with the
+//! `Gate` that holds a slow one.
 //! `remove_item`, `rename_item`, `move_item` and `swap_items` are the tests' way to what only the deletion point calls.
 //! `ModuleHarness` runs a module's action on a fake folder and `check_module` asserts the contract every module keeps.
 //! `hex_fixture` reads the bytes of the phones' protocol from `fixtures/mtp/`, and `FakeUsbBus` with its `FakePhone`s
@@ -34,6 +34,7 @@ mod memory_selection_list;
 mod memory_settings;
 mod memory_zone_files;
 mod recording_operations;
+mod recording_trace;
 mod scripted_questions;
 mod tree_report;
 mod tree_snapshot;
@@ -63,6 +64,7 @@ pub use memory_selection_list::{MEMORY_SELECTION_LIST, MemorySelectionList};
 pub use memory_settings::MemorySettingsStore;
 pub use memory_zone_files::{LeftBehind, MemoryNode, MemoryZoneFiles, ZoneCall, ZoneCallKind};
 pub use recording_operations::RecordingOperations;
+pub use recording_trace::RecordingTrace;
 pub use scripted_questions::{ScriptedQuestions, ScriptedReply};
 pub use tree_report::{ReportError, tree_report};
 pub use tree_snapshot::TreeSnapshot;

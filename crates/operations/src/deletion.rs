@@ -11,7 +11,7 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::macos::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-use commander_core::{Trash, TrashError, ZoneError, ZoneItem};
+use commander_core::{RunTrace, TraceAct, TraceStep, Trash, TrashError, ZoneError, ZoneItem};
 use commander_macos::is_locked;
 use rustix::fs::{AtFlags, CWD, Dir, Mode, OFlags, RenameFlags, open, openat, renameat, renameat_with, unlinkat};
 use rustix::io::Errno;
@@ -19,6 +19,7 @@ use rustix::io::Errno;
 use crate::Admitted;
 use crate::executor::walk::Itself;
 use crate::sidecar::Clash;
+use crate::steps::{chose, of_errno, of_rename, of_trash, of_zone, paths};
 use crate::zone_reach::ZoneAdmitted;
 
 mod by_case;
@@ -144,12 +145,23 @@ pub(crate) enum RenameError {
 /// file system: the disk's answer chooses it, never the disk's name. On a volume with `._` files (`sidecars`, the rule of
 /// `VolumeFacts::sidecars`) a free name `._x` is looked at first: one whose `x` is there is never taken
 /// (`RenameError::Sidecar`).
-pub(crate) fn rename_new(renames: &Renames, from: &Admitted, to: &Admitted, sidecars: bool) -> Result<(), RenameError> {
-    rename_looking(renames, (from, to), Looks::of(sidecars))
+pub(crate) fn rename_new(
+    renames: &Renames,
+    trace: &RunTrace,
+    from: &Admitted,
+    to: &Admitted,
+    sidecars: bool,
+) -> Result<(), RenameError> {
+    rename_looking(renames, trace, (from, to), Looks::of(sidecars))
 }
 
 /// `rename_new`, looking for what `looks` says.
-fn rename_looking(renames: &Renames, (from, to): (&Admitted, &Admitted), looks: Looks) -> Result<(), RenameError> {
+fn rename_looking(
+    renames: &Renames,
+    trace: &RunTrace,
+    (from, to): (&Admitted, &Admitted),
+    looks: Looks,
+) -> Result<(), RenameError> {
     if looks == Looks::Everything {
         by_name::nothing_beside(renames, to)?;
     }
@@ -158,9 +170,10 @@ fn rename_looking(renames: &Renames, (from, to): (&Admitted, &Admitted), looks: 
         #[cfg(test)]
         Renames::Plain(plain) => plain.done(plain::Call::Exclusive, (from, to), rename_exclusively),
     };
+    trace.step(|| TraceStep::new(TraceAct::Call("rename-exclusive"), paths(&[from, to]), of_rename(&answer)));
     match answer {
         Err(RenameError::Io(refused)) if Errno::from_io_error(&refused) == Some(Errno::NOTSUP) => {
-            by_name::take_name(renames, (from, to), refused, looks)
+            by_name::take_name(renames, trace, (from, to), refused, looks)
         }
         answer => answer,
     }
@@ -185,6 +198,7 @@ fn rename_exclusively(from: &Admitted, to: &Admitted) -> Result<(), RenameError>
 /// `rename_new`, of the volume of `old`.
 pub(crate) fn swap(
     renames: &Renames,
+    trace: &RunTrace,
     new: &Admitted,
     old: &Admitted,
     answered: &Itself,
@@ -198,7 +212,8 @@ pub(crate) fn swap(
     let folder = match folder_itself(folder_path) {
         Ok(folder) => {
             if renames.is_on(folder.as_fd(), &SWAPPED_BY_RENAMES).map_err(by_name::io_error)? {
-                return by_renames::replace(renames, (new, old), (folder.as_fd(), sidecars), answered, aside);
+                trace.step(|| chose("three-renames", "file-system-without-swap", paths(&[new, old])));
+                return by_renames::replace(renames, trace, (new, old), (folder.as_fd(), sidecars), answered, aside);
             }
             Some(folder)
         }
@@ -206,16 +221,19 @@ pub(crate) fn swap(
         Err(Errno::ACCESS) if matches!(renames.is_at(folder_path, &SWAPPED_BY_RENAMES), Ok(false)) => None,
         Err(errno) => return Err(by_name::io_error(errno)),
     };
+    trace.step(|| chose("swap", "file-system-has-swap", paths(&[new, old])));
     let swapped = match renames {
         Renames::System => exchange(new, old),
         #[cfg(test)]
         Renames::Plain(plain) => plain.done(plain::Call::Swap, (new, old), exchange),
     };
+    trace.step(|| TraceStep::new(TraceAct::Call("rename-swap"), paths(&[new, old]), of_rename(&swapped)));
     match (swapped, folder) {
         (Ok(()), _) => Ok(Swapped::AtOnce),
         // The disk has no swap, whatever it is called: the three renames, in the folder held open over its answer.
         (Err(RenameError::Io(refused)), Some(folder)) if Errno::from_io_error(&refused) == Some(Errno::NOTSUP) => {
-            by_renames::replace(renames, (new, old), (folder.as_fd(), sidecars), answered, aside)
+            trace.step(|| chose("three-renames", "swap-unsupported", paths(&[new, old])));
+            by_renames::replace(renames, trace, (new, old), (folder.as_fd(), sidecars), answered, aside)
         }
         (Err(error), _) => Err(error),
     }
@@ -233,6 +251,7 @@ fn exchange(from: &Admitted, to: &Admitted) -> Result<(), RenameError> {
 /// a free hidden name of ours that `aside` gives in the folder (`by_case`), or the answer is `CaseNotTaken`.
 pub(crate) fn rename_case(
     renames: &Renames,
+    trace: &RunTrace,
     from: &Admitted,
     to: &Admitted,
     sidecars: bool,
@@ -241,19 +260,21 @@ pub(crate) fn rename_case(
     let source = fs::symlink_metadata(from.path())?;
     let there = match fs::symlink_metadata(to.path()) {
         Ok(there) => there,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return rename_new(renames, from, to, sidecars),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return rename_new(renames, trace, from, to, sidecars),
         Err(error) => return Err(RenameError::Io(error)),
     };
     if (there.st_dev(), there.st_ino()) != (source.st_dev(), source.st_ino()) {
         return Err(RenameError::Exists);
     }
     let item = Itself::of(&source);
-    match renames {
+    let answer = match renames {
         Renames::System => rename_onto(from, to),
         #[cfg(test)]
         Renames::Plain(plain) => plain.done(plain::Call::Case, (from, to), rename_onto),
-    }?;
-    by_case::read_back(renames, (from, to), sidecars, &item, aside)
+    };
+    trace.step(|| TraceStep::new(TraceAct::Call("rename-case"), paths(&[from, to]), of_rename(&answer)));
+    answer?;
+    by_case::read_back(renames, trace, (from, to), sidecars, &item, aside)
 }
 
 /// The plain rename: only `rename_case` calls it, right after its check.
@@ -278,7 +299,7 @@ fn folder_itself(path: &Path) -> Result<OwnedFd, Errno> {
 
 /// `unlinkat` on the item's folder (opened `O_DIRECTORY | O_NOFOLLOW`) with the item's file name, `AT_REMOVEDIR` for
 /// `EmptyFolder`; a link is removed as itself, never followed.
-pub(crate) fn remove(item: &Admitted, removal: Removal) -> Result<(), RemoveError> {
+pub(crate) fn remove(trace: &RunTrace, item: &Admitted, removal: Removal) -> Result<(), RemoveError> {
     let path = item.path();
     let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(RemoveError::Io(io::Error::from(io::ErrorKind::InvalidInput)));
@@ -294,7 +315,10 @@ pub(crate) fn remove(item: &Admitted, removal: Removal) -> Result<(), RemoveErro
             Err(errno) => return Err(RemoveError::Io(errno.into())),
         }
     }
-    match remove_at(folder.as_fd(), name, removal) {
+    let removed = remove_at(folder.as_fd(), name, removal);
+    let call = if removal == Removal::EmptyFolder { "remove-folder" } else { "remove" };
+    trace.step(|| TraceStep::new(TraceAct::Call(call), paths(&[item]), of_errno(&removed)));
+    match removed {
         Ok(()) => Ok(()),
         Err(Errno::NOTEMPTY | Errno::EXIST) => Err(RemoveError::NotEmpty),
         Err(Errno::PERM) if fs::symlink_metadata(path).is_ok_and(|metadata| is_locked(metadata.st_flags())) => {
@@ -326,43 +350,61 @@ fn remove_at(folder: BorrowedFd<'_>, name: &OsStr, removal: Removal) -> Result<(
 }
 
 /// The only call of `Trash::trash`: the admitted item handed to the port.
-pub(crate) fn trash(item: &Admitted, trash: &dyn Trash) -> Result<PathBuf, TrashError> {
-    trash.trash(item.path())
+pub(crate) fn trash(trace: &RunTrace, item: &Admitted, trash: &dyn Trash) -> Result<PathBuf, TrashError> {
+    let trashed = trash.trash(item.path());
+    trace.step(|| TraceStep::new(TraceAct::Call("trash"), paths(&[item]), of_trash(&trashed)));
+    trashed
 }
 
 /// Removes a file, or a folder the zone finds empty right before. Never a folder with something in it (`NotEmpty`).
-pub(crate) fn remove_in_zone(item: &ZoneAdmitted) -> Result<(), ZoneError> {
+pub(crate) fn remove_in_zone(trace: &RunTrace, item: &ZoneAdmitted) -> Result<(), ZoneError> {
     let admitted = item.item().ok_or_else(wrong_token)?;
     #[expect(clippy::disallowed_methods, reason = "the single deletion point")]
-    item.files().remove(admitted)
+    let removed = item.files().remove(admitted);
+    trace.step(|| TraceStep::new(TraceAct::Call("zone-remove"), vec![admitted.path.clone()], of_zone(&removed)));
+    removed
 }
 
 /// `item` takes the free name `to`, in its own folder. Never replaces (`Exists`).
-pub(crate) fn rename_in_zone(item: &ZoneAdmitted, to: &ZoneAdmitted) -> Result<ZoneItem, ZoneError> {
+pub(crate) fn rename_in_zone(trace: &RunTrace, item: &ZoneAdmitted, to: &ZoneAdmitted) -> Result<ZoneItem, ZoneError> {
     let (admitted, path) = item_and_new(item, to)?;
     let name = path.file_name().filter(|_| path.parent() == admitted.path.parent()).ok_or_else(wrong_token)?;
     #[expect(clippy::disallowed_methods, reason = "the single deletion point")]
-    item.files().rename(admitted, name)
+    let renamed = item.files().rename(admitted, name);
+    let paths = || vec![admitted.path.clone(), path.to_path_buf()];
+    trace.step(|| TraceStep::new(TraceAct::Call("zone-rename"), paths(), of_zone(&renamed)));
+    renamed
 }
 
 /// `item` goes into `folder`, landing on `to` under its own name. Never replaces.
-pub(crate) fn move_in_zone(item: &ZoneAdmitted, folder: &ZoneItem, to: &ZoneAdmitted) -> Result<ZoneItem, ZoneError> {
+pub(crate) fn move_in_zone(
+    trace: &RunTrace,
+    item: &ZoneAdmitted,
+    folder: &ZoneItem,
+    to: &ZoneAdmitted,
+) -> Result<ZoneItem, ZoneError> {
     let (admitted, path) = item_and_new(item, to)?;
     let name = admitted.path.file_name().ok_or_else(wrong_token)?;
     if path != folder.path.join(name) {
         return Err(wrong_token());
     }
     #[expect(clippy::disallowed_methods, reason = "the single deletion point")]
-    item.files().move_to(admitted, folder)
+    let moved = item.files().move_to(admitted, folder);
+    let paths = || vec![admitted.path.clone(), path.to_path_buf()];
+    trace.step(|| TraceStep::new(TraceAct::Call("zone-move"), paths(), of_zone(&moved)));
+    moved
 }
 
 /// `new` and `old` change places atomically (the disk alone); the old item is then at `new`'s path.
-pub(crate) fn swap_in_zone(new: &ZoneAdmitted, old: &ZoneAdmitted) -> Result<(), ZoneError> {
+pub(crate) fn swap_in_zone(trace: &RunTrace, new: &ZoneAdmitted, old: &ZoneAdmitted) -> Result<(), ZoneError> {
     let (Some(new_item), Some(old_item), true) = (new.item(), old.item(), new.same_zone(old)) else {
         return Err(wrong_token());
     };
     #[expect(clippy::disallowed_methods, reason = "the single deletion point")]
-    new.files().swap(new_item, old_item)
+    let swapped = new.files().swap(new_item, old_item);
+    let paths = || vec![new_item.path.clone(), old_item.path.clone()];
+    trace.step(|| TraceStep::new(TraceAct::Call("zone-swap"), paths(), of_zone(&swapped)));
+    swapped
 }
 
 /// The item of `item` and the new path of `to`, both of one zone; else nothing is called.

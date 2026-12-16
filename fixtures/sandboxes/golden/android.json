@@ -3669,6 +3669,35 @@
                         "chord": null,
                         "enabled": true,
                         "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-agent-control"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-agent-control.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": false
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-debug-journal"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-debug-journal.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": false
                       }
                     ]
                   }

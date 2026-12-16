@@ -28,11 +28,11 @@ Direct dependencies of the workspace. All are taken from `[workspace.dependencie
 | `objc2-disk-arbitration` | 0.3.2 | Zlib OR Apache-2.0 OR MIT                       | macos (what the system says of the disks, that they come and go, and their mount); features `DADisk`, `DADissenter` (why a mount did not happen), `DASession`, `libc` (a dissenter's status) |
 | `objc2-foundation` | 0.3.2   | MIT                                                 | macos (`NSFileManager`'s Trash and its unmount and eject of a volume, `NSURL` (the startup disk's name and the available space of a volume), `NSUserDefaults` for the function-key preference, `NSString`'s composed form of a name); features `std`, `block2` (the unmount's answer), `FoundationErrors` (its busy error), `NSDictionary` (the process that refused it), `NSError`, `NSFileManager`, `NSString`, `NSURL`, `NSUserDefaults`, `NSValue` (the number of the available space and of that process) |
 | `rustix`           | 1.1.6   | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | system (`statfs`, for the free space), operations (the exclusive rename, the copier); testing (extended attributes); feature `fs` |
-| `serde`            | 1.0.229 | MIT OR Apache-2.0                                   | core, store, sandbox, operations; e2e, app (tests)                                                        |
-| `serde_json`       | 1.0.157 | MIT OR Apache-2.0                                   | core, store, operations; engine, e2e, app (tests)                                                         |
+| `serde`            | 1.0.229 | MIT OR Apache-2.0                                   | core, store, sandbox, operations, control; e2e, app (tests)                                               |
+| `serde_json`       | 1.0.157 | MIT OR Apache-2.0                                   | core, store, operations, control, testing; engine, e2e, app (tests)                                                |
 | `tauri`            | 2.12.5  | Apache-2.0 OR MIT                                   | app                                                                                                       |
 | `tempfile`         | 3.27.0  | MIT OR Apache-2.0                                   | store; testing                                                                                            |
-| `thiserror`        | 2.0.21  | MIT OR Apache-2.0                                   | core, engine, store, testing, sandbox, operations, mtp, app                                               |
+| `thiserror`        | 2.0.21  | MIT OR Apache-2.0                                   | core, engine, store, testing, sandbox, operations, mtp, control, app                                      |
 | `ts-rs`            | 12.0.1  | MIT                                                 | core; app (its bindings test); feature `no-serde-warnings`                                                |
 
 The full tree is `Cargo.lock`: 476 packages for every platform, our own crates included. Every licence in it is on the
@@ -43,6 +43,10 @@ needs: `cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext` and `selector
 Plan 022 added `objc2-disk-arbitration` and made `objc2-core-foundation` and `block2`, in the tree already, direct
 dependencies of `commander-macos`. It removed the crate of the folder watch, and with it the six crates that it alone
 brought: its crate of types, `inotify`, `inotify-sys`, `kqueue`, `kqueue-sys` and `objc2-core-services`.
+
+The bundle holds a second program: `commander-control-bridge`, a binary of `commander-control` that an agent starts
+(`crates/control/src/bin/bridge.rs`). It uses the standard library alone, adds no dependency, and is built by
+`scripts/build-bridge.ts` (run by `npm run build`) and shipped in `Contents/MacOS` beside the app's binary.
 
 `nusb` brings two crates nothing else here uses: `io-kit-sys` 0.5.0 (MIT OR Apache-2.0) and `mach2` 0.5.0 (BSD-2-Clause
 OR MIT OR Apache-2.0), the macOS calls it makes. Only `commander-mtp` may depend on `nusb` (`deny.toml`).
@@ -130,6 +134,10 @@ The root `package.json` has an `overrides` entry that gives `@typescript-eslint/
 `eslint-plugin-jsx-a11y-x` and `eslint-plugin-sonarjs` `minimatch` `^11.0.8`, the major `eslint` uses, because their own
 range holds an advisory. Remove it when those plugins raise their `minimatch` range (checked with each dependency
 update).
+
+The repository's own scripts (`scripts/*.ts`, run by Node 24 with no package of their own beyond the above) include
+`scripts/build-bridge.ts`, which builds the bridge with `cargo` and copies it to `app/tauri/binaries/` under the host's
+triple, as Tauri's `externalBin` expects; it calls `rustc` and `cargo`, tools of the machine.
 
 ### Licences outside the allowlist, in development packages
 

@@ -1,4 +1,13 @@
 {
+  "ui.agent.disconnect": "Disconnect",
+  "ui.agent.done": "Done",
+  "ui.agent.dropped.one": "{count} earlier line is not shown",
+  "ui.agent.dropped.other": "{count} earlier lines are not shown",
+  "ui.agent.log": "What the agent did",
+  "ui.agent.mark": "An agent controls this window",
+  "ui.agent.not-reached": "Not reached in time",
+  "ui.agent.refused": "Refused: {reason}",
+  "ui.agent.running": "Still running",
   "ui.app.banner.dry-run": "Development build · nothing is written outside a sandbox",
   "ui.app.banner.sandbox": "Sandbox · {path}",
   "ui.app.connecting": "Connecting to the core…",

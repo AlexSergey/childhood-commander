@@ -6,7 +6,7 @@ use std::path::{Component, Path, PathBuf};
 
 use std::sync::Arc;
 
-use commander_core::{EntryKind, NameSet, Trash, TrashError, VolumeError, Volumes, free_name};
+use commander_core::{EntryKind, NameSet, RunTrace, Trash, TrashError, VolumeError, Volumes, free_name};
 
 use crate::deletion::{self, RenameError, Renames};
 use crate::io_kind::io_kind;
@@ -100,7 +100,7 @@ fn admit(reach: &Reach, path: &Path, role: Role) -> Result<Admitted, TrashError>
 /// `target` admitted, then the item renamed onto it through the deletion point: `Ok(false)` when the name is taken.
 /// `sidecars`: the volume has `._` files.
 fn renamed_into(reach: &Reach, item: &Admitted, target: &Path, sidecars: bool) -> Result<bool, TrashError> {
-    match deletion::rename_new(&Renames::System, item, &admit(reach, target, Role::New)?, sidecars) {
+    match deletion::rename_new(&Renames::System, &RunTrace::off(), item, &admit(reach, target, Role::New)?, sidecars) {
         Ok(()) => Ok(true),
         // A `._` file of the user's at the name is not touched: the next free name is tried, as for a taken one.
         Err(RenameError::Exists | RenameError::Sidecar(_)) => Ok(false),

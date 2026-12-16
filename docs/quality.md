@@ -58,8 +58,9 @@ Every crate opts in with `[lints] workspace = true`. What the Rust lints enforce
   four calls on a zone (`crates/testing/src/zone_acts.rs`), the files of a phone (`crates/mtp/src/files.rs`, three;
   `crates/mtp/src/files/writing.rs`, two), the writing probe behind its fence (`crates/mtp/src/probe/writing.rs`,
   three), the raw rename of the disks' writing probe (`crates/operations/src/volume_probe/ground.rs`), the store's own
-  data folder
-  (`crates/store/src/settings_file.rs`, `crates/store/src/atomic.rs`) and the home lookup (`app/tauri/src/lib.rs`);
+  data folder (`crates/store/src/settings_file.rs`, `crates/store/src/atomic.rs`), the debug journal's rotation
+  (`crates/store/src/journal/rotate.rs`, one), the removal of the socket an agent connects to
+  (`app/tauri/src/control/socket.rs`, one) and the home lookup (`app/tauri/src/lib.rs`);
   `npm run check:crate-deps` enforces the allowlist with each file's count of `#[expect]`s (one per banned call),
   refuses an inner `#![...]` naming the lint in any file (it would lift the ban for a whole crate), refuses silencing
   the lint's groups and refuses a `clippy.toml` that lost a ban of the zones' or the phones' acts. It also refuses what
@@ -67,6 +68,9 @@ Every crate opts in with `[lints] workspace = true`. What the Rust lints enforce
   `crates/mtp/src/acts.rs`, and any mention of a delete, a rename or a move in a source that has no reason to name one;
   only the writing probe and the session's own tests may send those that make or write an
   object.
+- **No network socket**: `clippy.toml` (`disallowed-types`) bans `std::net::{TcpListener, TcpStream, UdpSocket}`
+  everywhere: the only listener, the one an agent connects to, is a Unix domain socket
+  ([`restrictions/privacy.md`](./restrictions/privacy.md)).
 - **The home folder is looked up once**: `std::env::home_dir` and Tauri's `PathResolver::home_dir` are disallowed by
   `clippy.toml`; the app's setup will carry the one `#[expect]`, and everything else gets its roots injected, so a test
   or a module cannot reach the real home.
@@ -116,7 +120,7 @@ Every crate opts in with `[lints] workspace = true`. What the Rust lints enforce
 | gitleaks               | keys, tokens and passwords in staged changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `npm run check:secrets`    |
 | typos (`_typos.toml`)  | misspellings in code and docs (Rust, TS, Markdown)                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `npm run check:typos`      |
 | staged-files guard     | a file over 1 MiB (the app icon excepted), a database file (`*.db`, `*.sqlite`, `*.sqlite3`), a signing key or certificate (`*.p12`, `*.p8`, `*.cer`, provisioning profiles), an `.env` file other than `.env.example` (`scripts/check-staged.ts`)                                                                                                                                                                                                                                                             | `npm run check:staged`     |
-| crate dependency guard | an edge between workspace crates outside the dependency table (the `operations`, `sandbox` and `system` rows: core, macos), a crate missing from it; a crate root without `#![forbid(unsafe_code)]` among its leading attributes (`commander-macos` excepted); and, for the modules, a module depending on another module, on a third-party crate outside its short list or having a build script, a module's source naming `std::process` or `std::env`, and a program started by its bare name; an `#[expect(clippy::disallowed_methods` outside the deletion point's allowlist or past its file's count, an inner `#![...]` naming it, or an `#[allow]` of it or an `allow`/`expect` of `clippy::all`, `clippy::style` or `warnings` anywhere, `cfg_attr` included; a lost ban of a zone's or a phone's act; a request that changes a phone sent or mentioned outside `crates/mtp/src/acts.rs`, the tests and the sources that only speak of it aside (`scripts/check-crate-deps.ts`) | `npm run check:crate-deps` |
+| crate dependency guard | an edge between workspace crates outside the dependency table (the `operations`, `sandbox` and `system` rows: core, macos), a crate missing from it; a crate root without `#![forbid(unsafe_code)]` among its leading attributes (`commander-macos` excepted); and, for the modules, a module depending on another module, on a third-party crate outside its short list or having a build script, a module's source naming `std::process` or `std::env`, and a program started by its bare name; an `#[expect(clippy::disallowed_methods` outside the deletion point's allowlist or past its file's count, an inner `#![...]` naming it, or an `#[allow]` of it or an `allow`/`expect` of `clippy::all`, `clippy::style` or `warnings` anywhere, `cfg_attr` included; a lost ban of a zone's or a phone's act; a crate other than `commander-app` and `commander-e2e` depending on `commander-control` (a normal, dev or build dependency); a request that changes a phone sent or mentioned outside `crates/mtp/src/acts.rs`, the tests and the sources that only speak of it aside (`scripts/check-crate-deps.ts`) | `npm run check:crate-deps` |
 | lock check             | a `package-lock.json` package resolved from outside `https://registry.npmjs.org/` or without an integrity, a local package that is not a workspace; a `Cargo.lock` crate from outside crates.io or without a checksum (`scripts/check-locks.ts`)                                                                                                                                                                                                                                                               | `npm run check:locks`      |
 
 The three scripts have their own tests (`scripts/*.test.ts`, `npm run test:scripts`).
@@ -146,8 +150,9 @@ per file.
 Claude or Anthropic), then commitlint (`.commitlintrc.cjs`) enforces Conventional Commits: `type(scope): subject`.
 
 - Types: `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, `test`.
-- Scopes (optional): `app`, `ci`, `core`, `deps`, `docs`, `e2e`, `engine`, `macos`, `modules`, `operations`, `repo`,
-  `sandbox`, `store`, `system`, `testing`, `ui`. Some name crates that do not exist yet; they are reserved for them.
+- Scopes (optional): `app`, `ci`, `control`, `core`, `deps`, `docs`, `e2e`, `engine`, `macos`, `modules`, `mtp`,
+  `operations`, `repo`, `sandbox`, `store`, `system`, `testing`, `ui`. Some name crates that do not exist yet; they
+  are reserved for them.
 
 ## Layer 5. Pre-push and CI
 

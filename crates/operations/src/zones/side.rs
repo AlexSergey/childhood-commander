@@ -72,7 +72,7 @@ impl Side {
 
 #[cfg(test)]
 mod tests {
-    use commander_core::{ZoneKey, ZoneKind};
+    use commander_core::{NullTrace, ZoneKey, ZoneKind};
     use commander_testing::{FakeCopier, FakeTrash, FakeVolumes, MemoryZoneFiles, apfs_volume};
 
     use super::*;
@@ -96,6 +96,7 @@ mod tests {
             trash: Arc::new(FakeTrash::new()),
             copier: Arc::new(FakeCopier::new(Arc::new(DiskCopier))),
             volumes: Arc::new(volumes),
+            trace: Arc::new(NullTrace),
         };
         let reach = Reach::Sandbox(sandbox.root.clone());
         Side::on_disk(place(key, ZoneKind::Volume), DiskFiles::new(reach, Arc::new(ports), sandbox.path("home")))

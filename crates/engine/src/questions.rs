@@ -5,7 +5,7 @@ use std::sync::Weak;
 use std::sync::mpsc::{self, SyncSender};
 
 use commander_core::{
-    ActionId, AnswerKey, CancelToken, CommandError, Confirmation, Event, FieldAnswer, OperationId, Question,
+    ActionId, AnswerKey, AskedBy, CancelToken, CommandError, Confirmation, Event, FieldAnswer, OperationId, Question,
     QuestionId, QuestionView, Questions, Reply, Unanswered, UserCommandId, module_may_ask,
 };
 
@@ -31,6 +31,19 @@ pub(crate) enum Asker {
     Program(UserCommandId),
     /// The engine itself: the save form, answered under the lock.
     SaveList(SaveAsk),
+}
+
+impl Asker {
+    /// What the rule knows of it. `Mask`, `Compare`, `SaveList` → `Dialog`.
+    pub(crate) fn asked_by(&self) -> AskedBy {
+        match self {
+            Asker::Operation(_) => AskedBy::Operation,
+            Asker::Action(_) => AskedBy::Action,
+            Asker::Mask(_) | Asker::Compare(_) | Asker::SaveList(_) => AskedBy::Dialog,
+            Asker::Program(_) => AskedBy::Program,
+            Asker::Quit => AskedBy::Quit,
+        }
+    }
 }
 
 /// A question asked and not yet ended: the asker's thread waits on the other end of `reply`; none waits on the
@@ -193,6 +206,11 @@ impl QuestionQueue {
         self.waiting.len()
     }
 
+    /// The shown question, its id and its asker.
+    pub(crate) fn shown(&self) -> Option<(QuestionId, &Question, &Asker)> {
+        self.shown.as_ref().map(|shown| (shown.id, &shown.question, &shown.asker))
+    }
+
     /// The question shown now, if any.
     pub(crate) fn view(&self) -> Option<QuestionView> {
         self.shown.as_ref().map(|shown| shown.question.view(shown.id))
@@ -239,7 +257,8 @@ impl Questions for EngineQuestions {
             if !self.may_ask(&question) {
                 return Err(Unanswered::Refused);
             }
-            if let Some(setting) = question.confirmation().and_then(Confirmation::setting)
+            if state.agent.session.is_none()
+                && let Some(setting) = question.confirmation().and_then(Confirmation::setting)
                 && !state.settings.confirms(setting)
                 && let Ok(reply) = question.check(AnswerKey::Confirm, false, Vec::new())
             {

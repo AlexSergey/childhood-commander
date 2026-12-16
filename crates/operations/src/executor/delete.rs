@@ -79,6 +79,7 @@ fn to_the_trash(run: &mut Run<'_>, items: &[Location], marks: &Marks) -> Result<
     run.tell(Phase::Confirming, None);
     run.ask(delete_question(DeleteMode::Trash, plan.len() as u64, size, names(&plan)))?;
     for (index, found) in plan.iter().enumerate() {
+        run.trace.next_item();
         run.tell(Phase::Acting, found.path.file_name());
         let more = index + 1 < plan.len();
         let name = name_of(&found.path);
@@ -87,7 +88,7 @@ fn to_the_trash(run: &mut Run<'_>, items: &[Location], marks: &Marks) -> Result<
         loop {
             run.stop_if_cancelled()?;
             let Some(item) = admitted_unchanged(run, found, Hold::Inode) else { break };
-            match deletion::trash(&item, run.ports.trash.as_ref()) {
+            match deletion::trash(&run.trace, &item, run.ports.trash.as_ref()) {
                 Ok(_) => {
                     run.report.items_done += 1;
                     run.report.done.push(found.path.clone());
@@ -152,6 +153,10 @@ fn no_trash(run: &mut Run<'_>, left: &[Found], detail: &str, marks: &Marks) -> R
         return Err(run.cancelled());
     }
     for (index, (hold, entries)) in plan.iter().enumerate() {
+        // The item the Trash could not take was numbered by the Trash's loop.
+        if left.first().is_none_or(|first| first.path != roots[index].path) {
+            run.trace.next_item();
+        }
         run.tell(Phase::Acting, roots[index].path.file_name());
         if remove_tree(run, entries, *hold, index + 1 < plan.len())? {
             run.line(LineKind::DeletedPermanently, said(REPORT_DELETED_PERMANENTLY, &roots[index].path));
@@ -193,6 +198,7 @@ fn permanently(run: &mut Run<'_>, items: &[Location], marks: &Marks) -> Result<O
     run.tell(Phase::Confirming, None);
     run.ask(delete_question(DeleteMode::Permanent, roots.len() as u64, Some(size), names(&roots)))?;
     for (index, (hold, entries)) in plan.iter().enumerate() {
+        run.trace.next_item();
         run.tell(Phase::Acting, roots[index].path.file_name());
         if !remove_tree(run, entries, *hold, index + 1 < plan.len())? {
             marks.stay_with(run, &roots[index].path);
@@ -312,7 +318,7 @@ fn remove_entry(run: &mut Run<'_>, found: &Found, hold: Hold, more: bool) -> Res
     // Each attempt, a Retry's too, checks the entry again and admits it right before the act.
     loop {
         let Some(item) = admitted_unchanged(run, found, hold) else { return Ok(false) };
-        match deletion::remove(&item, removal) {
+        match deletion::remove(&run.trace, &item, removal) {
             Ok(()) => {
                 add_bytes(run, found.size);
                 return Ok(true);

@@ -37,7 +37,7 @@ fn named(sandbox: &TestSandbox, plain: Plain, name: &str) -> (Result<(), RenameE
     let (from, to) = (format!("home/{name}"), NEW);
     let renames = Renames::Plain(Arc::clone(&plain));
     let (from, to) = (admitted(sandbox, &from, Role::Existing), admitted(sandbox, to, Role::New));
-    let answer = rename_new(&renames, &from, &to, true);
+    let answer = rename_new(&renames, &RunTrace::off(), &from, &to, true);
     (answer, plain.calls())
 }
 
@@ -155,7 +155,7 @@ mod negative {
             let renames = Renames::Plain(Arc::clone(&plain));
             let from = admitted(&sandbox, &format!("home/{name}"), Role::Existing);
 
-            let answer = rename_new(&renames, &from, &admitted(&sandbox, NEW, Role::New), false);
+            let answer = rename_new(&renames, &RunTrace::off(), &from, &admitted(&sandbox, NEW, Role::New), false);
 
             assert!(answer.is_ok(), "{name}: {answer:?}");
             assert!(fs::symlink_metadata(sandbox.path(NEW)).is_ok(), "{name}");
@@ -497,15 +497,41 @@ mod positive {
         let renames = Renames::Plain(Arc::new(Plain::fat()));
         let at = |name: &str, role| admitted(&sandbox, &format!("home/docs/{name}"), role);
 
-        rename_new(&renames, &at(".._u.ccpart-1-1", Role::Existing), &at("._u", Role::New), true).unwrap();
+        rename_new(&renames, &RunTrace::off(), &at(".._u.ccpart-1-1", Role::Existing), &at("._u", Role::New), true)
+            .unwrap();
 
         assert_eq!(files(&sandbox.path("home/docs")), ["._u=u", "b.txt=\0"]);
 
         // What the system gives our empty file there stays when a file of marks, which has none, takes its place.
         fs::write(sandbox.path("home/docs/._.._u.ccold-1-1"), marks).unwrap();
-        rename_new(&renames, &at("._u", Role::Existing), &at(".._u.ccold-1-1", Role::New), true).unwrap();
+        rename_new(&renames, &RunTrace::off(), &at("._u", Role::Existing), &at(".._u.ccold-1-1", Role::New), true)
+            .unwrap();
 
         assert_eq!(files(&sandbox.path("home/docs")), [".._u.ccold-1-1=u", "b.txt=\0"]);
+    }
+
+    #[test]
+    fn the_marks_of_a_hidden_name_of_ours_removed_are_written() {
+        let sandbox = test_sandbox();
+        fs::write(sandbox.path("home/docs/.._u.ccpart-1-1"), "u").unwrap();
+        fs::write(sandbox.path("home/docs/._.._u.ccpart-1-1"), b"\x00\x05\x16\x07 marks").unwrap();
+        let renames = Renames::Plain(Arc::new(Plain::fat()));
+        let at = |name: &str, role| admitted(&sandbox, &format!("home/docs/{name}"), role);
+        let recording = Arc::new(commander_testing::RecordingTrace::new(true));
+        let writer: Arc<dyn commander_core::Trace> = Arc::<commander_testing::RecordingTrace>::clone(&recording);
+        let trace = RunTrace::begin(&writer, commander_core::OperationKind::Copy, 1);
+
+        rename_new(&renames, &trace, &at(".._u.ccpart-1-1", Role::Existing), &at("._u", Role::New), true).unwrap();
+
+        let marks = sandbox.path("home/docs/._.._u.ccpart-1-1");
+        let removals: Vec<_> = recording
+            .steps()
+            .into_iter()
+            .map(|(_, step)| step)
+            .filter(|step| step.act == commander_core::TraceAct::Call("remove"))
+            .map(|step| (step.paths, step.result))
+            .collect();
+        assert_eq!(removals, [(vec![marks], commander_core::TraceResult::Ok)]);
     }
 
     /// The way round is chosen by the disk's answer, whatever its file system is called.
@@ -552,6 +578,7 @@ mod positive {
 
         let answer = crate::deletion::by_name::take_name(
             &Renames::System,
+            &RunTrace::off(),
             (&from, &to),
             Errno::NOTSUP.into(),
             crate::deletion::Looks::Everything,
@@ -627,8 +654,9 @@ mod positive {
             let from = admitted(&sandbox, &format!("home/{name}"), Role::Existing);
             let to = admitted(&sandbox, &format!("home/{}", name.to_uppercase()), Role::New);
 
-            let first = rename_new(&renames, &from, &to, true);
-            let then = rename_case(&renames, &from, &to, true, || unreachable!("no name is asked for"));
+            let first = rename_new(&renames, &RunTrace::off(), &from, &to, true);
+            let then =
+                rename_case(&renames, &RunTrace::off(), &from, &to, true, || unreachable!("no name is asked for"));
 
             assert!(matches!(first, Err(RenameError::Exists)), "{name}: {first:?}");
             assert!(then.is_ok(), "{name}: {then:?}");
@@ -645,8 +673,14 @@ mod positive {
         let (renames, inside) = (Renames::Plain(Arc::new(Plain::fat())), "home/folder/in");
 
         for (from, to) in [(inside, "home/in"), ("home/in", "home/docs/in"), ("home/docs/in", inside)] {
-            rename_new(&renames, &admitted(&sandbox, from, Role::Existing), &admitted(&sandbox, to, Role::New), true)
-                .unwrap();
+            rename_new(
+                &renames,
+                &RunTrace::off(),
+                &admitted(&sandbox, from, Role::Existing),
+                &admitted(&sandbox, to, Role::New),
+                true,
+            )
+            .unwrap();
 
             assert_eq!(fs::read_to_string(sandbox.path(to)).unwrap(), "2");
             assert!(!sandbox.path(from).exists());

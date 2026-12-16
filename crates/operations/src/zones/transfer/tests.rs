@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use commander_core::{
-    AnswerKey, OperationProgress, REPORT_FAILED_CHANGED, REPORT_REFUSED_MOUNT_POINT, ReportLine, RunPolicies,
-    Timestamp, ZoneKey, ZoneKind, ZonePlace,
+    AnswerKey, NullTrace, OperationProgress, REPORT_FAILED_CHANGED, REPORT_REFUSED_MOUNT_POINT, ReportLine,
+    RunPolicies, RunTrace, Timestamp, ZoneKey, ZoneKind, ZonePlace,
 };
 use commander_testing::{
     FakeCopier, FakeTrash, FakeVolumes, MemoryNode, MemoryZoneFiles, ScriptedQuestions, ScriptedReply, ZoneCall,
@@ -42,6 +42,7 @@ fn mac(sandbox: &TestSandbox) -> Side {
         trash: Arc::new(FakeTrash::new()),
         copier: Arc::new(FakeCopier::new(Arc::new(DiskCopier))),
         volumes: Arc::new(FakeVolumes::new().with(sandbox.root.path(), apfs_volume(1))),
+        trace: Arc::new(NullTrace),
     };
     let files = DiskFiles::new(Reach::Sandbox(sandbox.root.clone()), Arc::new(ports), sandbox.path("home/docs"));
     Side::on_disk(place("/", ZoneKind::StartupDisk), files)
@@ -72,6 +73,7 @@ fn zone_run<'a>(
         acted: false,
         shut: Shut::default(),
         has_failed: false,
+        trace: RunTrace::off(),
     }
 }
 

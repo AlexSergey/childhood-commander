@@ -379,6 +379,24 @@ pub fn core_commands() -> Vec<CoreCommand> {
             context: Vec::new(),
         },
         CoreCommand {
+            id: "toggle-agent-control",
+            command: KeyCommand::ToggleAgentControl,
+            name: texts::COMMAND_TOGGLE_AGENT_CONTROL_NAME,
+            description: texts::COMMAND_TOGGLE_AGENT_CONTROL_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Help, 1, 0)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "toggle-debug-journal",
+            command: KeyCommand::ToggleDebugJournal,
+            name: texts::COMMAND_TOGGLE_DEBUG_JOURNAL_NAME,
+            description: texts::COMMAND_TOGGLE_DEBUG_JOURNAL_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Help, 1, 1)),
+            context: Vec::new(),
+        },
+        CoreCommand {
             id: "user-menu",
             command: KeyCommand::UserMenu,
             name: texts::COMMAND_USER_MENU_NAME,
@@ -514,6 +532,8 @@ mod tests {
                     "toggle-folders-first",
                     "open-settings",
                     "show-keys",
+                    "toggle-agent-control",
+                    "toggle-debug-journal",
                     "user-menu",
                     "show-menu",
                     "context-menu",
@@ -545,6 +565,8 @@ mod tests {
             assert_eq!(place("open-parent"), Some((MenuId::Go, 0, 0)));
             assert_eq!(place("switch-panel"), Some((MenuId::Go, 0, 1)));
             assert_eq!(place("show-keys"), Some((MenuId::Help, 0, 0)));
+            assert_eq!(place("toggle-agent-control"), Some((MenuId::Help, 1, 0)));
+            assert_eq!(place("toggle-debug-journal"), Some((MenuId::Help, 1, 1)));
             for none in ["move-cursor-next", "move-cursor-page-down", "show-menu", "context-menu", "quit"] {
                 assert_eq!(place(none), None, "{none}");
             }

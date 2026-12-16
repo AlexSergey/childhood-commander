@@ -13,7 +13,7 @@
     "app/ui"
   ],
   "scripts": {
-    "build": "RUSTFLAGS=\"--remap-path-prefix=$HOME=~\" tauri build -- --locked",
+    "build": "RUSTFLAGS=\"--remap-path-prefix=$HOME=~\" node scripts/build-bridge.ts && RUSTFLAGS=\"--remap-path-prefix=$HOME=~\" tauri build --config app/tauri/tauri.bundle.conf.json -- --locked",
     "check:crate-deps": "node scripts/check-crate-deps.ts",
     "check:deny": "cargo deny check",
     "check:locks": "node scripts/check-locks.ts",

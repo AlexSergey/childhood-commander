@@ -14,6 +14,7 @@ workspace = true
 tauri-build = { version = "=2.7.4", features = [] }
 
 [dependencies]
+commander-control = { path = "../../crates/control" }
 commander-core = { path = "../../crates/core" }
 commander-engine = { path = "../../crates/engine" }
 commander-macos = { path = "../../crates/macos" }

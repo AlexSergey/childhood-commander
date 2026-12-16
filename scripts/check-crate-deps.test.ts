@@ -42,6 +42,7 @@ const sources =
 
 const normal = (name: string): MetadataDependency => ({ kind: null, name });
 const dev = (name: string): MetadataDependency => ({ kind: 'dev', name });
+const build = (name: string): MetadataDependency => ({ kind: 'build', name });
 
 const LIBRARIES = ['commander-core', 'commander-macos', 'commander-system', 'commander-store', 'commander-engine'].map(
   (name) => crate(name),
@@ -164,6 +165,23 @@ describe('findViolations', () => {
     it('fails on the store depending on the macOS crate', () => {
       assert.equal(check(crate('commander-store', [normal('commander-macos')])).length, 1);
     });
+
+    it('refuses a crate other than the app and e2e depending on commander-control', () => {
+      const control = crate('commander-control', [normal('commander-core'), normal('commander-engine')]);
+
+      for (const dependency of [normal('commander-control'), dev('commander-control'), build('commander-control')]) {
+        assert.deepEqual(check(control, crate('commander-sandbox', [dependency])), [
+          { crate: 'commander-sandbox', reason: 'only the app and the e2e tests depend on commander-control' },
+        ]);
+      }
+    });
+
+    it('refuses commander-control depending on the store', () => {
+      const violations = check(crate('commander-control', [normal('commander-store')]));
+
+      assert.equal(violations.length, 1);
+      assert.match(violations[0]?.reason ?? '', /normal dependency on commander-store/);
+    });
   });
 
   describe('positive cases', () => {
@@ -212,6 +230,26 @@ describe('findViolations', () => {
         check(
           crate('commander-testing', [normal('commander-core')]),
           crate('commander-module-demo', [dev('commander-testing')]),
+        ),
+        [],
+      );
+    });
+
+    it('allows commander-control on the core and the engine', () => {
+      assert.deepEqual(
+        check(
+          crate('commander-control', [normal('commander-core'), normal('commander-engine'), dev('commander-testing')]),
+        ),
+        [],
+      );
+    });
+
+    it('allows the app and e2e to depend on commander-control', () => {
+      assert.deepEqual(
+        check(
+          crate('commander-control', [normal('commander-core'), normal('commander-engine')]),
+          crate('commander-app', [normal('commander-control')]),
+          crate('commander-e2e', [dev('commander-control')]),
         ),
         [],
       );
@@ -655,6 +693,13 @@ describe('findDeletionPointViolations', () => {
       assert.deepEqual(findDeletionPointViolations([{ path, text: text.repeat(2) }]), [silencing(path)]);
     });
 
+    it('refuses a second expect in the socket of the agent control', () => {
+      const text = '#[expect(clippy::disallowed_methods, reason = "x")]\nlet r = f();\n';
+      const path = 'app/tauri/src/control/socket.rs';
+
+      assert.deepEqual(findDeletionPointViolations([{ path, text: text.repeat(2) }]), [silencing(path)]);
+    });
+
     it('fails on the lint named after a reason that holds a bracket', () => {
       const text = '#[expect(dead_code, reason = "a ] b", clippy::disallowed_methods)]\nfn a() {}\n';
 
@@ -676,6 +721,12 @@ describe('findDeletionPointViolations', () => {
       ].map((path) => ({ path, text }));
 
       assert.deepEqual(findDeletionPointViolations(files), []);
+    });
+
+    it("allows the one removal of the agent control's socket", () => {
+      const text = '#[expect(clippy::disallowed_methods, reason = "the one removal of the socket")]\nlet r = f();\n';
+
+      assert.deepEqual(findDeletionPointViolations([{ path: 'app/tauri/src/control/socket.rs', text }]), []);
     });
 
     it('passes the deletion point with its nine expects', () => {

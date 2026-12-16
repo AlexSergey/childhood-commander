@@ -1,4 +1,5 @@
 export { useActionBar } from './use-action-bar';
+export { useAgent } from './use-agent';
 export { useBuildBanner } from './use-build-banner';
 export { useButtonBar } from './use-button-bar';
 export { useDivider } from './use-divider';

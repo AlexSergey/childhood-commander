@@ -8,8 +8,8 @@ use std::path::Path;
 
 use commander_core::{
     ByteSize, CopyOptions, EntryKind, FieldProblem, Leftover, LineKind, Location, NameProblem, NamePurpose, NameSet,
-    NewFile, OperationError, OperationReport, Phase, Question, Text, WriteFailure, ZoneError, ZoneItem,
-    into_new_folder_question, name_field, name_question,
+    NewFile, OperationError, OperationReport, Phase, Question, Text, TraceAct, TraceStep, WriteFailure, ZoneError,
+    ZoneItem, into_new_folder_question, name_field, name_question,
 };
 
 use super::copy::unanswered;
@@ -20,6 +20,7 @@ use super::route::Route;
 use super::run::{ItemEnd, ZoneRun, name_of};
 use super::side::Side;
 use super::transfer::{self, way_of};
+use crate::steps::{of_write, of_zone};
 
 /// Asks the name, `name` proposed, then makes the folder or the file `purpose` says inside `parent`; lands on it.
 pub(crate) fn run(
@@ -155,12 +156,13 @@ fn make(
     let admitted = run.reach.admit_new(&side.zone, path).map_err(|error| run.refused(path, &error))?;
     let made = if kind == EntryKind::File {
         let empty = NewFile { size: ByteSize::new(0), modified: None };
-        admitted.files().write_new(admitted.path(), &empty, &mut io::empty(), run.cancel, &mut |_| {})
+        let written = admitted.files().write_new(admitted.path(), &empty, &mut io::empty(), run.cancel, &mut |_| {});
+        run.trace.step(|| TraceStep::new(TraceAct::Call("zone-write"), vec![path.clone()], of_write(&written)));
+        written
     } else {
-        admitted
-            .files()
-            .make_folder(admitted.path())
-            .map_err(|error| WriteFailure { left: left_of_a_folder(&error), error })
+        let made = admitted.files().make_folder(admitted.path());
+        run.trace.step(|| TraceStep::new(TraceAct::Call("zone-make-folder"), vec![path.clone()], of_zone(&made)));
+        made.map_err(|error| WriteFailure { left: left_of_a_folder(&error), error })
     };
     let WriteFailure { error, left } = match made {
         Ok(made) => return Ok(Ok(made)),

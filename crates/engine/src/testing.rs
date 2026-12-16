@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 
 use commander_core::{
     ActionDescriptor, ActionId, Applies, Clock, Entry, EntryKind, Event, FunctionKeys, KeyChord, Keymaps, Locales,
-    Location, Module, ModuleContext, ModuleDescriptor, ModuleError, ModuleId, NoZoneOperations, Operations, Order,
-    Outcome, Outcomes, Preset, SettingDescriptor, SettingKey, SettingKind, SettingValue, SettingsSchema, Shape,
+    Location, Module, ModuleContext, ModuleDescriptor, ModuleError, ModuleId, NoZoneOperations, NullTrace, Operations,
+    Order, Outcome, Outcomes, Preset, SettingDescriptor, SettingKey, SettingKind, SettingValue, SettingsSchema, Shape,
     Structured, Target, UserCommands, ZoneId, ZoneInfo, ZoneKey, ZoneKind, ZoneOperations, ZoneState, Zones,
 };
 use commander_testing::{
@@ -243,6 +243,7 @@ fn ports_over(
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
         recent: Arc::new(MemoryRecent::new()),
         content,
+        journal: Arc::new(NullTrace),
     }
 }
 

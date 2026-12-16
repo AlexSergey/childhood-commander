@@ -142,6 +142,7 @@ export const rightPanel: PanelView = {
 export const snapshot: Snapshot = {
   actions: [],
   active: 'left',
+  agent: null,
   breakdown: null,
   buttons: { buttons: [], setting: 'commands.button-bar', shown: false },
   functionKeys: 'standard',
@@ -157,6 +158,10 @@ export const snapshot: Snapshot = {
 };
 
 export const dictionary: Dictionary = {
+  'core.agent.tool.answer': 'Answered the question',
+  'core.agent.tool.open': 'Opened a folder',
+  'core.agent.tool.read-window': 'Read the window',
+  'core.agent.tool.wait-until': 'Waited',
   'core.breakdown.others.one': '{count} smaller item',
   'core.breakdown.others.other': '{count} smaller items',
   'core.breakdown.title': 'Where the space goes in “{name}”',
@@ -175,6 +180,7 @@ export const dictionary: Dictionary = {
   'core.confirm.move.label': 'Before moving',
   'core.confirm.trash.description': 'Ask before items are moved to the Trash.',
   'core.confirm.trash.label': 'Before moving to the Trash',
+  'core.error.needs-the-user': 'Only you can answer this. The question stays in the window for you.',
   'core.files.count.one': '{count} file',
   'core.files.count.other': '{count} files',
   'core.files.empty': 'Empty',
@@ -391,6 +397,12 @@ export const operationTitle: Text = { args: { count: { kind: 'count', value: 4 }
 export const events = {
   actionFailed: { action: 'demo.peek', reason: text('demo.error.failed'), type: 'action-failed' },
   activePanelChanged: { panel: 'right', type: 'active-panel-changed' },
+  agentCommand: {
+    line: { details: ['left', 'docs'], number: 1, outcome: { kind: 'done' }, tool: text('core.agent.tool.open') },
+    type: 'agent-command',
+  },
+  agentConnected: { agent: { dropped: 0, lines: [], place: 'real-disk', session: 1 }, type: 'agent-connected' },
+  agentDisconnected: { session: 1, type: 'agent-disconnected' },
   breakdownChanged: { breakdown: breakdownView, type: 'breakdown-changed' },
   buttonsChanged: {
     buttons: {

@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::rc::Rc;
 
+use commander_core::RunTrace;
 use rustix::fs::{
     AtFlags, Dir, FileType, Mode, OFlags, RenameFlags, Stat, fstatfs, mkdirat, open, openat, renameat_with, statat,
 };
@@ -214,7 +215,7 @@ fn plain(name: &str) -> Result<&str, Errno> {
 /// Removes the probe's own `path` through the single deletion point.
 fn remove_at(path: &Path, removal: Removal) -> io::Result<()> {
     let admitted = Reach::RealDisk.admit(path, Role::Existing).map_err(io::Error::other)?;
-    deletion::remove(&admitted, removal).map_err(|error| match error {
+    deletion::remove(&RunTrace::off(), &admitted, removal).map_err(|error| match error {
         RemoveError::NotEmpty => Errno::NOTEMPTY.into(),
         RemoveError::Locked => Errno::PERM.into(),
         RemoveError::Io(error) => error,

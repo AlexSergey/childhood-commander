@@ -10,8 +10,8 @@ use std::time::{Duration, SystemTime};
 
 use commander_core::{
     AnswerKey, CancelToken, Copier, CopyError, CopyOptions, DataTarget, Destination, LineKind, Location, Metadata,
-    MetadataFacts, Operation, OperationError, OperationReport, Operations, Questions, REPORT_KEPT_REPLACED,
-    REPORT_KEPT_SOURCE_NOT_REMOVED, REPORT_WHY_NOT_SETTLED, ReportLine, Text, TextArg, VolumeFacts, VolumeKeeps,
+    MetadataFacts, NullTrace, Operation, OperationError, OperationReport, Operations, Questions, REPORT_KEPT_REPLACED,
+    REPORT_KEPT_SOURCE_NOT_REMOVED, REPORT_WHY_NOT_SETTLED, ReportLine, Text, TextArg, Trace, VolumeFacts, VolumeKeeps,
     ZoneId, core_text,
 };
 use commander_testing::{FakeTrash, FakeVolumes, ScriptedQuestions, ScriptedReply, apfs_volume};
@@ -35,6 +35,8 @@ pub(super) struct Disk {
     pub(super) near: fn(u64) -> VolumeFacts,
     /// The folders below `home` at which another volume is mounted.
     pub(super) mounted: Vec<&'static str>,
+    /// The debug journal's writer of its runs.
+    pub(super) trace: Arc<dyn Trace>,
 }
 
 /// `texts` below `home`, and the folder `dst`.
@@ -46,6 +48,7 @@ pub(super) fn disk(texts: &[(&str, &str)]) -> Disk {
         far: apfs_volume,
         near: apfs_volume,
         mounted: Vec::new(),
+        trace: Arc::new(NullTrace),
     };
     let aside = |name: &str| disk.sandbox.tree.rename(&format!("sandbox/home/{name}"), &format!("sandbox/{name}"));
     aside("a.txt").unwrap();
@@ -78,6 +81,11 @@ impl Disk {
     /// The same disk, renaming as `renames` says.
     pub(super) fn renaming(self, renames: Renames) -> Disk {
         Disk { renames, ..self }
+    }
+
+    /// The same disk, its runs written to `trace`.
+    pub(super) fn tracing(self, trace: Arc<dyn Trace>) -> Disk {
+        Disk { trace, ..self }
     }
 
     pub(super) fn path(&self, relative: &str) -> PathBuf {
@@ -161,6 +169,7 @@ impl Disk {
             trash: Arc::new(trash),
             copier: Arc::new(OnDisk { renames: self.renames.clone(), keeps }),
             volumes: Arc::<FakeVolumes>::clone(volumes),
+            trace: Arc::clone(&self.trace),
         };
         let watched = Watched::on(self.renames.clone(), home, answer);
         let reach = Reach::Sandbox(self.sandbox.root.clone());

@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use commander_core::{
-    OperationReport, REPORT_LEFT_ASIDE, REPORT_LEFT_EITHER, REPORT_LEFT_EMPTY, REPORT_ONE_OF_TWO, ReportLine,
-    RunPolicies, ZoneKey, ZoneKind, ZonePlace,
+    NullTrace, OperationReport, REPORT_LEFT_ASIDE, REPORT_LEFT_EITHER, REPORT_LEFT_EMPTY, REPORT_ONE_OF_TWO,
+    ReportLine, RunPolicies, RunTrace, ZoneKey, ZoneKind, ZonePlace,
 };
 use commander_testing::{FakeCopier, FakeTrash, FakeVolumes, ScriptedQuestions, apfs_volume, swap_items};
 use rustix::io::Errno;
@@ -56,6 +56,7 @@ fn before_the_swap(old: &str, renames: Renames, system: Arc<dyn System>) -> Swap
         trash: Arc::new(FakeTrash::new()),
         copier: Arc::new(FakeCopier::new(Arc::new(DiskCopier))),
         volumes: Arc::new(FakeVolumes::new().with(sandbox.root.path(), apfs_volume(1))),
+        trace: Arc::new(NullTrace),
     };
     let files = DiskFiles::new(Reach::Sandbox(sandbox.root.clone()), Arc::new(ports), sandbox.path("home"));
     let files = files.over(system).renaming(renames);
@@ -118,6 +119,7 @@ impl Swapped {
             acted: true,
             shut: Shut::default(),
             has_failed: false,
+            trace: RunTrace::off(),
         };
         act(&mut run);
         run.report.lines

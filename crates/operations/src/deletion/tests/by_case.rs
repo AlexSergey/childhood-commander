@@ -35,7 +35,7 @@ fn cased(sandbox: &TestSandbox, plain: Plain, name: &str, has_aside: bool) -> (R
     let from = admitted(sandbox, &format!("home/{name}"), Role::Existing);
     let to = admitted(sandbox, &format!("home/{}", name.to_uppercase()), Role::New);
     let aside = || has_aside.then(|| admitted(sandbox, &format!("home/.{name}.ccold-1-1"), Role::New));
-    let answer = rename_case(&renames, &from, &to, false, aside);
+    let answer = rename_case(&renames, &RunTrace::off(), &from, &to, false, aside);
     (answer, plain.calls())
 }
 

@@ -71,7 +71,7 @@ pub(in crate::executor) fn put_away(run: &mut Run<'_>, placed: &mut Placed, old:
         }
         if old.is_untouched()
             && let Ok(admitted) = run.admit(&old.hidden, Role::Existing)
-            && deletion::remove(&admitted, old.was.kind().removal()).is_ok()
+            && deletion::remove(&run.trace, &admitted, old.was.kind().removal()).is_ok()
         {
             return;
         }
@@ -185,12 +185,12 @@ fn renamed_beside(run: &mut Run<'_>, placed: &mut Placed, (hidden, before): (&Pa
     let Ok(from) = run.admit(hidden, Role::Existing) else { return stays() };
     let Some(to) = visible_name(target).and_then(|name| run.admit(&name, Role::New).ok()) else { return stays() };
     let visible = to.path().to_path_buf();
-    let error = match rename_new(run.renames, &from, &to, run.sidecars_of(to.path())) {
+    let error = match rename_new(run.renames, &run.trace, &from, &to, run.sidecars_of(to.path())) {
         Ok(()) => return Shown::At(visible),
         Err(RenameError::Exists | RenameError::Sidecar(_)) => return stays(),
         Err(error) => error,
     };
-    match became(hidden, &visible, before) {
+    match became(&run.trace, hidden, &visible, before) {
         Became::Done => return Shown::At(visible),
         Became::Unknown => return Shown::Either(visible),
         Became::NotDone | Became::Another => {}
@@ -272,7 +272,7 @@ pub(in crate::executor) fn stopped(
             left_aside(run, placed, (target, &path, or_at.as_deref()), was, locked);
             if is_placed { Stopped::Placed } else { Stopped::Failed(io_error(&error)) }
         }
-        RenameError::Io(error) => match swap_became((from, new), (target, was)) {
+        RenameError::Io(error) => match swap_became(&run.trace, (from, new), (target, was)) {
             Became::NotDone | Became::Another => {
                 relock(run, target, was, locked);
                 Stopped::Unchanged(io_error(&error))

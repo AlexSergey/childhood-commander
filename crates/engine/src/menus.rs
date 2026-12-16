@@ -27,15 +27,18 @@ pub(crate) fn availability(state: &State) -> Availability {
     state.panels.get(state.panels.active()).availability()
 }
 
-/// The bar now, with the user menu of the provider's commands; two items are checkable: the button bar toggle, checked
-/// from `commands.button-bar`, and "folders before files", checked from its setting. The sort lines have no check: a
-/// panel's order is shown by its column headers, and each panel has its own.
+/// The bar now, with the user menu of the provider's commands; four items are checkable: the button bar toggle, checked
+/// from `commands.button-bar`, "folders before files", checked from its setting, "Let an agent control this window",
+/// checked while the app's socket listens, and "Write a debug journal of operations", checked while the journal is on.
+/// The sort lines have no check: a panel's order is shown by its column headers, and each panel has its own.
 pub(crate) fn menu_bar_of(registry: &Registry, state: &State) -> MenuBar {
     let shown = button_bar_shown(registry, state);
     let folders_first = state.settings.is_on(FOLDERS_FIRST_SETTING);
     let checked = |command: &KeyCommand| match command {
         KeyCommand::ToggleButtonBar => Some(shown),
         KeyCommand::ToggleFoldersFirst => Some(folders_first),
+        KeyCommand::ToggleAgentControl => Some(state.agent.listening),
+        KeyCommand::ToggleDebugJournal => Some(state.agent.journal),
         _ => None,
     };
     let (bindings, at) = (&state.keys.merged.bindings, availability(state));
@@ -216,6 +219,16 @@ mod tests {
             check_availability(&registry, &mut state);
             assert_eq!(state.take_outbox(), None);
         }
+
+        #[test]
+        fn agent_control_is_unchecked_while_not_listening() {
+            let registry = registry();
+            let state = state_with(&registry, &[("f.txt", EntryKind::File)], false);
+
+            let checked = checked_of(&menu_bar_of(&registry, &state), &KeyCommand::ToggleAgentControl);
+
+            assert_eq!(checked, Some(false));
+        }
     }
 
     mod positive {
@@ -233,6 +246,23 @@ mod tests {
             assert_eq!(sorts(&state), Some(false));
             let by_name = KeyCommand::SortBy { key: commander_core::SortKey::Name };
             assert_eq!(checked_of(&menu_bar_of(&registry, &state), &by_name), None);
+        }
+
+        #[test]
+        fn the_help_menu_checks_agent_control_while_listening() {
+            let registry = registry();
+            let mut state = state_with(&registry, &[("f.txt", EntryKind::File)], false);
+            state.agent.listening = true;
+
+            let bar = menu_bar_of(&registry, &state);
+
+            assert_eq!(checked_of(&bar, &KeyCommand::ToggleAgentControl), Some(true));
+            let help = bar.menus.iter().find(|menu| menu.id == MenuId::Help).unwrap();
+            assert!(
+                help.items
+                    .iter()
+                    .any(|item| matches!(item, MenuItem::Command { command: KeyCommand::ToggleAgentControl, .. }))
+            );
         }
 
         #[test]

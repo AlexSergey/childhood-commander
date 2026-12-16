@@ -159,6 +159,33 @@ pub enum CommandError {
         /// The name of the zone something is being done to.
         zone: String,
     },
+    /// The answer is the user's alone: an agent may not give it, and the question stays for the user.
+    #[error("only the user can answer question {question:?}")]
+    NeedsTheUser {
+        /// The question that stays.
+        question: QuestionId,
+    },
+    /// An agent is connected to the window already.
+    #[error("an agent is connected already")]
+    AgentConnected,
+    /// No agent is connected to the window.
+    #[error("no agent is connected")]
+    NoAgent,
+    /// Letting an agent in is off.
+    #[error("letting an agent in is off")]
+    ControlOff,
+    /// An agent cannot be let in.
+    #[error("an agent cannot be let in: {detail}")]
+    ControlUnavailable {
+        /// What failed.
+        detail: String,
+    },
+    /// The debug journal cannot be used.
+    #[error("the debug journal cannot be used: {detail}")]
+    JournalUnreadable {
+        /// What failed.
+        detail: String,
+    },
 }
 
 /// What the UI gets when a command is refused: the code for tests and logic, the core's text to show.
@@ -203,6 +230,12 @@ impl CommandError {
         "zone-act-not-offered",
         "zone-in-use",
         "disk-busy",
+        "needs-the-user",
+        "agent-connected",
+        "no-agent",
+        "control-off",
+        "control-unavailable",
+        "journal-unreadable",
     ];
 
     /// The kebab-case code of the refusal.
@@ -235,6 +268,12 @@ impl CommandError {
             Self::ZoneActNotOffered { .. } => "zone-act-not-offered",
             Self::ZoneInUse { .. } => "zone-in-use",
             Self::DiskBusy { .. } => "disk-busy",
+            Self::NeedsTheUser { .. } => "needs-the-user",
+            Self::AgentConnected => "agent-connected",
+            Self::NoAgent => "no-agent",
+            Self::ControlOff => "control-off",
+            Self::ControlUnavailable { .. } => "control-unavailable",
+            Self::JournalUnreadable { .. } => "journal-unreadable",
         }
     }
 
@@ -292,6 +331,18 @@ impl CommandError {
                 .with("operation", TextArg::List(vec![operation.clone()])),
             Self::DiskBusy { zone } => {
                 texts::core_text(texts::ERROR_DISK_BUSY).with("zone", TextArg::Text(zone.clone()))
+            }
+            Self::NeedsTheUser { question } => {
+                texts::core_text(texts::ERROR_NEEDS_THE_USER).with("question", count(question.get()))
+            }
+            Self::AgentConnected => texts::core_text(texts::ERROR_AGENT_CONNECTED),
+            Self::NoAgent => texts::core_text(texts::ERROR_NO_AGENT),
+            Self::ControlOff => texts::core_text(texts::ERROR_CONTROL_OFF),
+            Self::ControlUnavailable { detail } => {
+                texts::core_text(texts::ERROR_CONTROL_UNAVAILABLE).with("detail", TextArg::Text(detail.clone()))
+            }
+            Self::JournalUnreadable { detail } => {
+                texts::core_text(texts::ERROR_JOURNAL_UNREADABLE).with("detail", TextArg::Text(detail.clone()))
             }
         }
     }
@@ -353,6 +404,12 @@ mod tests {
             CommandError::ZoneActNotOffered { zone: "CARD".to_owned(), act: ZoneAct::Mount },
             CommandError::ZoneInUse { zone: "CARD".to_owned(), operation: name_problem().text },
             CommandError::DiskBusy { zone: "CARD".to_owned() },
+            CommandError::NeedsTheUser { question: QuestionId::new(9) },
+            CommandError::AgentConnected,
+            CommandError::NoAgent,
+            CommandError::ControlOff,
+            CommandError::ControlUnavailable { detail: "the folder is not ours".to_owned() },
+            CommandError::JournalUnreadable { detail: "it is not ours".to_owned() },
         ]
     }
 
@@ -517,6 +574,34 @@ mod tests {
             let text = CommandError::NotOnDisk { zone: "My phone — Internal".to_owned() }.text();
             assert_eq!(text.key().as_str(), "core.error.not-on-disk");
             assert_eq!(text.args().get("zone"), Some(&TextArg::Text("My phone — Internal".to_owned())));
+        }
+
+        #[test]
+        fn needs_the_user_names_the_question() {
+            let error = CommandError::NeedsTheUser { question: QuestionId::new(4) };
+            let text = error.text();
+
+            assert_eq!((error.code(), text.key().as_str()), ("needs-the-user", "core.error.needs-the-user"));
+            assert_eq!(text.args().get("question"), Some(&TextArg::Count(4)));
+        }
+
+        #[test]
+        fn control_unavailable_and_journal_unreadable_carry_their_detail() {
+            let detail = "the folder is another user's".to_owned();
+            let control = CommandError::ControlUnavailable { detail: detail.clone() };
+            let journal = CommandError::JournalUnreadable { detail: detail.clone() };
+
+            assert_eq!(
+                (control.code(), control.text().key().as_str()),
+                ("control-unavailable", "core.error.control-unavailable")
+            );
+            assert_eq!(
+                (journal.code(), journal.text().key().as_str()),
+                ("journal-unreadable", "core.error.journal-unreadable")
+            );
+            for error in [control, journal] {
+                assert_eq!(error.text().args().get("detail"), Some(&TextArg::Text(detail.clone())));
+            }
         }
 
         #[test]

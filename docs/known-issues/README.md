@@ -49,6 +49,8 @@ moves to the table of fixed issues below. Links to it are updated in the same ch
 | [The size of a folder counts a volume mounted inside it](./engine-sizing-walks-into-mounted-volumes.md) | engine | open | the engine's walk does not look at the device; it only reads; the operations' walk stops at a mount point |
 | [A lock that cannot be set back after a Replace stopped is not said](./operations-lock-not-set-back-is-silent.md) | operations | open | `relock` and the zones' `lock` of an old file aside do not answer; the file is whole where the report says |
 | [A file `._x` alone on a FAT or exFAT disk is lost when `x` is made](./operations-lone-sidecar-is-lost-on-fat-and-exfat.md) | operations | parked | macOS removes it or takes it for the marks of `x`, as with Finder; the user's decision 13 of plan 022 |
+| [The agent's socket may be removed by macOS's cleaning of the temporary folder](./app-agent-socket-removed-by-the-temp-cleaning.md) | app | open | a socket unused for days is removed while the switch is on: no agent connects; turn the switch off and on |
+| [An engine test of a folder a run changed while it was opened failed once under load](./engine-run-changed-folder-test-flaked-under-load.md) | engine | open | `a_folder_that_a_run_changed_while_it_was_opened_is_read_from_its_start` failed once under parallel load; watch |
 
 ## Fixed
 

@@ -73,6 +73,7 @@ fn move_within(run: &mut Run<'_>, plan: &TransferPlan) -> Result<(), OperationEr
     let mut placed = Placed::new();
     let mut moved = HashSet::new();
     for (index, act) in plan.acts.iter().enumerate() {
+        run.trace.next_item();
         run.tell(Phase::Acting, act.source.path.file_name());
         let more = index + 1 < plan.acts.len();
         let went = if went_along(run, &act.source.path, &act.target, &moved) {
@@ -158,7 +159,7 @@ fn move_item(
             return Err(ItemFailure::Skip(said(REPORT_SKIPPED_CHANGED, &act.source.path)));
         }
         run.still_on_the_disk(folder_of(to.path())).map_err(|_| ItemFailure::Gone)?;
-        match rename_new(run.renames, &from, &to, run.sidecars_of(to.path())) {
+        match rename_new(run.renames, &run.trace, &from, &to, run.sidecars_of(to.path())) {
             Ok(()) => {
                 let moved = renamed_to(to.path(), &before);
                 placed.insert((moved.device, moved.inode));
@@ -207,6 +208,7 @@ fn merge(
     let mut whole = true;
     let mut moved = HashSet::new();
     for name in names {
+        run.trace.next_item();
         let path = source.path.join(&name);
         let child_target = target.join(&name);
         if went_along(run, &path, &child_target, &moved) {
@@ -306,7 +308,7 @@ fn replace(
     let Some((was, locked)) = unlocked.ready_or_said(run, target) else { return Ok(false) };
     // Where three renames hide the old one on the way.
     let aside = OnceCell::new();
-    let swapped = swap(run.renames, &from, &to, &was, sidecars, || {
+    let swapped = swap(run.renames, &run.trace, &from, &to, &was, sidecars, || {
         let free = free_aside(run, target, limits);
         if let Some(free) = &free {
             aside.get_or_init(|| free.path().to_path_buf());
@@ -367,7 +369,7 @@ fn replace(
     };
     let is_old = Itself::at(old.path()).is_ok_and(|now| now.is_renamed_from(&was));
     let is_in_place = is_in_place(target);
-    if !is_old || !is_in_place || remove(&old, was.kind().removal()).is_err() {
+    if !is_old || !is_in_place || remove(&run.trace, &old, was.kind().removal()).is_err() {
         stays(run, placed);
     }
     if is_in_place { Ok(true) } else { Err(changed()) }
@@ -472,7 +474,7 @@ pub(super) fn remove_moved(
     }
     stands_alone(run, &source.path)?;
     let item = run.admit(&source.path, Role::Existing)?;
-    remove(&item, source.kind.removal()).map_err(|error| removal_failure(&source.path, error))?;
+    remove(&run.trace, &item, source.kind.removal()).map_err(|error| removal_failure(&source.path, error))?;
     run.has_changed = true;
     gone.insert(itself);
     Ok(())
@@ -516,7 +518,7 @@ fn stands_alone(run: &Run<'_>, source: &Path) -> Result<(), ItemFailure> {
 /// source that stays always has a line.
 fn remove_emptied(run: &mut Run<'_>, folder: &Path) -> Result<(), ItemFailure> {
     let item = run.admit(folder, Role::Existing)?;
-    match remove(&item, Removal::EmptyFolder) {
+    match remove(&run.trace, &item, Removal::EmptyFolder) {
         Ok(()) => {
             run.has_changed = true;
             Ok(())
@@ -644,9 +646,9 @@ fn rename(
     let to = run.admit(target, Role::New)?;
     let sidecars = run.sidecars_of(target);
     run.still_on_the_disk(folder_of(target))?;
-    let renamed = match rename_new(run.renames, &from, &to, sidecars) {
+    let renamed = match rename_new(run.renames, &run.trace, &from, &to, sidecars) {
         Err(RenameError::Exists) if case_of(found, target) => {
-            rename_case(run.renames, &from, &to, sidecars, || free_aside(run, &found.path, limits))
+            rename_case(run.renames, &run.trace, &from, &to, sidecars, || free_aside(run, &found.path, limits))
         }
         other => other,
     };

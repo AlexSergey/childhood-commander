@@ -15,6 +15,9 @@ import type {
   ViewId,
 } from '../ipc/bindings.generated';
 
+/** The most lines a session keeps, as the core's `AGENT_LINES` keeps them. */
+export const AGENT_LINES = 500;
+
 // The client's view of the core: everything here came from the core; the UI adds nothing of its own.
 export type CoreState = {
   /** The window's title. */

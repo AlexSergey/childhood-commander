@@ -1,7 +1,7 @@
 import { act, fireEvent, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { KeyBinding, KeyChord, KeyCommand, MenuItem } from '../ipc/bindings.generated';
+import type { KeyBinding, KeyChord, KeyCommand, MenuBar, MenuItem } from '../ipc/bindings.generated';
 import type { NativeMenuApi } from './use-native-menu';
 
 import { calls, mockCore, refuse } from '../ipc/mock';
@@ -142,6 +142,24 @@ afterEach(() => {
 });
 
 const lastCall = (): unknown => calls().at(-1);
+
+const toggleAgentControl: KeyCommand = { kind: 'toggle-agent-control' };
+const toggleDebugJournal: KeyCommand = { kind: 'toggle-debug-journal' };
+
+// A Help menu whose item of `command` is checked as `checked`, in a submenu when `nested`.
+const helpWithCheck = (command: KeyCommand, checked: boolean, nested: boolean): MenuBar => {
+  const item: MenuItem = {
+    checked,
+    chord: null,
+    command,
+    enabled: true,
+    kind: 'command',
+    title: text(`core.command.${command.kind}.name`),
+  };
+  const items: MenuItem[] = nested ? [{ items: [item], kind: 'submenu', title: text('core.menu.help') }] : [item];
+
+  return { menus: [{ id: 'help', items, title: text('core.menu.help') }], user: [] };
+};
 
 // A tab of a place as the kit draws it: a button marked with its zone.
 const attachTab = (zone: number): HTMLElement => {
@@ -760,6 +778,28 @@ describe('useKeymap', () => {
       expect(calls()).toEqual([]);
     });
 
+    it('turns agent control on when the bar has no check for it', async () => {
+      mockCore({ ...answers, setAgentControl: () => null });
+      const { run } = mount(false);
+
+      run(toggleAgentControl);
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { on: true }, command: 'set_agent_control' }]);
+      });
+    });
+
+    it('shows a refused switch in the notice line', async () => {
+      mockCore({ ...answers, setAgentControl: () => refuse('control-unavailable') });
+      const { run, store } = mount(false);
+
+      run(toggleAgentControl);
+
+      await waitFor(() => {
+        expect(store.getState().refusal?.code).toBe('control-unavailable');
+      });
+    });
+
     it('a refused key command shows in the state, not as an exception', async () => {
       mockCore({ ...answers, runAction: () => refuse('action-unavailable') });
       const store = setup();
@@ -1130,6 +1170,44 @@ describe('useKeymap', () => {
         expect(calls()).toEqual([
           { args: { key: 'name', panel: 'left' }, command: 'sort_by' },
           { args: { key: 'name', panel: 'left' }, command: 'sort_by' },
+        ]);
+      });
+    });
+
+    it("turns agent control on and off by the menu's check", async () => {
+      mockCore({ ...answers, setAgentControl: () => null });
+      const unchecked = mount(false, { menu: helpWithCheck(toggleAgentControl, false, false) });
+      const checked = mount(false, { menu: helpWithCheck(toggleAgentControl, true, true) });
+
+      unchecked.run(toggleAgentControl);
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { on: true }, command: 'set_agent_control' }]);
+      });
+      checked.run(toggleAgentControl);
+
+      await waitFor(() => {
+        expect(calls()).toEqual([
+          { args: { on: true }, command: 'set_agent_control' },
+          { args: { on: false }, command: 'set_agent_control' },
+        ]);
+      });
+    });
+
+    it("turns the debug journal on and off by the menu's check", async () => {
+      mockCore({ ...answers, setDebugJournal: () => null });
+      const unchecked = mount(false, { menu: helpWithCheck(toggleDebugJournal, false, false) });
+      const checked = mount(false, { menu: helpWithCheck(toggleDebugJournal, true, true) });
+
+      unchecked.run(toggleDebugJournal);
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { on: true }, command: 'set_debug_journal' }]);
+      });
+      checked.run(toggleDebugJournal);
+
+      await waitFor(() => {
+        expect(calls()).toEqual([
+          { args: { on: true }, command: 'set_debug_journal' },
+          { args: { on: false }, command: 'set_debug_journal' },
         ]);
       });
     });

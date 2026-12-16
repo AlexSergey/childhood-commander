@@ -10,7 +10,7 @@ use std::path::Path;
 
 use commander_core::{
     ByteSize, CopyError, DataTarget, OperationError, Phase, Prefix, REPORT_FAILED_CHANGED, REPORT_FAILED_VERIFY,
-    REPORT_SKIPPED_CHANGED, REPORT_SKIPPED_KIND_DIFFERS, Text,
+    REPORT_SKIPPED_CHANGED, REPORT_SKIPPED_KIND_DIFFERS, RunTrace, Text, TraceAct, TraceStep,
 };
 use rustix::fs::{AtFlags, CWD, Timespec, Timestamps, UTIME_OMIT, readlinkat, statat, symlinkat, utimensat};
 
@@ -28,6 +28,7 @@ use super::{
 use crate::deletion::{RenameError, rename_new, swap};
 use crate::disk_copier::{errno_error, io_error};
 use crate::sidecar::left_beside;
+use crate::steps::{chose, of_copy};
 use crate::{Admitted, Role};
 
 /// How a written temporary file takes its real name.
@@ -214,8 +215,12 @@ fn write_file(
     let ports = run.ports;
     let cancel = run.cancel;
     let source = &act.source.path;
-    if acting.same_apfs {
-        match ports.copier.clone_file(source, temp.path()) {
+    let both = || vec![source.clone(), temp.path().to_path_buf()];
+    let why_bytes = if acting.same_apfs {
+        run.trace.step(|| chose("clone", "same-apfs-volume", both()));
+        let cloned = ports.copier.clone_file(source, temp.path());
+        run.trace.step(|| TraceStep::new(TraceAct::Call("clone"), both(), of_copy(&cloned)));
+        match cloned {
             Ok(()) => {
                 *made = Some(Ours::made_at(temp.path()));
                 // A clone keeps the source's lock, which would refuse the rename; the flags come back after it.
@@ -223,22 +228,24 @@ fn write_file(
                 add_bytes(run, act.source.size);
                 return Ok(());
             }
-            Err(CopyError::CloneUnsupported) => {}
+            Err(CopyError::CloneUnsupported) => "clone-unsupported",
             Err(error) => return Err(Failure::Copy(error)),
         }
-    }
+    } else {
+        "other-volume"
+    };
+    run.trace.step(|| chose("bytes", why_bytes, both()));
     let name = source.file_name();
-    ports
-        .copier
-        .copy_data(source, temp.path(), DataTarget::New, cancel, &mut |block| {
-            if block == 0 {
-                *made = Some(Ours::made_at(temp.path()));
-                return;
-            }
-            add_bytes(run, block);
-            run.tell(Phase::Acting, name);
-        })
-        .map_err(Failure::Copy)?;
+    let copied = ports.copier.copy_data(source, temp.path(), DataTarget::New, cancel, &mut |block| {
+        if block == 0 {
+            *made = Some(Ours::made_at(temp.path()));
+            return;
+        }
+        add_bytes(run, block);
+        run.tell(Phase::Acting, name);
+    });
+    run.trace.step(|| TraceStep::new(TraceAct::Call("copy-bytes"), both(), of_copy(&copied)));
+    copied.map_err(Failure::Copy)?;
     ports.copier.copy_metadata(source, temp.path(), &KEEP).map_err(Failure::Copy)
 }
 
@@ -387,9 +394,13 @@ fn place(
 
 /// The temporary file as it is right before it is renamed. Another file that came to its name, as a question may have
 /// waited, is none of ours and never gets the user's name.
-fn before_its_rename(act: &PlannedAct, (temp, ours): (&Admitted, &Ours)) -> Result<Itself, Failure> {
+fn before_its_rename(act: &PlannedAct, (temp, ours): (&Admitted, &Ours), trace: &RunTrace) -> Result<Itself, Failure> {
     let now = Itself::at(temp.path()).map_err(|error| Failure::Copy(io_error(&error)))?;
-    if ours.is(&now) { Ok(now) } else { Err(ItemFailure::Fail(said(REPORT_FAILED_CHANGED, &act.source.path)).into()) }
+    if ours.is(&now, trace) {
+        Ok(now)
+    } else {
+        Err(ItemFailure::Fail(said(REPORT_FAILED_CHANGED, &act.source.path)).into())
+    }
 }
 
 /// `rename_new(temp, target)`: the copy as it was looked at right after; none when the name is taken.
@@ -401,9 +412,9 @@ fn rename_into_place(
     target: &Path,
 ) -> Result<Option<Found>, Failure> {
     let to = run.admit(target, Role::New)?;
-    let before = before_its_rename(act, (temp, ours))?;
+    let before = before_its_rename(act, (temp, ours), &run.trace)?;
     run.still_on_the_disk(folder_of(target)).map_err(|_| ItemFailure::Gone)?;
-    match rename_new(run.renames, temp, &to, acting.plan.facts.sidecars) {
+    match rename_new(run.renames, &run.trace, temp, &to, acting.plan.facts.sidecars) {
         Ok(()) => Ok(Some(renamed_to(target, &before))),
         Err(RenameError::Exists) => Ok(None),
         Err(RenameError::Sidecar(clash)) => Err(ItemFailure::of_clash(&clash, &act.source.path).into()),
@@ -450,13 +461,13 @@ fn swap_into_place(
         return Err(ItemFailure::Fail(text).into());
     }
     let to = run.admit(target, Role::Existing)?;
-    let before = before_its_rename(act, (temp, ours))?;
+    let before = before_its_rename(act, (temp, ours), &run.trace)?;
     run.still_on_the_disk(folder_of(target)).map_err(|_| ItemFailure::Gone)?;
     let unlocked = unlocked(run.system, target, &answered, unlock).map_err(|error| Failure::Copy(io_error(&error)))?;
     let Some((was, locked)) = unlocked.ready_or_said(run, target) else { return Ok(None) };
     let limits = &acting.plan.facts.limits;
     let sidecars = acting.plan.facts.sidecars;
-    if let Err(error) = swap(run.renames, temp, &to, &was, sidecars, || free_aside(run, target, limits)) {
+    if let Err(error) = swap(run.renames, &run.trace, temp, &to, &was, sidecars, || free_aside(run, target, limits)) {
         let words = |error: CopyError| error.text(&name_of(&act.source.path));
         let (from, old) = ((temp.path(), &before), (target, &was, locked));
         return match stopped(run, &mut acting.placed, error, from, old) {
@@ -512,10 +523,13 @@ fn resume(
         let cancel = run.cancel;
         let name = act.source.path.file_name();
         let into = DataTarget::Append { offset: length, device: looked.device };
+        let both = || vec![act.source.path.clone(), target.path().to_path_buf()];
+        run.trace.step(|| chose("append", "resume", both()));
         let appended = ports.copier.copy_data(&act.source.path, target.path(), into, cancel, &mut |block| {
             add_bytes(run, block);
             run.tell(Phase::Acting, name);
         });
+        run.trace.step(|| TraceStep::new(TraceAct::Call("copy-bytes"), both(), of_copy(&appended)));
         if let Err(CopyError::Gone) = appended {
             run.report.bytes_done = bytes;
             return Err(ItemFailure::Gone);

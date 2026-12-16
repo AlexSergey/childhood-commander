@@ -14,6 +14,7 @@ use commander_core::{
     operation_title,
 };
 
+use crate::agent;
 use crate::engine::{Inner, Ports};
 use crate::listing::{Keep, Refresh, prepare_refresh, spawn_prepared};
 use crate::questions::{Asker, EngineQuestions};
@@ -348,7 +349,7 @@ fn end(inner: &Arc<Inner>, launch: &Launch, ended: Ended, result: Result<Operati
     if let Some(progress) = unsent {
         state.queue(Event::OperationProgress { operation: id, progress });
     }
-    let outcome = match result {
+    let mut outcome = match result {
         Err(OperationError::Cancelled { report }) if zone_gone => {
             OperationOutcome::Failed { reason: core_text(OPERATION_ZONE_GONE), report }
         }
@@ -357,6 +358,7 @@ fn end(inner: &Arc<Inner>, launch: &Launch, ended: Ended, result: Result<Operati
         }
         other => OperationOutcome::from(other),
     };
+    agent::report_answers(state, id, &mut outcome);
     let (land_on, written_to) = match &outcome {
         OperationOutcome::Done { report }
         | OperationOutcome::Cancelled { report }

@@ -22,6 +22,7 @@ use super::replace::{Acted, acted};
 use super::run::{DeletedFirst, ItemEnd, ZoneRun, said};
 use super::side::Side;
 use crate::deletion::remove_in_zone;
+use crate::steps::chose;
 
 /// The acts of one file, its source just looked at. Once the old file was deleted for it the run knows
 /// (`ZoneRun::deleted_first`).
@@ -110,12 +111,13 @@ pub(super) fn write_directly(
     whole: impl FnOnce(&mut ZoneRun<'_>, &Acting<'_>, &ZoneItem) -> Result<(), Stop>,
 ) -> Result<Tried, Stop> {
     let to = acting.to;
+    run.trace.step(|| chose("direct", "zone-cannot-rename", vec![target.to_path_buf()]));
     let (stop, left) = match send(run, acting, source, target, &mut bytes)? {
         Ok(written) => {
             let proof = bytes.proof();
             // On some phones an open reader holds the turn that the next question needs.
             drop(bytes);
-            match whole(run, acting, &written).map(|()| stands(to, &written, &proof)) {
+            match whole(run, acting, &written).map(|()| stands(&run.trace, to, &written, &proof)) {
                 Ok(Ok(())) => {
                     let named = Named::New(Box::new(written.clone()));
                     let end = finish(run, acting, source, &written, target, named);
@@ -235,7 +237,8 @@ pub(super) fn delete_the_old(
     }
     let admitted = run.reach.admit_item(&to.zone, &now).map_err(|error| run.refused(target, &error))?;
     run.acted = true;
-    match acted(remove_in_zone(&admitted)) {
+    run.trace.step(|| chose("delete-first", "zone-cannot-replace", vec![target.clone()]));
+    match acted(remove_in_zone(&run.trace, &admitted)) {
         Acted::Done(()) => Ok(Deleted::Done),
         // Nobody knows what the disk did: nothing is written where it may lie.
         Acted::OnlySaid => Err(still_listed(run, to, source, target).into()),

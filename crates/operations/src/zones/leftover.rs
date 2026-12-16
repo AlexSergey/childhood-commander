@@ -58,7 +58,8 @@ pub(super) fn cleaned_up(run: &mut ZoneRun<'_>, side: &Side, source: &ZoneItem, 
         Leftover::Item(item) => item,
     };
     // That it is still itself, and ours alone, the zone checks inside the act.
-    let removed = run.reach.admit_item(&side.zone, item).ok().map(|admitted| acted(remove_in_zone(&admitted)));
+    let removed =
+        run.reach.admit_item(&side.zone, item).ok().map(|admitted| acted(remove_in_zone(&run.trace, &admitted)));
     let end = match removed {
         // A removal that is called done proves nothing either.
         Some(Acted::Done(())) => match side.files().look(&item.path, &CancelToken::new()) {

@@ -17,7 +17,17 @@ A file manager sees every folder the user opens. These rules keep what it sees o
   user saved. The window's capability (`app/tauri/capabilities/default.json`) grants only the app's own commands and two permissions of Tauri's own,
   `core:window:allow-start-dragging` and `core:window:allow-internal-toggle-maximize`, for the drag region — no network, no shell, no file system plugin — and the Content Security Policy in `app/tauri/tauri.conf.json` allows no
   remote origin (`default-src 'self'`, `connect-src` only the IPC): the web view itself never connects, whatever the
-  core does. The webview's own network is held by the CSP alone: no Rust check can see it.
+  core does. The webview's own network is held by the CSP alone: no Rust check can see it. `clippy.toml`'s
+  `disallowed-types` refuses `std::net`'s listener, stream and datagram socket (`TcpListener`, `TcpStream`,
+  `UdpSocket`) in every crate of the workspace: the app's only listener, the one an agent connects to, is a Unix
+  domain socket of this user (`app/tauri/src/control/`), never a port, not even the loopback one.
+- **Letting an agent in** is a Unix domain socket of the Mac's own file system, `0600` in a `0700` folder of the
+  user's temporary folder, made only while the user has turned it on in the Help menu ("Let an agent control this
+  window") for this launch: no port, no address, no crate of the network, and nothing of it stored, so every start
+  has it off. A socket of the Mac's own file system is no network, as USB is none. The folder is used only when its
+  parent vouches for it (the folder has the parent's owner, and neither the group nor others may write the parent:
+  `commander_control::place::vouched_by_parent`, one rule for the app and the bridge), so under a shared temporary
+  folder such as `/tmp` the switch is refused and nothing listens.
 
 ## No telemetry
 
@@ -49,6 +59,32 @@ A file manager sees every folder the user opens. These rules keep what it sees o
   `None` in a release build, so no build machine's path is compiled into the release binary); `NO_COMMIT/` is
   git-ignored, so a log is never committed; the records (`DryRunRecord` and `ProgramRecord` in
   `commander-operations`) have no field for contents.
+
+## The debug journal
+
+- **Rule:** the debug journal of the operations is off by default in every build. The user turns it on for one launch by
+  "Write a debug journal of operations" in the Help menu (or the palette), checked while it is on; the switch is never
+  stored, so it is off again at the next start. While it is on, each operation writes one file in
+  `<data folder>/journal/` (`NNNNNN.jsonl`), `0600` in a `0700` folder, at most 20 files of at most 4 MiB, the oldest
+  removed first. A line holds the operation's own paths as the user picked them, the system's answers (an `errno`, an
+  error's kind), the ways chosen and the looks taken, and a counter, never a time; never a file's contents, a size,
+  another name or a secret. The user reads it in any text editor; a connected agent reads it by `read_trace`, on or off
+  (the files are the app's own, written only while the user had it on; a page says which by `on`), and can never turn it
+  on. Nothing of it is sent. A path the system gives back of an open file (at a sync) is written only when it lies at or
+  below a place of the run (its places resolved once, at the run's first sync written, so a run under `/tmp` keeps its
+  paths); any other, such as a file another program moved away or the hidden temporary file beside a copy made under a
+  new name, is written `elsewhere`, without its path. A run whose file cannot be made (the folder gone, the disk full, a
+  rotation that failed) writes nothing.
+- **Why:** the journal is for finding out why an operation did what it did; it names the user's own paths, so it
+  exists only when the user asked for it, stays on the Mac and is bounded in size.
+- **Enforced by:** `FileJournal` (`crates/store/src/journal.rs`: off when made, nothing on the disk before
+  `set_on(true)`, the folder refused when it is a link or not a folder, the rotation that removes only its own files)
+  and its tests (`crates/store/src/journal/tests.rs`: `nothing_is_written_while_off`,
+  `a_journal_folder_that_is_a_link_is_refused`, `rotation_removes_nothing_but_journal_files`,
+  `a_line_holds_a_counter_and_no_time`); `Engine::set_debug_journal`, called by the app's command
+  `set_debug_journal` alone, and a new engine off (`crates/engine/tests/it/journal.rs`:
+  `the_journal_is_off_at_every_start`); the agent's tools, none of which reaches the switch
+  (`crates/e2e/tests/it/agent/trace.rs`: `no_tool_turns_the_journal_on`).
 
 ## Programs only the user set
 

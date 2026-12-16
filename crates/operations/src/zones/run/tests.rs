@@ -1,7 +1,7 @@
 use std::io::ErrorKind;
 use std::path::PathBuf;
 
-use commander_core::{CancelToken, OperationReport, RunPolicies};
+use commander_core::{CancelToken, OperationReport, RunPolicies, RunTrace};
 use commander_testing::ScriptedQuestions;
 
 use super::*;
@@ -31,6 +31,7 @@ pub(in crate::zones) fn with_run_over<T>(rule: ZoneRule, acted: bool, act: impl 
         acted,
         shut: Shut::default(),
         has_failed: false,
+        trace: RunTrace::off(),
     };
     act(&mut run)
 }

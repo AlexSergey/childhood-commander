@@ -43,6 +43,7 @@ UI unit tests, 24 Playwright tests, 74 tests of the scripts.
 | UI e2e         | the user flows of the interface, on a mocked core             | —                                       | Playwright on the Vite build, mocked IPC   |
 | Visual         | the screens did not change unnoticed                          | —                                       | Playwright screenshots, ≤ 50 pixels differ |
 | Sandbox cases  | every case of every case file holds on the real composition   | `crates/e2e/tests/it/sandboxes.rs`         | `app/ui/e2e/sandboxes.spec.ts`             |
+| Parity         | an agent's session playing every case gives the same goldens  | `crates/e2e/tests/it/agent/parity.rs`      | —                                          |
 
 The full app (WebView + Rust) cannot be driven by WebDriver on macOS (`tauri-driver` supports Linux and Windows only),
 so the UI e2e run against the web build with the Tauri IPC mocked, and the core e2e cover the Rust side end to end.
@@ -84,6 +85,30 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   tested on what they would ask, never by asking. What is listed, the epochs and the joining of a mount with its
   description are pure rules with tests of their own (`disks/table.rs`); the thread, its watcher and its end are tested
   on a channel in place of the session (`MacDisks::hearing`, `disks/tests.rs`).
+- **The connection an agent makes** is tested in `app/tauri/src/control/tests.rs`: each test binds its socket only in
+  a `FixtureTree` of its own (a folder `c`, so the path stays under 103 bytes), never in the real temporary folder's
+  `childhood-commander`; the owner's checks, which a test cannot meet without another user, are the pure
+  `owner_check`, tested both ways. No test opens a port. The Help menu's switch (`AgentSwitch`) is tested there too,
+  over an engine composed for a dry run in the same tree: off at every start, a refused place leaving the check off,
+  a session served, Disconnect, the switch turned off and the quit. A folder in a parent others may write (a `1777`
+  parent made in the tree) is refused and not made, and a run of `accept` errors ends the listening, the agent's
+  connection shut before the check goes off; the errors are an iterator handed to `listen`, never the system's.
+- **The bridge an agent starts** (`crates/control/src/bin/bridge.rs`) is tested in two places: the pure choices (the
+  arguments, the socket's path, the relay's chunks) beside it, and the built binary in `crates/control/tests/bridge.rs`
+  on listeners the test binds in a `FixtureTree`, each wait for its end by a channel's `recv_timeout`, the child killed
+  when it does not come; no test touches the real temporary folder's socket. `scripts/build-bridge.test.ts` tests the
+  triple and the target's name. An agent's configuration is a tool server started as a program: for the installed app
+  `/Applications/Childhood Commander.app/Contents/MacOS/commander-control-bridge`, no argument; for a development
+  build `<repository>/target/debug/commander-control-bridge --development`. An agent started with another `TMPDIR`
+  than the app's finds no socket (and refuses a folder that is not its user's `0700` one, or one its parent does not
+  vouch for, by the app's own rule `vouched_by_parent`); `--socket <path>` is the way round.
+- **A check reads the debug journal** against what an act must have done: the user's switch turns it on
+  (`Engine::set_debug_journal(true)` in a test, never a tool), the act runs, and the check reads the run's lines, by
+  the agent's `read_trace` (`{ on, runs, run, lines, next }`, `run`, `from` and `limit` for a page) or from the file
+  `<data folder>/journal/NNNNNN.jsonl` itself: the first line `begin` with its operation, the steps (`call`, `way`,
+  `look`, `sync` with their result), the last `end` with its outcome. A step that must not have been taken is a line
+  that is not there. `crates/e2e/tests/it/agent/trace.rs` reads a copy's run this way, on the app composed in sandbox
+  mode with its own data folder; the engine's own tests read a `RecordingTrace` (`crates/engine/tests/it/journal.rs`).
 - **No test a hook runs opens a USB device**, nor lists them: `NusbBus` (`crates/mtp/src/usb.rs`) is called by the app
   itself (`Host::system`, which only the setup calls) and by the probe, which is `#[ignore]`d ("Measurements"). The
   app's tests, the sandbox cases and the phones' end-to-end tests (`crates/e2e/tests/it/phones/`) compose it over a
@@ -136,7 +161,12 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   name) and `measures_the_lock_of_a_100_000_row_sort` (`crates/engine/src/panels/sort_tests.rs`, `Panel::listed` and
   `arrange`, which run under the engine's lock). `cargo nextest run --release -p commander-engine --run-ignored only
   --no-capture measures`; the numbers are in plan [007/01](./plans/007-sorting-tabs/01-the-order/readme.md)'s
-  conclusions.
+  conclusions. The cost of the debug journal while it is off is `measures_a_copy_of_1000_files_with_the_journal_off`
+  (`crates/operations/tests/it/measure.rs`): 1 000 files of 4 KiB copied within one temporary APFS folder by the
+  executor with `NullTrace`, three rounds, printed and asserted nothing: `cargo nextest run --release -p
+  commander-operations --run-ignored only --no-capture measures_a_copy_of_1000_files`; its numbers before and after the
+  journal's steps are in plan [029/05](./plans/029-agent-control/05-the-debug-journal/readme.md)'s conclusions. They
+  were taken on a loaded Mac; a run on a quiet one waits in [`deferred/`](./deferred/journal-cost-on-a-quiet-mac.md).
 - **The long fuzzing** of the phones' decoders, `ten_million_cases_end_without_a_panic` (`crates/mtp/src/fuzz.rs`), is
   `#[ignore]`d too and run by hand, in release; it opens no device and takes about 12 s: `cargo nextest run --release -p
   commander-mtp --run-ignored only ten_million`. The session has its own, `a_million_cases_end_the_turn_without_a_panic`
@@ -313,6 +343,10 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
     empty after a `clear`) and answers `MEMORY_SELECTION_LIST`; `failing(error)` refuses every write.
   - `MemorySettingsStore` — a `SettingsStore` in memory: `new()`, `with(settings)`, `failing_load(error)`,
     `failing_save(error)`, and `saved()` for every successful save.
+  - `RecordingTrace::new(on)` — a `Trace` and a `Journal` in memory (`crates/testing/src/recording_trace.rs`): off, it
+    begins no run; on, it keeps every run begun (`runs()`: its kind, its items and its end) and every step (`steps()`,
+    in order, with its run). The executor's whole runs on a disk write to it by `Disk::tracing`
+    (`crates/operations/src/executor/traced.rs`); every other test of the executors has `NullTrace`.
   - `FakeUsbBus` and `FakePhone` — phones in memory that answer the phones' file protocol on the wire, behind the core's
     `UsbBus`, `UsbLink` and `UsbEvents`. They have an encoder and a rule of equal names of their own, never the
     client's, so a mistake of ours is not repeated in the double.
@@ -490,7 +524,8 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   answer that never comes, so a test sees a question in flight). The WebKit screenshots of
   `screens`, `settings` and `demo` are the release's mockups ([`mockups/`](./mockups/README.md)). Screenshots live in
   `e2e/screenshots/<spec>/<theme>/<name>-<project>.png` (`demo.spec.ts/modern/`); the smoke spec, which draws no theme
-  of its own, omits the theme's folder. At most 50 pixels may differ, which absorbs anti-aliasing, not a changed word.
+  of its own, omits the theme's folder. The agent's mark and list are in `agent.spec.ts/modern/` (`agent-mark*`,
+  `agent-log*`). At most 50 pixels may differ, which absorbs anti-aliasing, not a changed word.
 
 ## Sandboxes
 
@@ -515,14 +550,26 @@ Development only; the app never depends on it.
 - **Every case, run**: `crates/e2e/tests/it/sandboxes.rs` runs every case of every case file, each in its own temporary
   folder holding the sandbox and an outside canary (`outside/canary.txt`). The case file is generated into it, the app
   is composed by `commander_app::compose` in sandbox mode on the fixed `Probe` of the e2e tests and a `FakeClock`, and
-  the steps are played through the engine's commands, each entry found by its name in the panel's rows. After each
-  step the runner waits for the step's end, then for a barrier (the active panel activated again): every event before
-  it is a line of the report. `TreeSnapshot` (`commander-testing`) records the tree before and after, never following
-  a link: a negative case leaves the sandbox byte for byte unchanged, every `after` must hold and nothing outside the
-  sandbox may change. A folder of mode `0o000` is given `0o700` back by a guard before the temporary folder goes (a
-  mode change, never a removal); run as root, which reads such a folder, the `panels` test is skipped. The report is
-  compared with `fixtures/sandboxes/golden/<feature>.txt`, rewritten by `UPDATE_GOLDEN=1 npm run test:e2e:core`, and
-  `every_case_file_has_its_test` fails for a case file the runner does not run.
+  the steps are played through the engine's commands by `commander_control::Player`, the player an agent's session uses
+  too, each entry found by its name in the panel's whole listing; the runner writes its lines as the player's `Witness`.
+  After each step the player waits for the step's end, then for a barrier (the active panel activated again,
+  `Engine::activate_panel_again`, which tells the panel active under the engine's lock and changes nothing): every event
+  before it is a line of the report. `TreeSnapshot` (`commander-testing`) records the tree before and after, never
+  following a link: a negative case leaves the sandbox byte for byte unchanged, every `after` must hold and nothing
+  outside the sandbox may change. A folder of mode `0o000` is given `0o700` back by a guard before the temporary folder
+  goes (a mode change, never a removal); run as root, which reads such a folder, the `panels` test is skipped. The
+  report is compared with `fixtures/sandboxes/golden/<feature>.txt`, rewritten by `UPDATE_GOLDEN=1 npm run
+  test:e2e:core`, and `every_case_file_has_its_test` fails for a case file the runner does not run. Every case is played
+  a second time by an agent's session in the sandbox (`Driver::Agent`, `crates/e2e/tests/it/agent/parity.rs`): each step
+  with a tool is sent as the protocol's message through `Session::answer_with`, the others are played on the session's
+  own player, and an answer only the user may give (`Engine::agent_may`, and every question of a user command's program)
+  and a command an agent never runs (`NOT_EXPOSED`) are played as the user's; the test checks that every other step with
+  a tool was played by it. The agent's own events are no line; each `answered-by-agent` line of a report is checked
+  against the agent's accepted answers of that operation, in order, and taken out; so is the Help menu's agent switch,
+  which the session turns on, shown off in `KeymapChanged` and `MenuChanged` as in the direct run. The report and the
+  JSON are the same goldens, and the agent's run never writes one. The parity leaves to the user what `agent_may` says,
+  so it cannot catch a rule too permissive: that is the core's table test and the per-kind refusals of
+  `crates/e2e/tests/it/agent/acts.rs`.
 - **The UI plays the same cases**: the same run writes `fixtures/sandboxes/golden/<feature>.json` (compared like the
   report, left alone by Prettier through `.prettierignore`): once for the feature its actions, its keymap and the rows
   of each folder every case listed the same (`home`), then per case the rows of every other folder a panel showed (no
@@ -735,6 +782,40 @@ Development only; the app never depends on it.
   `sorting` and `volumes`) has its case file. `missing_case_files` lists the registered modules without one,
   `unknown_case_files` the case files of a feature that is neither a module nor in `CORE_FEATURES`; the test
   `every_registered_module_has_a_case_file` fails for either.
+
+## Checks by hand
+
+A check by hand is a table of acts, kept with the release checks in [`test-cases/`](./test-cases/README.md); an agent
+runs it through the tools with the user at the Mac. Each row:
+
+| Column          | What it holds                                                                                                                                                         |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| #               | the case's id (`VO-12`), and a letter for each act of it                                                                                                              |
+| Stop            | the stop that must have the user's yes in the chat before it (S1…), or none                                                                                           |
+| Who             | `agent`, `user` or `both` (below)                                                                                                                                     |
+| Do              | the tools and their arguments: commands by id, entries and tabs by name; a `user` act in words                                                                        |
+| Read and expect | what `read_window`, `read_report` or `read_trace` must show, in the window's words and the journal's                                                                  |
+| The user looks  | what only eyes can tell (an icon, the hover, macOS's own words), or none                                                                                              |
+
+- **Who**: `agent` is the tools, and the controller's own commands in the Terminal, written `shell:`; `user` is a
+  cable, a macOS prompt, Finder, System Settings or a destructive answer in the window; `both` is the agent acting and
+  the user looking or answering.
+- **The stops are the controller's, in the chat**: the agent asks and waits for the user's own words; a yes to one stop
+  is not a yes to the next, nor to another disk. The interface knows no stop; the check does.
+- **A destructive answer is written as such**: the agent runs the act up to its question, says so in the chat, and the
+  user clicks the answer in the window; the agent then waits (`wait_until`) and reads the report. The agent never tries
+  an answer whose `agentMay` is false.
+- **The field of a question** is named by its `id` as `read_window` gives it, never guessed.
+- **A long run** answers `running`, or a wait ends by its limit (60 s): the agent waits again, as often as needed.
+- **Disconnect from the keyboard**: Tab switches the panels and never reaches the mark; the Help menu's or the
+  palette's "Let an agent control this window" (`toggle-agent-control`) turns the switch off and ends the session.
+- **Something else seen stops the list**: the agent writes what it read beside what was expected, and the controller
+  decides with the user before the next act. A file found not whole stops the whole check.
+- **Before a check**: a release build, the agent's configuration (the line above) read by a new session of the agent,
+  and the user's two switches in the Help menu, "Let an agent control this window" and "Write a debug journal of
+  operations"; the agent checks both by `read_window` (`agent`) and `read_trace` (`on`).
+- What no tool reaches (a cable, Finder, macOS's prompts, the clock of a speed) is the user's or the shell's, said so in
+  its row.
 
 ## Golden files and generated bindings
 

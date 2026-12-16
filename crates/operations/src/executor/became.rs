@@ -3,6 +3,8 @@
 
 use std::path::Path;
 
+use commander_core::{RunTrace, TraceAct, TraceResult, TraceStep};
+
 use super::walk::Itself;
 
 /// What is at a place: an item, nothing, or a look that failed.
@@ -21,8 +23,35 @@ pub(crate) enum Became {
     Unknown,
 }
 
+impl Became {
+    /// Its word in the debug journal.
+    fn way(self) -> &'static str {
+        match self {
+            Became::Done => "done",
+            Became::NotDone => "not-done",
+            Became::Another => "another",
+            Became::Unknown => "unknown",
+        }
+    }
+
+    /// `self`, written to `trace` as the look `look` at `paths`.
+    fn written(self, trace: &RunTrace, look: &'static str, paths: &[&Path]) -> Became {
+        let result = TraceResult::Chose { way: self.way(), why: "after-an-error" };
+        trace.step(|| {
+            TraceStep::new(TraceAct::Look(look), paths.iter().map(|path| path.to_path_buf()).collect(), result)
+        });
+        self
+    }
+}
+
 /// `at_old` and `at_new` are looks, after the failed rename, at the two places of `item`, which was at the first one.
-pub(crate) fn what_became<E>(at_old: &There<E>, at_new: &There<E>, item: &Itself) -> Became {
+/// The caller wrote the rename's paths right before.
+pub(crate) fn what_became<E>(trace: &RunTrace, at_old: &There<E>, at_new: &There<E>, item: &Itself) -> Became {
+    judged(at_old, at_new, item).written(trace, "became", &[])
+}
+
+/// What `what_became` tells, unwritten.
+fn judged<E>(at_old: &There<E>, at_new: &There<E>, item: &Itself) -> Became {
     let is = |now: &Itself| now.identity() == item.identity();
     match (at_old, at_new) {
         (Ok(Some(now)), _) if is(now) => Became::NotDone,
@@ -36,26 +65,33 @@ pub(crate) fn what_became<E>(at_old: &There<E>, at_new: &There<E>, item: &Itself
 
 /// `what_became` of the rename of `item` from `old` to `new`, by their paths. By them a disk that went away shows nothing
 /// at either: then nobody knows.
-pub(crate) fn became(old: &Path, new: &Path, item: &Itself) -> Became {
+pub(crate) fn became(trace: &RunTrace, old: &Path, new: &Path, item: &Itself) -> Became {
     let (at_old, at_new) = (Itself::there(old), Itself::there(new));
-    if matches!((&at_old, &at_new), (Ok(None) | Err(_), Ok(None))) {
-        return Became::Unknown;
-    }
-    what_became(&at_old, &at_new, item)
+    let became = if matches!((&at_old, &at_new), (Ok(None) | Err(_), Ok(None))) {
+        Became::Unknown
+    } else {
+        judged(&at_old, &at_new, item)
+    };
+    became.written(trace, "became", &[old, new])
 }
 
 /// What became of a swap of `new` at `from` with `old` at `to` that answered an error. `NotDone`: what is at `from` is
 /// not the old item. `Unknown`: it may be, so it is never called a part of the new one. Never `Another`.
-pub(crate) fn swap_became((from, new): (&Path, &Itself), (to, old): (&Path, &Itself)) -> Became {
+pub(crate) fn swap_became(trace: &RunTrace, (from, new): (&Path, &Itself), (to, old): (&Path, &Itself)) -> Became {
+    swap_judged((from, new), (to, old)).written(trace, "swap-became", &[from, to])
+}
+
+/// What `swap_became` tells, unwritten.
+fn swap_judged((from, new): (&Path, &Itself), (to, old): (&Path, &Itself)) -> Became {
     let (at_from, at_to) = (Itself::there(from), Itself::there(to));
     if matches!(&at_from, Ok(Some(now)) if now.identity() == new.identity()) {
         return Became::NotDone;
     }
-    if what_became(&at_to, &at_from, old) == Became::Done {
+    if judged(&at_to, &at_from, old) == Became::Done {
         return Became::Done;
     }
     let is_at_its_name = matches!(&at_to, Ok(Some(now)) if now.identity() == old.identity());
-    match what_became(&at_from, &at_to, new) {
+    match judged(&at_from, &at_to, new) {
         // The new one has the name, so the old one was put aside.
         Became::Done | Became::Unknown => Became::Unknown,
         // A disk that went away shows nothing at either.
@@ -100,7 +136,7 @@ mod tests {
                     (Ok(Some(other)), Err(()), Became::Unknown),
                     (Err(()), Err(()), Became::Unknown),
                 ] {
-                    assert_eq!(what_became(&old, &new, &item), expected, "{old:?} {new:?}");
+                    assert_eq!(what_became(&RunTrace::off(), &old, &new, &item), expected, "{old:?} {new:?}");
                 }
             }
         }
@@ -112,10 +148,10 @@ mod tests {
             let at = |name: &str| sandbox.path("home").join(name);
 
             // As a disk that went away shows both.
-            assert_eq!(became(&at("none"), &at("nothing"), &item), Became::Unknown);
-            assert_eq!(became(&at("full"), &at("nothing"), &item), Became::NotDone);
-            assert_eq!(became(&at("none"), &at("full"), &item), Became::Done);
-            assert_eq!(became(&at("none"), &at("other"), &item), Became::Another);
+            assert_eq!(became(&RunTrace::off(), &at("none"), &at("nothing"), &item), Became::Unknown);
+            assert_eq!(became(&RunTrace::off(), &at("full"), &at("nothing"), &item), Became::NotDone);
+            assert_eq!(became(&RunTrace::off(), &at("none"), &at("full"), &item), Became::Done);
+            assert_eq!(became(&RunTrace::off(), &at("none"), &at("other"), &item), Became::Another);
         }
 
         #[test]
@@ -125,7 +161,11 @@ mod tests {
             let at = |name: &str| sandbox.path("home").join(name);
             // The new one has the name, and nobody sees the old one; nothing is seen at all.
             for (from, to) in [("none", "full"), ("none", "nothing")] {
-                assert_eq!(swap_became((&at(from), &new), (&at(to), &old)), Became::Unknown, "{from} {to}");
+                assert_eq!(
+                    swap_became(&RunTrace::off(), (&at(from), &new), (&at(to), &old)),
+                    Became::Unknown,
+                    "{from} {to}"
+                );
             }
         }
     }
@@ -138,7 +178,7 @@ mod tests {
             let [full, empty, other, _] = items(&test_sandbox());
             for item in [full, empty] {
                 for old in [Ok(None), Ok(Some(other)), Err(())] {
-                    assert_eq!(what_became(&old, &Ok(Some(item)), &item), Became::Done, "{old:?}");
+                    assert_eq!(what_became(&RunTrace::off(), &old, &Ok(Some(item)), &item), Became::Done, "{old:?}");
                 }
             }
         }
@@ -157,7 +197,7 @@ mod tests {
                 ("full", "longer", Became::NotDone),
                 ("longer", "other", Became::NotDone),
             ] {
-                assert_eq!(swap_became((&at(from), &new), (&at(to), &old)), expected, "{from} {to}");
+                assert_eq!(swap_became(&RunTrace::off(), (&at(from), &new), (&at(to), &old)), expected, "{from} {to}");
             }
             assert_ne!(other, old);
         }

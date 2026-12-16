@@ -16,10 +16,11 @@
     'banner'
     'buttons'
     'panels'
+    'agent'
     'notice'
     'operation'
     'actions';
-  grid-template-rows: var(--size-titlebar) auto auto 1fr auto auto auto;
+  grid-template-rows: var(--size-titlebar) auto auto 1fr auto auto auto auto;
   height: 100vh;
 }
 
@@ -47,6 +48,47 @@
   background: var(--surface-sidebar);
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* The title keeps to the start while the mark is shown, so the mark never covers it in the narrowest window. */
+[data-theme='modern'] .mk-titlebar:has(~ .mk-agent-mark) {
+  justify-content: flex-start;
+}
+
+/* In the strip's area at its end, before the gear and above the drag region, which the rest of the strip keeps. */
+[data-theme='modern'] .mk-agent-mark {
+  grid-area: titlebar;
+  justify-self: end;
+  align-self: center;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-inline-end: calc(var(--size-control) + var(--space-2) + var(--space-2));
+  padding: var(--space-0-5) var(--space-0-5) var(--space-0-5) var(--space-2);
+  border: 1px solid var(--notice-warning-border);
+  border-radius: var(--radius-4);
+  background: var(--notice-warning-surface);
+  color: var(--text-primary);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+[data-theme='modern'] .mk-agent-mark .mk-icon {
+  flex: none;
+  color: var(--notice-warning-icon);
+}
+
+[data-theme='modern'] .mk-agent-mark-words {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+[data-theme='modern'] .mk-agent-mark .mk-button {
+  flex: none;
 }
 
 [data-theme='modern'] .mk-titlebar::after {
@@ -616,4 +658,83 @@
 [data-theme='modern'] .mk-titlebar-settings {
   position: absolute;
   inset-inline-end: var(--space-2);
+}
+
+/* Under the panels while an agent is connected: the header, then the lines, a few of them in view, the newest last. */
+[data-theme='modern'] .mk-agent-log {
+  grid-area: agent;
+  margin: var(--space-2) var(--space-2) 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-5);
+  background-color: var(--surface-raised);
+  color: var(--text-primary);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+[data-theme='modern'] .mk-agent-log-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+[data-theme='modern'] .mk-agent-log-dropped {
+  margin: 0;
+  padding: 0 var(--space-3);
+  color: var(--text-tertiary);
+}
+
+[data-theme='modern'] .mk-agent-log-lines {
+  max-height: calc(var(--size-row) * 4);
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-1);
+  overflow-y: auto;
+  list-style: none;
+}
+
+[data-theme='modern'] .mk-agent-log-line {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+[data-theme='modern'] .mk-agent-log-number {
+  flex: none;
+  min-width: var(--space-4);
+  color: var(--text-tertiary);
+  text-align: end;
+}
+
+[data-theme='modern'] .mk-agent-log-details {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+[data-theme='modern'] .mk-agent-log-outcome {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+[data-theme='modern'] .mk-agent-log-line[data-outcome='refused'] .mk-agent-log-outcome {
+  color: var(--text-danger);
+}
+
+[data-theme='modern'] .mk-agent-log-line[data-outcome='running'] .mk-agent-log-outcome,
+[data-theme='modern'] .mk-agent-log-line[data-outcome='not-reached'] .mk-agent-log-outcome {
+  color: var(--text-warning);
 }

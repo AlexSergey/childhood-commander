@@ -563,7 +563,7 @@ key: SortKey, } | { "kind": "toggle-folders-first" } | { "kind": "count-entries"
 /**
  * The command to run.
  */
-command: UserCommandId, } | { "kind": "user-menu" } | { "kind": "show-menu" } | { "kind": "context-menu" } | { "kind": "eject-zone" } | { "kind": "open-palette" } | { "kind": "show-keys" } | { "kind": "toggle-button-bar" } | { "kind": "quit" };
+command: UserCommandId, } | { "kind": "user-menu" } | { "kind": "show-menu" } | { "kind": "context-menu" } | { "kind": "eject-zone" } | { "kind": "open-palette" } | { "kind": "show-keys" } | { "kind": "toggle-agent-control" } | { "kind": "toggle-debug-journal" } | { "kind": "toggle-button-bar" } | { "kind": "quit" };
 
 /**
  * A key chord and what it does.
@@ -1063,6 +1063,69 @@ fields: Array<FieldView>,
  * The refusals preset under the fields.
  */
 problems: Array<FieldProblem>, };
+
+/**
+ * Where an agent's session acts. `Sandbox` only for a sandbox build (`Mode::Sandbox`): every write is in its `home`.
+ * A dry run and a release build are `RealDisk`.
+ */
+export type AgentPlace = "sandbox" | "real-disk";
+
+/**
+ * The number of an agent's session in this launch, from 1.
+ */
+export type AgentSessionId = number;
+
+/**
+ * One command of the agent as the window lists it.
+ */
+export type AgentLine = { 
+/**
+ * From 1 in the session.
+ */
+number: number, 
+/**
+ * `core.agent.tool.<tool>`.
+ */
+tool: Text, 
+/**
+ * Its arguments as the agent gave them, each cut by `agent_text`: a panel's word, names, an id; a secret field's
+ * value never.
+ */
+details: Array<string>, 
+/**
+ * How it ended, or that it runs.
+ */
+outcome: AgentOutcome, };
+
+/**
+ * How an agent's command ended.
+ */
+export type AgentOutcome = { "kind": "done" } | { "kind": "refused", 
+/**
+ * Why, in the core's words.
+ */
+reason: Text, } | { "kind": "running" } | { "kind": "not-reached" };
+
+/**
+ * The session the window shows: its lines, the newest last, at most `AGENT_LINES`; `dropped` older ones not kept.
+ */
+export type AgentView = { 
+/**
+ * The session.
+ */
+session: AgentSessionId, 
+/**
+ * Where it acts.
+ */
+place: AgentPlace, 
+/**
+ * Its commands, the newest last.
+ */
+lines: Array<AgentLine>, 
+/**
+ * How many older lines are not kept.
+ */
+dropped: number, };
 
 /**
  * One line of a list view.
@@ -2054,7 +2117,11 @@ buttons: ButtonBarView,
 /**
  * The breakdown open now, if any.
  */
-breakdown: BreakdownView | null, };
+breakdown: BreakdownView | null, 
+/**
+ * The agent's session, while one is open.
+ */
+agent: AgentView | null, };
 
 /**
  * Everything that goes up, through one channel.
@@ -2215,7 +2282,19 @@ reason: Text, } | { "type": "quit-confirmed" } | { "type": "menu-activated",
 /**
  * The id the UI gave the item.
  */
-item: string, };
+item: string, } | { "type": "agent-connected", 
+/**
+ * The session as the window shows it.
+ */
+agent: AgentView, } | { "type": "agent-command", 
+/**
+ * The command's line.
+ */
+line: AgentLine, } | { "type": "agent-disconnected", 
+/**
+ * The session that ended.
+ */
+session: AgentSessionId, };
 
 /**
  * What the UI gets when a command is refused: the code for tests and logic, the core's text to show.

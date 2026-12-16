@@ -7,6 +7,7 @@ use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
+use commander_core::RunTrace;
 use rustix::fs::{AtFlags, Dir, statat};
 use rustix::io::Errno;
 
@@ -14,6 +15,7 @@ use super::by_name::{io_error, place_of};
 use super::{RenameError, Renames, folder_itself, rename_new};
 use crate::Admitted;
 use crate::executor::walk::Itself;
+use crate::steps::{chose, paths};
 
 /// How the folder lists the item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,6 +33,7 @@ enum Listed {
 /// was right before. `aside` gives a free hidden name in its folder.
 pub(super) fn read_back(
     renames: &Renames,
+    trace: &RunTrace,
     (from, to): (&Admitted, &Admitted),
     sidecars: bool,
     item: &Itself,
@@ -42,9 +45,10 @@ pub(super) fn read_back(
         Listed::AsItWas => {}
         Listed::Elsewhere => return Err(io_error(Errno::NOENT)),
     }
+    trace.step(|| chose("case-by-hidden-name", "case-not-taken", paths(&[from, to])));
     let Some(hidden) = aside() else { return Err(not_taken(None, Vec::new())) };
     let mut empty = Vec::new();
-    let mut step = |from: &Admitted, to: &Admitted| match rename_new(renames, from, to, sidecars) {
+    let mut step = |from: &Admitted, to: &Admitted| match rename_new(renames, trace, from, to, sidecars) {
         Ok(()) => true,
         Err(error) => {
             if let RenameError::LeftEmpty { path, .. } = error {
@@ -62,7 +66,7 @@ pub(super) fn read_back(
             Ok(Listed::Changed | Listed::Elsewhere) | Err(_) => {}
         }
     }
-    put_back(renames, (from, to, &hidden), (sidecars, is_aside), item, empty)
+    put_back(renames, trace, (from, to, &hidden), (sidecars, is_aside), item, empty)
 }
 
 /// The answer that the disk did not take the case: the item is at `kept` when not at its first name, and `empty` names
@@ -77,6 +81,7 @@ fn not_taken(kept: Option<&Admitted>, empty: Vec<PathBuf>) -> RenameError {
 /// name points to the hidden one.
 fn put_back(
     renames: &Renames,
+    trace: &RunTrace,
     (from, to, hidden): (&Admitted, &Admitted, &Admitted),
     (sidecars, is_aside): (bool, bool),
     item: &Itself,
@@ -102,7 +107,7 @@ fn put_back(
         }
     }
     // The way back never replaces: an item of another program's that took the name meanwhile stays.
-    let back = rename_new(renames, hidden, from, sidecars);
+    let back = rename_new(renames, trace, hidden, from, sidecars);
     let is_back = || is_at(hidden.path(), item) == Ok(false) && is_at(from.path(), item) == Ok(true);
     let kept = if back.is_ok() || is_back() { None } else { Some(hidden) };
     if let Err(RenameError::LeftEmpty { path, .. }) = back {

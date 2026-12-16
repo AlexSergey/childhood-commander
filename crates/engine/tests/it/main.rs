@@ -2,12 +2,14 @@
 
 #![cfg(test)]
 
+mod agent;
 mod breakdown;
 mod browsing;
 mod compare;
 mod context_menu;
 mod counting;
 mod function_keys;
+mod journal;
 mod keymap;
 mod lists;
 mod questions;

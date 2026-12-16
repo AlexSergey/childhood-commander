@@ -4,6 +4,7 @@ import type { ButtonSymbol, EntryKind, VolumeKind, ZoneKind } from '../../ipc/bi
 import type { ZoneTabModel } from '../../logic/models';
 
 export type IconName =
+  | 'agent'
   | 'alert'
   | 'card'
   | 'check'
@@ -34,6 +35,16 @@ export type IconName =
   | 'volume';
 
 const shapes: Record<IconName, ReactElement> = {
+  agent: (
+    <>
+      <rect height="7.5" rx="2" width="11" x="2.5" y="5.75" />
+      <path d="M8 5.75v-2.5" />
+      <circle cx="8" cy="2.75" r="0.5" />
+      <circle cx="5.75" cy="9.5" r="0.5" />
+      <circle cx="10.25" cy="9.5" r="0.5" />
+      <path d="M1 8.5v2M15 8.5v2" />
+    </>
+  ),
   alert: (
     <>
       <path d="M8 2.5l6 10.5H2zM8 6.5v3" />

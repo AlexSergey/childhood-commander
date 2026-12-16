@@ -2,10 +2,11 @@
 
 use std::collections::BTreeMap;
 
+use commander_control::{Player, Witness};
 use commander_core::{Event, ListingState, PanelId, PanelView, Snapshot, ZoneId, ZoneKind, ZoneView};
 use commander_sandbox::{DiskAct, Step};
 
-use super::{End, Player, UiEntry, UiListing};
+use super::{Recorder, UiEntry, UiListing};
 use crate::lines::{ZoneNames, event_line_in};
 use crate::sandboxes::disks::zone_act;
 use crate::sandboxes::phones::in_order;
@@ -119,7 +120,7 @@ enum Idle {
     NotNeeded,
 }
 
-impl Player<'_> {
+impl Recorder<'_> {
     pub(super) fn begin_step(&mut self) {
         self.step_events.clear();
         self.refusal = None;
@@ -154,66 +155,56 @@ impl Player<'_> {
         format!("    {}", event_line_in(event, &self.names, &self.seen.names, self.root))
     }
 
-    pub(super) fn open_zone(&mut self, panel: PanelId, name: &str) -> Result<(), String> {
-        let zones = self.engine.snapshot().map_err(|error| error.to_string())?.zones;
-        let zone = zones.iter().find(|zone| zone.name == name).map(|zone| zone.id);
-        let zone = zone.ok_or_else(|| format!("there is no zone `{name}`"))?;
-        let result = self.engine.open_zone(panel, zone);
-        self.finish(result, &End::Entered { panel, zone })
-    }
-
     /// A step about a cable: a phone's or a disk's. Then the places settle.
-    pub(super) fn cable(&mut self, step: &Step) -> Result<(), String> {
+    pub(super) fn cable(&mut self, player: &mut Player<'_>, step: &Step) -> Result<(), String> {
         match step {
             Step::UnplugDisk { .. } | Step::PlugDisk { .. } => self.disks.play(step)?,
             _ => self.phones.play(step)?,
         }
-        self.places_settle()
+        self.places_settle(player)
     }
 
     /// Eject, unmount or mount the zone `zone`. Refused at once, it is a line. Accepted, it ends in the first of its
     /// `zone-act-failed` and the disk's change in the list; then the places settle.
     /// An act the engine accepts and does nothing for (the same act already under way, an unmount while an eject runs)
     /// ends neither way: the step ends at the guard. No case does it.
-    pub(super) fn zone_act(&mut self, zone: &str, act: DiskAct) -> Result<(), String> {
-        let zones = self.engine.snapshot().map_err(|error| error.to_string())?.zones;
-        let id = zones.iter().find(|shown| shown.name == zone).map(|shown| shown.id);
-        let id = id.ok_or_else(|| format!("there is no zone `{zone}`"))?;
+    pub(super) fn zone_act(&mut self, player: &mut Player<'_>, zone: &str, act: DiskAct) -> Result<(), String> {
+        let id = player.zone(zone).map_err(|error| error.to_string())?;
         let before = self.disks.listed();
-        let result = self.engine.act_on_zone(id, zone_act(act));
-        if result.is_err() {
-            return self.finish(result, &End::Nothing);
+        if let Err(error) = player.engine().act_on_zone(id, zone_act(act)) {
+            self.refused(&error.refusal());
+            return player.barrier(self).map_err(|error| error.to_string());
         }
         let is_failed = |events: &[Event]| events.iter().any(|event| matches!(event, Event::ZoneActFailed { .. }));
         while !is_failed(&self.step_events) && self.disks.listed() == before {
-            self.next()?;
+            player.next(self).map_err(|error| error.to_string())?;
         }
         if !is_failed(&self.step_events) {
             self.disks.acted(zone, act);
         }
         // An earlier step may have left an operation or a question open: an accepted act does not end it.
-        self.settle_places(Idle::NotNeeded)
+        self.settle_places(player, Idle::NotNeeded)
     }
 
     /// The end of a step in which a phone or a disk went, came or failed: the zones say so, no operation and no
     /// question is left, and each panel is `Ready`, where it was or at home. Then the barrier.
-    pub(super) fn places_settle(&mut self) -> Result<(), String> {
-        self.settle_places(Idle::Needed)
+    pub(super) fn places_settle(&mut self, player: &mut Player<'_>) -> Result<(), String> {
+        self.settle_places(player, Idle::Needed)
     }
 
-    fn settle_places(&mut self, idle: Idle) -> Result<(), String> {
+    fn settle_places(&mut self, player: &mut Player<'_>, idle: Idle) -> Result<(), String> {
         self.seen.step.places_changed = true;
         loop {
-            let now = self.engine.snapshot().map_err(|error| error.to_string())?;
+            let now = player.engine().snapshot().map_err(|error| error.to_string())?;
             let is_listed = [&now.left, &now.right].iter().all(|view| view.listing == ListingState::Ready);
             let is_idle = idle == Idle::NotNeeded || (now.operation.is_none() && now.question.is_none());
             if is_listed && is_idle && self.phones.are_told_by(&now.zones) && self.disks.are_told_by(&now.zones) {
                 break;
             }
-            self.next()?;
+            player.next(self).map_err(|error| error.to_string())?;
         }
-        self.barrier()?;
-        let ended = self.ended.take().unwrap_or_default();
+        player.barrier(self).map_err(|error| error.to_string())?;
+        let ended = player.take_ended();
         for panel in [PanelId::Left, PanelId::Right] {
             if (ended.contains(&panel) || self.seen.went_home(panel))
                 && let Some(view) = self.seen.panels.get(&panel)

@@ -8,8 +8,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use commander_core::{
-    ByteSize, CancelToken, EntryKind, Leftover, NewFile, Placing, Timestamp, WriteFailure, ZoneError, ZoneFiles,
-    ZoneItem, ZoneKey, ZoneKind, ZonePlace,
+    ByteSize, CancelToken, EntryKind, Leftover, NewFile, NullTrace, Placing, RunTrace, Timestamp, WriteFailure,
+    ZoneError, ZoneFiles, ZoneItem, ZoneKey, ZoneKind, ZonePlace,
 };
 use commander_testing::{FakeCopier, FakeTrash, FakeVolumes, MemoryNode, MemoryZoneFiles, apfs_volume};
 
@@ -48,6 +48,7 @@ fn on_the_disk() -> Tree {
         trash: Arc::new(FakeTrash::new()),
         copier: Arc::new(FakeCopier::new(Arc::new(DiskCopier))),
         volumes: Arc::new(FakeVolumes::new().with(sandbox.root.path(), apfs_volume(1))),
+        trace: Arc::new(NullTrace),
     };
     let reach = Reach::Sandbox(sandbox.root.clone());
     let files = DiskFiles::new(reach, Arc::new(ports), root.clone());
@@ -133,7 +134,7 @@ impl Tree {
 
     /// Another item under the name `path`.
     fn replace(&self, path: &str) {
-        remove_in_zone(&self.item(path)).unwrap();
+        remove_in_zone(&RunTrace::off(), &self.item(path)).unwrap();
         assert_eq!(self.write(path, 3, &["new"], None), format!("File {path} 3 @{WRITTEN}, told 3"));
     }
 
@@ -235,7 +236,8 @@ mod negative {
             (
                 "a rename onto a taken name",
                 |tree| {
-                    let renamed = |to| tree.said(rename_in_zone(&tree.item("a.txt"), &tree.new_path(to)));
+                    let renamed =
+                        |to| tree.said(rename_in_zone(&RunTrace::off(), &tree.item("a.txt"), &tree.new_path(to)));
                     ["b.txt", "B.TXT", "empty", "Empty"].map(renamed).to_vec()
                 },
                 &["Exists"; 4],
@@ -261,7 +263,7 @@ mod negative {
             ),
             (
                 "the removal of a folder with something in it",
-                |tree| vec![unit(tree, remove_in_zone(&tree.item("full")), "full")],
+                |tree| vec![unit(tree, remove_in_zone(&RunTrace::off(), &tree.item("full")), "full")],
                 &["NotEmpty"],
                 UNTOUCHED,
             ),
@@ -269,8 +271,8 @@ mod negative {
                 "the removal of an item that is gone",
                 |tree| {
                     let item = tree.item("a.txt");
-                    remove_in_zone(&tree.item("a.txt")).unwrap();
-                    vec![unit(tree, remove_in_zone(&item), "a.txt")]
+                    remove_in_zone(&RunTrace::off(), &tree.item("a.txt")).unwrap();
+                    vec![unit(tree, remove_in_zone(&RunTrace::off(), &item), "a.txt")]
                 },
                 &["NotFound"],
                 &["b.txt=bb", "empty/", "full/", "full/in.txt=in"],
@@ -280,7 +282,7 @@ mod negative {
                 |tree| {
                     let item = tree.item("a.txt");
                     tree.replace("a.txt");
-                    vec![unit(tree, remove_in_zone(&item), "a.txt")]
+                    vec![unit(tree, remove_in_zone(&RunTrace::off(), &item), "a.txt")]
                 },
                 &["Changed"],
                 &["a.txt=new", "b.txt=bb", "empty/", "full/", "full/in.txt=in"],
@@ -290,7 +292,7 @@ mod negative {
                 |tree| {
                     let item = tree.item("a.txt");
                     tree.replace("a.txt");
-                    vec![tree.said(rename_in_zone(&item, &tree.new_path("c.txt")))]
+                    vec![tree.said(rename_in_zone(&RunTrace::off(), &item, &tree.new_path("c.txt")))]
                 },
                 &["Changed"],
                 &["a.txt=new", "b.txt=bb", "empty/", "full/", "full/in.txt=in"],
@@ -300,7 +302,7 @@ mod negative {
                 |tree| {
                     let (a, b) = (tree.item("a.txt"), tree.item("b.txt"));
                     tree.replace("a.txt");
-                    let swaps = [swap_in_zone(&a, &b), swap_in_zone(&b, &a)];
+                    let swaps = [swap_in_zone(&RunTrace::off(), &a, &b), swap_in_zone(&RunTrace::off(), &b, &a)];
                     swaps.map(|swapped| unit(tree, swapped, "a.txt")).to_vec()
                 },
                 &["Changed", "Changed"],
@@ -337,7 +339,8 @@ mod positive {
             (
                 "a rename",
                 |tree| {
-                    let renamed = |from, to| tree.said(rename_in_zone(&tree.item(from), &tree.new_path(to)));
+                    let renamed =
+                        |from, to| tree.said(rename_in_zone(&RunTrace::off(), &tree.item(from), &tree.new_path(to)));
                     vec![renamed("a.txt", "c.txt"), renamed("full", "more")]
                 },
                 &["File c.txt 3 @1600000000", "Folder more 0"],
@@ -346,7 +349,8 @@ mod positive {
             (
                 "a change of case",
                 |tree| {
-                    let renamed = |from, to| tree.said(rename_in_zone(&tree.item(from), &tree.new_path(to)));
+                    let renamed =
+                        |from, to| tree.said(rename_in_zone(&RunTrace::off(), &tree.item(from), &tree.new_path(to)));
                     vec![renamed("a.txt", "A.txt"), renamed("full", "Full")]
                 },
                 &["File A.txt 3 @1600000000", "Folder Full 0"],
@@ -354,7 +358,7 @@ mod positive {
             ),
             (
                 "a removal",
-                |tree| vec![unit(tree, remove_in_zone(&tree.item("a.txt")), "a.txt")],
+                |tree| vec![unit(tree, remove_in_zone(&RunTrace::off(), &tree.item("a.txt")), "a.txt")],
                 &["done, a.txt: gone"],
                 &["b.txt=bb", "empty/", "full/", "full/in.txt=in"],
             ),
@@ -362,8 +366,8 @@ mod positive {
                 "the removal of a folder emptied since it was looked at",
                 |tree| {
                     let folder = tree.item("full");
-                    remove_in_zone(&tree.item("full/in.txt")).unwrap();
-                    vec![unit(tree, remove_in_zone(&folder), "full")]
+                    remove_in_zone(&RunTrace::off(), &tree.item("full/in.txt")).unwrap();
+                    vec![unit(tree, remove_in_zone(&RunTrace::off(), &folder), "full")]
                 },
                 &["done, full: gone"],
                 &["a.txt=aaa", "b.txt=bb", "empty/"],
@@ -372,8 +376,8 @@ mod positive {
                 "an item known again after a swap and a rename",
                 |tree| {
                     let (a, b) = (tree.look("a.txt"), tree.look("b.txt"));
-                    swap_in_zone(&tree.item("a.txt"), &tree.item("b.txt")).unwrap();
-                    rename_in_zone(&tree.item("b.txt"), &tree.new_path("c.txt")).unwrap();
+                    swap_in_zone(&RunTrace::off(), &tree.item("a.txt"), &tree.item("b.txt")).unwrap();
+                    rename_in_zone(&RunTrace::off(), &tree.item("b.txt"), &tree.new_path("c.txt")).unwrap();
                     let now = tree.look("c.txt");
                     [&a, &b].map(|before| tree.files().same_place(before, &now).to_string()).to_vec()
                 },
@@ -384,14 +388,16 @@ mod positive {
                 "an item looked at under another case of its name",
                 |tree| {
                     let same = tree.files().same_place(&tree.look("A.TXT"), &tree.look("a.txt"));
-                    vec![same.to_string(), unit(tree, remove_in_zone(&tree.item("A.TXT")), "a.txt")]
+                    vec![same.to_string(), unit(tree, remove_in_zone(&RunTrace::off(), &tree.item("A.TXT")), "a.txt")]
                 },
                 &["true", "done, a.txt: gone"],
                 &["b.txt=bb", "empty/", "full/", "full/in.txt=in"],
             ),
             (
                 "a swap",
-                |tree| vec![unit(tree, swap_in_zone(&tree.item("a.txt"), &tree.item("b.txt")), "b.txt")],
+                |tree| {
+                    vec![unit(tree, swap_in_zone(&RunTrace::off(), &tree.item("a.txt"), &tree.item("b.txt")), "b.txt")]
+                },
                 &["done, b.txt: File b.txt 3"],
                 &["a.txt=bb", "b.txt=aaa", "empty/", "full/", "full/in.txt=in"],
             ),

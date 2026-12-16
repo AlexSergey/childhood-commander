@@ -16,6 +16,7 @@ import {
   comparePanels,
   contextMenu,
   countEntries,
+  disconnectAgent,
   editKeymap,
   editUserCommands,
   findCommands,
@@ -37,6 +38,8 @@ import {
   saveSelection,
   select,
   selectByMask,
+  setAgentControl,
+  setDebugJournal,
   setMenu,
   showRows,
   sizeFolders,
@@ -115,6 +118,7 @@ describe('ipc', () => {
         appInfo: () => ({ build: { kind: 'release' }, name: 'n', version: 'v' }),
         cancelOperation: () => null,
         closeView: () => null,
+        disconnectAgent: () => null,
         getDictionary: () => ({}),
         getSettings: () => ({ file: 'ok', settings: [] }),
         moveCursor: () => null,
@@ -124,6 +128,8 @@ describe('ipc', () => {
         openZone: () => null,
         runAction: () => null,
         select: () => null,
+        setAgentControl: () => null,
+        setDebugJournal: () => null,
         showRows: () => null,
         updateSetting: () => null,
       });
@@ -144,6 +150,9 @@ describe('ipc', () => {
       await closeView(5);
       await cancelOperation(6);
       await answerQuestion(1, 'keep-both', true, []);
+      await setAgentControl(true);
+      await setDebugJournal(false);
+      await disconnectAgent();
 
       expect(calls()).toEqual([
         { args: {}, command: COMMANDS.appInfo },
@@ -162,6 +171,9 @@ describe('ipc', () => {
         { args: { view: 5 }, command: COMMANDS.closeView },
         { args: { operation: 6 }, command: COMMANDS.cancelOperation },
         { args: { answer: 'keep-both', forAll: true, id: 1, values: [] }, command: COMMANDS.answerQuestion },
+        { args: { on: true }, command: COMMANDS.setAgentControl },
+        { args: { on: false }, command: COMMANDS.setDebugJournal },
+        { args: {}, command: COMMANDS.disconnectAgent },
       ]);
     });
 

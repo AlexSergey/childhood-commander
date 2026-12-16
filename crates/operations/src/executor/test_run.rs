@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use commander_core::{CancelToken, OperationReport, RunPolicies};
+use commander_core::{CancelToken, NullTrace, OperationReport, RunPolicies, RunTrace};
 use commander_testing::{FakeCopier, FakeTrash, FakeVolumes, ScriptedQuestions, ScriptedReply, apfs_volume};
 
 use super::Run;
@@ -34,6 +34,7 @@ pub(crate) fn with_run_renaming<T>(
         trash: Arc::new(FakeTrash::new()),
         copier: Arc::new(FakeCopier::new(Arc::new(DiskCopier))),
         volumes: Arc::new(FakeVolumes::new().with(sandbox.root.path(), apfs_volume(1))),
+        trace: Arc::new(NullTrace),
     };
     let cancel = CancelToken::new();
     let mut progress = Vec::new();
@@ -55,6 +56,7 @@ pub(crate) fn with_run_renaming<T>(
         items_total: None,
         bytes_total: None,
         device: Some(SameDisk::on(ports.volumes.as_ref(), 1)),
+        trace: RunTrace::off(),
     };
     act(&mut run)
 }

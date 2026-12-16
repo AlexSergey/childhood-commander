@@ -7,9 +7,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use commander_core::{
-    AnswerError, AnswerKey, CancelToken, FieldAnswer, FieldId, FieldValue, Location, Operation, OperationError,
-    OperationProgress, OperationReport, Operations, ProgressSink, Question, Questions, Reply, SANDBOX_MARKER,
-    SandboxMarker, Timestamp, Unanswered, VolumeError, VolumeFacts, Volumes, ZoneId,
+    AnswerError, AnswerKey, CancelToken, FieldAnswer, FieldId, FieldValue, Location, NullTrace, Operation,
+    OperationError, OperationProgress, OperationReport, Operations, ProgressSink, Question, Questions, Reply,
+    SANDBOX_MARKER, SandboxMarker, Timestamp, Unanswered, VolumeError, VolumeFacts, Volumes, ZoneId,
 };
 use commander_operations::{DiskCopier, DiskPorts, Executor, Reach, SandboxRoot};
 use commander_testing::{
@@ -103,7 +103,12 @@ pub(crate) fn fakes(sandbox: &Sandbox) -> (DiskPorts, Arc<FakeTrash>, Arc<FakeCo
     let copier = Arc::new(FakeCopier::new(Arc::new(DiskCopier)));
     let volumes = Arc::new(FakeVolumes::new().with(sandbox.root.path(), apfs_volume(1)));
     (
-        DiskPorts { trash: Arc::<FakeTrash>::clone(&trash), copier: Arc::<FakeCopier>::clone(&copier), volumes },
+        DiskPorts {
+            trash: Arc::<FakeTrash>::clone(&trash),
+            copier: Arc::<FakeCopier>::clone(&copier),
+            volumes,
+            trace: Arc::new(NullTrace),
+        },
         trash,
         copier,
     )

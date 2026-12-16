@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use commander_core::{
-    AnswerKey, CancelToken, CopyError, CopyOptions, Destination, LineKind, OPERATION_STOPPED, Operation,
+    AnswerKey, CancelToken, CopyError, CopyOptions, Destination, LineKind, NullTrace, OPERATION_STOPPED, Operation,
     OperationError, Operations, Question, Questions, REPORT_FAILED_LOCKED, REPORT_KEPT_FOLDER_NOT_REMOVED,
     REPORT_KEPT_SOURCE_CHANGED, REPORT_KEPT_SOURCE_DISK_GONE, REPORT_KEPT_SOURCE_NOT_REMOVED,
     REPORT_REFUSED_MOUNT_POINT, REPORT_WHY_NOT_SETTLED, REPORT_WHY_PERMISSION_DENIED, Reply, ReportLine,
@@ -785,8 +785,12 @@ mod positive {
         // The real syncs.
         let volumes =
             FakeVolumes::new().with(disk.sandbox.root.path(), apfs_volume(1)).with(&disk.path("dst"), apfs_volume(2));
-        let ports =
-            DiskPorts { trash: Arc::new(FakeTrash::new()), copier: Arc::new(DiskCopier), volumes: Arc::new(volumes) };
+        let ports = DiskPorts {
+            trash: Arc::new(FakeTrash::new()),
+            copier: Arc::new(DiskCopier),
+            volumes: Arc::new(volumes),
+            trace: Arc::new(NullTrace),
+        };
         let executor = Executor::new(Reach::Sandbox(disk.sandbox.root.clone()), ports);
         let questions = answers(&[replace()]);
         let report = executor.run(&disk.moving(&["a.txt"]), &CancelToken::new(), &mut Vec::new(), &questions).unwrap();

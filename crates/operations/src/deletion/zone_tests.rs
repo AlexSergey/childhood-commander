@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use commander_core::{CancelToken, Placing, ZoneError, ZoneFiles, ZoneItem, ZoneKey, ZoneKind, ZonePlace};
+use commander_core::{CancelToken, Placing, RunTrace, ZoneError, ZoneFiles, ZoneItem, ZoneKey, ZoneKind, ZonePlace};
 use commander_testing::{MemoryNode, MemoryZoneFiles, ZoneCall};
 
 use super::{move_in_zone, remove_in_zone, rename_in_zone, swap_in_zone};
@@ -73,9 +73,12 @@ mod negative {
         let (one, two) = (phone("one"), phone("two"));
         let a = one.item("/DCIM/a.jpg");
 
-        assert_eq!(rename_in_zone(&a, &two.new_path("/DCIM/c.jpg")), wrong_token());
-        assert_eq!(move_in_zone(&a, &one.look("/Pictures"), &two.new_path("/Pictures/a.jpg")), wrong_token());
-        assert_eq!(swap_in_zone(&a, &two.item("/DCIM/b.jpg")), wrong_token());
+        assert_eq!(rename_in_zone(&RunTrace::off(), &a, &two.new_path("/DCIM/c.jpg")), wrong_token());
+        assert_eq!(
+            move_in_zone(&RunTrace::off(), &a, &one.look("/Pictures"), &two.new_path("/Pictures/a.jpg")),
+            wrong_token()
+        );
+        assert_eq!(swap_in_zone(&RunTrace::off(), &a, &two.item("/DCIM/b.jpg")), wrong_token());
         assert_eq!((one.files.acts(), two.files.acts()), (vec![], vec![]));
     }
 
@@ -84,7 +87,11 @@ mod negative {
         let phone = phone("phone");
 
         for to in ["/Pictures/a.jpg", "/a.jpg", "/DCIM", "/DCIM/empty/a.jpg"] {
-            assert_eq!(rename_in_zone(&phone.item("/DCIM/a.jpg"), &phone.new_path(to)), wrong_token(), "{to}");
+            assert_eq!(
+                rename_in_zone(&RunTrace::off(), &phone.item("/DCIM/a.jpg"), &phone.new_path(to)),
+                wrong_token(),
+                "{to}"
+            );
         }
         assert_eq!(phone.files.acts(), []);
     }
@@ -95,7 +102,7 @@ mod negative {
         let pictures = phone.look("/Pictures");
 
         for to in ["/Pictures/c.jpg", "/Pictures/A.JPG", "/DCIM/a.jpg", "/Pictures", "/Pictures/x/a.jpg"] {
-            let moved = move_in_zone(&phone.item("/DCIM/a.jpg"), &pictures, &phone.new_path(to));
+            let moved = move_in_zone(&RunTrace::off(), &phone.item("/DCIM/a.jpg"), &pictures, &phone.new_path(to));
             assert_eq!(moved, wrong_token(), "{to}");
         }
         assert_eq!(phone.files.acts(), []);
@@ -105,7 +112,7 @@ mod negative {
     fn a_new_path_is_never_removed() {
         let phone = phone("phone");
 
-        assert_eq!(remove_in_zone(&phone.new_path("/DCIM/a.jpg")), wrong_token());
+        assert_eq!(remove_in_zone(&RunTrace::off(), &phone.new_path("/DCIM/a.jpg")), wrong_token());
         assert_eq!(phone.files.acts(), []);
     }
 
@@ -116,12 +123,15 @@ mod negative {
         let (new_a, new_b) = (phone.new_path("/DCIM/a.jpg"), phone.new_path("/DCIM/b.jpg"));
         let dcim = phone.look("/DCIM");
 
-        assert_eq!(rename_in_zone(&new_a, &phone.new_path("/DCIM/c.jpg")), wrong_token());
-        assert_eq!(rename_in_zone(&a, &b), wrong_token());
-        assert_eq!(move_in_zone(&new_a, &phone.look("/Pictures"), &phone.new_path("/Pictures/a.jpg")), wrong_token());
-        assert_eq!(move_in_zone(&a, &dcim, &phone.item("/DCIM/a.jpg")), wrong_token());
-        assert_eq!(swap_in_zone(&new_a, &b), wrong_token());
-        assert_eq!(swap_in_zone(&a, &new_b), wrong_token());
+        assert_eq!(rename_in_zone(&RunTrace::off(), &new_a, &phone.new_path("/DCIM/c.jpg")), wrong_token());
+        assert_eq!(rename_in_zone(&RunTrace::off(), &a, &b), wrong_token());
+        assert_eq!(
+            move_in_zone(&RunTrace::off(), &new_a, &phone.look("/Pictures"), &phone.new_path("/Pictures/a.jpg")),
+            wrong_token()
+        );
+        assert_eq!(move_in_zone(&RunTrace::off(), &a, &dcim, &phone.item("/DCIM/a.jpg")), wrong_token());
+        assert_eq!(swap_in_zone(&RunTrace::off(), &new_a, &b), wrong_token());
+        assert_eq!(swap_in_zone(&RunTrace::off(), &a, &new_b), wrong_token());
         assert_eq!(phone.files.acts(), []);
     }
 
@@ -130,7 +140,7 @@ mod negative {
         let phone = phone("phone");
         let before = phone.files.files();
 
-        assert_eq!(remove_in_zone(&phone.item("/DCIM")), Err(ZoneError::NotEmpty));
+        assert_eq!(remove_in_zone(&RunTrace::off(), &phone.item("/DCIM")), Err(ZoneError::NotEmpty));
 
         // The zone itself finds it full, so it was asked: that one refused act and no other.
         assert_eq!(phone.files.acts(), [ZoneCall::Remove("/DCIM".into())]);
@@ -141,11 +151,11 @@ mod negative {
     fn a_token_used_again_changes_nothing_more() {
         let phone = phone("phone");
         let (a, c) = (phone.item("/DCIM/a.jpg"), phone.new_path("/DCIM/c.jpg"));
-        rename_in_zone(&a, &c).unwrap();
+        rename_in_zone(&RunTrace::off(), &a, &c).unwrap();
         let after = phone.files.files();
 
-        assert_eq!(rename_in_zone(&a, &c), Err(ZoneError::Changed));
-        assert_eq!(remove_in_zone(&a), Err(ZoneError::Changed));
+        assert_eq!(rename_in_zone(&RunTrace::off(), &a, &c), Err(ZoneError::Changed));
+        assert_eq!(remove_in_zone(&RunTrace::off(), &a), Err(ZoneError::Changed));
         assert_eq!(phone.files.files(), after);
     }
 
@@ -154,7 +164,7 @@ mod negative {
         let phone = phone("phone");
         let before = phone.files.files();
 
-        let renamed = rename_in_zone(&phone.item("/DCIM/a.jpg"), &phone.new_path("/DCIM/b.jpg"));
+        let renamed = rename_in_zone(&RunTrace::off(), &phone.item("/DCIM/a.jpg"), &phone.new_path("/DCIM/b.jpg"));
 
         assert_eq!(renamed, Err(ZoneError::Exists));
         assert_eq!(phone.files.files(), before);
@@ -168,8 +178,8 @@ mod positive {
     fn removes_the_item_admitted() {
         let phone = phone("phone");
 
-        assert_eq!(remove_in_zone(&phone.item("/DCIM/a.jpg")), Ok(()));
-        assert_eq!(remove_in_zone(&phone.item("/DCIM/empty")), Ok(()));
+        assert_eq!(remove_in_zone(&RunTrace::off(), &phone.item("/DCIM/a.jpg")), Ok(()));
+        assert_eq!(remove_in_zone(&RunTrace::off(), &phone.item("/DCIM/empty")), Ok(()));
 
         let removed = ["/DCIM/a.jpg", "/DCIM/empty"].map(|path| ZoneCall::Remove(path.into()));
         assert_eq!(phone.files.acts(), removed);
@@ -180,7 +190,7 @@ mod positive {
     fn renames_in_the_items_own_folder() {
         let phone = phone("phone");
 
-        let renamed = rename_in_zone(&phone.item("/DCIM/a.jpg"), &phone.new_path("/DCIM/c.jpg"));
+        let renamed = rename_in_zone(&RunTrace::off(), &phone.item("/DCIM/a.jpg"), &phone.new_path("/DCIM/c.jpg"));
 
         assert_eq!(renamed, Ok(phone.look("/DCIM/c.jpg")));
         assert_eq!(phone.files.acts(), [ZoneCall::Rename { from: "/DCIM/a.jpg".into(), to: "/DCIM/c.jpg".into() }]);
@@ -193,7 +203,7 @@ mod positive {
         let phone = phone("phone");
 
         let to = phone.new_path("/Pictures/a.jpg");
-        let moved = move_in_zone(&phone.item("/DCIM/a.jpg"), &phone.look("/Pictures"), &to);
+        let moved = move_in_zone(&RunTrace::off(), &phone.item("/DCIM/a.jpg"), &phone.look("/Pictures"), &to);
 
         assert_eq!(moved, Ok(phone.look("/Pictures/a.jpg")));
         assert_eq!(phone.files.acts(), [ZoneCall::MoveTo { from: "/DCIM/a.jpg".into(), to: "/Pictures/a.jpg".into() }]);
@@ -204,7 +214,7 @@ mod positive {
     fn swaps_two_items() {
         let phone = phone("phone");
 
-        assert_eq!(swap_in_zone(&phone.item("/DCIM/a.jpg"), &phone.item("/DCIM/b.jpg")), Ok(()));
+        assert_eq!(swap_in_zone(&RunTrace::off(), &phone.item("/DCIM/a.jpg"), &phone.item("/DCIM/b.jpg")), Ok(()));
 
         assert_eq!(phone.files.acts(), [ZoneCall::Swap { new: "/DCIM/a.jpg".into(), old: "/DCIM/b.jpg".into() }]);
         assert_eq!((phone.bytes("/DCIM/a.jpg"), phone.bytes("/DCIM/b.jpg")), (b"bb".to_vec(), b"a".to_vec()));

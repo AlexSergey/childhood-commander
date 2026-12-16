@@ -97,6 +97,7 @@ export const demoSnapshot = (cursor: number = PHOTOS.id): Snapshot => ({
     },
   ],
   active: 'left',
+  agent: null,
   breakdown: null,
   buttons: { buttons: [], setting: 'commands.button-bar', shown: false },
   functionKeys: 'standard',

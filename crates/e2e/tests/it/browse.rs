@@ -15,8 +15,8 @@ use std::sync::mpsc::Receiver;
 use crate::lines::{Names, event_line, remember};
 use crate::support::{GUARD, NO_LIMIT, assert_golden, settle, settle_with_space, space, spaces, wait_for};
 use commander_core::{
-    ByteSize, CursorMove, EntryId, Event, FunctionKeys, ListingState, NoZoneOperations, PanelId, PanelView, Space,
-    VolumeKind,
+    ByteSize, CursorMove, EntryId, Event, FunctionKeys, ListingState, NoZoneOperations, NullTrace, PanelId, PanelView,
+    Space, VolumeKind,
 };
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_store::{DataFolder, FileSettingsStore};
@@ -41,6 +41,7 @@ fn browse_engine(root: &Path, home: &Path, usb: &Path, data: &Path, spaces: Arc<
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
         recent: Arc::new(MemoryRecent::new()),
         content: Arc::new(LocalContent),
+        journal: Arc::new(NullTrace),
     };
     let registry = Registry::new().expect("a registry");
     Engine::new(registry, ports, EngineConfig { home: home.to_path_buf() }).expect("an engine")

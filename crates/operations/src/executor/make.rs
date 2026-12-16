@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 
 use commander_core::{
     CopyOptions, EntryKind, FieldProblem, Location, NameProblem, NamePurpose, NameSet, OPERATION_REFUSED_READ_ONLY,
-    OperationError, OperationReport, Phase, Question, Text, Transfer, core_text, into_new_folder_question, name_field,
-    name_question,
+    OperationError, OperationReport, Phase, Question, RunTrace, Text, TraceAct, TraceStep, Transfer, core_text,
+    into_new_folder_question, name_field, name_question,
 };
 use rustix::fs::{Mode, OFlags, mkdirat, open, openat};
 use rustix::io::Errno;
@@ -20,6 +20,7 @@ use super::plan::TransferPlan;
 use super::{Run, name_of, plan, transfer};
 use crate::disk_copier::errno_error;
 use crate::sidecar::{Clash, clash_where, is_at};
+use crate::steps::{of_errno, paths};
 use crate::{Admitted, ReachError, Role};
 
 /// Asks the name, then makes the folder or the empty file `purpose` says inside `parent`; lands on the new name.
@@ -30,6 +31,7 @@ pub(crate) fn run(
     name: &str,
 ) -> Result<OperationReport, OperationError> {
     let kind = if purpose == NamePurpose::NewFile { EntryKind::File } else { EntryKind::Folder };
+    run.trace.next_item();
     let made = made(run, purpose, parent, name, |value, taken| name_question(purpose, value, kind, taken))?;
     run.report.items_done = 1;
     run.report.land_on = Some(made.into());
@@ -118,7 +120,7 @@ fn made(
         run.tell(Phase::Acting, Some(OsStr::new(&answer)));
         let target = run.admit(&folder.join(&answer), Role::New)?;
         run.still_on_the_disk(folder)?;
-        match create(&target, &answer, purpose, facts.sidecars) {
+        match create(&run.trace, &target, &answer, purpose, facts.sidecars) {
             Ok(Some(clash)) => {
                 taken = taken_names(folder)?;
                 asked = question(&answer, taken.clone()).with_problems(under_the_field(clash.text(&answer)));
@@ -149,8 +151,14 @@ pub(super) fn asked_again(purpose: NamePurpose, answer: &str, kind: EntryKind, t
 
 /// The admitted path's folder opened without following a link, then, on a volume with `._` files (`sidecars`), what
 /// the name meets there, then `mkdirat` (mode `0o777` under the umask) or an exclusive `openat` (mode `0o666` under the
-/// umask), closed at once. A clash: nothing was made.
-fn create(target: &Admitted, name: &str, purpose: NamePurpose, sidecars: bool) -> Result<Option<Clash>, Errno> {
+/// umask), closed at once, written to the run's journal. A clash: nothing was made.
+fn create(
+    trace: &RunTrace,
+    target: &Admitted,
+    name: &str,
+    purpose: NamePurpose,
+    sidecars: bool,
+) -> Result<Option<Clash>, Errno> {
     let folder = target.path().parent().ok_or(Errno::INVAL)?;
     let folder = open(folder, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())?;
     // Something at the name is `EEXIST`, as without `._` files.
@@ -159,12 +167,14 @@ fn create(target: &Admitted, name: &str, purpose: NamePurpose, sidecars: bool) -
     {
         return Ok(Some(clash));
     }
-    if purpose == NamePurpose::NewFile {
+    let (call, made) = if purpose == NamePurpose::NewFile {
         let flags = OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-        openat(&folder, name, flags, Mode::from_raw_mode(0o666)).map(|_| None)
+        ("make-file", openat(&folder, name, flags, Mode::from_raw_mode(0o666)).map(drop))
     } else {
-        mkdirat(&folder, name, Mode::from_raw_mode(0o777)).map(|()| None)
-    }
+        ("make-folder", mkdirat(&folder, name, Mode::from_raw_mode(0o777)))
+    };
+    trace.step(|| TraceStep::new(TraceAct::Call(call), paths(&[target]), of_errno(&made)));
+    made.map(|()| None)
 }
 
 /// The parent read as itself: a folder, never a link.

@@ -1013,16 +1013,21 @@ impl Panel {
     }
 
     fn rows(&self) -> RowWindow {
-        let first = usize::try_from(self.window.first).unwrap_or(usize::MAX);
-        let wanted = usize::try_from(self.window.count).unwrap_or(usize::MAX);
+        self.rows_from(self.window.first, self.window.count)
+    }
+
+    /// The rows from `first`, `count` clamped to `1..=MAX_WINDOW`; none past the listing. The window stays.
+    pub(crate) fn rows_from(&self, first: u32, count: u32) -> RowWindow {
+        let skipped = usize::try_from(first).unwrap_or(usize::MAX);
+        let wanted = usize::try_from(count.clamp(1, MAX_WINDOW)).unwrap_or(usize::MAX);
         let entries = self
             .entries
             .iter()
-            .skip(first)
+            .skip(skipped)
             .take(wanted)
             .map(|(view, _)| EntryView { selected: self.selected.contains(&view.id), ..view.clone() })
             .collect();
-        RowWindow { first: self.window.first, entries }
+        RowWindow { first, entries }
     }
 
     fn position(&self, entry: EntryId) -> Result<usize, CommandError> {

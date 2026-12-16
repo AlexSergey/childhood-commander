@@ -6,9 +6,9 @@
 //! `<feature>.json`. `UPDATE_GOLDEN=1 npm run test:e2e:core` rewrites both.
 
 mod answer;
-mod disks;
-mod phones;
-mod run;
+pub(crate) mod disks;
+pub(crate) mod phones;
+pub(crate) mod run;
 
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
@@ -23,10 +23,12 @@ use commander_core::{
 };
 use commander_sandbox::{CaseFile, CaseKind, CaseValue, Expected, Step};
 use commander_testing::{FixtureTree, Node};
-use run::{case_files_folder, check_expected, judge, root_reads_a_locked_folder, run_case, run_feature, volumes_of};
+use run::{
+    Driver, case_files_folder, check_expected, judge, root_reads_a_locked_folder, run_case, run_feature, volumes_of,
+};
 
 /// The features whose case files this test runs.
-const TESTED: [&str; 10] = [
+pub(crate) const TESTED: [&str; 10] = [
     "android",
     "commands",
     "demo",
@@ -198,8 +200,8 @@ mod negative {
         let unknown = answer_step(&[("colour", CaseValue::Text("red".to_owned()))]);
         let Step::Answer { values: unknown, .. } = &unknown else { unreachable!() };
 
-        assert!(answer::typed(values, &form()).is_err());
-        assert!(answer::typed(unknown, &form()).is_err());
+        assert!(commander_control::typed(&answer::given(values), &form()).is_err());
+        assert!(commander_control::typed(&answer::given(unknown), &form()).is_err());
     }
 
     #[test]
@@ -210,7 +212,7 @@ mod negative {
                     values = { name = \"left\", password = \"left\" }\n[case.expect]\n";
         let file = CaseFile::parse("demo", text).unwrap();
 
-        let failure = run_case(&file, &file.cases[0]).err().unwrap();
+        let failure = run_case(&file, &file.cases[0], Driver::Direct).err().unwrap();
 
         assert!(failure.contains("a golden would hold a secret"), "{failure}");
     }
@@ -221,7 +223,7 @@ mod negative {
                     [[case.step]]\ndo = \"answer\"\nanswer = \"cancel\"\n[case.expect]\n";
         let file = CaseFile::parse("demo", text).unwrap();
 
-        let failure = run_case(&file, &file.cases[0]).err().unwrap();
+        let failure = run_case(&file, &file.cases[0], Driver::Direct).err().unwrap();
 
         assert!(failure.contains("no question is shown"), "{failure}");
     }
@@ -252,7 +254,7 @@ mod negative {
                     [[case.step]]\ndo = \"answer\"\nanswer = \"confirm\"\n[case.expect]\n";
         let file = CaseFile::parse("selection", text).unwrap();
 
-        let (lines, _) = run_case(&file, &file.cases[0]).unwrap();
+        let (lines, _) = run_case(&file, &file.cases[0], Driver::Direct).unwrap();
 
         let answered = lines.iter().position(|line| line.contains("step 4 answer confirm")).unwrap();
         assert!(lines.iter().skip(answered).all(|line| !line.contains("operation-started")), "{lines:#?}");
@@ -319,7 +321,7 @@ mod negative {
     fn failure_of(kind: &str, body: &str) -> String {
         let text = format!("feature = \"android\"\n[[case]]\nname = \"one\"\nkind = \"{kind}\"\n{body}");
         let file = CaseFile::parse("android", &text).unwrap();
-        run_case(&file, &file.cases[0]).err().unwrap()
+        run_case(&file, &file.cases[0], Driver::Direct).err().unwrap()
     }
 
     #[test]
@@ -388,7 +390,7 @@ mod negative {
         let text = format!("feature = \"volumes\"\n[[case]]\nname = \"one\"\nkind = \"positive\"\n{body}");
         let file = CaseFile::parse("volumes", &text).unwrap();
 
-        let ran = std::panic::catch_unwind(|| run_case(&file, &file.cases[0]).is_ok());
+        let ran = std::panic::catch_unwind(|| run_case(&file, &file.cases[0], Driver::Direct).is_ok());
 
         let said = ran.expect_err("a case that proved nothing");
         let said = said.downcast_ref::<String>().expect("the words of `assert_kept`");
@@ -402,7 +404,7 @@ mod negative {
         let text = format!("feature = \"android\"\n[[case]]\nname = \"one\"\nkind = \"positive\"\n{body}");
         let file = CaseFile::parse("android", &text).unwrap();
 
-        let ran = std::panic::catch_unwind(|| run_case(&file, &file.cases[0]).is_ok());
+        let ran = std::panic::catch_unwind(|| run_case(&file, &file.cases[0], Driver::Direct).is_ok());
 
         let said = ran.expect_err("a case that proved nothing");
         let said = said.downcast_ref::<String>().expect("the words of `assert_kept`");
@@ -616,7 +618,7 @@ mod positive {
              [[case.step]]\ndo = \"{step}\"\nphone = \"My phone\"\n[case.expect]\n"
         );
         let file = CaseFile::parse("android", &text).unwrap();
-        run_case(&file, &file.cases[0]).unwrap().0
+        run_case(&file, &file.cases[0], Driver::Direct).unwrap().0
     }
 
     #[test]

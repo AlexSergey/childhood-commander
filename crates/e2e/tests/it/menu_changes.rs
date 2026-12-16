@@ -7,7 +7,7 @@ use std::sync::mpsc::Receiver;
 use crate::support::{settle, wait_for};
 use commander_core::{
     CursorMove, EntryId, Event, FunctionKeys, KeyChord, KeyCommand, ListingState, MenuBar, MenuItem, Modifier,
-    NoZoneOperations, PanelId, SelectRequest, SettingUpdate, SettingValue,
+    NoZoneOperations, NullTrace, PanelId, SelectRequest, SettingUpdate, SettingValue,
 };
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_module_file_operations::FileOperationsModule;
@@ -43,6 +43,7 @@ fn settled(tree: &[Node<'_>]) -> Setup {
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
         recent: Arc::new(MemoryRecent::new()),
         content: Arc::new(LocalContent),
+        journal: Arc::new(NullTrace),
     };
     let mut registry = Registry::new().unwrap();
     registry.register(Box::new(HotkeysModule::new().unwrap())).unwrap();

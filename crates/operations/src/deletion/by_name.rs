@@ -14,6 +14,7 @@ use std::io;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::Path;
 
+use commander_core::{RunTrace, TraceAct, TraceStep};
 use rustix::fs::{AtFlags, FileType, Mode, OFlags, Stat, StatFs, fstat, fstatfs, openat, statat, statfs};
 use rustix::io::Errno;
 
@@ -21,6 +22,7 @@ use super::{Looks, Removal, RenameError, Renames, folder_itself, remove_at, rena
 use crate::Admitted;
 use crate::executor::temp_name::is_a_name_of_ours;
 use crate::sidecar::{Clash, clash, holds_marks_at, is_marks_name, sidecar_of};
+use crate::steps::{chose, of_errno, paths};
 
 /// Whether the file system `fstatfs` or `statfs` named is one of `measured`.
 fn is_one_of(stat: &StatFs, measured: &[&str]) -> bool {
@@ -174,10 +176,12 @@ pub(super) fn nothing_beside(renames: &Renames, to: &Admitted) -> Result<(), Ren
 /// item by then, that error stays the answer. `looks`: as `rename_new` was told.
 pub(super) fn take_name(
     renames: &Renames,
+    trace: &RunTrace,
     (from, to): (&Admitted, &Admitted),
     refused: io::Error,
     looks: Looks,
 ) -> Result<(), RenameError> {
+    trace.step(|| chose("plain-rename", "exclusive-unsupported", paths(&[from, to])));
     let (Some((from_folder, from_name)), Some((to_folder, to_name))) = (place_of(from), place_of(to)) else {
         return Err(RenameError::Io(refused));
     };
@@ -200,11 +204,12 @@ pub(super) fn take_name(
             return Err(RenameError::Sidecar(clash));
         }
     }
+    let named = Named { trace, from, to };
     if item.kind == FileType::Directory {
-        return name_folder(renames, from_at, to_at);
+        return name_folder(renames, &named, from_at, to_at);
     }
     let left = |errno: Errno| RenameError::LeftEmpty { path: to.path().to_path_buf(), error: errno.into() };
-    name_file(renames, (from_at, item), (to_at, looks), left)
+    name_file(renames, &named, (from_at, item), (to_at, looks), left)
 }
 
 pub(super) fn place_of(item: &Admitted) -> Option<(&Path, &OsStr)> {
@@ -215,12 +220,43 @@ pub(super) fn io_error(errno: Errno) -> RenameError {
     RenameError::Io(errno.into())
 }
 
+/// The item that takes a name by the way round, its run's journal and its two admitted paths.
+struct Named<'a> {
+    trace: &'a RunTrace,
+    from: &'a Admitted,
+    to: &'a Admitted,
+}
+
+impl Named<'_> {
+    /// The plain rename, written.
+    fn rename(&self, renames: &Renames, from: At<'_>, to: At<'_>) -> Result<(), Errno> {
+        let answer = renames.rename_plainly(from, to);
+        self.trace
+            .step(|| TraceStep::new(TraceAct::Call("rename-plain"), paths(&[self.from, self.to]), of_errno(&answer)));
+        answer
+    }
+
+    /// The empty file of ours that holds the name, written.
+    fn make_empty(&self, renames: &Renames, to: At<'_>) -> Result<OwnedFd, Errno> {
+        let made = renames.make_empty(to);
+        self.trace.step(|| TraceStep::new(TraceAct::Call("make-empty"), paths(&[self.to]), of_errno(&made)));
+        made
+    }
+
+    /// The removal of our empty file, written.
+    fn remove_empty(&self, renames: &Renames, to: At<'_>) -> Result<(), Errno> {
+        let removed = renames.remove_empty(to);
+        self.trace.step(|| TraceStep::new(TraceAct::Call("remove"), paths(&[self.to]), of_errno(&removed)));
+        removed
+    }
+}
+
 /// Between the look and the rename an empty folder may be made at the name: it goes, and nothing else can.
-fn name_folder(renames: &Renames, from: At<'_>, to: At<'_>) -> Result<(), RenameError> {
+fn name_folder(renames: &Renames, named: &Named<'_>, from: At<'_>, to: At<'_>) -> Result<(), RenameError> {
     if Seen::at(renames, to).map_err(io_error)?.is_some() {
         return Err(RenameError::Exists);
     }
-    renames.rename_plainly(from, to).map_err(|errno| match errno {
+    named.rename(renames, from, to).map_err(|errno| match errno {
         Errno::NOTDIR | Errno::NOTEMPTY | Errno::EXIST => RenameError::Exists,
         errno => io_error(errno),
     })
@@ -230,12 +266,15 @@ fn name_folder(renames: &Renames, from: At<'_>, to: At<'_>) -> Result<(), Rename
 ///
 /// A removal that fails has no line, as nothing here has a report: the deletion point answers for the rename alone,
 /// which was done. What stays is the marks of a hidden name of ours, never a file of the user's, and nothing of the
-/// user's is lost by it: a later run that meets it at `._._x` takes it for a file like any other.
-fn drop_marks_of_ours((folder, name): At<'_>) {
+/// user's is lost by it: a later run that meets it at `._._x` takes it for a file like any other. The removal is
+/// written to the run's journal with the path beside `of`, the admitted path of `N`.
+fn drop_marks_of_ours((folder, name): At<'_>, trace: &RunTrace, of: &Admitted) {
     let sidecar = sidecar_of(name);
     if holds_marks_at(folder, &sidecar) {
         // One that cannot be removed stays, with no line: see above.
-        let _ = remove_at(folder, &sidecar, Removal::File);
+        let removed = remove_at(folder, &sidecar, Removal::File);
+        let path = || vec![of.path().with_file_name(&sidecar)];
+        trace.step(|| TraceStep::new(TraceAct::Call("remove"), path(), of_errno(&removed)));
     }
 }
 
@@ -243,11 +282,12 @@ fn drop_marks_of_ours((folder, name): At<'_>) {
 /// without `._` files (`Looks::Nothing`) none is looked at.
 fn name_file(
     renames: &Renames,
+    named: &Named<'_>,
     (from, item): (At<'_>, Seen),
     (to, looks): (At<'_>, Looks),
     left: impl Fn(Errno) -> RenameError,
 ) -> Result<(), RenameError> {
-    let empty = match renames.make_empty(to) {
+    let empty = match named.make_empty(renames, to) {
         Ok(made) => Empty(made),
         Err(Errno::EXIST) => return Err(RenameError::Exists),
         Err(errno) => {
@@ -259,7 +299,7 @@ fn name_file(
     };
     // The marks of our own hidden file would be carried to a name of marks, `._._x`, where nobody looks for them.
     if looks != Looks::Nothing && is_a_name_of_ours(from.1) && is_marks_name(to.1) {
-        drop_marks_of_ours(from);
+        drop_marks_of_ours(from, named.trace, named.from);
     }
     // Dropped before the last look at our empty file, so that nothing else lies between that look and the rename.
     let is_ours = || Seen::at(renames, to).and_then(|now| now.map_or(Ok(false), |now| empty.is(now)));
@@ -269,10 +309,10 @@ fn name_file(
         Ok(false) => return Err(RenameError::Exists),
         Err(errno) => return Err(left(errno)),
     }
-    let Err(failed) = renames.rename_plainly(from, to) else {
+    let Err(failed) = named.rename(renames, from, to) else {
         // The marks the system gave our empty file stay beside the hidden name: a file of marks has none of its own.
         if looks != Looks::Nothing && is_marks_name(from.1) && is_a_name_of_ours(to.1) {
-            drop_marks_of_ours(to);
+            drop_marks_of_ours(to, named.trace, named.to);
         }
         return Ok(());
     };
@@ -286,7 +326,7 @@ fn name_file(
     }
     let is_ours_for_sure = (is_there, ours) == (Ok(true), Ok(true));
     // A removal that answered an error may have been done too.
-    let is_removed = || renames.remove_empty(to).is_ok() || Seen::at(renames, to) == Ok(None);
+    let is_removed = || named.remove_empty(renames, to).is_ok() || Seen::at(renames, to) == Ok(None);
     if is_ours_for_sure && is_removed() {
         return Err(io_error(failed));
     }

@@ -16,7 +16,7 @@ use std::sync::{Arc, OnceLock};
 
 use commander_core::{
     ByteSize, CancelToken, CopyError, DestinationLimits, EntryKind, ItemId, Leftover, NOT_AS_SENT, NewFile, Placing,
-    Timestamp, Why, WriteFailure, ZoneError, ZoneFacts, ZoneFiles, ZoneItem, fold_name,
+    RunTrace, Timestamp, Why, WriteFailure, ZoneError, ZoneFacts, ZoneFiles, ZoneItem, fold_name,
 };
 use rustix::fs::{Mode, OFlags, mkdirat, open, openat};
 use rustix::io::Errno;
@@ -30,7 +30,7 @@ use crate::executor::{Unlocked, case_of, lock_again, protection_of, unlocked};
 use crate::io_kind::io_kind;
 use crate::same_disk::SameDisk;
 use crate::sidecar::{Clash, SidecarVolumes, clash_where, is_at, own_file_beside};
-use crate::system::{MacSystem, System, settled};
+use crate::system::{MacSystem, System, Traced, Within, settled};
 use crate::{Admitted, DiskPorts, Reach, Role};
 
 use super::check::is_renamed_item;
@@ -61,6 +61,8 @@ pub(crate) struct DiskFiles {
     /// The disk of `folder` when this disk was made for it, its device and its epoch: no name is made on another one.
     /// `None`: it could not be read, and nothing is made.
     device: Option<SameDisk>,
+    /// The run's debug journal: off outside a run.
+    trace: RunTrace,
 }
 
 impl DiskFiles {
@@ -69,12 +71,17 @@ impl DiskFiles {
         let sidecars = Arc::new(SidecarVolumes::default());
         let (system, renames, limits) = (Arc::new(MacSystem), Renames::System, OnceLock::new());
         let device = SameDisk::of(ports.volumes.as_ref(), &folder);
-        DiskFiles { reach, ports, folder, system, renames, sidecars, limits, device }
+        DiskFiles { reach, ports, folder, system, renames, sidecars, limits, device, trace: RunTrace::off() }
     }
 
     /// The same disk over a system that a test may see or make fail.
     pub(crate) fn over(self, system: Arc<dyn System>) -> DiskFiles {
         DiskFiles { system, ..self }
+    }
+
+    /// The same disk, writing its steps to the run's journal.
+    pub(crate) fn tracing(self, trace: RunTrace) -> DiskFiles {
+        DiskFiles { trace, ..self }
     }
 
     /// The same disk, renaming as `renames` says.
@@ -93,7 +100,13 @@ impl DiskFiles {
             sidecars: Arc::clone(&self.sidecars),
             limits: OnceLock::new(),
             device: SameDisk::of(self.ports.volumes.as_ref(), folder),
+            trace: self.trace.clone(),
         }
+    }
+
+    /// The system under the disk, each call of it written to the run's journal.
+    fn traced(&self) -> Traced<'_> {
+        Traced::new(self.system.as_ref(), self.trace.clone(), Within::Folder(&self.folder))
     }
 
     /// The file written back from the disk past the system's cache, for the verify.
@@ -107,7 +120,7 @@ impl DiskFiles {
     /// is never made, as a plan admits its destination: the folder may be the sandbox's `home`, never admitted itself.
     pub(crate) fn settle(&self, folder: &Path) -> Result<(), ZoneError> {
         self.admit(&folder.join("settled"), Role::New)?;
-        settled(self.system.as_ref(), &File::from(folder_itself(folder)?)).map_err(|error| refused(&error))
+        settled(&self.traced(), &File::from(folder_itself(folder)?)).map_err(|error| refused(&error))
     }
 
     /// Whether the volume of `folder` keeps marks in `._` files, asked once per device; one that cannot be read is
@@ -240,8 +253,8 @@ impl ZoneFiles for DiskFiles {
         written: &mut dyn FnMut(u64),
     ) -> Result<ZoneItem, WriteFailure> {
         let file = self.create(path).map_err(|error| WriteFailure { error, left: Leftover::Nothing })?;
-        let done = send(self.system.as_ref(), &file, new, bytes, cancel, written)
-            .and_then(|()| written_item(path, &file, new));
+        let done =
+            send(&self.traced(), &file, new, bytes, cancel, written).and_then(|()| written_item(path, &file, new));
         done.map_err(|error| WriteFailure { error, left: left_at(path, &file) })
     }
 
@@ -267,9 +280,9 @@ impl ZoneFiles for DiskFiles {
         let folder = sibling.parent().ok_or_else(|| failed("name"))?;
         let sidecars = self.sidecars_in(folder);
         self.still_on_the_disk(folder)?;
-        let renamed = match rename_new(&self.renames, &from, &to, sidecars) {
+        let renamed = match rename_new(&self.renames, &self.trace, &from, &to, sidecars) {
             Err(RenameError::Exists) if is_other_case(item, &sibling) => {
-                rename_case(&self.renames, &from, &to, sidecars, || self.free_aside(&item.path))
+                rename_case(&self.renames, &self.trace, &from, &to, sidecars, || self.free_aside(&item.path))
             }
             renamed => renamed,
         };
@@ -280,7 +293,7 @@ impl ZoneFiles for DiskFiles {
             // Never met: only `zones/replace.rs` renames on the disk here, to numbered names, never to another case.
             error @ RenameError::CaseNotTaken { .. } => not_renamed(error),
             // It may have been done all the same.
-            error => match became(&item.path, &sibling, &before) {
+            error => match became(&self.trace, &item.path, &sibling, &before) {
                 Became::Done | Became::Unknown => ZoneError::OnlySaid,
                 Became::NotDone | Became::Another => not_renamed(error),
             },
@@ -302,7 +315,7 @@ impl ZoneFiles for DiskFiles {
             EntryKind::Link => Removal::Link,
             EntryKind::File => Removal::File,
         };
-        deletion::remove(&admitted, removal).map_err(|error| match error {
+        deletion::remove(&self.trace, &admitted, removal).map_err(|error| match error {
             RemoveError::NotEmpty => ZoneError::NotEmpty,
             RemoveError::Locked => failed(LOCKED),
             RemoveError::Io(error) => refused(&error),
@@ -334,7 +347,7 @@ impl ZoneFiles for DiskFiles {
         let (from, to) = (self.admit(&new.path, Role::Existing)?, self.admit(&old.path, Role::Existing)?);
         self.still_on_the_disk(old.path.parent().ok_or(ZoneError::Changed)?)?;
         let unlock = old.protected == Some(Why::Locked);
-        let unlocked = unlocked(self.system.as_ref(), to.path(), &answered, unlock).map_err(|error| refused(&error))?;
+        let unlocked = unlocked(&self.traced(), to.path(), &answered, unlock).map_err(|error| refused(&error))?;
         let (was, flags) = match unlocked {
             Unlocked::Ready(was, flags) => (was, flags),
             // Written to right after its lock was off, it has it again: what is there now is asked about.
@@ -343,7 +356,7 @@ impl ZoneFiles for DiskFiles {
             Unlocked::LockLost => return Err(failed(LEFT_UNLOCKED)),
         };
         let sidecars = old.path.parent().is_some_and(|folder| self.sidecars_in(folder));
-        match deletion::swap(&self.renames, &from, &to, &was, sidecars, || self.free_aside(to.path())) {
+        match deletion::swap(&self.renames, &self.trace, &from, &to, &was, sidecars, || self.free_aside(to.path())) {
             Ok(_) => Ok(()),
             Err(error) => Err(self.not_swapped(error, (from.path(), &newest), (to.path(), &was, flags))),
         }
@@ -375,7 +388,7 @@ impl DiskFiles {
         (from, new): (&Path, &Itself),
         (to, was, flags): (&Path, &Itself, Option<u32>),
     ) -> ZoneError {
-        let lock = |at: &Path| flags.is_none_or(|flags| lock_again(self.system.as_ref(), at, was, flags));
+        let lock = |at: &Path| flags.is_none_or(|flags| lock_again(&self.traced(), at, was, flags));
         match error {
             RenameError::LeftAside { path, or_at, placed, empty, error } => {
                 // A rename nobody could look after may have moved it to `or_at`: it is named where it is seen now.
@@ -393,7 +406,7 @@ impl DiskFiles {
                 lock(&at);
                 not_renamed(RenameError::LeftAside { path: at, or_at: None, placed, empty, error })
             }
-            error => match swap_became((from, new), (to, was)) {
+            error => match swap_became(&self.trace, (from, new), (to, was)) {
                 // Done, or perhaps: the old one is where the new one was.
                 became @ (Became::Done | Became::Unknown) => {
                     lock(from);

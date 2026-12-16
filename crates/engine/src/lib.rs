@@ -4,6 +4,7 @@
 #![warn(missing_docs)]
 
 mod actions;
+mod agent;
 mod breakdown;
 mod bus;
 mod buttons;

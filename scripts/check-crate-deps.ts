@@ -3,13 +3,13 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 // The crate dependency guard (docs/quality.md, "Whole repository"): every edge between workspace crates must be in the
-// table of docs/architecture/README.md, "Crates"; every crate root but commander-macos's forbids unsafe code; no
-// module's source names `std::process` or `std::env`, reaches them another way (an alias of `std`, `extern crate`,
-// `include!`, `#[path]`), depends on a third-party crate outside its short list, or has a build script; and no code of
-// `crates/` or `modules/` starts an external program by its bare name, which the system would look up in `PATH`; and
-// only the single deletion point and its short allowlist silence the ban of clippy.toml's `disallowed-methods`, which
-// names the acts on the files of a zone and of a phone too; and nothing but commander-mtp's `acts.rs` sends a request
-// that deletes, renames or moves on a phone.
+// table of docs/architecture/README.md, "Crates", and only the app and the e2e tests depend on commander-control;
+// every crate root but commander-macos's forbids unsafe code; no module's source names `std::process` or `std::env`,
+// reaches them another way (an alias of `std`, `extern crate`, `include!`, `#[path]`), depends on a third-party crate
+// outside its short list, or has a build script; and no code of `crates/` or `modules/` starts an external program by
+// its bare name, which the system would look up in `PATH`; and only the single deletion point and its short allowlist
+// silence the ban of clippy.toml's `disallowed-methods`, which names the acts on the files of a zone and of a phone
+// too; and nothing but commander-mtp's `acts.rs` sends a request that deletes, renames or moves on a phone.
 
 export type DependencyKind = 'build' | 'dev' | 'normal';
 
@@ -54,10 +54,14 @@ const FORBID_UNSAFE = '#![forbid(unsafe_code)]';
 // The targets whose source file is a crate root; tests, benches, examples and build scripts are not checked.
 const ROOT_KINDS: ReadonlySet<string> = new Set(['bin', 'cdylib', 'dylib', 'lib', 'proc-macro', 'rlib', 'staticlib']);
 const TESTING = 'commander-testing';
+// The control of the running app by an agent: only the app and the e2e tests may depend on it.
+const CONTROL = 'commander-control';
+const CONTROL_USERS: ReadonlySet<string> = new Set(['commander-app', 'commander-e2e']);
 
 // Who may depend on whom; a crate that does not exist yet keeps its row, so later plans add crates without editing it.
 const TABLE: ReadonlyMap<string, Allowed> = new Map<string, Allowed>([
   ['commander-app', 'anything'],
+  ['commander-control', ['commander-core', 'commander-engine']],
   ['commander-core', []],
   ['commander-e2e', 'anything'],
   ['commander-engine', ['commander-core']],
@@ -86,6 +90,10 @@ const isAllowed = (allowed: Allowed, dependency: string, kind: DependencyKind): 
   return allowed.includes(dependency) || (kind === 'dev' && dependency === TESTING);
 };
 
+// A dependency on commander-control (normal, dev or build) of a crate other than the app and the e2e tests.
+const isControlOutsideItsUsers = (crate: string, dependency: string): boolean =>
+  dependency === CONTROL && !CONTROL_USERS.has(crate);
+
 const checkPackage = (pkg: MetadataPackage, workspace: ReadonlySet<string>): Violation[] => {
   const allowed = allowedFor(pkg.name);
 
@@ -96,11 +104,12 @@ const checkPackage = (pkg: MetadataPackage, workspace: ReadonlySet<string>): Vio
   return pkg.dependencies
     .filter((dependency) => workspace.has(dependency.name))
     .map((dependency) => ({ kind: dependency.kind ?? ('normal' as const), name: dependency.name }))
-    .filter(({ kind, name }) => !isAllowed(allowed, name, kind))
+    .filter(({ kind, name }) => !isAllowed(allowed, name, kind) || isControlOutsideItsUsers(pkg.name, name))
     .map(({ kind, name }) => ({
       crate: pkg.name,
-      reason:
-        isModule(pkg.name) && isModule(name)
+      reason: isControlOutsideItsUsers(pkg.name, name)
+        ? 'only the app and the e2e tests depend on commander-control'
+        : isModule(pkg.name) && isModule(name)
           ? `a module never depends on another module (${name})`
           : `the ${kind} dependency on ${name} is outside the dependency table`,
     }));
@@ -299,6 +308,7 @@ export const findBareProgramViolations = (
 // The only files that may silence the ban of clippy.toml's disallowed-methods, each with how many `expect`s it holds:
 // one per banned call, so a second call never rides on an existing one.
 const DELETION_POINT_ALLOWLIST: ReadonlyMap<string, number> = new Map([
+  ['app/tauri/src/control/socket.rs', 1],
   ['app/tauri/src/lib.rs', 1],
   ['crates/macos/src/ffi.rs', 1],
   ['crates/macos/src/ffi/acts.rs', 2],
@@ -310,6 +320,7 @@ const DELETION_POINT_ALLOWLIST: ReadonlyMap<string, number> = new Map([
   ['crates/operations/src/deletion.rs', 9],
   ['crates/operations/src/volume_probe/ground.rs', 1],
   ['crates/store/src/atomic.rs', 1],
+  ['crates/store/src/journal/rotate.rs', 1],
   ['crates/store/src/settings_file.rs', 1],
   ['crates/testing/src/fixture_tree.rs', 1],
   ['crates/testing/src/zone_acts.rs', 4],

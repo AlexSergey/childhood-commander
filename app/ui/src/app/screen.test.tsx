@@ -71,6 +71,12 @@ describe('Screen', () => {
       expect(screen.queryByRole('note')).not.toBeInTheDocument();
     });
 
+    it('draws no mark without an agent', () => {
+      show(started());
+
+      expect(screen.queryByText('An agent controls this window')).not.toBeInTheDocument();
+    });
+
     it('draws no progress while no operation runs', () => {
       show();
 
@@ -242,6 +248,30 @@ describe('Screen', () => {
   });
 
   describe('positive cases', () => {
+    it("the screen passes the agent's mark to the frame", () => {
+      mockCore({ disconnectAgent: () => null });
+      const store = started();
+
+      store.dispatch(events.agentConnected);
+      show(store);
+      fireEvent.click(
+        within(screen.getByText('An agent controls this window')).getByRole('button', { name: 'Disconnect' }),
+      );
+
+      expect(calls()).toEqual([{ args: {}, command: 'disconnect_agent' }]);
+    });
+
+    it("the screen passes the agent's list to the frame", () => {
+      const store = started();
+      store.dispatch(events.agentConnected);
+      store.dispatch(events.agentCommand);
+      show(store);
+
+      expect(screen.getByRole('listitem')).toHaveTextContent('1 Opened a folder left · docs Done');
+      fireEvent.click(screen.getByRole('button', { name: 'What the agent did' }));
+      expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+    });
+
     it('the outcome replaces the progress when the operation ends', () => {
       const store = started();
       show(store);

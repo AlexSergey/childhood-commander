@@ -31,13 +31,13 @@ mod support {
     }
 
     /// The part of `text` after the first `start` and before the first `end` that follows it.
-    fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
+    pub(crate) fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
         let (_, rest) = text.split_once(start).expect("the start marker is present");
         rest.split_once(end).expect("the end marker is present").0
     }
 
     /// The strings between `quote` marks in `text`, in order.
-    fn quoted(text: &str, quote: char) -> Vec<String> {
+    pub(crate) fn quoted(text: &str, quote: char) -> Vec<String> {
         text.split(quote).skip(1).step_by(2).map(str::to_owned).collect()
     }
 
@@ -271,6 +271,13 @@ mod negative {
     }
 
     #[test]
+    fn the_base_config_ships_no_external_binary() {
+        for file in ["tauri.conf.json", "tauri.dev.conf.json"] {
+            assert!(!config(file).contains("externalBin"), "{file} names an external binary");
+        }
+    }
+
+    #[test]
     fn the_csp_keeps_styles_to_the_apps_own_origin() {
         let config = config("tauri.conf.json");
 
@@ -317,7 +324,7 @@ mod negative {
         ];
 
         assert_eq!(differences(&places), Vec::<String>::new());
-        assert_eq!(handler().len(), 40);
+        assert_eq!(handler().len(), 43);
     }
 
     #[test]
@@ -341,7 +348,7 @@ mod negative {
 mod positive {
     use std::collections::BTreeSet;
 
-    use crate::support::{argument_differences, command_parameters, identifier, ui_arguments};
+    use crate::support::{argument_differences, between, command_parameters, config, identifier, quoted, ui_arguments};
 
     fn names(names: &[&str]) -> BTreeSet<String> {
         names.iter().map(|name| (*name).to_owned()).collect()
@@ -356,6 +363,14 @@ mod positive {
         assert_eq!(rust["subscribe"], names(&["channel"]));
         assert!(rust["app_info"].is_empty());
         assert_eq!(rust["set_menu"], names(&["menu"]));
+    }
+
+    #[test]
+    fn the_bundle_overlay_ships_the_bridge() {
+        let overlay = config("tauri.bundle.conf.json");
+
+        assert_eq!(quoted(between(&overlay, "\"externalBin\": [", "]"), '"'), ["binaries/commander-control-bridge"]);
+        assert_eq!(overlay.matches('"').count(), 6, "the overlay says nothing else: {overlay}");
     }
 
     #[test]

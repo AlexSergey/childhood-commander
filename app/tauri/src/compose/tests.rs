@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use commander_core::{
-    AnswerKey, CancelToken, CopyOptions, DeleteMode, Destination, Event, FieldAnswer, FieldValue, ListingState,
-    Location, Operation, OperationError, OperationProgress, OperationReport, Question, Questions, Reply,
+    AgentPlace, AnswerKey, CancelToken, CopyOptions, DeleteMode, Destination, Event, FieldAnswer, FieldValue,
+    ListingState, Location, Operation, OperationError, OperationProgress, OperationReport, Question, Questions, Reply,
     SANDBOX_MARKER, SandboxMarker, Snapshot, Timestamp, Unanswered, ZoneId, ZoneKey, name_field,
 };
 use commander_operations::{DiskRule, SandboxRoot, ZoneRule};
@@ -159,6 +159,15 @@ mod negative {
 
     use super::*;
     use crate::compose::ComposeError;
+
+    #[test]
+    fn a_dry_run_is_a_real_disk_for_an_agent() {
+        let fixture = fixture();
+
+        let dry_run = fixture.compose(Choice::DryRun, None);
+
+        assert_eq!(dry_run.agent_place, AgentPlace::RealDisk);
+    }
 
     #[test]
     fn a_folder_without_a_marker_is_not_composed_as_a_sandbox() {
@@ -623,6 +632,15 @@ mod positive {
         assert_eq!(dry_run.build, BuildMode::DryRun);
         let path = fixture.path("sandbox").display().to_string();
         assert_eq!(sandbox.build, BuildMode::Sandbox { path });
+    }
+
+    #[test]
+    fn a_sandbox_is_the_agents_sandbox() {
+        let fixture = fixture();
+
+        let sandbox = fixture.sandbox();
+
+        assert_eq!(sandbox.agent_place, AgentPlace::Sandbox);
     }
 
     #[test]

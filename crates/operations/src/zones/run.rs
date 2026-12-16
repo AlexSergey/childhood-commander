@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use commander_core::{
     ByteSize, CancelToken, CoreKey, ItemId, LineKind, OPERATION_STOPPED, OPERATION_ZONE_GONE, OperationError,
     OperationProgress, OperationReport, Phase, ProgressSink, Question, Questions, Reply, ReportLine, RunPolicies,
-    SourceError, Text, TextArg, ZoneError, core_text,
+    RunTrace, SourceError, Text, TextArg, ZoneError, core_text,
 };
 
 use super::shut::Shut;
@@ -33,6 +33,8 @@ pub(crate) struct ZoneRun<'a> {
     pub(super) shut: Shut,
     /// The item at hand has a `Failed` line.
     pub(super) has_failed: bool,
+    /// The run's debug journal: off, it builds no step.
+    pub(super) trace: RunTrace,
 }
 
 /// An old file that had to go before its new one was written: from its delete on the source is the only copy.
@@ -133,6 +135,7 @@ impl ZoneRun<'_> {
     /// The lines from here on are about another item. A run of one item never says it.
     pub(crate) fn next_item(&mut self) {
         self.has_failed = false;
+        self.trace.next_item();
     }
 
     /// Adds a line about the item at hand to the report.

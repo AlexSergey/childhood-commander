@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 
 import type {
   ActionModel,
+  AgentLineModel,
   BreakdownModel,
   ButtonBarModel,
   DividerModel,
@@ -20,6 +21,17 @@ import type { MenuPoint } from '../logic/use-native-menu';
 import type { ThemeName } from './theme-name';
 
 export type ActionBarProps = { readonly actions: readonly ActionModel[] };
+
+/** The list of what the agent did, under the panels: the header (a button that folds it) and the lines. */
+export type AgentLogProps = {
+  readonly dropped: null | string;
+  readonly folded: boolean;
+  readonly lines: readonly AgentLineModel[];
+  readonly onToggle: () => void;
+};
+
+/** The mark while an agent is connected: its words and icon, and Disconnect. Drawn by `Frame` in the title bar. */
+export type AgentMarkProps = { readonly onDisconnect: () => void };
 
 /** The breakdown, drawn by a kit's `Panel` in place of its rows; its list takes the focus when it is drawn. */
 export type BreakdownProps = { readonly model: BreakdownModel };
@@ -59,6 +71,8 @@ export type EntryRowProps = {
 /** The kit lays out the screen; every slot is drawn. */
 export type FrameProps = {
   readonly actionBar: ReactNode;
+  /** The agent's mark; `null` while no agent is connected. */
+  readonly agent: AgentSlots | null;
   /** The development build's banner, drawn by every kit under the window's strip; null in a release build. */
   readonly banner: null | string;
   /** The button bar, drawn above the panels; `null` while it is hidden. */
@@ -134,6 +148,8 @@ export type StatusBarProps = { readonly stale: boolean; readonly text: string };
  */
 export type ThemeKit = {
   readonly ActionBar: ComponentType<ActionBarProps>;
+  readonly AgentLog: ComponentType<AgentLogProps>;
+  readonly AgentMark: ComponentType<AgentMarkProps>;
   readonly Breakdown: ComponentType<BreakdownProps>;
   readonly ButtonBar: ComponentType<ButtonBarProps>;
   readonly CommandsEditor: ComponentType<CommandsEditorProps>;
@@ -155,3 +171,6 @@ export type ThemeKit = {
 };
 
 export type ZoneTabsProps = { readonly freeSpace: null | string; readonly tabs: readonly ZoneTabModel[] };
+
+/** What the frame draws while an agent is connected. */
+type AgentSlots = { readonly log: ReactNode; readonly mark: ReactNode };

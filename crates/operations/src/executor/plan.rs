@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 
 use commander_core::{
     ByteSize, DestinationProblem, LeftOut, Location, OPERATION_REFUSED_INTO_ITSELF, OPERATION_REFUSED_READ_ONLY,
-    OPERATION_REFUSED_SAME_FOLDER, OperationError, Phase, RefusedView, Text, TextArg, Transfer, VolumeFacts, core_text,
-    no_room,
+    OPERATION_REFUSED_SAME_FOLDER, OperationError, Phase, RefusedView, Text, TextArg, TraceAct, TraceResult, TraceStep,
+    Transfer, VolumeFacts, core_text, no_room,
 };
 
 use super::walk::{Found, FoundKind, WalkError, is_mounted, look, walk};
@@ -277,7 +277,11 @@ pub(crate) fn plan(
         facts,
     };
     // Before anything is written, only when even the smallest run cannot fit; else the question has a note.
-    match no_room(ByteSize::new(planned.least_needed(transfer)), planned.facts.free) {
+    let room = no_room(ByteSize::new(planned.least_needed(transfer)), planned.facts.free);
+    let way = if room.is_some() { "too-little" } else { "fits" };
+    let result = TraceResult::Chose { way, why: "free-space" };
+    run.trace.step(|| TraceStep::new(TraceAct::Look("room"), vec![planned.destination.clone()], result));
+    match room {
         Some(reason) => Err(PlanRefusal::NoRoom(reason)),
         None => Ok(planned),
     }

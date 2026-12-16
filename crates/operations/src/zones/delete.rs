@@ -126,7 +126,7 @@ fn remove_entry(run: &mut ZoneRun<'_>, side: &Side, entry: &ZoneItem, more: bool
     loop {
         let admitted = run.reach.admit_item(&side.zone, entry).map_err(|error| run.refused(path, &error))?;
         run.acted = true;
-        let error = match acted(remove_in_zone(&admitted)) {
+        let error = match acted(remove_in_zone(&run.trace, &admitted)) {
             Acted::Done(()) => return Ok(true),
             Acted::OnlySaid => ZoneError::OnlySaid,
             Acted::Unknown(error) => return Err(unanswered(run, side, path, &error)),

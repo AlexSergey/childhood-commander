@@ -453,7 +453,11 @@ setup (plan 001) and adapted to a file manager, to be confirmed by the user.
   before), `rename_in_zone` (a free name in the item's own folder), `move_in_zone` (into a folder under its own name)
   and `swap_in_zone`. Each checks its tokens first and calls nothing when they are of two zones, of the wrong sort or
   name another folder or another name (`Failed`, `wrong-token`); that the item is still itself is the zone's own
-  check, inside the act. The `ZoneExecutor` (`crates/operations/src/zones/`) calls all four. Clippy
+  check, inside the act. The `ZoneExecutor` (`crates/operations/src/zones/`) calls all four. While the user has the
+  debug journal on, every call of the deletion point on the disk is written to it with its answer (an errno, or the
+  kind of a failure) and its admitted paths, and nothing else of the file: never its contents, a size or another name
+  (`crates/operations/src/steps.rs`). The journal is told beside each call, never changes what is done or its order
+  and removes nothing; a caller outside a run (the sandbox's Trash, the writing probe) passes `RunTrace::off()`. Clippy
   `disallowed-methods` in `clippy.toml` forbids everywhere else
   `std::fs::{remove_file, remove_dir, remove_dir_all, rename, copy}`,
   `rustix::fs::{unlink, unlinkat, rmdir, rename, renameat, renameat_with}`,
@@ -477,8 +481,12 @@ setup (plan 001) and adapted to a file manager, to be confirmed by the user.
   (`crates/operations/src/volume_probe/ground.rs`, its one raw rename, a row of 1 compiled in a release build's tests
   alone), the unmount and the mount of `crates/macos/src/ffi/acts.rs` (two; the thirteen bans on unmounting, ejecting
   and mounting: "Ejecting a disk"), the settings file moved aside and the atomic write, both in the app's own data
-  folder (`crates/store/src/settings_file.rs`, `crates/store/src/atomic.rs`), and the app's one lookup of the home
-  folder (`app/tauri/src/lib.rs`). `scripts/check-crate-deps.ts` fails on such an `#[expect]` anywhere else, and
+  folder (`crates/store/src/settings_file.rs`, `crates/store/src/atomic.rs`), the journal's rotation, one more of the
+  app's own files of the data folder (`crates/store/src/journal/rotate.rs`, one call: only a `NNNNNN.jsonl` regular
+  file of the journal's folder, looked at without following it, never a link or a folder), the removal of the socket an
+  agent connects to (`app/tauri/src/control/socket.rs`, one call: only a socket of this user at our own place, looked at
+  without following it; anything else there stays), and the app's one lookup of the home folder
+  (`app/tauri/src/lib.rs`). `scripts/check-crate-deps.ts` fails on such an `#[expect]` anywhere else, and
   anywhere on an `#[allow]` of the lint or an `allow`/`expect` of a group that holds it (`clippy::all`, `clippy::style`,
   `warnings`), inside `cfg_attr` too; when `clippy.toml` no longer names one of the four calls on a zone or of the eight
   on a phone; and, as a lint cannot see the same request sent by hand, on every request that changes a phone (by
@@ -540,6 +548,12 @@ setup (plan 001) and adapted to a file manager, to be confirmed by the user.
   earlier connection is refused before anything is asked. After a rename and a move the item is asked for again. Tests:
   `crates/mtp/tests/it/files/acts.rs`, each by the whole list of what was asked, and
   `crates/mtp/src/zones/keeper/tests/acts.rs`.
+- **The debug journal**: while the user has it on, each request that changes a phone (a write, a new folder, a rename,
+  a move, a removal, a copy within the phone) is written to it beside the request, with its answer in the journal's
+  words (a kind of error in kebab case, never a message), the paths of the run's own items, the way the run took and
+  why, and whether the first bytes read under the item's name were the same: never a byte of a file, a size or another
+  name (`crates/operations/src/steps.rs`, `crates/operations/src/zones/`). The reads are not written. The journal never
+  changes what is done or its order. Test: `crates/operations/src/zones/tests/traced.rs`.
 - **A new file and a new folder** (`crates/mtp/src/files/writing.rs`) are announced right after the phone gave the names
   of the folder and none of them is this one, in whatever case or form of its accents: the phone would replace that file
   in silence. No byte follows an answer that names another storage, another folder or a handle that is known already. An
@@ -994,6 +1008,102 @@ the second is measured by plan [023](../plans/023-android-devices/readme.md), st
   zones once it is told (`OperationProgress.written_to`, before the first act), so its volume is refused too. A folder
   typed on a disk that is leaving gets nothing: the run ends as for a zone that is gone, before it writes there
   (`a_run_whose_typed_folder_is_leaving_writes_nothing`, `crates/engine/tests/it/zone_acts.rs`).
+
+## An agent's commands
+
+- **Rule:** an agent that the user lets control the window (plan 029) is a second keyboard, not a second door: every
+  command it gives goes through the engine's own method, so the listed check, the reach, the guard, the executor's
+  questions and the single deletion point hold as for a key. On top of them, an agent may answer a question only where
+  the table below says yes; elsewhere the question waits for the user.
+
+  | Asked by, question                                      | Answer                                                         | Sandbox | Real disk |
+  | ------------------------------------------------------- | -------------------------------------------------------------- | ------- | --------- |
+  | any                                                     | Cancel                                                         | yes     | yes       |
+  | a user command's program, the quit                      | any other                                                      | no      | no        |
+  | a permanent delete (the no-Trash question too)          | Confirm                                                        | no      | no        |
+  | a delete to the Trash                                   | Confirm                                                        | yes     | no        |
+  | a protected item (locked, read only, another user's)    | Skip, Skip all                                                 | yes     | yes       |
+  | a protected item                                        | any other                                                      | no      | no        |
+  | a conflict (the phone's "delete the old one first" too) | Replace, Replace if older, Replace if the size differs, Resume | yes     | no        |
+  | a conflict                                              | Skip, Skip all, Keep both, Rename the existing, Compare        | yes     | yes       |
+  | an error                                                | Retry, Skip, Skip all                                          | yes     | yes       |
+  | a copy, a move, a drop, a form, notes                   | Confirm                                                        | yes     | yes       |
+
+  "Sandbox" is a sandbox build, every write strictly inside its `home`; a dry run and a release build are "Real disk".
+  A phone move's note that the file is already there is one of the notes: its Confirm is the agent's, as a move loses
+  nothing. An answer for all that the queue accepted from the agent (Skip all, a Replace for all in a sandbox) applies,
+  as the user's does, to the later questions of the same kind in the same run, which are not shown: the rule judged
+  that answer in that place.
+- **Why:** the first risks are an agent's answer passing where the user's is required, and a question skipped while an
+  agent is connected. Either would let a program overwrite, delete or unlock the user's files with no one at the Mac
+  having said yes.
+- **Enforced by (now):**
+  - **Who answers** is said with every answer: `Engine::answer_as(Answerer::Agent { session }, …)` is an agent's only
+    way in, and `answer_question` (the IPC's) is always the user's (`Answerer::User`); one path answers both
+    (`crates/engine/src/engine.rs`). An agent's answer is checked under the state's lock, against the shown question
+    only, before anything changes (`crates/engine/src/agent.rs`, `check_answer`): `no-agent` for a session that is not
+    the open one, `unknown-question` for a question that is not shown (so an answer read from an older window is never
+    judged against a newer question), then `needs-the-user` when the core's pure rule `agent_may_answer`
+    (`crates/core/src/agent.rs`, the table above, an arm for every kind of question and no catch-all) refuses it.
+  - **A refused answer changes nothing**: the question stays shown, the same id and the same view, no event is sent,
+    and the user answers it as before; a question open when the session ends stays the user's, and a running
+    operation runs on.
+  - **Every confirmation is asked while a session is open**, whatever the settings: the one skip of a confirmation the
+    user turned off, in `EngineQuestions::ask` (`crates/engine/src/questions.rs`), applies only when no session is
+    open; nothing else skips a question.
+  - **The report says who answered**: each answer of the agent the queue accepted for an operation's question (Cancel
+    too) is kept in the engine's state, not in the session, and becomes a `Note` line of that operation's report
+    ("The agent answered “…” with “…”.", `core.report.answered-by-agent`) when it ends, even after the agent left
+    (`agent::report_answers`, called in `crates/engine/src/operations.rs` before `OperationFinished`); the user's
+    answers add none.
+  - **A call of an ended session acts on nothing**: a tool call on a session the engine no longer holds open is refused
+    `disconnected` before anything is read or played (`crates/control/src/tools.rs`, `call`), and a listening that
+    ends by itself shuts the agent's stream before the switch goes off (`app/tauri/src/control.rs`).
+  - **The tools reach the engine's methods only** (`crates/control/src/tools/`): each act is played by the player
+    (`Player::play`) as a person would give it, an entry named by the name its row shows (and its row when two rows
+    show it), a place by its tab's name, never a path. A name that no row or tab shows, a command an agent may not run
+    (`NOT_EXPOSED`, looked at before any lookup, and the window's own commands), an unknown command, an answer with no
+    question shown and a cancel with no operation running are refused before the engine is asked anything
+    (`not-listed`, `ambiguous-name`, `no-such-zone`, `ambiguous-zone`, `not-exposed`, `unknown-command`,
+    `no-question`, `no-operation`); a `select` with one such name toggles nothing. `tools/answer.rs` builds
+    `Answerer::Agent { session }` from its own session alone, never from the agent's arguments, and no tool writes
+    `Answerer::User`. The agent's given texts are only compared with what the window lists, or checked by the
+    engine as the window's are (an answer's values by its fields); a message is at most 1 MiB, a `select` at most
+    1 000 names, and every text kept of it (a detail of its line, the name or command in a refusal) is cut to 200
+    characters and `…` (`agent_text`, `crates/core/src/agent.rs`).
+  - **The agent reads the debug journal and cannot turn it on**: `read_trace` reads its pages through
+    `Engine::journal`; `toggle-debug-journal` is not exposed (`NOT_EXPOSED`, refused `not-exposed` and never listed),
+    and `Engine::set_debug_journal` is called by the app's command `set_debug_journal` alone.
+  - **Rule 8 ("Nothing happens without the user")** holds as the user's own switch, for one launch and off at every
+    start, the mark the window shows while an agent is connected, and Disconnect; `docs/rules.md` is left as it is. The
+    switch is the Help menu's "Let an agent control this window" (`set_agent_control`), held by `AgentSwitch` in
+    `app/tauri/src/control.rs`, never stored: off at every start, nothing listens and no socket exists while it is off,
+    and the quit turns it off. The engine refuses a session while it is off (`control-off`) and a second one while one
+    is open (`agent-connected`). The mark (`ui.agent.mark`, the kit's `AgentMark`) is drawn from `Snapshot.agent` while
+    a session is open; its Disconnect (`disconnect_agent`) shuts the agent's stream and ends the session at once, the
+    switch staying on; the keyboard's way is the Help menu's and the palette's `toggle-agent-control`, which turns the
+    switch off.
+- **Tested by:** `crates/core/src/agent/tests.rs` (the table, row by row, the six refusals' texts, and a text of 2 MiB
+  kept cut); `crates/engine/tests/it/agent.rs`:
+  `an_agents_replace_on_a_real_disk_needs_the_user_and_the_question_stays`,
+  `a_confirmation_turned_off_is_asked_while_an_agent_is_connected`,
+  `an_agents_answer_to_a_question_not_shown_is_refused`, `an_answer_of_an_ended_session_is_refused`,
+  `a_question_open_when_the_agent_leaves_stays_the_users`, `an_operation_runs_on_when_the_agent_leaves`,
+  `the_user_answers_what_the_agent_may_not`, `an_agents_answer_is_a_line_of_the_report`,
+  `the_confirmations_are_skipped_again_after_the_session`, `a_session_is_refused_while_control_is_off` and
+  `a_second_session_is_refused`; `crates/e2e/tests/it/agent/acts.rs` (the tools on the app composed in sandbox mode, "a
+  real disk" as `AgentPlace::RealDisk`: a name not listed refused before the engine, the commands not exposed, a
+  Replace, a permanent delete, the no-Trash Delete, a lock and a Resume refused with the question left and the tree
+  unchanged, a Trash on a real disk with its confirmation off waiting for the user, a name of a mebibyte kept cut);
+  `crates/e2e/tests/it/agent/session.rs` (`a_call_after_the_engine_ended_the_session_is_refused_and_plays_nothing`);
+  `crates/e2e/tests/it/agent/trace.rs` (`no_tool_turns_the_journal_on`: every tool called, the journal still off and its
+  folder not made). The switch, the mark and Disconnect: `app/tauri/src/control/tests.rs`
+  (`control_is_off_at_every_start`, `no_socket_exists_while_control_is_off`, `a_refused_place_leaves_the_check_off`,
+  `disconnect_ends_the_session_and_the_listener_stays`, `disconnect_shuts_the_open_connection`,
+  `disconnect_without_an_agent_is_refused`, `turning_control_off_removes_the_socket_and_ends_the_session`,
+  `the_quit_removes_the_socket`, `a_listening_ended_by_errors_shuts_the_open_connection_before_it_tells`) and
+  `app/ui/e2e/agent.spec.ts` (no mark without an agent, the mark while one is connected, Disconnect from the mark, the
+  list of each command and its outcome, a refused answer said to be the user's).
 
 ## A development build writes only inside a sandbox
 

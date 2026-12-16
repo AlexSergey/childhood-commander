@@ -1,5 +1,7 @@
 export type {
   ActionBarProps,
+  AgentLogProps,
+  AgentMarkProps,
   BreakdownProps,
   ButtonBarProps,
   CommandsEditorProps,

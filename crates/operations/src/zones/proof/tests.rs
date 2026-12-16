@@ -50,7 +50,10 @@ mod negative {
             assert_eq!(proof(&side, "/a"), Err(error), "{acts:?}");
             // It may say what it likes of itself: nothing stands there.
             let there = item(&side, "/a");
-            assert_eq!(stands(&side, &there, &Proof::File(blake3::hash(bytes))), Err(ZoneError::Changed));
+            assert_eq!(
+                stands(&RunTrace::off(), &side, &there, &Proof::File(blake3::hash(bytes))),
+                Err(ZoneError::Changed)
+            );
             files.assert_kept();
         }
     }
@@ -113,11 +116,14 @@ mod negative {
         files.write_over("/a", file(b"abX"));
         files.write_over("/d/a", file(b"abX"));
 
-        assert_eq!(stands(&side, &item(&side, "/a"), &of_file), Err(ZoneError::Changed));
-        assert_eq!(stands(&side, &item(&side, "/d"), &of_folder), Err(ZoneError::Changed));
+        assert_eq!(stands(&RunTrace::off(), &side, &item(&side, "/a"), &of_file), Err(ZoneError::Changed));
+        assert_eq!(stands(&RunTrace::off(), &side, &item(&side, "/d"), &of_folder), Err(ZoneError::Changed));
         // A proof of the other kind proves nothing either.
-        assert_eq!(stands(&side, &item(&side, "/d"), &of_file), Err(ZoneError::Changed));
-        assert_eq!(stands(&side, &item(&side, "/a"), &Proof::NoFile { is_empty: true }), Err(ZoneError::Changed));
+        assert_eq!(stands(&RunTrace::off(), &side, &item(&side, "/d"), &of_file), Err(ZoneError::Changed));
+        assert_eq!(
+            stands(&RunTrace::off(), &side, &item(&side, "/a"), &Proof::NoFile { is_empty: true }),
+            Err(ZoneError::Changed)
+        );
         files.assert_kept();
     }
 
@@ -127,7 +133,7 @@ mod negative {
         let (there, proof) = (item(&side, "/a"), proof(&side, "/a").unwrap());
         files.lose_file("/a");
 
-        assert_eq!(stands(&side, &there, &proof), Err(ZoneError::Changed));
+        assert_eq!(stands(&RunTrace::off(), &side, &there, &proof), Err(ZoneError::Changed));
         files.assert_kept();
     }
 
@@ -143,7 +149,7 @@ mod negative {
             ZoneItem { path: "/b".into(), id: ItemId::new("other"), size: commander_core::ByteSize::new(4), ..b },
             ZoneItem { path: "/c".into(), ..a },
         ] {
-            assert_eq!(stands(&side, &placed, &proof), Err(ZoneError::Changed), "{placed:?}");
+            assert_eq!(stands(&RunTrace::off(), &side, &placed, &proof), Err(ZoneError::Changed), "{placed:?}");
         }
         files.assert_kept();
     }
@@ -162,7 +168,7 @@ mod negative {
 
             let moved = move_item(&*files, &item(&side, "/d"), &item(&side, "/to")).unwrap();
 
-            assert_eq!(stands(&side, &moved, &proof), Err(ZoneError::Changed), "{acts:?}");
+            assert_eq!(stands(&RunTrace::off(), &side, &moved, &proof), Err(ZoneError::Changed), "{acts:?}");
             files.assert_kept();
         }
     }
@@ -174,7 +180,7 @@ mod negative {
         let proof = proof(&side, "/d").unwrap();
         remove_item(&*files, &item(&side, "/d/e")).unwrap();
 
-        assert_eq!(stands(&side, &item(&side, "/d"), &proof), Err(ZoneError::Changed));
+        assert_eq!(stands(&RunTrace::off(), &side, &item(&side, "/d"), &proof), Err(ZoneError::Changed));
     }
 
     /// What `stands` says of an error of the zone. A `match` without a wildcard: a new error does not compile
@@ -211,7 +217,7 @@ mod negative {
                 let there = item(&side, "/a");
                 let proof = proof_of(&side, &there, &CancelToken::new()).unwrap();
 
-                assert_eq!(stands(&side, &there, &proof), Err(said(&error)), "{kind:?}");
+                assert_eq!(stands(&RunTrace::off(), &side, &there, &proof), Err(said(&error)), "{kind:?}");
                 files.assert_kept();
             }
         }
@@ -229,7 +235,7 @@ mod positive {
 
             let renamed = rename_item(&*files, &item(&side, path), name.as_ref()).unwrap();
 
-            assert_eq!(stands(&side, &renamed, &proof), Ok(()), "{path}");
+            assert_eq!(stands(&RunTrace::off(), &side, &renamed, &proof), Ok(()), "{path}");
         }
         files.assert_kept();
     }
@@ -245,9 +251,9 @@ mod positive {
         assert_eq!(files.reads(), ["/d/a", "/d/b/c"].map(PathBuf::from));
         // It is that file that has to be there, whatever else is.
         files.write_over("/d/e", file(b"other"));
-        assert_eq!(stands(&side, &item(&side, "/d"), &proof), Ok(()));
+        assert_eq!(stands(&RunTrace::off(), &side, &item(&side, "/d"), &proof), Ok(()));
         files.lose_file("/d/b/c");
-        assert_eq!(stands(&side, &item(&side, "/d"), &proof), Err(ZoneError::Changed));
+        assert_eq!(stands(&RunTrace::off(), &side, &item(&side, "/d"), &proof), Err(ZoneError::Changed));
         files.assert_kept();
     }
 
@@ -263,7 +269,7 @@ mod positive {
         let found = proof(&side, "/d").unwrap();
         assert_eq!(found, Proof::Folder(".nomedia".into(), blake3::hash(b"")));
         assert_eq!(files.reads(), [PathBuf::from("/d/.nomedia")]);
-        assert_eq!(stands(&side, &item(&side, "/d"), &found), Ok(()));
+        assert_eq!(stands(&RunTrace::off(), &side, &item(&side, "/d"), &found), Ok(()));
         files.assert_kept();
     }
 
@@ -274,10 +280,10 @@ mod positive {
         let proof = proof(&side, "/d").unwrap();
 
         assert_eq!(proof, Proof::NoFile { is_empty: false });
-        assert_eq!(stands(&side, &item(&side, "/d"), &proof), Ok(()));
+        assert_eq!(stands(&RunTrace::off(), &side, &item(&side, "/d"), &proof), Ok(()));
         let empty = self::proof(&side, "/d/e").unwrap();
         assert_eq!(empty, Proof::NoFile { is_empty: true });
-        assert_eq!(stands(&side, &item(&side, "/d/e"), &empty), Ok(()));
+        assert_eq!(stands(&RunTrace::off(), &side, &item(&side, "/d/e"), &empty), Ok(()));
         assert_eq!(files.reads(), Vec::<PathBuf>::new());
     }
 

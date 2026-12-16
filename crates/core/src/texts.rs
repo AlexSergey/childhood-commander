@@ -275,6 +275,14 @@ catalog! {
     COMMAND_SHOW_KEYS_NAME = "core.command.show-keys.name";
     /// The description of the core command `show-keys`.
     COMMAND_SHOW_KEYS_DESCRIPTION = "core.command.show-keys.description";
+    /// The name of the core command `toggle-agent-control`.
+    COMMAND_TOGGLE_AGENT_CONTROL_NAME = "core.command.toggle-agent-control.name";
+    /// The description of the core command `toggle-agent-control`.
+    COMMAND_TOGGLE_AGENT_CONTROL_DESCRIPTION = "core.command.toggle-agent-control.description";
+    /// The name of the core command `toggle-debug-journal`.
+    COMMAND_TOGGLE_DEBUG_JOURNAL_NAME = "core.command.toggle-debug-journal.name";
+    /// The description of the core command `toggle-debug-journal`.
+    COMMAND_TOGGLE_DEBUG_JOURNAL_DESCRIPTION = "core.command.toggle-debug-journal.description";
     /// The name of the core command `user-menu`.
     COMMAND_USER_MENU_NAME = "core.command.user-menu.name";
     /// The description of the core command `user-menu`.
@@ -435,6 +443,68 @@ catalog! {
     ERROR_ZONE_IN_USE = "core.error.zone-in-use";
     /// `CommandError::DiskBusy`; argument `zone`, the zone something is being done to.
     ERROR_DISK_BUSY = "core.error.disk-busy";
+    /// `CommandError::NeedsTheUser`, an answer that is the user's alone; argument `question`, the question that stays.
+    ERROR_NEEDS_THE_USER = "core.error.needs-the-user";
+    /// `CommandError::AgentConnected`.
+    ERROR_AGENT_CONNECTED = "core.error.agent-connected";
+    /// `CommandError::NoAgent`.
+    ERROR_NO_AGENT = "core.error.no-agent";
+    /// `CommandError::ControlOff`.
+    ERROR_CONTROL_OFF = "core.error.control-off";
+    /// `CommandError::ControlUnavailable`; argument `detail`.
+    ERROR_CONTROL_UNAVAILABLE = "core.error.control-unavailable";
+    /// `CommandError::JournalUnreadable`; argument `detail`.
+    ERROR_JOURNAL_UNREADABLE = "core.error.journal-unreadable";
+    /// The report's line of a question the agent answered; arguments `question` and `answer`, each a list of one text.
+    REPORT_ANSWERED_BY_AGENT = "core.report.answered-by-agent";
+    /// An agent named an entry the panel does not list; argument `name`.
+    AGENT_REFUSED_NOT_LISTED = "core.agent.refused.not-listed";
+    /// An agent named an entry that two or more rows show; argument `name`.
+    AGENT_REFUSED_AMBIGUOUS_NAME = "core.agent.refused.ambiguous-name";
+    /// An agent named a place no tab shows; argument `name`.
+    AGENT_REFUSED_NO_SUCH_ZONE = "core.agent.refused.no-such-zone";
+    /// An agent named a place that two or more tabs show; argument `name`.
+    AGENT_REFUSED_AMBIGUOUS_ZONE = "core.agent.refused.ambiguous-zone";
+    /// An agent asked for what only the user may do, or what is not built.
+    AGENT_REFUSED_NOT_EXPOSED = "core.agent.refused.not-exposed";
+    /// An agent named a command that does not exist; argument `command`.
+    AGENT_REFUSED_UNKNOWN_COMMAND = "core.agent.refused.unknown-command";
+    /// An agent answered when no question is shown.
+    AGENT_REFUSED_NO_QUESTION = "core.agent.refused.no-question";
+    /// An agent cancelled when no operation is running.
+    AGENT_REFUSED_NO_OPERATION = "core.agent.refused.no-operation";
+    /// An agent's call after its session ended.
+    AGENT_REFUSED_DISCONNECTED = "core.agent.refused.disconnected";
+    /// The agent's command that read the window.
+    AGENT_TOOL_READ_WINDOW = "core.agent.tool.read-window";
+    /// The agent's command that read an operation's report.
+    AGENT_TOOL_READ_REPORT = "core.agent.tool.read-report";
+    /// The agent's command that read the list of its own commands.
+    AGENT_TOOL_READ_LOG = "core.agent.tool.read-log";
+    /// The agent's command that read the debug journal.
+    AGENT_TOOL_READ_TRACE = "core.agent.tool.read-trace";
+    /// The agent's command that listed the commands it may run.
+    AGENT_TOOL_LIST_COMMANDS = "core.agent.tool.list-commands";
+    /// The agent's command that ran a command.
+    AGENT_TOOL_RUN_COMMAND = "core.agent.tool.run-command";
+    /// The agent's command that opened a place.
+    AGENT_TOOL_OPEN_ZONE = "core.agent.tool.open-zone";
+    /// The agent's command that opened a folder.
+    AGENT_TOOL_OPEN = "core.agent.tool.open";
+    /// The agent's command that went up a folder.
+    AGENT_TOOL_OPEN_PARENT = "core.agent.tool.open-parent";
+    /// The agent's command that switched panels.
+    AGENT_TOOL_ACTIVATE_PANEL = "core.agent.tool.activate-panel";
+    /// The agent's command that moved the cursor.
+    AGENT_TOOL_PUT_CURSOR = "core.agent.tool.put-cursor";
+    /// The agent's command that selected entries.
+    AGENT_TOOL_SELECT = "core.agent.tool.select";
+    /// The agent's command that answered the question.
+    AGENT_TOOL_ANSWER = "core.agent.tool.answer";
+    /// The agent's command that cancelled an operation.
+    AGENT_TOOL_CANCEL_OPERATION = "core.agent.tool.cancel-operation";
+    /// The agent's command that waited for a state of the window.
+    AGENT_TOOL_WAIT_UNTIL = "core.agent.tool.wait-until";
     /// The label of Cancel.
     ANSWER_CANCEL_LABEL = "core.answer.cancel.label";
     /// The label of the Trash delete's confirm.

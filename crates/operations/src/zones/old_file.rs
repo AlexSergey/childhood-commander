@@ -173,7 +173,7 @@ pub(super) fn remove_old(run: &mut ZoneRun<'_>, acting: &mut Acting<'_>, old: &O
     };
     if same_item(to, &old.answered, &now) && stands_alone(&now).is_ok() {
         let removed = match run.reach.admit_item(&to.zone, &now) {
-            Ok(admitted) => acted(remove_in_zone(&admitted)),
+            Ok(admitted) => acted(remove_in_zone(&run.trace, &admitted)),
             Err(error) => {
                 stays_hidden(run, acting, old);
                 return Some(run.refused(hidden, &error));

@@ -4,6 +4,7 @@
 
 mod commands;
 mod compose;
+mod control;
 mod events;
 mod menu;
 mod mode;
@@ -14,6 +15,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use commander_control::place::SOCKET_FOLDER;
 use commander_core::Event;
 use commander_engine::Engine;
 use commander_macos::MacDisks;
@@ -22,13 +24,15 @@ use tauri::{Manager, WindowEvent};
 
 pub use crate::compose::{ComposeError, Composition, Host, HostDisks, Mode, Paths, Usb, compose, module_ids};
 use crate::compose::{Places, compose_choice, shut_down, tells_the_end};
+use crate::control::AgentSwitch;
 use crate::events::EventForwarder;
 use crate::menu::MenuState;
 use crate::mode::{Build, check_identity, choose};
 
 /// Checks the identity, chooses the mode once, composes it and hands the build's mode, the engine, the event
-/// forwarder and the native bar's state to Tauri; a chosen menu item is forwarded as `MenuActivated`. A refused
-/// start returns its error: Tauri stops and `main` tells it on stderr.
+/// forwarder, the native bar's state and the agent's switch (off, its socket's folder in the temporary folder, read
+/// here once) to Tauri; a chosen menu item is forwarded as `MenuActivated`. A refused start returns its error: Tauri
+/// stops and `main` tells it on stderr.
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     check_identity(Build::CURRENT, &app.config().identifier)?;
     let choice = choose(Build::CURRENT, sandbox_variable());
@@ -46,6 +50,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(composition.disks);
     app.manage(forwarder);
     app.manage(MenuState::default());
+    app.manage(AgentSwitch::new(std::env::temp_dir().join(SOCKET_FOLDER), composition.agent_place));
     // A chosen item of the native bar goes up the events' channel; a system item never reaches here.
     app.on_menu_event(|handle, event| {
         if let Some(forwarder) = handle.try_state::<EventForwarder>() {
@@ -144,13 +149,19 @@ pub fn run() -> Result<(), tauri::Error> {
             commands::edit_user_commands,
             commands::run_user_command,
             commands::find_commands,
-            commands::breakdown
+            commands::breakdown,
+            commands::set_agent_control,
+            commands::disconnect_agent,
+            commands::set_debug_journal
         ])
         .build(tauri::generate_context!())?;
     app.run(|handle, event| {
         if tells_the_end(&event)
             && let (Some(engine), Some(phones)) = (handle.try_state::<Engine>(), handle.try_state::<Arc<PhoneZones>>())
         {
+            if let Some(switch) = handle.try_state::<AgentSwitch>() {
+                switch.quit(&engine);
+            }
             let disks = handle.try_state::<Option<Arc<MacDisks>>>();
             shut_down(&engine, &phones, disks.as_ref().and_then(|disks| disks.as_deref()));
         }

@@ -5,6 +5,8 @@ import './tokens/semantic.css';
 import './tokens/motion.css';
 import './base/typography.css';
 import { ActionBar } from './action-bar';
+import { AgentLog } from './agent-log';
+import { AgentMark } from './agent-mark';
 import { Breakdown } from './breakdown';
 import { ButtonBar } from './button-bar';
 import { CommandsEditor } from './commands-editor';
@@ -35,6 +37,8 @@ import { ZoneTabs } from './zone-tabs';
 /** The first kit: a dark, plain list layout. */
 export const modernKit = {
   ActionBar,
+  AgentLog,
+  AgentMark,
   Breakdown,
   ButtonBar,
   CommandsEditor,

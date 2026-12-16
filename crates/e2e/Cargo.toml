@@ -14,6 +14,7 @@ workspace = true
 
 [dev-dependencies]
 commander-app = { path = "../../app/tauri" }
+commander-control = { path = "../control" }
 commander-core = { path = "../core" }
 commander-engine = { path = "../engine" }
 commander-macos = { path = "../macos" }

@@ -1,4 +1,5 @@
 import type {
+  AgentOutcome,
   AnswerKey,
   ButtonSymbol,
   DeleteMode,
@@ -27,6 +28,34 @@ export type ActionModel = {
   readonly key: null | string;
   readonly name: string;
   readonly run: () => void;
+};
+
+/** One command of the agent, worded. */
+export type AgentLineModel = {
+  /** Its details joined by " · "; empty when it has none. */
+  readonly details: string;
+  /** The outcome's kind, for its look; the words say it. */
+  readonly kind: AgentOutcome['kind'];
+  readonly number: number;
+  /** `ui.agent.done`, `ui.agent.refused` with the reason resolved, `ui.agent.running` or `ui.agent.not-reached`. */
+  readonly outcome: string;
+  /** The tool's words (`core.agent.tool.*`, resolved). */
+  readonly tool: string;
+};
+
+/** An agent's session as the window shows it; `null` while no agent is connected. */
+export type AgentModel = {
+  /** Ends the session (`disconnectAgent`); a refusal shows in the notice line. */
+  readonly disconnect: () => void;
+  /** The list, the newest last. */
+  readonly log: {
+    /** `ui.agent.dropped` with the core's `dropped`; null when none were dropped. */
+    readonly dropped: null | string;
+    /** Folded to its header; the UI's own, starts unfolded, gone with the session. */
+    readonly folded: boolean;
+    readonly lines: readonly AgentLineModel[];
+    readonly toggle: () => void;
+  };
 };
 
 /** An always-asked question's row: it has nothing to change. */

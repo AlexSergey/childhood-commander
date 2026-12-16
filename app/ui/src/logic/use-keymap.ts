@@ -1,6 +1,16 @@
 import { useCallback, useEffect } from 'react';
 
-import type { EntryId, KeyBinding, KeyChord, KeyCommand, Modifier, PanelId, Snapshot } from '../ipc/bindings.generated';
+import type {
+  EntryId,
+  KeyBinding,
+  KeyChord,
+  KeyCommand,
+  MenuBar,
+  MenuItem,
+  Modifier,
+  PanelId,
+  Snapshot,
+} from '../ipc/bindings.generated';
 import type { CoreState } from '../state/core-state';
 import type { CoreSignal } from '../state/store';
 import type { NativeMenuApi, ZoneActChoice } from './use-native-menu';
@@ -23,6 +33,8 @@ import {
   saveSelection,
   select,
   selectByMask,
+  setAgentControl,
+  setDebugJournal,
   sizeFolders,
   sortBy,
   toggleFoldersFirst,
@@ -101,7 +113,25 @@ export const runnable = (state: CoreState, paused: boolean): null | Snapshot =>
   paused || state.views.length > 0 ? null : state.snapshot;
 
 // Held, each of these would turn the order over and save the settings file on every repeat.
-const ONCE_PER_PRESS: ReadonlySet<KeyCommand['kind']> = new Set(['eject-zone', 'sort-by', 'toggle-folders-first']);
+const ONCE_PER_PRESS: ReadonlySet<KeyCommand['kind']> = new Set([
+  'eject-zone',
+  'sort-by',
+  'toggle-agent-control',
+  'toggle-debug-journal',
+  'toggle-folders-first',
+]);
+
+// Whether the item of `items`, or of their submenus, that runs a command of `kind` is checked.
+const checkedIn = (items: readonly MenuItem[], kind: KeyCommand['kind']): boolean =>
+  items.some((item) =>
+    item.kind === 'submenu'
+      ? checkedIn(item.items, kind)
+      : item.kind === 'command' && item.command.kind === kind && item.checked === true,
+  );
+
+// Whether the bar's item that runs a command of `kind` is checked; `false` when the bar has none.
+const checkedOf = (menu: MenuBar, kind: KeyCommand['kind']): boolean =>
+  menu.menus.some((bar) => checkedIn(bar.items, kind));
 
 const other = (panel: PanelId): PanelId => (panel === 'left' ? 'right' : 'left');
 
@@ -206,10 +236,20 @@ const commandFor = (
     case 'switch-panel': {
       return (): Promise<void> => activatePanel(other(active));
     }
+    case 'toggle-agent-control': {
+      const on = checkedOf(snapshot.menu, 'toggle-agent-control');
+
+      return (): Promise<void> => setAgentControl(!on);
+    }
     case 'toggle-button-bar': {
       const { setting, shown } = snapshot.buttons;
 
       return setting === '' ? null : (): Promise<void> => updateSetting({ key: setting, value: !shown });
+    }
+    case 'toggle-debug-journal': {
+      const on = checkedOf(snapshot.menu, 'toggle-debug-journal');
+
+      return (): Promise<void> => setDebugJournal(!on);
     }
     case 'toggle-folders-first': {
       return (): Promise<void> => toggleFoldersFirst();

@@ -11,8 +11,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use commander_core::{
-    ByteSize, CancelToken, EntryKind, Leftover, NewFile, Placing, SANDBOX_MARKER, Timestamp, VolumeError, VolumeFacts,
-    Volumes, Why, WriteFailure, ZoneError, ZoneFacts, ZoneFiles, ZoneItem,
+    ByteSize, CancelToken, EntryKind, Leftover, NewFile, NullTrace, Placing, SANDBOX_MARKER, Timestamp, VolumeError,
+    VolumeFacts, Volumes, Why, WriteFailure, ZoneError, ZoneFacts, ZoneFiles, ZoneItem,
 };
 use commander_testing::{
     CopierCall, FakeCopier, FakeTrash, FakeVolumes, TreeSnapshot, apfs_volume, fat_volume, remove_item, rename_item,
@@ -49,6 +49,7 @@ fn disk() -> Disk {
         trash: Arc::new(FakeTrash::new()),
         copier: Arc::<FakeCopier>::clone(&copier),
         volumes: Arc::new(volumes),
+        trace: Arc::new(NullTrace),
     };
     let files = DiskFiles::new(Reach::Sandbox(sandbox.root.clone()), Arc::new(ports), sandbox.path("home/docs"));
     Disk { files, copier, sandbox }
@@ -209,6 +210,7 @@ fn fat_disk() -> Disk {
         trash: Arc::new(FakeTrash::new()),
         copier: Arc::<FakeCopier>::clone(&copier),
         volumes: Arc::new(volumes),
+        trace: Arc::new(NullTrace),
     };
     let files = DiskFiles::new(Reach::Sandbox(sandbox.root.clone()), Arc::new(ports), sandbox.path("home"))
         .renaming(Renames::Plain(Arc::new(Plain::fat())));
@@ -240,7 +242,12 @@ impl Volumes for Counting {
 fn disk_on(volumes: Arc<dyn Volumes>) -> Disk {
     let sandbox = test_sandbox();
     let copier = Arc::new(FakeCopier::new(Arc::new(DiskCopier)));
-    let ports = DiskPorts { trash: Arc::new(FakeTrash::new()), copier: Arc::<FakeCopier>::clone(&copier), volumes };
+    let ports = DiskPorts {
+        trash: Arc::new(FakeTrash::new()),
+        copier: Arc::<FakeCopier>::clone(&copier),
+        volumes,
+        trace: Arc::new(NullTrace),
+    };
     let files = DiskFiles::new(Reach::Sandbox(sandbox.root.clone()), Arc::new(ports), sandbox.path("home"))
         .renaming(Renames::Plain(Arc::new(Plain::fat())));
     Disk { files, copier, sandbox }

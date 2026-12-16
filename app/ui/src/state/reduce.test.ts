@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import type { AgentLine } from '../ipc/bindings.generated';
+
 import { events, FILE_ENTRIES, progress, runningOperation, settingsView, snapshot, text } from '../test/fixtures';
-import { type CoreState, initialState } from './core-state';
+import { AGENT_LINES, type CoreState, initialState } from './core-state';
 import { reduce } from './reduce';
 
 const loaded: CoreState = { ...initialState, snapshot };
@@ -26,6 +28,19 @@ describe('reduce', () => {
 
     it('a breakdown-changed before the snapshot is ignored', () => {
       expect(reduce(initialState, events.breakdownChanged)).toBe(initialState);
+    });
+
+    it("ignores an agent's command with no agent shown", () => {
+      expect(reduce(loaded, events.agentCommand)).toEqual(loaded);
+      expect(reduce(initialState, events.agentConnected)).toBe(initialState);
+    });
+
+    it('keeps the agent when another session disconnects', () => {
+      const connected = reduce(loaded, events.agentConnected);
+
+      const next = reduce(connected, { session: 2, type: 'agent-disconnected' });
+
+      expect(next.snapshot?.agent).toEqual(events.agentConnected.agent);
     });
 
     it('buttons-changed before the snapshot is ignored', () => {
@@ -151,6 +166,36 @@ describe('reduce', () => {
   });
 
   describe('positive cases', () => {
+    it('keeps the agent of the snapshot and of its events', () => {
+      const shown = { ...events.agentConnected.agent, lines: [events.agentCommand.line] };
+      const reloaded = reduce(loaded, { snapshot: { ...snapshot, agent: shown }, type: 'snapshot-loaded' });
+      expect(reloaded.snapshot?.agent).toEqual(shown);
+
+      const connected = reduce(loaded, events.agentConnected);
+      expect(connected.snapshot?.agent).toEqual(events.agentConnected.agent);
+      const noted = reduce(connected, events.agentCommand);
+      expect(noted.snapshot?.agent?.lines).toEqual([events.agentCommand.line]);
+      expect(reduce(noted, events.agentDisconnected).snapshot?.agent).toBeNull();
+    });
+
+    it('drops the oldest line past 500 and counts it', () => {
+      expect(AGENT_LINES).toBe(500);
+      const lineNumbered = (number: number): AgentLine => ({ ...events.agentCommand.line, number });
+      const full = {
+        ...events.agentConnected.agent,
+        lines: Array.from({ length: 500 }, (_, at) => lineNumbered(at + 1)),
+      };
+      const state = reduce(loaded, { agent: full, type: 'agent-connected' });
+
+      const next = reduce(state, { line: lineNumbered(501), type: 'agent-command' });
+
+      const agent = next.snapshot?.agent;
+      expect(agent?.lines).toHaveLength(500);
+      expect(agent?.lines[0]?.number).toBe(2);
+      expect(agent?.lines.at(-1)?.number).toBe(501);
+      expect(agent?.dropped).toBe(1);
+    });
+
     it('stores the asked question', () => {
       expect(reduce(loaded, events.questionAsked).question).toBe(formQuestion);
     });

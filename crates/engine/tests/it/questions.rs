@@ -21,7 +21,7 @@ use commander_testing::{FakeFolderSource, MemorySettingsStore, Node, RecordingOp
 use helpers::*;
 
 #[cfg(test)]
-mod helpers {
+pub(crate) mod helpers {
     use super::*;
 
     pub(crate) const TREE: &[Node<'_>] = &[Node::Folder("home/docs"), Node::File("home/a.txt", 5)];

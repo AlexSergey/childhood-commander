@@ -33,6 +33,36 @@ export const plainKit = {
       </div>
     );
   },
+  AgentLog: ({ folded, lines, onToggle }): ReactElement => {
+    const { t } = useI18n();
+
+    return (
+      <section>
+        <button aria-expanded={!folded} onClick={onToggle} type="button">
+          {t('ui.agent.log')}
+        </button>
+        {folded ? null : (
+          <ol>
+            {lines.map((line) => (
+              <li key={line.number}>{`${line.number} ${line.tool} ${line.details} ${line.outcome}`}</li>
+            ))}
+          </ol>
+        )}
+      </section>
+    );
+  },
+  AgentMark: ({ onDisconnect }): ReactElement => {
+    const { t } = useI18n();
+
+    return (
+      <p role="status">
+        {t('ui.agent.mark')}
+        <button onClick={onDisconnect} type="button">
+          {t('ui.agent.disconnect')}
+        </button>
+      </p>
+    );
+  },
   Breakdown: ({ model }): ReactElement => <PlainBreakdown model={model} />,
   ButtonBar: ({ model }): ReactElement => {
     return (
@@ -244,6 +274,7 @@ export const plainKit = {
   ),
   Frame: ({
     actionBar,
+    agent,
     banner,
     buttonBar,
     left,
@@ -272,6 +303,8 @@ export const plainKit = {
         {settings}
         <div hidden={covered}>{left}</div>
         <div hidden={covered}>{right}</div>
+        {agent === null ? null : agent.mark}
+        {agent === null ? null : agent.log}
         {views}
         {question}
       </div>

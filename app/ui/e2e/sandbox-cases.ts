@@ -323,7 +323,9 @@ export const effective = (sandboxCase: SandboxCase, step: SandboxStep): null | S
     case 'show-menu':
     case 'size-folders':
     case 'sort-by':
+    case 'toggle-agent-control':
     case 'toggle-button-bar':
+    case 'toggle-debug-journal':
     case 'toggle-folders-first':
     case undefined:
     case 'user-menu': {

@@ -7,15 +7,17 @@ use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 use commander_core::{
-    ByteSize, Event, FunctionKeys, ListingState, NoZoneOperations, PanelId, PanelView, Snapshot, Space, ZoneView,
+    ByteSize, Event, FunctionKeys, ListingState, NoZoneOperations, NullTrace, PanelId, PanelView, Snapshot, Space,
+    ZoneView,
 };
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_module_demo::DemoModule;
+use commander_module_file_operations::FileOperationsModule;
 use commander_store::{DataFolder, FileSettingsStore};
 use commander_system::{LocalContent, LocalFolderSource, SlowLimits};
 use commander_testing::{
-    FakeClock, FakePrograms, FakeSpace, FakeZones, FixedKeyboard, MemoryRecent, MemorySelectionList,
-    RecordingOperations, startup_disk,
+    FakeClock, FakeFolderSource, FakePrograms, FakeSpace, FakeZones, FixedKeyboard, MemoryRecent, MemorySelectionList,
+    MemorySettingsStore, RecordingOperations, startup_disk,
 };
 
 /// How long a wait for an event may take before the test fails: a guard, never a timing assumption.
@@ -42,11 +44,34 @@ pub(crate) fn engine(home: &Path, data: &Path) -> Engine {
 
 /// As `engine`, with the startup disk's root at `root`: `home` below it shows the `..` row.
 pub(crate) fn engine_below(root: &Path, home: &Path, data: &Path) -> Engine {
+    let mut registry = Registry::new().expect("a registry");
+    registry.register(Box::new(DemoModule::new().expect("the demo module"))).expect("the demo module registers");
+    engine_of(root, home, data, registry, Arc::new(RecordingOperations::new()))
+}
+
+/// As `engine`, with the file-operations module instead of the demo module, its operations run by `operations`.
+pub(crate) fn engine_operating(home: &Path, data: &Path, operations: Arc<RecordingOperations>) -> Engine {
+    let mut registry = Registry::new().expect("a registry");
+    registry
+        .register(Box::new(FileOperationsModule::new().expect("the file-operations module")))
+        .expect("the file-operations module registers");
+    engine_of(home, home, data, registry, operations)
+}
+
+/// The engine of `registry` on a startup disk at `root` read by the real local source, both panels in `home`, the
+/// real settings file in `data`, the operations run by `operations`.
+fn engine_of(
+    root: &Path,
+    home: &Path,
+    data: &Path,
+    registry: Registry,
+    operations: Arc<RecordingOperations>,
+) -> Engine {
     let zones = FakeZones::new().with(startup_disk(root, "Disk"), Arc::new(LocalFolderSource));
     let ports = Ports {
         zones: Arc::new(zones),
         clock: Arc::new(FakeClock::at(0)),
-        operations: Arc::new(RecordingOperations::new()),
+        operations,
         zone_operations: Arc::new(NoZoneOperations),
         settings: Arc::new(FileSettingsStore::new(DataFolder::open(data.to_path_buf()).expect("a data folder"))),
         programs: Arc::new(FakePrograms::new()),
@@ -54,10 +79,48 @@ pub(crate) fn engine_below(root: &Path, home: &Path, data: &Path) -> Engine {
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
         recent: Arc::new(MemoryRecent::new()),
         content: Arc::new(LocalContent),
+        journal: Arc::new(NullTrace),
     };
-    let mut registry = Registry::new().expect("a registry");
-    registry.register(Box::new(DemoModule::new().expect("the demo module"))).expect("the demo module registers");
     Engine::new(registry, ports, EngineConfig { home: home.to_path_buf() }).expect("an engine")
+}
+
+/// The root of the startup disk `engine_over_source` lists: both panels start there.
+pub(crate) const SOURCE_ROOT: &str = "/disk";
+
+/// An engine with no module whose startup disk, rooted at `SOURCE_ROOT`, lists `source`; its settings in memory.
+pub(crate) fn engine_over_source(source: FakeFolderSource) -> Engine {
+    let registry = Registry::new().expect("a registry");
+    engine_of_source(source, registry, Arc::new(RecordingOperations::new()))
+}
+
+/// As `engine_over_source`, with the file-operations module, its operations run by `operations`.
+pub(crate) fn engine_operating_over_source(source: FakeFolderSource, operations: Arc<RecordingOperations>) -> Engine {
+    let mut registry = Registry::new().expect("a registry");
+    registry
+        .register(Box::new(FileOperationsModule::new().expect("the file-operations module")))
+        .expect("the file-operations module registers");
+    engine_of_source(source, registry, operations)
+}
+
+/// The engine of `registry` whose startup disk, rooted at `SOURCE_ROOT`, lists `source`, its operations run by
+/// `operations`, its settings in memory.
+fn engine_of_source(source: FakeFolderSource, registry: Registry, operations: Arc<RecordingOperations>) -> Engine {
+    let root = Path::new(SOURCE_ROOT);
+    let zones = FakeZones::new().with(startup_disk(root, "Disk"), Arc::new(source));
+    let ports = Ports {
+        zones: Arc::new(zones),
+        clock: Arc::new(FakeClock::at(0)),
+        operations,
+        zone_operations: Arc::new(NoZoneOperations),
+        settings: Arc::new(MemorySettingsStore::new()),
+        programs: Arc::new(FakePrograms::new()),
+        selection_list: Arc::new(MemorySelectionList::new()),
+        keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
+        recent: Arc::new(MemoryRecent::new()),
+        content: Arc::new(LocalContent),
+        journal: Arc::new(NullTrace),
+    };
+    Engine::new(registry, ports, EngineConfig { home: root.to_path_buf() }).expect("an engine")
 }
 
 /// Waits until both panels are `Ready` and everything published so far has been received. The two listings run on

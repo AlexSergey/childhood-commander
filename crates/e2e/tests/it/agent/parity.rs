@@ -1,0 +1,184 @@
+//! The parity: every sandbox case played a second time by an agent's session, each step with a tool sent as the
+//! protocol's message, gives the goldens the runner gives, byte for byte.
+
+use std::path::Path;
+
+use commander_control::NOT_EXPOSED;
+use commander_core::{
+    Event, LineKind, OperationId, OperationOutcome, OperationReport, REPORT_ANSWERED_BY_AGENT, ReportLine, Text,
+    TextArg, TextKey, core_text,
+};
+use commander_sandbox::{Case, CaseFile, Side, Step};
+use serde_json::{Value, json};
+
+use crate::sandboxes::TESTED;
+use crate::sandboxes::run::agent::{AgentAnswers, AgentCase, is_never_the_agents};
+use crate::sandboxes::run::{Driver, case_files_folder, root_reads_a_locked_folder, run_case, run_feature_with};
+
+/// The features whose cases read a folder of mode `0o000`: skipped when the tests run as root.
+const READ_A_LOCKED_FOLDER: [&str; 2] = ["panels", "selection"];
+
+fn golden(name: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sandboxes/golden").join(name);
+    std::fs::read_to_string(path).unwrap()
+}
+
+/// The lines of the case named `case` in `<feature>.txt`, after its own `case N …` line.
+fn golden_case_lines(feature: &str, case: &str) -> Vec<String> {
+    let report = golden(&format!("{feature}.txt"));
+    let mut lines =
+        report.lines().skip_while(|line| !(line.starts_with("case ") && line.ends_with(&format!(": {case}"))));
+    assert!(lines.next().is_some(), "no case `{case}` in the golden of {feature}");
+    lines.take_while(|line| !line.starts_with("case ")).map(str::to_owned).collect()
+}
+
+/// The questions an answer of the user's alone is given to, by the golden's `kind=`: a user command's program, a
+/// delete (permanent, or with no Trash) and a protected item.
+const THE_USERS: [&str; 3] = ["program", "delete", "protected"];
+
+/// The steps of `case` played by a tool, by their numbers: every step of a kind with a tool, but a command an agent
+/// never runs and the answers left to the user.
+fn tool_steps_of(case: &Case, left_to_user: &[usize]) -> Vec<usize> {
+    (1..)
+        .zip(&case.steps)
+        .filter(|(number, step)| {
+            let has_a_tool = match step {
+                Step::Command { command, .. } => !NOT_EXPOSED.contains(&command.as_str()),
+                Step::Open { .. }
+                | Step::Cursor { .. }
+                | Step::Parent { .. }
+                | Step::Activate { .. }
+                | Step::Select { .. }
+                | Step::Run { .. }
+                | Step::SelectByMask { .. }
+                | Step::UnselectByMask { .. }
+                | Step::OpenZone { .. }
+                | Step::Answer { .. } => true,
+                _ => false,
+            };
+            has_a_tool && !left_to_user.contains(number)
+        })
+        .map(|(number, _)| number)
+        .collect()
+}
+
+/// The `kind=` of the question shown before step `number`, from the case's golden lines.
+fn kind_before(lines: &[String], number: usize) -> Option<String> {
+    let step = format!("  step {number} ");
+    let before = lines.iter().take_while(|line| !line.starts_with(&step));
+    let asked = before.filter(|line| line.contains("question-asked")).last()?;
+    asked.split(' ').find_map(|word| word.strip_prefix("kind=")).map(str::to_owned)
+}
+
+/// What the agent's run of `case` must have done: a tool for each step that has one, every call in the session's
+/// list, an answer left to the user only for a question of the user's, and every program's question left to the user.
+fn assert_played_by_the_agent(feature: &str, case: &Case, agent: &AgentCase) {
+    let named = format!("{feature}, `{}`", case.name);
+    assert_eq!(agent.tool_steps, tool_steps_of(case, &agent.left_to_user), "{named}");
+    assert_eq!(agent.log["lines"].as_array().map(Vec::len), Some(agent.calls), "{named}");
+    let lines = golden_case_lines(feature, &case.name);
+    for number in &agent.left_to_user {
+        let kind = kind_before(&lines, *number);
+        assert!(kind.as_deref().is_some_and(|kind| THE_USERS.contains(&kind)), "{named}, step {number}: {kind:?}");
+    }
+    for (number, step) in (1..).zip(&case.steps) {
+        if matches!(step, Step::Answer { .. }) && kind_before(&lines, number).as_deref() == Some("program") {
+            assert!(agent.left_to_user.contains(&number), "{named}, step {number}");
+        }
+    }
+}
+
+fn text(key: &str) -> Text {
+    Text::new(TextKey::new(key).unwrap())
+}
+
+mod negative {
+    use super::*;
+
+    const LOCKED: &str = "a locked item is replaced after its own answer";
+
+    #[test]
+    fn an_answer_only_the_user_may_give_is_never_sent_as_the_agents() {
+        let file = CaseFile::read(&case_files_folder(), "file-operations").unwrap();
+        let case = file.cases.iter().find(|case| case.name == LOCKED).unwrap();
+        // Step 8 replaces the locked item (question 2): only the user may; step 9 replaces it on the conflict
+        // (question 3), which an agent may in a sandbox.
+        let lock_cleared = 8;
+        assert!(matches!(&case.steps[lock_cleared - 1], Step::Answer { answer, .. } if answer == "replace"));
+
+        let (lines, ui_case) = run_case(&file, case, Driver::Agent).unwrap();
+
+        let agent = ui_case.agent.as_ref().unwrap();
+        assert_eq!(agent.left_to_user, [lock_cleared]);
+        let answers: Vec<&Value> = agent.log["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|line| line["tool"] == "Answered the question")
+            .collect();
+        let given: Vec<&Value> = answers.iter().map(|line| &line["details"]).collect();
+        assert_eq!(given, [&json!(["1", "confirm"]), &json!(["3", "replace"])], "{answers:?}");
+        assert_eq!(lines.join("\n"), golden_case_lines("file-operations", LOCKED).join("\n"));
+    }
+
+    #[test]
+    fn only_a_command_an_agent_never_runs_is_left_to_the_user() {
+        let command = |command: &str| Step::Command { panel: Side::Left, command: command.to_owned() };
+
+        assert!(!is_never_the_agents(&command("sort-by-name")));
+        assert!(!is_never_the_agents(&command("no-such-command")));
+        assert!(!is_never_the_agents(&Step::Run { panel: Side::Left, action: "file-operations.copy".to_owned() }));
+        assert!(is_never_the_agents(&command("toggle-folders-first")));
+    }
+
+    #[test]
+    fn an_answered_by_agent_line_without_its_answer_fails_the_case() {
+        let line = ReportLine {
+            kind: LineKind::Note,
+            text: core_text(REPORT_ANSWERED_BY_AGENT)
+                .with("question", TextArg::List(vec![text("core.question.copy.title")]))
+                .with("answer", TextArg::List(vec![text("core.answer.confirm")])),
+        };
+        let outcome =
+            OperationOutcome::Done { report: OperationReport { lines: vec![line], ..OperationReport::default() } };
+        let display = outcome.display();
+        let event = Event::OperationFinished {
+            operation: OperationId::new(1),
+            outcome,
+            summary: text("core.outcome.copy.done"),
+            display,
+        };
+        let mut answers = AgentAnswers::new("the made-up case");
+
+        let failure = answers.taken_out(&event).unwrap_err();
+
+        assert!(failure.contains("the made-up case"), "{failure}");
+    }
+}
+
+mod positive {
+    use super::*;
+
+    #[test]
+    fn every_sandbox_case_played_by_an_agent_gives_its_golden() {
+        let skips_locked = root_reads_a_locked_folder();
+        for feature in TESTED {
+            if skips_locked && READ_A_LOCKED_FOLDER.contains(&feature) {
+                continue;
+            }
+            let file = CaseFile::read(&case_files_folder(), feature).unwrap();
+            match run_feature_with(feature, Driver::Agent) {
+                Ok(run) => {
+                    assert_eq!(run.report, golden(&format!("{feature}.txt")), "the report of {feature}");
+                    assert_eq!(run.answers, golden(&format!("{feature}.json")), "the answers of {feature}");
+                    assert_eq!(run.agent.len(), file.cases.len(), "{feature}");
+                    for (case, agent) in file.cases.iter().zip(&run.agent) {
+                        assert_played_by_the_agent(feature, case, agent);
+                    }
+                    assert!(run.agent.iter().any(|agent| !agent.tool_steps.is_empty()), "{feature}");
+                }
+                Err(failure) => assert!(failure.is_empty(), "{failure}"),
+            }
+        }
+    }
+}

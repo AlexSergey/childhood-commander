@@ -118,7 +118,7 @@ impl Ground {
         let plain = Arc::new(plain);
         let renames = Renames::Plain(Arc::clone(&plain));
         let (new, old) = (self.admitted(NEW, Role::Existing), self.admitted(NAME, Role::Existing));
-        let answer = swap(&renames, &new, &old, &self.answered, sidecars, aside);
+        let answer = swap(&renames, &RunTrace::off(), &new, &old, &self.answered, sidecars, aside);
         (answer, plain.calls())
     }
 
@@ -237,7 +237,15 @@ mod negative {
             let plain = Arc::new(disk.1());
             let aside = || Some(ground.admitted(ASIDE, Role::New));
             let sidecars = has_sidecars(&plain);
-            let answer = swap(&Renames::Plain(Arc::clone(&plain)), &from, &old, &ground.answered, sidecars, aside);
+            let answer = swap(
+                &Renames::Plain(Arc::clone(&plain)),
+                &RunTrace::off(),
+                &from,
+                &old,
+                &ground.answered,
+                sidecars,
+                aside,
+            );
 
             assert!(is_io(&answer, Errno::NOENT), "{}: {answer:?}", disk.0);
             assert_eq!(plain.calls().len(), asked(disk));
@@ -527,7 +535,8 @@ mod negative {
                 let (new, old) = (ground.admitted(NEW, Role::Existing), ground.admitted(NAME, Role::Existing));
                 let aside = || Some(ground.admitted(ASIDE, Role::New));
 
-                let answer = swap(&renames, &new, &old, &ground.answered, has_sidecars(&plain), aside);
+                let answer =
+                    swap(&renames, &RunTrace::off(), &new, &old, &ground.answered, has_sidecars(&plain), aside);
 
                 assert!(matches!(answer, Ok(Swapped::ByRenames)), "{}: {answer:?}", disk.0);
                 ground.answered = Itself::at(&ground.at(NAME)).unwrap();
@@ -563,8 +572,9 @@ mod negative {
             let sidecars = has_sidecars(&plain);
             let renames = Renames::Plain(Arc::new(plain));
 
-            let answer =
-                swap(&renames, &new, &old, &ground.answered, sidecars, || unreachable!("no name is asked for"));
+            let answer = swap(&renames, &RunTrace::off(), &new, &old, &ground.answered, sidecars, || {
+                unreachable!("no name is asked for")
+            });
 
             fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
             assert!(is_io(&answer, Errno::ACCESS), "{answer:?}");
@@ -611,7 +621,7 @@ mod negative {
             let (new, old) = (ground.admitted(NEW, Role::Existing), ground.admitted(NAME, Role::Existing));
             let aside = || Some(ground.admitted(ASIDE, Role::New));
 
-            let answer = swap(&renames, &new, &old, &ground.answered, false, aside);
+            let answer = swap(&renames, &RunTrace::off(), &new, &old, &ground.answered, false, aside);
 
             assert!(matches!(answer, Ok(Swapped::ByRenames)), "{answer:?}");
             ground.answered = Itself::at(&ground.at(NAME)).unwrap();

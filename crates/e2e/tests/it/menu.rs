@@ -8,8 +8,8 @@ use std::sync::mpsc::Receiver;
 use crate::support::{assert_golden, settle};
 use commander_core::{
     ActionId, ButtonDraft, EntryKind, Event, FunctionKeys, KeyChord, KeyCommand, KeyContext, KeymapEdit, MaskMode,
-    MenuBar, MenuItem, Modifier, NoZoneOperations, PaletteEntry, PanelId, SelectHow, SelectRequest, SettingValue,
-    Snapshot, StoredSettings, UserCommandsEdit,
+    MenuBar, MenuItem, Modifier, NoZoneOperations, NullTrace, PaletteEntry, PanelId, SelectHow, SelectRequest,
+    SettingValue, Snapshot, StoredSettings, UserCommandsEdit,
 };
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_module_commands::CommandsModule;
@@ -40,6 +40,7 @@ fn started(tree: &[Node<'_>], preset: &str) -> (Engine, Receiver<Event>, Fixture
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
         recent: Arc::new(MemoryRecent::new()),
         content: Arc::new(LocalContent),
+        journal: Arc::new(NullTrace),
     };
     let mut registry = Registry::new().unwrap();
     registry.register(Box::new(HotkeysModule::new().unwrap())).unwrap();

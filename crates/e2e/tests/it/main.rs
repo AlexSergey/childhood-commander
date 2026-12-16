@@ -2,6 +2,7 @@
 
 #![cfg(test)]
 
+mod agent;
 mod browse;
 mod demo;
 mod lines;

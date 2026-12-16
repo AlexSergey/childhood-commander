@@ -11,6 +11,8 @@ const nothing = (): null => null;
 
 const kit = {
   ActionBar: nothing,
+  AgentLog: nothing,
+  AgentMark: nothing,
   Breakdown: nothing,
   ButtonBar: nothing,
   CommandsEditor: nothing,

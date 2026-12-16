@@ -205,6 +205,11 @@ pub enum KeyCommand {
     OpenPalette,
     /// The UI opens the settings at the keys' section.
     ShowKeys,
+    /// The UI turns "Let an agent control this window" on or off (`set_agent_control`); the engine never receives it.
+    ToggleAgentControl,
+    /// The UI turns "Write a debug journal of operations" on or off (`set_debug_journal`); the engine never receives
+    /// it.
+    ToggleDebugJournal,
     /// Shows or hides the button bar (the setting `commands.button-bar`).
     ToggleButtonBar,
     /// Asks whether to quit (F10); the system's Quit (⌘Q) does not ask.
@@ -435,6 +440,8 @@ mod tests {
                 KeyCommand::EjectZone,
                 KeyCommand::OpenPalette,
                 KeyCommand::ShowKeys,
+                KeyCommand::ToggleAgentControl,
+                KeyCommand::ToggleDebugJournal,
                 KeyCommand::ToggleButtonBar,
                 KeyCommand::Quit,
                 KeyCommand::Select { how: SelectHow::All },
@@ -471,6 +478,18 @@ mod tests {
             let json = |command: KeyCommand| serde_json::to_string(&command).unwrap();
             assert_eq!(json(KeyCommand::SortBy { key: SortKey::Size }), r#"{"kind":"sort-by","key":"size"}"#);
             assert_eq!(json(KeyCommand::ToggleFoldersFirst), r#"{"kind":"toggle-folders-first"}"#);
+        }
+
+        #[test]
+        fn the_agent_switch_is_tagged_on_the_wire() {
+            let json = serde_json::to_string(&KeyCommand::ToggleAgentControl).unwrap();
+            assert_eq!(json, r#"{"kind":"toggle-agent-control"}"#);
+        }
+
+        #[test]
+        fn the_journal_switch_is_tagged_on_the_wire() {
+            let json = serde_json::to_string(&KeyCommand::ToggleDebugJournal).unwrap();
+            assert_eq!(json, r#"{"kind":"toggle-debug-journal"}"#);
         }
 
         #[test]

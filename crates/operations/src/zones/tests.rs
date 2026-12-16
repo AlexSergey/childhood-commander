@@ -2,9 +2,9 @@ use std::os::fd::AsFd;
 use std::path::PathBuf;
 
 use commander_core::{
-    AnswerKey, CopyOptions, LineKind, Question, Questions, REPORT_FAILED_BEING_WRITTEN, REPORT_FAILED_EXISTS,
-    REPORT_KEPT_REPLACED, REPORT_LEFT_ASIDE, REPORT_LEFT_EMPTY, REPORT_ONE_OF_TWO, Reply, ReportLine, TextArg,
-    Unanswered, ZoneError, ZoneFiles, ZoneId, ZoneKey, ZoneKind,
+    AnswerKey, CopyOptions, LineKind, NullTrace, Question, Questions, REPORT_FAILED_BEING_WRITTEN,
+    REPORT_FAILED_EXISTS, REPORT_KEPT_REPLACED, REPORT_LEFT_ASIDE, REPORT_LEFT_EMPTY, REPORT_ONE_OF_TWO, Reply,
+    ReportLine, TextArg, Trace, Unanswered, ZoneError, ZoneFiles, ZoneId, ZoneKey, ZoneKind,
 };
 use commander_testing::{
     FakeCopier, FakeFolderSource, FakeTrash, FakeVolumes, FakeZones, MemoryZoneFiles, ScriptedQuestions, ScriptedReply,
@@ -21,6 +21,9 @@ use crate::{DiskCopier, ZoneRule};
 const KEY: &str = "phone:test:1";
 /// Where the old `a.jpg` hides.
 const OLD: &str = ".a.jpg.ccpart-1-1";
+
+/// The Mac's disk of a run: its system, how it renames and its volumes.
+type Disks = (Arc<dyn System>, Renames, Arc<FakeVolumes>);
 
 fn at(zone: u32, path: impl Into<PathBuf>) -> Location {
     Location { zone: ZoneId::new(zone), path: path.into() }
@@ -65,9 +68,21 @@ fn run_on_volumes(
     sandbox: &TestSandbox,
     phone: &Arc<MemoryZoneFiles>,
     operation: &Operation,
-    (system, renames, volumes): (Arc<dyn System>, Renames, Arc<FakeVolumes>),
+    disk: (Arc<dyn System>, Renames, Arc<FakeVolumes>),
     questions: &dyn Questions,
 ) -> Result<OperationReport, OperationError> {
+    run_traced(sandbox, phone, operation, (disk, Arc::new(NullTrace)), questions)
+}
+
+/// As `run_on_volumes`, the disk's ports writing to `trace`.
+fn run_traced(
+    sandbox: &TestSandbox,
+    phone: &Arc<MemoryZoneFiles>,
+    operation: &Operation,
+    (disk, trace): (Disks, Arc<dyn Trace>),
+    questions: &dyn Questions,
+) -> Result<OperationReport, OperationError> {
+    let (system, renames, volumes) = disk;
     let info = commander_core::ZoneInfo {
         key: ZoneKey::new(KEY),
         kind: ZoneKind::Phone,
@@ -86,12 +101,27 @@ fn run_on_volumes(
         trash: Arc::new(FakeTrash::new()),
         copier: Arc::new(FakeCopier::new(Arc::new(DiskCopier))),
         volumes,
+        trace,
     };
     let reach = ZoneReach::new(Reach::Sandbox(sandbox.root.clone()), ZoneRule::Only(Arc::new(|_| true)));
     let place = |key: &str, kind| ZonePlace { key: ZoneKey::new(key), kind, name: key.to_owned() };
     let places = [(ZoneId::new(1), place("/", ZoneKind::StartupDisk)), (ZoneId::new(2), place(KEY, ZoneKind::Phone))];
     let executor = ZoneExecutor::new(reach, Arc::new(zones), ports).over(system).renaming(renames);
     executor.run(operation, &ZonePlaces::new(places.into()), &CancelToken::new(), &mut Vec::new(), questions)
+}
+
+/// The run of `operation` on the Mac's own system and disk, its steps written to `trace`.
+fn traced_run(
+    sandbox: &TestSandbox,
+    phone: &Arc<MemoryZoneFiles>,
+    operation: &Operation,
+    trace: &Arc<commander_testing::RecordingTrace>,
+    questions: &dyn Questions,
+) -> Result<OperationReport, OperationError> {
+    let volumes = Arc::new(FakeVolumes::new().with(sandbox.root.path(), apfs_volume(1)));
+    let trace: Arc<dyn Trace> = Arc::<commander_testing::RecordingTrace>::clone(trace);
+    let disk = (Arc::new(MacSystem) as Arc<dyn System>, Renames::System, volumes);
+    run_traced(sandbox, phone, operation, (disk, trace), questions)
 }
 
 /// `run_over` the Mac's own system; no question is answered.
@@ -761,3 +791,5 @@ mod positive {
         phone.assert_kept();
     }
 }
+
+mod traced;
