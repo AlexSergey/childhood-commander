@@ -51,6 +51,10 @@ impl Capabilities {
 pub trait ListingSink {
     /// Takes the next page of entries.
     fn page(&mut self, entries: Vec<Entry>);
+
+    /// The source has read one more entry, whether it lists it or not; its page comes when it is full. For who waits no
+    /// longer than a limit; a source need not tell.
+    fn entry_read(&mut self) {}
 }
 
 impl ListingSink for Vec<Entry> {
@@ -104,6 +108,15 @@ pub enum SourceError {
     /// The zone answers now: its storages are listed as zones of their own.
     #[error("the zone answers now and is listed as others")]
     Answered,
+    /// The volume did not answer within the limit.
+    #[error("the volume did not answer")]
+    NotAnswering,
+    /// The disk is being ejected or unmounted.
+    #[error("the disk is being ejected")]
+    Leaving,
+    /// The volume is not mounted.
+    #[error("the volume is not mounted")]
+    NotMounted,
 }
 
 impl SourceError {
@@ -121,14 +134,25 @@ impl SourceError {
             Self::Busy => "busy",
             Self::Silent => "silent",
             Self::Answered => "answered",
+            Self::NotAnswering => "not-answering",
+            Self::Leaving => "leaving",
+            Self::NotMounted => "not-mounted",
         }
     }
 
     /// Whether it is about the whole source, not the folder that was asked: every other folder would answer it too, and
-    /// each question may be a new try to open the phone.
+    /// each question may be a new try to open the phone, or wait for the volume's limit again.
     pub fn is_of_the_source(self) -> bool {
         match self {
-            Self::Gone | Self::Locked | Self::Charging | Self::Busy | Self::Silent | Self::Answered => true,
+            Self::Gone
+            | Self::Locked
+            | Self::Charging
+            | Self::Busy
+            | Self::Silent
+            | Self::Answered
+            | Self::NotAnswering
+            | Self::Leaving
+            | Self::NotMounted => true,
             Self::NotFound | Self::NotAFolder | Self::PermissionDenied | Self::Cancelled | Self::Failed => false,
         }
     }
@@ -147,6 +171,9 @@ impl SourceError {
             Self::Busy => texts::SOURCE_BUSY.as_str(),
             Self::Silent => texts::SOURCE_SILENT.as_str(),
             Self::Answered => texts::SOURCE_ANSWERED.as_str(),
+            Self::NotAnswering => texts::SOURCE_NOT_ANSWERING.as_str(),
+            Self::Leaving => texts::SOURCE_LEAVING.as_str(),
+            Self::NotMounted => texts::SOURCE_NOT_MOUNTED.as_str(),
         })
     }
 }
@@ -163,6 +190,14 @@ mod tests {
             {
                 assert!(!none.has(capability));
             }
+        }
+
+        #[test]
+        fn a_volume_that_does_not_answer_ends_a_walk_of_it() {
+            assert!(SourceError::NotAnswering.is_of_the_source());
+            assert!(SourceError::Leaving.is_of_the_source());
+            assert!(SourceError::NotMounted.is_of_the_source());
+            assert!(!SourceError::Failed.is_of_the_source());
         }
     }
 
@@ -209,6 +244,7 @@ mod tests {
         fn source_errors_have_their_text_keys() {
             assert_eq!(SourceError::NotFound.text().as_str(), "core.source.not-found");
             assert_eq!(SourceError::PermissionDenied.text().as_str(), "core.source.permission-denied");
+            assert_eq!(SourceError::NotMounted.text().as_str(), "core.source.not-mounted");
             for error in [
                 SourceError::NotFound,
                 SourceError::NotAFolder,
@@ -221,6 +257,9 @@ mod tests {
                 SourceError::Busy,
                 SourceError::Silent,
                 SourceError::Answered,
+                SourceError::NotAnswering,
+                SourceError::Leaving,
+                SourceError::NotMounted,
             ] {
                 assert_eq!(error.text().as_str(), format!("core.source.{}", error.code()));
             }

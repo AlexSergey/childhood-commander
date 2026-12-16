@@ -4,6 +4,7 @@ import type { Event, PanelId, Snapshot } from './bindings.generated';
 
 import {
   activatePanel,
+  actOnZone,
   answerQuestion,
   askQuit,
   breakdown,
@@ -43,6 +44,7 @@ import {
   subscribe,
   toggleFoldersFirst,
   updateSetting,
+  zoneMenu,
 } from '.';
 import { calls, mockCore, pushEvents, refuse } from './mock';
 
@@ -210,6 +212,14 @@ describe('ipc', () => {
       expect(calls()).toEqual([{ args: { command: 3, panel: RIGHT }, command: COMMANDS.runUserCommand }]);
     });
 
+    it('sends act_on_zone with the zone and the act', async () => {
+      mockCore({ actOnZone: () => null });
+
+      await actOnZone(4, 'eject');
+
+      expect(calls()).toEqual([{ args: { act: 'eject', zone: 4 }, command: COMMANDS.actOnZone }]);
+    });
+
     it('sends find_commands with the query', async () => {
       mockCore({ findCommands: () => [] });
 
@@ -344,6 +354,14 @@ describe('ipc', () => {
       await expect(contextMenu(LEFT, 3)).resolves.toEqual([]);
 
       expect(calls()).toEqual([{ args: { entry: 3, panel: LEFT }, command: COMMANDS.contextMenu }]);
+    });
+
+    it('sends zone_menu with the zone', async () => {
+      mockCore({ zoneMenu: () => [] });
+
+      await expect(zoneMenu(4)).resolves.toEqual([]);
+
+      expect(calls()).toEqual([{ args: { zone: 4 }, command: COMMANDS.zoneMenu }]);
     });
 
     it('sends context_menu with a null entry for the background', async () => {

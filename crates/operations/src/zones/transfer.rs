@@ -9,14 +9,14 @@ use std::path::{Path, PathBuf};
 use commander_core::{
     CancelToken, CopyOptions, EntryKind, LineKind, Location, OPERATION_REFUSED_NO_COPY_WITHIN, OperationError,
     OperationReport, REPORT_FAILED_LOCKED, REPORT_KEPT_FOLDER_NOT_REMOVED, REPORT_KEPT_ONE_FOLDER,
-    REPORT_KEPT_SOURCE_CHANGED, REPORT_KEPT_SOURCE_NOT_REMOVED, REPORT_WHY_FAILED, REPORT_WHY_GONE,
-    REPORT_WHY_NOT_SETTLED, REPORT_WHY_PERMISSION_DENIED, REPORT_WHY_SILENT, REPORT_WHY_UNSUPPORTED, Text, TextArg,
-    Transfer, ZoneError, ZoneItem, core_text,
+    REPORT_KEPT_SOURCE_CHANGED, REPORT_KEPT_SOURCE_NOT_REMOVED, REPORT_REFUSED_MOUNT_POINT, REPORT_WHY_FAILED,
+    REPORT_WHY_GONE, REPORT_WHY_NOT_SETTLED, REPORT_WHY_PERMISSION_DENIED, REPORT_WHY_SILENT, REPORT_WHY_UNSUPPORTED,
+    Text, TextArg, Transfer, ZoneError, ZoneItem, core_text,
 };
 
 use super::check::untouched;
 use super::copy::{self, Stop, after_an_act, unanswered, without_a_question};
-use super::disk_files::LOCKED;
+use super::disk_files::{LOCKED, crosses_from};
 use super::place::Placed;
 use super::plan::{self, Confirmed, PlanRefusal, one_file_lines, unread};
 use super::proof::stands;
@@ -26,6 +26,7 @@ use super::run::{ItemEnd, ZoneRun, name_of, said};
 use super::side::Side;
 use super::within;
 use crate::deletion::remove_in_zone;
+use crate::executor::walk::device_above;
 
 /// Plans the `transfer` of `items` into `folder`, asks its question and acts it. A move changes both sides, so both are
 /// asked whether they may be changed before anything else.
@@ -112,6 +113,9 @@ pub(super) struct Moving<'a> {
     short: HashSet<&'a Path>,
     /// The folders below the destination whose own entries are on the disk for good.
     settled: HashSet<PathBuf>,
+    /// From the Mac's disk: the device of the folder of the operation's own item at hand (`top_met`), `None` when it
+    /// could not be looked at. No source on another one is removed.
+    above: Option<u64>,
 }
 
 impl<'a> Moving<'a> {
@@ -122,7 +126,15 @@ impl<'a> Moving<'a> {
     }
 
     pub(super) fn new((from, to): (&'a Side, &'a Side), destination: &'a Path, kept: Vec<&'a ZoneItem>) -> Moving<'a> {
-        Moving { from, to, settled_below: destination, kept, short: HashSet::new(), settled: HashSet::new() }
+        let (short, settled) = (HashSet::new(), HashSet::new());
+        Moving { from, to, settled_below: destination, kept, short, settled, above: None }
+    }
+
+    /// The operation's own item `top` is at hand: what is below it goes only from the device of its folder.
+    pub(super) fn top_met(&mut self, top: &Path) {
+        if self.from.disk.is_some() {
+            self.above = device_above(top);
+        }
     }
 
     /// Whether the plan left out something of `folder`, which has its line: so the folder stays.
@@ -151,6 +163,7 @@ impl<'a> Moving<'a> {
             Err(error) => return Err(kept(run, source, self.from, &error)),
         };
         let now = now.ok_or_else(|| source_changed(source))?;
+        self.on_its_disk(&now)?;
         remove_moved(run, (self.from, &self.kept), &now).map(drop)
     }
 
@@ -162,7 +175,17 @@ impl<'a> Moving<'a> {
         target: &Path,
     ) -> Result<bool, ItemEnd> {
         self.settle_folders(target).map_err(|error| not_settled(run, source, self.to, error))?;
+        self.on_its_disk(source)?;
         remove_emptied(run, (self.from, &self.kept), source)
+    }
+
+    /// `item`, of the Mac's disk, lies on the device of the folder of its operation's own item: else it stays, with its
+    /// line, and so do the folders it is in.
+    fn on_its_disk(&self, item: &ZoneItem) -> Result<(), ItemEnd> {
+        if self.from.disk.is_some() && crosses_from(item, self.above) {
+            return Err(ItemEnd::Skip(said(REPORT_REFUSED_MOUNT_POINT, &item.path)));
+        }
+        Ok(())
     }
 
     /// The names in `folder` are on the Mac's disk for good. A phone has no such act.

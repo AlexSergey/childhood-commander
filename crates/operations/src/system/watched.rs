@@ -9,6 +9,8 @@ use rustix::fs::getpath;
 use rustix::io::Errno;
 
 use super::{MacSystem, System};
+use crate::deletion::Renames;
+use crate::executor::walk::Itself;
 
 /// A file of more bytes is shown as `large`.
 const LARGE: u64 = 1 << 20;
@@ -23,13 +25,26 @@ pub(crate) type Answer = Box<dyn Fn(&str) -> Option<Errno> + Send + std::marker:
 pub(crate) struct Watched {
     home: PathBuf,
     answer: Answer,
+    /// The disk it is on, where the flags of an empty file may give it another inode.
+    renames: Renames,
     seen: Mutex<Vec<Sync>>,
 }
 
 impl Watched {
     /// Over the files below `home`, which is written without a `/` at its end.
     pub(crate) fn new(home: PathBuf, answer: Answer) -> Arc<Watched> {
-        Arc::new(Watched { home, answer, seen: Mutex::new(Vec::new()) })
+        Watched::on(Renames::System, home, answer)
+    }
+
+    /// The same on the disk that renames as `renames` says.
+    pub(crate) fn on(renames: Renames, home: PathBuf, answer: Answer) -> Arc<Watched> {
+        Arc::new(Watched { home, answer, renames, seen: Mutex::new(Vec::new()) })
+    }
+
+    fn flags_set(&self, path: &Path) {
+        if let Renames::Plain(plain) = &self.renames {
+            plain.flags_set(path);
+        }
     }
 
     /// Every sync so far.
@@ -54,12 +69,18 @@ impl System for Watched {
         self.sync("plain", file)
     }
 
-    fn clear_lock(&self, path: &Path) -> io::Result<u32> {
-        MacSystem.clear_lock(path)
+    fn clear_lock(&self, path: &Path, was: &Itself) -> io::Result<Option<u32>> {
+        let flags = MacSystem.clear_lock(path, was)?;
+        if flags.is_some() {
+            self.flags_set(path);
+        }
+        Ok(flags)
     }
 
     fn restore_flags(&self, path: &Path, flags: u32) -> io::Result<()> {
-        MacSystem.restore_flags(path, flags)
+        MacSystem.restore_flags(path, flags)?;
+        self.flags_set(path);
+        Ok(())
     }
 }
 

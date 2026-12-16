@@ -8,6 +8,7 @@ use serde::de::value::StrDeserializer;
 
 use crate::case_file::{Case, CaseFile, CaseFileError, CaseKind, Expected, Step, hex_bytes};
 use crate::case_path::{age_seconds, in_trash, link_stays_inside, plain_path};
+use crate::disk_checks::{check_disk_steps, check_disks};
 use crate::phone_checks::{check_phone_expectations, check_phone_steps, check_phones};
 
 const MAX_MODE: u32 = 0o777;
@@ -28,6 +29,8 @@ pub(crate) fn check(feature: &str, file: &CaseFile) -> Result<(), CaseFileError>
     check_volumes(file)?;
     check_phones(file)?;
     check_phone_steps(file)?;
+    check_disks(file)?;
+    check_disk_steps(file)?;
     check_links(file)?;
     check_answers(file)?;
     check_outputs(file)?;

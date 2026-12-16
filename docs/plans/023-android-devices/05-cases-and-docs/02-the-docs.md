@@ -112,9 +112,9 @@ Every file above.
   which this text did not know. "Can have that file replaced by ours" holds for the instant before each act as well.
 - **Stale in the architecture**: that a phone takes only some operations, that `commander-mtp` is in progress, the list
   of the second executor's operations. The deletion safety page named test files by their old paths.
-- **New known issues**: [folder watches](../../../known-issues/system-folder-watches-answer-slowly.md), [FAT, exFAT and
-  SMB](../../../known-issues/operations-nothing-is-copied-to-fat-exfat-smb.md), the copy that is not
-  synced (fixed right after this plan), [the goldens and the temp
+- **New known issues**: [folder watches](../../../known-issues/fixed/system-folder-watches-answer-slowly.md), [FAT,
+  exFAT and SMB](../../../known-issues/operations-nothing-is-copied-to-network-disks.md), the copy that is not synced
+  (fixed right after this plan), [the goldens and the temp
   path](../../../known-issues/repo-goldens-hold-the-length-of-the-temp-path.md). The last was tried: with a longer
   `TMPDIR` the cases of four features fail, by nothing but the cursor's place. The others were found by reading, or in
   tests.

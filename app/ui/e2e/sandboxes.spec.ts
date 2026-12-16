@@ -10,6 +10,7 @@ import type {
   PanelId,
   QuestionView,
   Text,
+  ZoneView,
 } from '../src/ipc/bindings.generated';
 
 import { formatDateTime } from '../src/i18n/format';
@@ -92,8 +93,26 @@ const expectShown = async (page: Page, panel: PanelId, rows: readonly Row[]): Pr
   );
 };
 
-const expectRows = (page: Page, sandboxCase: SandboxCase, step: SandboxPanelStep): Promise<void> =>
-  expectFolder(page, sandboxCase, step.panel, folderKey(step.folder, step.folderZone));
+// The rows a step's panel shows: those an earlier operation listed again in that folder, the last of them, else the
+// ones the folder had when the panel first showed it.
+const expectRows = (page: Page, sandboxCase: SandboxCase, step: SandboxPanelStep): Promise<void> => {
+  const at = sandboxCase.steps.findIndex((candidate) => candidate.events === step.events);
+
+  if (at < 0) {
+    throw new Error('a step of a case is not among the steps of its case');
+  }
+
+  const before = sandboxCase.steps.slice(0, at);
+  const again = before
+    .flatMap((earlier) => listedAgain(earlier))
+    .findLast(
+      ([panel, listing]) => panel === step.panel && listing.folder === step.folder && listing.zone === step.folderZone,
+    );
+
+  return again === undefined
+    ? expectFolder(page, sandboxCase, step.panel, folderKey(step.folder, step.folderZone))
+    : expectShown(page, step.panel, again[1].rows);
+};
 
 // A command the page sent after the `before` ones: an earlier click's command cannot satisfy it.
 const expectSent = async (page: Page, before: number, command: string): Promise<void> => {
@@ -134,13 +153,14 @@ const expectView = async (page: Page, content: ModuleView): Promise<void> => {
   }
 };
 
-// The core's words for why the step failed: its refusal, or the reason of an `open-failed` or `action-failed` event.
+// The core's words for why the step failed: its refusal, or the reason of an `open-failed`, `action-failed` or
+// `zone-act-failed` event.
 const failureOf = (step: SandboxStep): null | Text => {
   if (step.refusal !== null) {
     return step.refusal.text;
   }
   for (const event of step.events) {
-    if (event.type === 'open-failed' || event.type === 'action-failed') {
+    if (event.type === 'open-failed' || event.type === 'action-failed' || event.type === 'zone-act-failed') {
       return event.reason;
     }
   }
@@ -199,6 +219,16 @@ const expectOutcome = async (page: Page, finished: Extract<Event, { type: 'opera
   }
 };
 
+// What a tab says under the tabs: what its volume is on, that it is read only, why it cannot be used now.
+const describedBy = (zone: ZoneView): string =>
+  [
+    zone.volume === null ? null : wordsOf(zone.volume.what),
+    zone.volume?.readOnly === true ? (ui['ui.zone.read-only'] ?? 'ui.zone.read-only') : null,
+    zone.notice === null ? null : wordsOf(zone.notice),
+  ]
+    .filter((line) => line !== null)
+    .join(' ');
+
 // The tabs of both panels, after a step in which a place came, went or changed: the places the core sent last, each
 // one that cannot be used now saying why.
 const expectZones = async (page: Page, step: SandboxStep): Promise<void> => {
@@ -213,7 +243,7 @@ const expectZones = async (page: Page, step: SandboxStep): Promise<void> => {
     await expect(tabs).toHaveCount(changed.zones.length);
     for (const [index, zone] of changed.zones.entries()) {
       await expect(tabs.nth(index)).toHaveAccessibleName(zone.name);
-      await expect(tabs.nth(index)).toHaveAccessibleDescription(zone.notice === null ? '' : wordsOf(zone.notice));
+      await expect(tabs.nth(index)).toHaveAccessibleDescription(describedBy(zone));
     }
   }
 };
@@ -467,13 +497,16 @@ const expectKey = async (
     case 'key':
     case 'open-zone':
     case 'plug':
+    case 'plug-disk':
     case 'reset-keys':
     case 'run-command':
     case 'save-command':
     case 'setting':
     case 'unbind':
     case 'unlock':
-    case 'unplug': {
+    case 'unplug':
+    case 'unplug-disk':
+    case 'zone-act': {
       break;
     }
     case 'cursor': {
@@ -503,6 +536,41 @@ const expectKey = async (
   }
 };
 
+// An eject as a person gives it: the key `⌘E` when the panel shows the zone and is the one the mocked core keeps active
+// (the left one), else the tab's own button. The zone is the one the core sent, and the failure or the places it sent
+// after are on the screen. A question that is shown is modal: nothing can be pressed.
+const ejectZone = async (
+  page: Page,
+  sandboxCase: SandboxCase,
+  step: Extract<SandboxStep, { readonly do: 'zone-act' }>,
+): Promise<void> => {
+  if (!playable(sandboxCase, step)) {
+    await expect(page.getByRole('dialog').or(page.getByRole('alertdialog'))).toBeVisible();
+
+    return;
+  }
+  const before = (await commandNames(page)).length;
+  const tab = regionOf(page, step.panel).getByRole('tab', { exact: true, name: step.zone });
+  const isShown = (await tab.getAttribute('aria-selected')) === 'true';
+
+  if (isShown && step.panel === 'left') {
+    await page.keyboard.press('Meta+e');
+  } else {
+    await regionOf(page, step.panel)
+      .getByTitle(translate(ui, 'en', 'ui.zone.eject', { name: { kind: 'text', value: step.zone } }))
+      .click();
+  }
+  await expectSent(page, before, 'act_on_zone');
+  expect((await argsOf(page, 'act_on_zone')).at(-1)).toEqual({
+    act: step.act,
+    zone: zoneNamed(sandboxCase, step.zone).id,
+  });
+  await expectNotice(page, failureOf(step));
+  await expectEnded(page, step);
+  await expectCurrent(page, step.panel, step.folderZone);
+  await expectRows(page, sandboxCase, step);
+};
+
 const play = async (page: Page, sandboxCase: SandboxCase, step: SandboxStep): Promise<void> => {
   const before = (await commandNames(page)).length;
   const failure = failureOf(step);
@@ -517,13 +585,15 @@ const play = async (page: Page, sandboxCase: SandboxCase, step: SandboxStep): Pr
     case 'bind':
     case 'command':
     case 'plug':
+    case 'plug-disk':
     case 'reset-keys':
     case 'run-command':
     case 'save-command':
     case 'setting':
     case 'unbind':
     case 'unlock':
-    case 'unplug': {
+    case 'unplug':
+    case 'unplug-disk': {
       throw new Error('A step only the core can play: the case is not replayed');
     }
     case 'unselect-by-mask': {
@@ -552,10 +622,11 @@ const play = async (page: Page, sandboxCase: SandboxCase, step: SandboxStep): Pr
       break;
     }
     case 'open-zone': {
-      const { id, notice } = zoneNamed(sandboxCase, step.zone);
+      const zone = zoneNamed(sandboxCase, step.zone);
+      const { id } = zone;
       const tab = regionOf(page, step.panel).getByRole('tab', { exact: true, name: step.zone });
 
-      await expect(tab).toHaveAccessibleDescription(notice === null ? '' : wordsOf(notice));
+      await expect(tab).toHaveAccessibleDescription(describedBy(zone));
       await tab.click();
       await expectSent(page, before, 'open_zone');
       expect((await argsOf(page, 'open_zone')).at(-1)).toEqual({ panel: step.panel, zone: id });
@@ -595,6 +666,10 @@ const play = async (page: Page, sandboxCase: SandboxCase, step: SandboxStep): Pr
     case 'select-by-mask': {
       // Playwright reads a bare `+` as its chord separator: `Shift+Equal` is the key `+`.
       await pressMask(page, 'Shift+Equal', before, step);
+      break;
+    }
+    case 'zone-act': {
+      await ejectZone(page, sandboxCase, step);
       break;
     }
   }

@@ -3,6 +3,7 @@
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::disks::ZoneAct;
 use crate::form::{AnswerError, FieldProblem};
 use crate::ids::{ActionId, EntryId, OperationId, QuestionId, ViewId, ZoneId};
 use crate::keymap::KeyChord;
@@ -136,6 +137,28 @@ pub enum CommandError {
         /// The zone's name.
         zone: String,
     },
+    /// The act is not one the zone offers.
+    #[error("`{zone}` does not offer {act:?}")]
+    ZoneActNotOffered {
+        /// The zone's name.
+        zone: String,
+        /// The act asked for.
+        act: ZoneAct,
+    },
+    /// An operation uses the disk; its title.
+    #[error("`{zone}` is in use by an operation")]
+    ZoneInUse {
+        /// The zone's name.
+        zone: String,
+        /// The running operation's title.
+        operation: Text,
+    },
+    /// Something is being done to a zone of the act's disk already, and the act would not be done by it.
+    #[error("`{zone}` is being ejected, unmounted or mounted")]
+    DiskBusy {
+        /// The name of the zone something is being done to.
+        zone: String,
+    },
 }
 
 /// What the UI gets when a command is refused: the code for tests and logic, the core's text to show.
@@ -177,6 +200,9 @@ impl CommandError {
         "command-not-applicable",
         "unknown-line",
         "not-on-disk",
+        "zone-act-not-offered",
+        "zone-in-use",
+        "disk-busy",
     ];
 
     /// The kebab-case code of the refusal.
@@ -206,6 +232,9 @@ impl CommandError {
             Self::CommandNotApplicable { .. } => "command-not-applicable",
             Self::UnknownLine { .. } => "unknown-line",
             Self::NotOnDisk { .. } => "not-on-disk",
+            Self::ZoneActNotOffered { .. } => "zone-act-not-offered",
+            Self::ZoneInUse { .. } => "zone-in-use",
+            Self::DiskBusy { .. } => "disk-busy",
         }
     }
 
@@ -253,6 +282,16 @@ impl CommandError {
             Self::UnknownLine { line } => texts::core_text(texts::ERROR_UNKNOWN_LINE).with("line", count(*line)),
             Self::NotOnDisk { zone } => {
                 texts::core_text(texts::ERROR_NOT_ON_DISK).with("zone", TextArg::Text(zone.clone()))
+            }
+            Self::ZoneActNotOffered { zone, .. } => {
+                texts::core_text(texts::ERROR_ZONE_ACT_NOT_OFFERED).with("zone", TextArg::Text(zone.clone()))
+            }
+            // As `key-taken` words a command: the title is a list of one, so the UI translates it.
+            Self::ZoneInUse { zone, operation } => texts::core_text(texts::ERROR_ZONE_IN_USE)
+                .with("zone", TextArg::Text(zone.clone()))
+                .with("operation", TextArg::List(vec![operation.clone()])),
+            Self::DiskBusy { zone } => {
+                texts::core_text(texts::ERROR_DISK_BUSY).with("zone", TextArg::Text(zone.clone()))
             }
         }
     }
@@ -311,6 +350,9 @@ mod tests {
             CommandError::CommandNotApplicable { name: "Write args".to_owned() },
             CommandError::UnknownLine { line: 8 },
             CommandError::NotOnDisk { zone: "My phone".to_owned() },
+            CommandError::ZoneActNotOffered { zone: "CARD".to_owned(), act: ZoneAct::Mount },
+            CommandError::ZoneInUse { zone: "CARD".to_owned(), operation: name_problem().text },
+            CommandError::DiskBusy { zone: "CARD".to_owned() },
         ]
     }
 
@@ -379,6 +421,9 @@ mod tests {
                 SourceError::Busy,
                 SourceError::Silent,
                 SourceError::Answered,
+                SourceError::NotAnswering,
+                SourceError::Leaving,
+                SourceError::NotMounted,
             ] {
                 assert_eq!(CommandError::Source(source).text().key().as_str(), source.text().as_str());
             }
@@ -389,6 +434,39 @@ mod tests {
             let problem = SettingProblem::WrongType { key: "a.b".to_owned() };
             let text = CommandError::Setting(problem).text();
             assert_eq!(text.key().as_str(), "core.setting.problem.wrong-type");
+        }
+
+        #[test]
+        fn a_zone_in_use_names_the_zone_and_the_operations_title() {
+            let title = Text::new(TextKey::new("core.operation.title.copy").unwrap());
+            let error = CommandError::ZoneInUse { zone: "CARD".to_owned(), operation: title.clone() };
+            let text = error.text();
+
+            assert_eq!((error.code(), text.key().as_str()), ("zone-in-use", "core.error.zone-in-use"));
+            assert_eq!(text.args().get("zone"), Some(&TextArg::Text("CARD".to_owned())));
+            assert_eq!(text.args().get("operation"), Some(&TextArg::List(vec![title])));
+        }
+
+        #[test]
+        fn a_busy_disk_names_the_zone_something_is_done_to() {
+            let error = CommandError::DiskBusy { zone: "SCANS".to_owned() };
+            let text = error.text();
+
+            assert_eq!((error.code(), text.key().as_str()), ("disk-busy", "core.error.disk-busy"));
+            assert_eq!(text.args().get("zone"), Some(&TextArg::Text("SCANS".to_owned())));
+        }
+
+        #[test]
+        fn an_act_not_offered_names_the_zone() {
+            let error = CommandError::ZoneActNotOffered { zone: "CARD".to_owned(), act: ZoneAct::Eject };
+            let text = error.text();
+
+            assert_eq!(
+                (error.code(), text.key().as_str()),
+                ("zone-act-not-offered", "core.error.zone-act-not-offered")
+            );
+            assert_eq!(text.args().get("zone"), Some(&TextArg::Text("CARD".to_owned())));
+            assert_eq!(text.args().len(), 1);
         }
 
         #[test]

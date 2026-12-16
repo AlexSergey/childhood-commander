@@ -69,6 +69,17 @@ impl ItemEnd {
         ItemEnd::of_run(error).unwrap_or_else(|| ItemEnd::Lost(core_text(OPERATION_ZONE_GONE)))
     }
 
+    /// The item's end for `error`, with `text`, where no other try helps: a name of the marks of another item leaves it
+    /// out, anything else fails it.
+    pub(crate) fn left_for(error: &ZoneError, text: Text) -> ItemEnd {
+        if ItemEnd::is_left_out(error) { ItemEnd::Skip(text) } else { ItemEnd::Fail(text) }
+    }
+
+    /// `error` leaves the item out rather than failing it: its name would be that of the marks of another item.
+    pub(crate) fn is_left_out(error: &ZoneError) -> bool {
+        matches!(error, ZoneError::SidecarOf { .. })
+    }
+
     /// The end of the whole run that `error` means, whatever item it came for; `None` when it is about the item alone.
     pub(crate) fn of_run(error: &ZoneError) -> Option<ItemEnd> {
         let source = match error {
@@ -85,6 +96,10 @@ impl ItemEnd {
             | ZoneError::PermissionDenied
             | ZoneError::Unsupported
             | ZoneError::OnlySaid
+            | ZoneError::LeftEmpty { .. }
+            | ZoneError::LeftAside { .. }
+            | ZoneError::SidecarOf { .. }
+            | ZoneError::BesideSidecar { .. }
             | ZoneError::Failed { .. } => return None,
         };
         Some(ItemEnd::Lost(Text::new(source.text())))
@@ -102,6 +117,7 @@ impl ZoneRun<'_> {
             bytes_total: self.bytes_total,
             current: current.map(|name| name.to_string_lossy().into_owned()),
             seconds_left: None,
+            written_to: self.report.written_to.clone(),
         });
     }
 

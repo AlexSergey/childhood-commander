@@ -9,8 +9,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use commander_core::{
-    CancelToken, EntryKind, Phase, REPORT_FAILED_CHANGED, REPORT_FAILED_EXISTS, REPORT_SKIPPED_CHANGED, ZoneError,
-    ZoneItem,
+    CancelToken, EntryKind, Phase, REPORT_FAILED_CHANGED, REPORT_SKIPPED_CHANGED, ZoneError, ZoneItem,
 };
 
 use super::check::{still, untouched};
@@ -21,7 +20,7 @@ use super::copy::{
 use super::direct::{Deleted, delete_the_old, still_listed, without_the_old_one};
 use super::leftover::may_be_at;
 use super::old_file::{Old, Shown, give_back, remove_old, show};
-use super::place::midway;
+use super::place::{midway, still_taken};
 use super::plan::{Confirmed, copied_as};
 use super::proof::{inside, stands};
 use super::replace::{
@@ -155,7 +154,7 @@ fn attempt(
             Step::Over(done) => return Ok(done),
         }
     }
-    Err(ItemEnd::Fail(said(REPORT_FAILED_EXISTS, &coming.planned.path)).into())
+    Err(ItemEnd::Fail(still_taken(side, coming.planned, target, own.replaced.as_ref())).into())
 }
 
 /// The item at its path, with the names beside it as they are now, when nothing touched it since the plan.
@@ -185,7 +184,9 @@ fn resolved(
     let cancel = if own.touched { &go_on } else { run.cancel };
     let item = Incoming { source: &own.item, target: target.to_path_buf(), more: coming.more };
     let to_target = |old| Step::Go(target.to_path_buf(), old);
-    Ok(match resolve(run, acting, &item, target, there, cancel)? {
+    let resolution = resolve(run, acting, &item, target, there, cancel)?;
+    own.replaced = if let Resolution::Replace { answered } = &resolution { Some(answered.clone()) } else { None };
+    Ok(match resolution {
         Resolution::Skip(text) => return Err(ItemEnd::Skip(text).into()),
         Resolution::Fail(text) => return Err(ItemEnd::Fail(text).into()),
         Resolution::Merge => Step::Over(merged(run, acting, (coming, &own.item), there, way)?),

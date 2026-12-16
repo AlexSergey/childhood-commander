@@ -66,13 +66,16 @@ Every place where the code takes a shortcut or makes a non-obvious decision, and
 - **Why:** Tauri's command macro passes `State`, `Channel` and the inputs by value.
 - **If cleaned up:** taking references does not compile against the macro.
 
-## A volumes folder not watched is told on stderr
+## Disks that are not heard are told on stderr
 
-- **What:** `compose` writes one line on stderr when `LocalZones` could not start its watcher on the volumes folder,
-  under `#[expect(clippy::print_stderr, reason = "...")]`: the one print outside tests.
+- **What:** `tell_disks_unheard` writes one line on stderr when `MacDisks` cannot open its session with the system, or
+  when the session ends by itself. It goes through `tell`, the app's one output function, as the two lines on the dry
+  run's log do.
 - **Where:** `app/tauri/src/compose.rs`.
-- **Why:** the workspace has no log crate yet; the app still works without live mounts, but someone should be told.
-- **If cleaned up:** removing the line hides a watcher that silently does not run; removing the `expect` fails Clippy.
+- **Why:** the workspace has no log crate yet; the volumes stay listed as they were at the start, but none comes or
+  goes, and someone should be told.
+- **If cleaned up:** removing the line hides that a disk plugged in later never shows up, and that one taken out stays
+  listed.
 
 ## The divider's grid tracks are whole per mille
 

@@ -1,0 +1,9 @@
+# The Mac's own disk, as the reading probe says it (docs/testing.md, "Measurements").
+kind = "internal"
+label = "DISK"
+protocol = "apple-fabric"
+image-model = "no"
+removable = "no"
+ejectable = "no"
+internal = "yes"
+network = "no"

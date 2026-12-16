@@ -64,7 +64,7 @@ pub(super) fn within(from: &str, to: &str) -> ZoneCall {
 
 /// The line of a file whose date the copy has not.
 pub(super) fn undated(item: &str) -> ReportLine {
-    let text = Kept::Partly { lost: vec![Metadata::Modified] }.text(item).unwrap();
+    let text = Kept::lost(vec![Metadata::Modified]).text(item).unwrap();
     ReportLine { kind: LineKind::KeptPartly, text }
 }
 

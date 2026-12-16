@@ -22,7 +22,7 @@ app/ui (React): ipc → state → logic → kit ← themes/<name>; app/ composes
       │  ▲
       │  └──────── events (one channel, one `Event` union) ─────────┐
       ▼  typed commands (generated types), `Result<_, Refusal>`     │
-app/tauri (commander-app): thirty-eight one-line commands, the composition root, the event forwarder, the native bar
+app/tauri (commander-app): forty one-line commands, the composition root, the event forwarder, the native bar
       │
       ▼
 commander-engine: the module registry, the event bus, the zones and the panels' model, settings in memory,
@@ -65,11 +65,20 @@ commander-engine: the module registry, the event bus, the zones and the panels' 
 - **The UI's way to a phone is the disk's**: the same commands, the same events, the same questions. It draws a zone's
   notice and shortens the halves of its name; it has no other rule for a phone.
 - **No async runtime in the core**: `std::thread` and `std::sync::mpsc`; Tauri's runtime stays in the shell.
-- **The app composes from injected paths**: `compose(Paths { data_folder, home, volumes, startup_root }, Host {
-  probe, clock, volumes, keyboard, programs, usb, phone_rules }, Mode)`. The binary builds the real places once in its
-  setup (`Places::macos`); the shell's tests pass fixture folders, a fake clock, a fixed keyboard, fake programs and a
-  USB bus in memory only (`Usb::Simulated`), so no test reaches the real home, the real data folder or a phone, and
-  none starts a program. `Usb::Real` is made by `Host::system` alone, which only the setup calls.
+- **The app composes from injected paths**: `compose(Paths { data_folder, home }, Host { disks, space, slow, clock,
+  volumes, keyboard, programs, usb, phone_rules }, Mode)`. The binary builds the real places once in its setup
+  (`Places`); the shell's tests pass fixture folders, a fake clock, a fixed keyboard, fake programs, disks in memory
+  (`HostDisks::Simulated`) and a USB bus in memory only (`Usb::Simulated`), so no test reaches the real home, the real
+  data folder, the Mac's disks or a phone, and none starts a program. `HostDisks::Real` and `Usb::Real` are made by
+  `Host::system` alone, which only the setup calls; disks that cannot be read stop the start.
+- **The disks behind the zones**: `LocalZones` (`commander-system`) lists what the port `Disks` (`commander-core`,
+  `crates/core/src/disks.rs`) knows, and reads each volume's space through the port `SpaceProbe` (`Host.space`,
+  `SystemSpace` in the app). `Host.disks` is `HostDisks::Real` (`MacDisks`, `commander-macos`) or
+  `HostDisks::Simulated` (disks in memory, `FakeDisks` in the tests); `compose` puts `GuardedDisks`
+  (`commander-operations`) in front of it, so every eject, unmount and mount passes the build's `DiskRule` ("Development
+  builds and sandboxes"), and `LocalZones` gets the guarded one. `Paths` names no volumes folder and no startup disk:
+  the startup disk is the one `Disks` lists as such, and nothing reads `/Volumes`. `Host.slow` (`SlowLimits`) is the
+  limit of a network volume's listing.
 - **The executor behind the guard in every mode**: `compose` puts `GuardedOperations` in front of the `Executor` on
   the same reach (`GuardedOperations::new(reach.clone(), Arc::new(Executor::new(reach, ports)))`), so every path is
   checked by the reach before the executor runs and each act's path is admitted again right before it; the ports are
@@ -87,18 +96,18 @@ How to add a module (a feature crate): [`modules.md`](./modules.md).
 
 | Crate                   | Folder              | Status        | Responsibility and API                                                                                                                                                                                                                                                                                                                                                                                                    | May depend on |
 | ----------------------- | ------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `commander-core`        | `crates/core`       | built         | types, ports and contracts, no IO: ids, `Text` and the core's text catalog, `Locale`, `Dictionary`, zones (`JoinedZones`), `FolderSource`, `Trash` (with `TrashError`), `Copier` (with `CopyError`, `Metadata`, `MetadataFacts` and the pure `Kept::of` comparison of what a copy kept), `Volumes` (with `VolumeFacts` and the pure `DestinationLimits` check), `PanelView`, `Module`, `Operation`, settings, `Event`, `Refusal`, the files of a zone off the disk and what they say (`ZoneFiles`, `ZoneFacts`, `ZoneItem`, `ZoneError`), the port of the operations on them (`ZoneOperations`, `ZonePlaces`), the sandbox marker, the USB ports (`UsbBus`, `UsbLink`, `UsbEvents`; `UsbPhone`, whose `Debug` hides the serial number)                                                                                                                                                                                                           | —             |
-| `commander-macos`       | `crates/macos`      | built         | the only crate with `unsafe` (in its private `ffi`, one operation per block): the macOS calls `rustix` lacks, behind safe functions: `path_limits` (`PathLimits`: a volume's name length, case sensitivity, file size bits), `copy_acl`, `acl_text`, `acl_text_of`, `set_created`, `set_flags`, `is_locked`, `UF_IMMUTABLE`, `effective_uid`, `MacTrash`, the system's Trash with Put Back (`NSFileManager`, through `objc2-foundation`, on the path's exact bytes), composed by the app in a release build only, `MacKeyboard`, the function-key preference (`NSUserDefaults`), `local_time_to_utc`, a local time as a moment by this Mac's time zone (`None` for an hour the clocks skip), and `composed`, a name in its composed form (NFC) | core          |
+| `commander-core`        | `crates/core`       | built         | types, ports and contracts, no IO: ids, `Text` and the core's text catalog, `Locale`, `Dictionary`, zones (`JoinedZones`), `FolderSource`, `Trash` (with `TrashError`), `Copier` (with `CopyError`, `Metadata`, `MetadataFacts` and the pure `Kept::of` comparison of what a copy kept), `Volumes` (a folder's device now, never through a link, whether its volume has `._` files, whether it is read only, whether another volume is mounted at a folder, with `VolumeFacts`, what a volume keeps of a file, `VolumeKeeps`, and the pure `DestinationLimits` check), `PanelView`, `Module`, `Operation`, settings, `Event`, `Refusal`, the files of a zone off the disk and what they say (`ZoneFiles`, `ZoneFacts`, `ZoneItem`, `ZoneError`), the port of the operations on them (`ZoneOperations`, `ZonePlaces`), the sandbox marker, the USB ports (`UsbBus`, `UsbLink`, `UsbEvents`; `UsbPhone`, whose `Debug` hides the serial number), the ports of the disks (`crates/core/src/disks.rs`: `Disks`, `DiskInfo`, `VolumeKind`, `ZoneAct`, `DiskError`, the pure rule of a volume's kind, `DiskDescription::kind`, and `SpaceProbe`, the space of a volume)                                                                                                                                                                        | —             |
+| `commander-macos`       | `crates/macos`      | built         | the only crate with `unsafe` (in its private `ffi`, one operation per block): the macOS calls `rustix` lacks, behind safe functions: `available`, the capacity macOS calls available, what Finder and `df` show (`None` when it fails or says 0), `path_limits` (`PathLimits`: a volume's name length, case sensitivity, file size bits, and whether it keeps permissions and extended attributes, from its capabilities by `fgetattrlist`, `None` when it does not say), `keeps_extended_attributes` (that one capability alone, of an open folder) and `keeps_extended_attributes_at` (by the path, `getattrlist`, for a folder that can be entered but not read), `copy_acl`, `acl_text`, `acl_text_of`, `set_created`, `set_flags`, `is_locked`, `UF_IMMUTABLE`, `effective_uid`, `MacTrash`, the system's Trash with Put Back (`NSFileManager`, through `objc2-foundation`, on the path's exact bytes), composed by the app in a release build only, `MacKeyboard`, the function-key preference (`NSUserDefaults`), `local_time_to_utc`, a local time as a moment by this Mac's time zone (`None` for an hour the clocks skip), `composed`, a name in its composed form (NFC), and `MacDisks`, the core's `Disks`: the mount table, kept true by the notices of DiskArbitration on the thread `commander-disks`, a list in memory that never waits for a disk; its `act` ejects and unmounts through `NSFileManager` and mounts through DiskArbitration (`ffi/acts.rs`, the only file that may), never by force and never one of the Mac's own disks, an unmount only while the mount at the root is still the one listed, waited for at most 60 s with the token looked at every 250 ms, and makes the list anew before it returns; its `ffi` reads the mount table (`getfsstat`, never waiting for a volume), hears DiskArbitration (`DASession`, `DADisk`), unmounts through `NSFileManager`, mounts through `DADisk`, and names a process's program (`proc_name`) | core          |
 | `commander-mtp`         | `crates/mtp`        | built | the client of the phones' file protocol (MTP) and the only crate that reaches USB: `NusbBus`, the core's `UsbBus` through `nusb` (it lists the phones without opening them, claims one interface and never takes it from its holder, every wait limited) and `PhoneZones`, the core's `Zones` of the phones plugged in, composed by the app, each storage's folders found by the phone's handles, which every listing asks anew, and its files read, written, removed, renamed, moved and copied within the phone for the operations (`PhoneFiles`, its requests in `acts.rs`); inside, the protocol's codes, values, containers, datasets and property lists, where no length or count of a phone is trusted, and the rules of a phone's names and dates; what it needs of the Mac is injected (`HostRules`) | core          |
-| `commander-operations`  | `crates/operations` | built         | how far the operations may reach: `SandboxRoot`, `Reach` (strictly inside a sandbox's `home`), `Admitted`, the dry run (`DryRun`, its JSON-lines log), `SandboxTrash` and `RefusingTrash`, two adapters of the core's `Trash` port (the sandbox's admits the item and its place through `Reach` and renames through the single deletion point, exclusively, numbering with the core's `free_name`; a FIFO, socket or device is refused), the single deletion point (`deletion.rs`, the only code that removes, replaces or renames onto a name, on `Admitted` paths: the exclusive rename, the atomic swap of a Replace, the removal of a file, a link or an empty folder, the one call of the Trash; and four functions on the files of a zone off the disk, on `ZoneAdmitted` tokens), `ZoneReach` (the disk's `Reach` joined with a `ZoneRule` for the zones off the disk; hands out `ZoneAdmitted`, the token of one zone and one item or new path), the `ZoneExecutor` (`zones.rs`, `zones/`: the operations with a side off the disk, each side through its `ZoneFiles`, with the questions and the lines of the disk's: every operation but a delete to the Trash, which is refused, and the dry run of each), `DiskFiles` (`zones/`, the Mac's disk as one more `ZoneFiles`, for a run whose other side is a zone off the disk: each path admitted by `Reach` right before its act, built on the executor's own `walk::look`, `protection_of`, `clear_lock` and `restore_flags` and on the deletion point; an item's id holds its last status change, and a written file is on the disk for good before it is called written), `GuardedOperations` (the operations port that puts every path through the reach before the executor), `GuardedPrograms` (the programs port: the reach in front of every program, its folder and its path arguments; a dry run logs a `program` line and starts nothing), `DiskCopier` (the core's `Copier` through `rustix` and `commander-macos`: the APFS clone, the data in cancellable 1 MiB blocks created exclusively, each kind of metadata on its own, the flags, the read-back and a reader past the cache, never following a link), the executor's frame (`Executor` on `DiskPorts`: the Trash, the copier and the volumes; the phases told in the progress; each act's path admitted again right before it): a new folder and a new file (the name asked with the start name proposed, checked against the volume's limits, created exclusively and never replacing, asked again when taken meanwhile) and the delete (to the Trash without a walk, each item checked again before its act; a Trash that cannot take an item asks the no-Trash question, default Cancel, for it and every item left before any permanent delete; permanently, the walk (`walk.rs`, never following a link, a FIFO never opened) removed post-order, a folder only when empty, a locked item never unlocked, a permission error asked) and the copy (planned and confirmed, then each item written under a hidden temporary name, checked by size or by its BLAKE3 hash read back, renamed into place exclusively, its metadata read back; a link as a link; a folder made `0700` while filled; the conflicts asked, a protected item first, and Replace, Keep both, Rename the existing and Resume applied), the move (within a volume by an exclusive rename, across volumes as a copy whose source is removed only after its copy is checked), the rename and the copy under a new name; the app composes the executor behind the guard in every mode | core, macos   |
-| `commander-system`      | `crates/system`     | built         | the safe adapters of the system: `LocalZones` (with `VolumeProbe`, `SystemProbe`, the `notify` watcher), `LocalFolderSource`, `LocalContent` (the start of a file, opened without following a link), `LocalVolumes` (a volume's device, file system, free space and limits), `SystemClock`, `SystemPrograms` (a user command's program run with `std::process` by its absolute path, the argument vector as given, never through a shell; the shown output cut at 64 KiB a stream)                                                                                                                                                                                                                                                                               | core, macos   |
+| `commander-operations`  | `crates/operations` | built         | how far the operations may reach: `SandboxRoot`, `Reach` (strictly inside a sandbox's `home`), `Admitted`, the dry run (`DryRun`, its JSON-lines log), `SandboxTrash` and `RefusingTrash`, two adapters of the core's `Trash` port (the sandbox's admits the item and its place through `Reach` and renames through the single deletion point, exclusively, numbering with the core's `free_name`; a FIFO, socket or device is refused), the single deletion point (`deletion.rs`, the only code that removes, replaces or renames onto a name, on `Admitted` paths: the exclusive rename, the atomic swap of a Replace, the plain rename onto an empty file of ours where the exclusive one is missing (FAT, exFAT) and a Replace by three renames where the swap is (FAT, exFAT, HFS+), the removal of a file, a link or an empty folder, the one call of the Trash; and four functions on the files of a zone off the disk, on `ZoneAdmitted` tokens), `ZoneReach` (the disk's `Reach` joined with a `ZoneRule` for the zones off the disk; hands out `ZoneAdmitted`, the token of one zone and one item or new path), the `ZoneExecutor` (`zones.rs`, `zones/`: the operations with a side off the disk, each side through its `ZoneFiles`, with the questions and the lines of the disk's: every operation but a delete to the Trash, which is refused, and the dry run of each), `DiskFiles` (`zones/`, the Mac's disk as one more `ZoneFiles`, for a run whose other side is a zone off the disk: each path admitted by `Reach` right before its act, built on the executor's own `walk::look`, `protection_of`, `clear_lock` and `restore_flags` and on the deletion point; an item's id holds its last status change, and a written file is on the disk for good before it is called written), `GuardedOperations` (the operations port that puts every path through the reach before the executor), `GuardedPrograms` (the programs port: the reach in front of every program, its folder and its path arguments; a dry run logs a `program` line and starts nothing), `GuardedDisks` (the disks' acts behind the build's `DiskRule`: none in a dry run, disk images alone in a sandbox on the Mac's disks, every one of a test's disks or of a release build), `DiskCopier` (the core's `Copier` through `rustix` and `commander-macos`: the APFS clone, the data in cancellable 1 MiB blocks created exclusively, each kind of metadata on its own, the flags, the read-back and a reader past the cache, never following a link), the executor's frame (`Executor` on `DiskPorts`: the Trash, the copier and the volumes; the phases told in the progress; each act's path admitted again right before it): a new folder and a new file (the name asked with the start name proposed, checked against the volume's limits, created exclusively and never replacing, asked again when taken meanwhile) and the delete (to the Trash without a walk, each item checked again before its act; a Trash that cannot take an item asks the no-Trash question, default Cancel, for it and every item left before any permanent delete; permanently, the walk (`walk.rs`, never following a link, a FIFO never opened, a folder at which another volume is mounted listed as `Mounted` and never entered nor removed) removed post-order, a folder only when nothing is left in it, not even a `._` file, a locked item never unlocked, a permission error asked) and the copy (planned and confirmed, then each item written under a hidden temporary name, checked by size or by its BLAKE3 hash read back, renamed into place exclusively, its metadata read back; a link as a link; a folder made `0700` while filled; the conflicts asked, a protected item first, and Replace, Keep both, Rename the existing and Resume applied), the move (within a volume by an exclusive rename, across volumes as a copy whose source is removed only after its copy is checked), the rename and the copy under a new name; the `._` files of FAT and exFAT (`sidecar.rs`: the marks of `x` in `._x` go with `x` and are left out of a walk, a `._x` that lies alone is looked for before `x` is made and never lost, one without marks is an item of its own); the app composes the executor behind the guard in every mode | core, macos   |
+| `commander-system`      | `crates/system`     | built         | the safe adapters of the system: `LocalZones` (the zones of the core's `Disks`, each volume's space read on a thread `commander-space` (`spaces.rs`); no folder is watched), `LimitedSource` (a network volume's listings, each on a thread `commander-slow-listing`, refused after a limit), `SystemSpace` (a volume's space: the capacity macOS calls available, else `statfs`; one rule, `free_on`, for the tab and the copy's question), `LocalFolderSource` (on a volume with `._` files, a `._x` that holds the marks of its `x` beside it is never listed, also with hidden files shown; a lone one is; the names' rule is the core's `sidecar_names`, which the operations use too), `LocalContent` (the start of a file, opened without following a link), `LocalVolumes` (a folder's device by `lstat`; whether a volume is read only by one `fstatfs`; a volume's file system, free space, limits, what it keeps and whether it has `._` files; whether another volume is mounted at a folder, by `statfs` of the folder and the item it names, asked only when the folder's device is not that of the folder it is in), `SystemClock`, `SystemPrograms` (a user command's program run with `std::process` by its absolute path, the argument vector as given, never through a shell; the shown output cut at 64 KiB a stream)                                                                                                                                                                                                                                                                               | core, macos   |
 | `commander-store`       | `crates/store`      | built         | the only crate that touches the app's data folder: `DataFolder`, `FileSettingsStore`, `FileSelectionList` (`selection.txt`, the list file of a user command's selection), `FileRecentStore` (`recent.json`, the remembered masks)                                                                                                                                                                                                                                                                                                                                      | core          |
-| `commander-engine`      | `crates/engine`     | built         | `Engine` (one method per command, `subscribe`, `shutdown`), `Registry`, `EventBus`, `Ports`                                                                                                                                                                                                                                                                                                                               | core          |
+| `commander-engine`      | `crates/engine`     | built         | `Engine` (one method per command, `subscribe`, `shutdown`), `Registry`, `EventBus`, `Ports`; its workers: the zones' reader `commander-zones` (`zone_worker.rs`), the acts on a zone `commander-zone-act` (`zone_acts.rs`, with `Readers`, `readers.rs`), the listings, sizings, counts and list reads | core          |
 | `commander-module-<id>` | `modules/<id>`      | built         | one feature behind `Module`; never knows another module (`demo`: development only, registered in a debug build; `file-operations`: registered in every build; `hotkeys`: owns the keymap, no action, registered first in every build; `commands`: owns the user commands, no action, registered in every build after `file-operations`)                                                                                                                                                                                                                                                                                                                                        | core          |
-| `commander-testing`     | `crates/testing`    | built         | fixture trees, `TreeSnapshot`, the fakes of every port (phones that answer on the wire, `FakePhone` and `FakeUsbBus`, and a zone's files in memory, `MemoryZoneFiles`, among them), `ModuleHarness` and `check_module` (dev only)                                                                                                                                                                                                                                                                                                                     | core          |
+| `commander-testing`     | `crates/testing`    | built         | fixture trees, `TreeSnapshot`, the fakes of every port (the disks, `FakeDisks`, and their space, `FakeSpace`, phones that answer on the wire, `FakePhone` and `FakeUsbBus`, and a zone's files in memory, `MemoryZoneFiles`, among them), `ModuleHarness` and `check_module` (dev only)                                                                                                                                                                                                                                                                                                                     | core          |
 | `commander-sandbox`     | `crates/sandbox`    | built         | development only: the case files, their checks and the generator (the locked flag of a case's file comes from `commander-macos`); a dev-dependency of `commander-e2e` alone                                                                                                                                                                                                                                                                                                               | core, macos |
 | `commander-e2e`         | `crates/e2e`        | built         | end-to-end and golden tests of the core (tests only)                                                                                                                                                                                                                                                                                                                                                                      | anything      |
-| `commander-app`         | `app/tauri`         | built         | the composition root: `compose` (`Paths`, `Host`, `Usb`, `Mode`, `Composition`), the phones among the zones, the modes, the Trash of each mode, the modules, the commands, the event forwarder                                                                                                                                                                                                                                                                         | anything      |
+| `commander-app`         | `app/tauri`         | built         | the composition root: `compose` (`Paths`, `Host`, `HostDisks`, `Usb`, `Mode`, `Composition`), the phones among the zones, the modes, the Trash of each mode, the modules, the commands, the event forwarder                                                                                                                                                                                                                                                                         | anything      |
 
 The "May depend on" column lists normal dependencies; `commander-testing` is allowed as a dev-dependency of any crate,
 and a module never depends on another module. The column is the constant `TABLE` (and `MODULE_ALLOWED`) of
@@ -132,25 +141,178 @@ A zone is a place the user's files live in, shown as a tab at the top of each pa
 mounted volumes, then the phones' storages, later servers. The `Zones` port lists them (`ZoneInfo`), gives the
 `FolderSource` of each and calls a watcher when the list may have changed; the engine numbers them (`ZoneId`, for the
 session) and sends `ZonesChanged` with a `ZoneView` per zone (its kind, its name, its free and total space when it can
-say, the `parts` of the name of a phone's storage, and the `notice` that says why it cannot be used now). Opening a
+say, the `parts` of the name of a phone's storage, the `notice` that says why it cannot be used now, and what a
+`volume` is). Opening a
 zone is a command (`open_zone { panel, zone }`), never a path from the UI: it opens the other panel's folder when the
 other panel is in that zone (the folder it shows, or the one it is going to while it loads, even a folder that failed:
 then the open fails as any other), also when the clicked panel is already in the zone; otherwise the home folder on
 the startup disk and the root on another zone (the user, 2026-12-09). A zone that disappears moves the panels
 that show it to the startup disk's home, with the core's text saying why. A panel that only waits for an open of a zone
 that disappears keeps its folder: the open runs on and ends in its source's own words, or as "gone" when it listed all
-the same (`end_listing`).
+the same or was not answered (`end_listing`).
 
 The app joins two parts by `JoinedZones` (`crates/core/src/joined_zones.rs`): their lists one after the other, a key
 belonging to the first part that lists it, and files given only by the part that gives the key's source, so a key of the
 disk never gets a phone's files. `PhoneZones` is the second ("Phones"): a phone is browsed through its `FolderSource`
-(`PhoneFolders`), one listing per folder, as a disk is. The first, `LocalZones` (`commander-system`), reports the
-startup disk and every mounted volume (a folder of `/Volumes` on another device than `/Volumes` itself), each with its
-free and total space read through a `VolumeProbe` (`statfs` in the app); after each listing the engine reads the list
-again and sends `ZonesChanged`, and the panels on a zone whose space changed, only when a zone's view differs. The
-volumes come and go from the system's file events on the volumes folder: `LocalZones` watches it (FSEvents through
-`notify`, not recursive) and calls the engine's watcher on any event, never by polling; a watcher that cannot start
-leaves the zones listed without live updates. Servers are a plan of their own.
+(`PhoneFolders`), one listing per folder, as a disk is. The first, `LocalZones` (`commander-system`), reports what
+the port `Disks` lists: the startup disk, then every mounted volume, wherever it is mounted, then the volumes that are
+not mounted. Servers are a plan of their own.
+
+- **Who reads the zones**: one worker of the engine, `commander-zones` (`crates/engine/src/zone_worker.rs`), from the
+  engine's start to its shutdown. The adapters' watcher and the end of each listing only wake it (`ZoneWakes`) and
+  return at once, so a watcher may be called on any thread, also under a lock of the engine's, and no thread of an
+  adapter ever holds the engine. A wake is taken before the look: many wakes before it are one look, one that comes
+  during it is one more. A look that panics ends alone. `Workers::wait` waits for the looks asked for and under way,
+  never for the thread that sleeps; a quit waits for a look that hangs inside the engine's 5 s and leaves it then.
+- **The order of the events**: a listing's panel first, then, only when a zone's view differs, `ZonesChanged` and the
+  panels that went home or whose zone's space changed. So a volume pulled out during its own listing is told in two: the
+  panel as its listing ended, a moment later the panel at home.
+- **The disks** are `MacDisks` (`commander-macos`) in the app: a list in memory, so which volumes there are and whether
+  one has a source is told without reading a path. No folder is watched and nothing polls: `MacDisks` hears the system
+  on its thread `commander-disks` and calls the engine's watcher there, with no lock held. When it cannot hear, the
+  volumes stay listed as they were at the start, and one line on stderr says so.
+- **The space** of each volume is read beside the list (`crates/system/src/spaces.rs`), through a `SpaceProbe`
+  (`SystemSpace` in the app), on a thread `commander-space` of its own that ends with its answer. Nobody waits for it,
+  not at the start nor at the quit, so it has no limit: the list gives the last space known, or none for a volume not
+  seen before, and the watcher is called when another one came, however late. One that could not be read keeps the last.
+  There is at most one thread a mount, so a volume that never answers costs one; an answer for an earlier mount at the
+  same path (another epoch) is dropped.
+- **A network volume is read within a limit** (`LimitedSource`, `crates/system/src/slow_source.rs`): each listing runs
+  on a thread `commander-slow-listing` of its own, in pages of 32, and 5 s (`Host.slow`) without an entry read or an end
+  refuse it with `SourceError::NotAnswering`; the zone's state is `NotAnswering` then and its watcher is called. The 5 s
+  count from the last entry (`ListingSink::entry_read`), not the last page, so a slow link that moves is never called
+  silent, however long its page takes. Its waiter looks at the cancel every 50 ms, so a panel on the volume's own tab
+  and a quit never wait for the server; the thread is left to itself. While one is over the limit and has not come back,
+  also one of a cancelled listing, every other listing of the mount is refused at once and starts no thread. An entry
+  read, an end, "not found", "not a folder" and "not allowed" are answers, however late: the volume is `Ready` again,
+  and the entries of a listing given up are dropped. A failure and a cancelled listing that came back are no answers:
+  the volume stays `NotAnswering` and the next listing asks anew. Nothing polls. What is known is the mount's (its key
+  and its epoch), so a late answer of an earlier mount changes nothing. A disk on a cable has no limit, as it may need
+  ten seconds to wake. Nor has a share reached by a path of the startup disk (`/Volumes/SHARE`, a link): [a known
+  issue](../known-issues/system-dead-share-through-the-startup-disk.md). A panel that shows a folder keeps it and says
+  why, as for any open that failed.
+- **A panel that is not current.** A panel keeps its rows when its zone falls silent, by its own listing or by
+  another's, and `PanelView.stale` says that they may be out of date; a panel without a listing in is `Failed`, not
+  stale. When a look at the zones finds the zone `Ready` again, the folder shown is listed again by itself
+  (`prepare_answered`, `Arrival::AnswersAgain`), the cursor and the whole selection kept by name; not while the panel is
+  being listed, so a folder the user is opening is never dropped. This is asked of the panel's state (`Missed`), not of
+  a change seen: the volume may answer before the listing it refused has reached its panel. It is done **once**:
+  whatever that listing fails with, the panel stays marked and waits for the user (`Missed::GaveUp`), so a volume that
+  always answers a little late, or turns silent and ready with each late page, makes no endless turn. An open of the
+  user's on that zone gives one new try when it fails; a listing that succeeds takes the mark away. The user lists a
+  stale panel again in place by the last part of its path (`open_ancestor` at the folder's own depth, which does nothing
+  on a current panel; `Arrival::AskedAgain`): that neither uses nor gives back the try. Both keep the counted sizes of
+  the folders, by name.
+- **Acts on a zone** (`Engine::act_on_zone`, `crates/engine/src/zone_acts.rs`): an eject takes every zone of the
+  volume's `device`, an unmount and a mount their own zone alone (`ZoneTable::taken_by`). It is refused at once for an
+  unknown zone, an act the zone does not offer (`ZoneActNotOffered`) and a zone of it that the running operation uses
+  (`ZoneInUse`, with its title), but for one that only asks its question and has not told the acting phase: an eject
+  or an unmount cancels that one and closes its question without a word, as a zone that goes does
+  (`operations::let_go_of`); an act on a zone something is being done to already
+  does nothing more if it is the same act or an unmount during an eject, and else, as one that would take another zone
+  of the disk that something is being done to, is refused with the busy zone's name (`DiskBusy`), never dropped without
+  a word. Accepted, an eject or an unmount makes its zones **leaving** under the same lock (`ZoneTable::closed`,
+  `SourceError::Leaving`): their notice says so, and nothing begins there any more (an open, a listing the engine asks
+  for itself, an action, a user command, a breakdown, a sizing, a count, a list read, an operation). All of ours there
+  is let go of: the listings' tokens are set and replaced, so a panel that was opening a folder there shows its old one
+  and says why; the sizings and counts of a panel that shows one end as a cancel ends them; the breakdown ends; a list
+  read is dropped and says that the list was not read. A module's action and a user's program go on: what they hold
+  open, macOS refuses for. The worker `commander-zone-act` then waits at most 2 s (`Limits.readers`) until none of the
+  engine's **readers** is left in those zones (`Readers`, `crates/engine/src/readers.rs`: a count a zone, which each
+  listing, walk and list read enters before it looks at its token and leaves before it takes the engine's lock), and
+  asks `Zones::act` (`JoinedZones` the part that lists the key, `LocalZones` the disk of the zone) under `catch_unwind`,
+  whatever the readers did. Just before, under the lock, the act's token and the zone are looked at again: after
+  shutdown nothing is asked, and a zone that is not the one accepted any more (gone, or another mount at its key:
+  another id and epoch) ends as `Gone`. The engine's table may lag the disks' own, so `Zones::act` gets the epoch the
+  act was accepted on, and `LocalZones` judges it on the very list `MacDisks` acts by (`act_if`): another epoch at the
+  key, a remount the engine has not seen yet, is `Gone` too, and no other volume is acted on but in
+  one window: a disk put at the same path before macOS's notice of the first reached the disks' table keeps its epoch
+  for those few milliseconds. A success needs no event: the zones tell it, and the tab keeps its notice until they are
+  read again. A failure, or a panic, opens the zones again, sends `ZoneActFailed` and lists again each panel that shows
+  one of them, its cursor and selection kept. A mount closes nothing. Shutdown sets the token of an act that waits,
+  which ends without a word. The engine's lock is never held while the readers are waited for or the system answers.
+- **The last listing of a network volume** (`State.last_listings`, `crates/engine/src/last_listing.rs`). The engine
+  keeps in memory what each network volume held when it last answered: one folder a zone, the newest listing whatever
+  its panel. The listing's thread copies the entries with no lock held, and the copy is kept in the moment the panel
+  shows the listing, so a cancelled or a failed one never is. When a listing ends `NotAnswering` and the panel showed
+  another zone, or has no listing in, it shows that folder instead (`show_last`), which may be another than the one
+  asked for: its path says which. Its rows are put in the panel's own order with the lock released and get ids of their
+  own, the cursor is on the first row and nothing is selected; the panel is stale from then on, with all that holds for
+  one above, and the notice line says why. A panel that shows a folder of that volume, also an empty one, keeps it, and
+  a panel without a listing that is listed again by itself or after a run stays without one. Where the folder shown
+  stands in for another one that was asked for (`Panel::asked_for`), the one try by itself lists the folder asked for
+  (`Arrival::AnswersAsked`), so the panel ends where the user wanted to go. When that is refused the notice line says
+  why and the panel keeps the rows it shows, still marked. It is the folder of the user's newest open: one that is not
+  answered either takes the place of the one before, also the last part of the path, which asks for the folder shown.
+  Only an open that succeeds, or one of another zone, forgets it: from then on the folder shown is the one asked for;
+  an open refused for another reason and a moved cursor do not. Nor does a run's end: the folder shown is then listed
+  again only if the one asked for is refused, but at once when the user was listing the folder shown already. The last
+  listing is dropped when its zone goes, so also when the volume is mounted anew (another epoch), and at the quit. A
+  disk on a cable and a phone keep none.
+- **A folder listed again keeps the window of rows the core sends**, also after a run: it stays at its first row, or at
+  the last full page when there are fewer, and follows the cursor only when the cursor was in it or the run lands on an
+  item. So a scrolled list stays as it is while the number of rows and the cursor's row stay the same; the modern kit
+  scrolls to the cursor when one of them changes.
+- **A folder read in part is never shown as the whole**: an error of the folder's own read ends the listing, on every
+  disk, and when an entry was gone the folder itself is looked at once more at the end: one that is gone, or another at
+  its path, fails the listing. An entry that is gone meanwhile, or that the user may not look at, is left out. Any other
+  entry that cannot be looked at is left out on a disk on a cable and ends the listing of a network volume (`Pages`,
+  `crates/system/src/local_source.rs`).
+- **When the space is asked**: for a volume seen for the first time; after each listing of the zone that ended; with
+  each progress of an acting operation that is sent, at most one a second, for the destination's zone; at the end of a
+  run for every zone it named, unless it changed nothing. The engine calls `Zones::look_again`, which comes back at
+  once; what is asked during a reading is one reading more after it. A look at the zones never asks, so a changed space
+  makes no endless turn. A phone's storage is read by its listings ("Phones").
+- **The key** of a volume is its mount point, **its name** the label. Volumes of one name show the last part of their
+  mount points, which macOS keeps apart (`CARD`, `CARD 1`), and where names are equal then too, the whole mount point;
+  the startup disk keeps its label (`local_zones/names.rs`).
+- **A volume that is not mounted**: a partition of a connected disk that macOS calls mountable, on a disk that is not
+  internal, but EFI partitions and the system's own APFS volumes, is a zone too, after the mounted ones. Its key is
+  `unmounted:<DiskId>`, its name the label, or the label and the system's short name (`CARD (disk4s1)`) where another
+  listed volume has that label; the mounted ones keep their names, counted among the mounted alone. Its root is the
+  empty path and its state `NotMounted`: no source, no files, its space never asked for, Mount its one act. An empty
+  root joined with a name would be a path beside the app's own folder, so the engine never gets that far:
+  `ZoneTable::closed` answers `SourceError::NotMounted` for it, and all that a leaving zone refuses is refused with
+  `core.source.not-mounted`, an open first (`prepare_listing`, before a listing begins, so a press on its tab says the
+  notice and the panel stays); `zone_at` leaves it out. A mount leaves the zone as it is while macOS works, a second one
+  asks nothing more; a success makes another zone at its mount point, with a new `ZoneId`, and no panel moves. A refusal
+  is said as any act's. A mount goes by the system's short name, the epoch of the volume not mounted judged on the list
+  it acts by: only another disk that takes that name between that look and the system's call is mounted, which destroys
+  nothing. `MacDisks` lists such a volume only
+  once it stayed so for 1 s (`SETTLE`; zero in the tests): a volume just plugged in is so for a moment before its mount,
+  and its tab would come and go. Its run loop then waits no longer than that (`hear_disks`), and after a mount table it
+  could not read no shorter, so it never reads again in a spin; only a notice says that a volume has no path, and the
+  run loop's own look after it sets the wait. An unmount asked here lists its volume at once, which is what was asked,
+  even before macOS's notice clears its path. While an eject of a disk is under way, from the call to the act's end,
+  none of its volumes is listed as not mounted (`Ejecting`), so no tab comes up as macOS unmounts them one after the
+  other; after an eject that failed half way they are listed, truly not mounted, and Mount brings them back.
+- **The epoch** (`ZoneInfo.epoch`) is another number at each mount. The engine takes a key with another epoch for a zone
+  that is gone and a new one (`ZoneTable::refresh`), so a stick put in place of another at the same path is another
+  place: the panels on the old one go home, its run and its breakdown end, and no `ZoneId` is used again. A phone's
+  storage has the epoch 0.
+- **What a volume is** (`ZoneInfo.volume`, `VolumeInfo`): the kind of disk it is on (`VolumeKind`: internal, external,
+  removable, network, a disk image), whether it is read only, its `device`, the same for the volumes of one physical
+  disk, and what can be done to it as a whole (`ZoneAct`). It is `None` for a phone and for the startup disk, which is
+  so never read only. Its view (`VolumeView`) has the kind as an id and in the core's words, `readOnly`, `canEject` and
+  `mounted` (`state != NotMounted`, so the UI reads no text key to choose a look). A volume that becomes read only, or
+  writable, under one epoch is a changed view of the same zone.
+
+**The threads of the disks** (plan 022), each named so that a sample of the process shows it:
+
+| Thread | Started by | Waits for | Its limit | Ended by |
+| --- | --- | --- | --- | --- |
+| `commander-disks` | `MacDisks::new`, in the app's setup (`Host::system`) | DiskArbitration's notices, in its run loop; a volume due to be listed as not mounted after 1 s | none: it lives as long as the app | `MacDisks::close` at the quit, after the phones, inside the quit's 5 s; one that does not stop is left to the process's end |
+| `commander-zones` | `Engine::new` | a wake (`ZoneWakes`): the adapters' watcher, the end of a listing | none; a look never waits for a disk | the engine's shutdown, which waits a look that hangs inside its 5 s and leaves it then |
+| `commander-space` | `Zones::look_again` (`Spaces`, `crates/system/src/spaces.rs`), one a mount at most | the system's answer about one volume's space | none: nobody waits for it, a late answer is taken | its answer; at the quit it is left to the process's end |
+| `commander-slow-listing` | `LimitedSource::list`, one a listing of a network volume | the share's entries | its waiter gives up after 5 s without an entry (`NotAnswering`) and hears a cancel every 50 ms | the system's answer; it is left to itself, and while it hangs no other listing of the mount starts one |
+| `commander-zone-act` | `Engine::act_on_zone`, one an accepted act | our readers leaving the zones, then the system's answer | 2 s for the readers (the token every 50 ms); 60 s and one slice of 250 ms for the system, the token every 250 ms | its end (`ZoneActFailed` or nothing), or the token set at shutdown |
+
+**Locks held together**: none of these threads holds a lock while it waits for a disk, the system or the readers, nor
+while it calls a watcher. `MacDisks` holds `looking` over a look's read of the mount table (`getfsstat` with
+`MNT_NOWAIT`, which never waits for a volume) and takes its table under it, never the other way round; its other locks
+(the table, the disks being ejected, the watcher), the spaces' (`Spaces`), the states of the network volumes
+(`LimitedSource`), the readers' count (`Readers`) and the engine's own lock are each taken alone. The engine's lock is
+never held while the readers are waited for or the system acts.
 
 **A path belongs to its zone.** Only the paths of the startup disk and the volumes are the Mac's
 (`ZoneKind::is_on_disk`); a phone's `/DCIM/a.jpg` is not the Mac's, though it reads the same. The files of any other
@@ -162,23 +324,64 @@ the disk. No path of a zone off the disk reaches the disk's operations, its cont
   `Ports.operations` only when every zone is on the disk, else `Ports.zone_operations`. No zone at all is not "on the
   disk". The paths of a report (`written_to`, `done`) are compared with a panel's only in the same zone, or when both
   are on the disk (`share_paths`).
+- **A volume that does not answer.** An operation that names one, also a copy that only reads it, is refused when it is
+  requested, with `core.source.not-answering`; this is looked at before read only (`refused_by_zones`). A run under way
+  goes on.
+- **Read-only volumes.** An operation that writes to one is refused when it is requested, before a port is called, a
+  name is kept for Restore or a start is told (`refused_by_zones`, `crates/engine/src/operations.rs`), by what the zones
+  are at that moment, not by what a panel knew. What it writes is `Operation::written`: the destination, and the items
+  too of a move, a delete and a move into a new folder; a copy from such a volume runs. The executors' own looks
+  stay. The disk's look at a destination: a folder typed in the question, a volume reached by a path of another zone
+  (`/Volumes/CARD` through the startup disk), one that became read only since. Before its question it also refuses a
+  delete and a move whose items lie on a read-only volume, by the read-only flag alone of the volumes of the items'
+  folders, asked once per device (`Run::on_a_read_only_volume`, `Volumes::read_only`: never the free space nor the
+  limits; a volume that cannot be read says nothing, and macOS refuses what it cannot do), so such a volume reached by
+  a path of the startup disk's zone is refused too. The zones' executor looks at what a delete or a move takes away
+  too.
 - **Lists.** A list is read from its own zone: `Ports.content` on the disk, `zone_head` of the zone's `ZoneFiles`
   elsewhere ("Load a selection").
 - **User commands.** Refused `not-on-disk`, naming the zone, when the active panel is off the disk, or the other one is
   and the command uses it (`on_the_disk`, `crates/engine/src/programs.rs`). Otherwise the other panel's folder, when it
   is off the disk, is in no variable: `COMMANDER_OTHER_FOLDER` is left unset.
 
-`ZoneInfo.state` (`ZoneState`) says whether a zone can be used now: a place on the disk always is `Ready`; a phone may
-be `Locked`, `Charging`, `Busy` or `Silent` ("Phones"). `ZoneState::refusal` is what an open of such a zone is refused
-with, and its text is the zone's `notice`: the tab has an exclamation mark, and the notice shows under the tabs on hover
-and on keyboard focus and describes the tab. The tab stays one that can be pressed: opening it tries once
-(`PhoneSource`, `crates/mtp/src/zones/opening.rs`) and a panel that shows a folder keeps it; one that shows none (its
-folder failed, or is still listed) goes into the zone, as for any other. The notice line says the reason again,
-or that the phone answers now and its storages are listed (`SourceError::Answered`).
+`ZoneInfo.state` (`ZoneState`) says whether a zone can be used now: a place on the disk is `Ready`, but a network volume
+that did not answer is `NotAnswering` and one that is not mounted `NotMounted`; a phone may be `Locked`, `Charging`,
+`Busy` or `Silent` ("Phones"). `ZoneState::refusal` is what an open of such a zone is refused with, and its text is the
+zone's `notice`: the tab has an exclamation mark (not a volume that is not mounted, below), and the notice shows under
+the tabs on hover and on keyboard focus and describes the tab. The tab stays one that can be pressed: opening it tries
+once (`PhoneSource`, `crates/mtp/src/zones/opening.rs`) and a panel that shows a folder keeps it; one that shows none
+(its folder failed, or is still listed) goes into the zone, as for any other. The notice line says the reason again, or
+that the phone answers now and its storages are listed (`SourceError::Answered`).
+
+A volume's tab (`ZoneTabModel.volume`, from `ZoneView.volume`) has the icon of its kind (a card, a network disk and a
+disk image have their own) and, when it is read only, a lock after its name. The bubble under the tabs says the kind,
+"Read only" and the notice, each a line, also when the name fits; only a notice makes it a warning. The bubble stands
+under its own tab, moved in to stay whole inside the row at both edges, and follows it when the row scrolls. The same lines
+describe the tab, so nothing is told by a drawing or a colour alone. A volume that is not mounted
+(`VolumeModel.mounted`) is drawn muted, without the exclamation mark and without an eject button, its notice in the
+bubble, no warning, and as its description; the modern kit gives it the class `mk-zone-unmounted`, the tertiary text
+colour and a dashed border. It stays a tab that can be pressed.
 
 With little room in the row of tabs a storage's tab shortens the phone's half of its name, never the storage's own, so
 two storages of one phone never look the same (`ZoneParts`: the core gives the halves, the UI splits no name). The whole
 name of a cut tab shows where the notice does.
+
+A tab of a place that can be ejected (`ZoneTabModel.eject`, from `VolumeView.canEject`) has a button after it, in the
+same slot of the row and outside the tab's own button: "Eject CARD", out of the tab order, its press neither takes the
+focus nor opens the place. It sends `act_on_zone` for its own zone, so a refusal shows in the notice line. The names
+keep their minimum before the button is touched, and a row with no room scrolls with the button whole. The button is
+for the mouse: it is `aria-hidden`, and the keyboard and a screen reader eject through `⌘E` and the tab's menu.
+
+A focused tab's ring is drawn inside it, whole, as the row clips what is drawn outside a tab. A focused tab is opened by
+Enter, never by Space: the tabs refuse the button's own press by Space, and the keymap takes a refused press as its own
+(`isButtonActivation`), so Space stays the select of the active panel. A click in a panel off its tabs takes the focus
+from a tab of either panel (`leaveZoneTabs`, `themes/modern/panel.tsx`).
+
+The tab's menu (`ZoneTabModel.menu`, `zone_menu`) is popped up natively like the context menu: by a right-click on the
+tab (the panel's own menu is not asked), and by the context menu's key while a tab has the focus (`zoneTabAt`, through
+the tab's `data-zone`; the key goes before the keymap's text-field and button checks, so `⌃Enter` does not press the
+tab), under the tab. A chosen item runs `act_on_zone` through `useKeymap`'s one path: nothing while paused, the open
+breakdown closed first.
 
 ### The panels
 
@@ -282,8 +485,9 @@ listed, only in that folder.
 
 An open that fails leaves the panel in its folder: while the new folder is read the panel keeps its old rows and shows
 `Loading`, a failed read takes it back to them unchanged (by size, the folders sized meanwhile are put in their places)
-and sends `OpenFailed` with the source's text. Only a panel with no listing to go back to (the first listing, a zone
-that is gone) shows `Failed`.
+and sends `OpenFailed` with the source's text. A network volume that does not answer may show its last listing instead
+("Zones"), and `OpenFailed` follows that. Only a panel with no listing to go back to (the first listing, a zone that is
+gone) and none to show shows `Failed`.
 
 A folder below its zone's root lists the parent row `..` (`EntryKind::Parent`) first, counted in the total; the panel
 builds it, so no source ever returns it. It cannot be selected and is never part of a `Target`, and the status count
@@ -421,12 +625,14 @@ so far, "the first phone" below; the second is measured by plan [023](../plans/0
 - **The threads.** `commander-usb` (the real bus's) sleeps until the system has news of a plug. `commander-phones` hears
   it and the sessions, and alone opens phones and changes the list; it works on a list of its own, and the one that is
   read is locked only for the swap. It never waits for a turn, so a long send keeps no plug from being heard.
+  It only wakes the engine's worker of the zones ("Zones"), so a disk that does not answer keeps none from it either.
   `commander-phone-events`, one per session, waits for the phone's events, 1 s at a time, and reads every event of a
   transfer, also those that come joined or cut by its end (`EventReader`). Its half of the claim holds the interface
   too: it is joined before the phone is opened again. `PhoneZones::close` stops what is under way, closes the sessions
   with a goodbye and joins them all, 1 s with phones that answer. It waits for a phone that hangs no longer than the
   limit it is given, and lets its thread go then. A quit (`shut_down`, `app/tauri/src/compose.rs`) ends the engine
-  first, as a cancelled operation may still need the phone, then the phones, 5 s for both together. `tells_the_end`
+  first, as a cancelled operation may still need the phone, then the phones, then the thread of the disks
+  (`MacDisks::close`), 5 s for all together. `tells_the_end`
   knows both ends the run loop tells: `ExitRequested` (F10's answer, the window's close) and `Exit`, which alone comes
   for `⌘Q`, the App menu's and the Dock's Quit.
 - **The keys.** `phone:<16 digits>:<storage>`, the digits a hash of the vendor and the serial number (`zones/keys.rs`),
@@ -494,7 +700,8 @@ cursor and selection; its `ModuleContext` carries the user's `locale`.
   or failed item stays selected and Restore brings back the rest; a refused run, or one cancelled before its acting
   phase, changed nothing and lists nothing again. A panel in which the user is opening another folder goes on opening it
   (`prepare_refresh`, `crates/engine/src/listing.rs`): the folder it shows is listed again only if that open fails, and
-  the open begins again when the run changed the very folder that is opened.
+  the open begins again when the run changed the very folder that is opened. An open that comes while the folder shown
+  is being listed again puts that off in the same way (`Panel::begin`).
 
 The executor (`crates/operations/src/executor/`) runs an operation in four phases, each told in the progress: plan,
 confirm, act and report. The plan writes nothing. For a copy or a move (`plan.rs`) it admits the destination and every
@@ -506,7 +713,12 @@ volume a name in another case is the same item: a conflict, or a merge of two fo
 with the space free; both are notes in the question, never refusals. A plan that keeps nothing asks nothing. A
 destination the user edits in the question is planned again against the new values and the question asked again with the
 values kept; a typed destination that is missing or refused by the reach is asked again under its field, and one
-confirmed becomes the report's `written_to`.
+confirmed becomes the report's `written_to`. Each progress from then on tells it (`OperationProgress.written_to`, never
+sent to the UI), the acting phase before the first act, so the engine learns it before anything is written there:
+under its lock, once a run, the mounted zone of the disk whose root is the longest above it (`ZoneTable::zone_at`) joins
+the run's zones, and from then an eject of that volume is refused and its going ends the run; its space is asked as the
+run acts and at its end, as the destination's is. A folder typed for a phone is the phone's path and joins nothing; one
+on a volume that is leaving ends the run as for a zone that is gone, before it writes there.
 
 A copy then acts item by item in the plan's order (`copy.rs`, `copy/file.rs`, `conflict.rs`), each source read again and
 compared with the plan (a change skips it) and each path admitted again right before its act. A file is cloned within
@@ -519,12 +731,13 @@ a loss). A link is copied as a link, its target never read. A folder is made `07
 metadata after its content; an existing folder is merged. An existing target is a conflict: another user's item is
 skipped, a locked or read-only one asks the protected question first (owner, flags and mode read with
 `symlink_metadata`; an item whose metadata cannot be read is asked as read-only), then the conflict's question; Replace
-writes the new file in full and swaps it with the old one, only if the item at the name is still the one answered about
-(else it is asked about again), and the old one is then removed through the deletion point; Keep both and Rename the
-existing take a free name; Resume checks the existing file's start again and appends. A cancel or a failure removes the
-temporary file this attempt made (a name already taken is never written to nor removed; one that cannot be removed is a
-report line naming it), so no half file ever has a real name; a full disk fails the item and the copy goes on; other
-errors ask the error question. A top item counts as done when all its content was copied.
+writes the new file in full and swaps it with the old one (on a disk without a swap by three renames), only if the item
+at the name is still the one answered about (else it is asked about again), and the old one is then removed through the
+deletion point; Keep both and Rename the existing take a free name; Resume checks the existing file's start again and
+appends. A cancel or a failure removes the temporary file this attempt made (a name already taken is never written to
+nor removed; one that cannot be removed is a report line naming it), so no half file ever has a real name; a full disk
+fails the item and the copy goes on; other errors ask the error question. A top item counts as done when all its content
+was copied.
 
 A move (`transfer.rs`) is planned and asked as a copy. Within one volume each top item takes its new name by the
 exclusive rename, so it keeps its inode; a taken name is asked as for a copy (Resume is never offered), and two folders
@@ -538,6 +751,41 @@ item's own name left out of the taken names, so a change of case passes; an unch
 exclusive rename, a change of case on a case-insensitive volume `rename_case` onto the same inode; a copy under a new
 name is planned into its own folder under the new name and acted as a copy. A name taken meanwhile is asked again under
 the field, and the cursor lands on the new name.
+
+**Files on other disks** (plan 022; the rules and their tests: [deletion safety](../restrictions/deletion-safety.md)).
+The executors are the same on every volume; what differs is asked of the volume by `fstatfs` of the opened folder and
+by its capabilities (`VolumeFacts`, `LocalVolumes`), once per device in a run:
+
+- **The ways round** (`crates/operations/src/deletion/`), chosen by the disk's answer on any file system: where the
+  exclusive rename answers `ENOTSUP`, a file takes its name by an empty file of ours and a plain rename onto it
+  (`by_name.rs`), a folder by a plain rename onto a free name; where the swap answers `ENOTSUP` a Replace is three
+  renames (`by_renames.rs`). On `msdos`, `exfat` and `hfs` the swap is never asked, as a refused one hangs the next on
+  FAT: the three renames come at once. Any other error stays the error. A change of case is read back from the folder's
+  list, and one the disk did not take goes by a hidden name of ours (`by_case.rs`). Both executors and `DiskFiles`
+  reach them through `rename_new`, `swap` and `rename_case`, held by a `Renames` value that the tests replace
+  (`Plain`).
+- **What a disk keeps** (`VolumeKeeps`: permissions, owner, ACL and flags, and the step of its dates, 2 s on `msdos`):
+  a date within the step is kept, and what a disk without permissions does not keep is a line of the run
+  (`core.report.kept-partly-disk`) instead of one a file, naming only what a copy lost, each kind once. On a volume with
+  `._` files (`sidecars`) the walk leaves out the marks of `x` beside `x`, and a name `._x` is not made while `x` is
+  there (`sidecar.rs`); a `._x` that lies alone
+  stops nothing, as in Finder.
+- **The room**: a copy or a move that cannot fit in its volume's available space even with every conflict skipped is
+  refused before its question and before anything is written (`core.operation.refused.no-room`, the core's `no_room`,
+  one rule for both executors): a copy to another disk, and one within a volume that does not clone (FAT, exFAT,
+  HFS+). What fits only once some conflicts are skipped is asked with the space note; a Replace counts the new item
+  whole, a move within one volume nothing, a space unknown nothing. A phone keeps the note.
+- **Itself after a rename**: what the run renamed is looked at right after it and kept by that look (`is_renamed`,
+  `executor/walk.rs`), as FAT gives an empty file another inode at each rename.
+- **The disk written to** is the plan's: before each new name the folder's device and the disks' epoch of it are those
+  the run took (`SameDisk`, `Run::still_on_the_disk`), else the run ends `core.operation.zone-gone`. A walk never enters
+  another volume mounted inside a folder (`FoundKind::Mounted`, `core.report.refused.mount-point`), and a removal never
+  crosses a device (`crosses`).
+- **Read only**: beside the engine's refusal of a read-only zone, the disk's executor refuses before its question a
+  delete and a move whose items lie on a read-only volume, by that volume's flag alone, asked once per device.
+
+What it costs on the Mac's own disk, measured on 2026-12-15 in a release build, a copy of 10 000 files of 4 KiB within
+one APFS volume, three rounds: 4.21 to 4.46 s before the look at the device before each make, 4.25 to 4.29 s after it.
 
 A copy from a phone (`ZoneExecutor`, `crates/operations/src/zones/`) has the phases, the questions and the lines of the
 disk's. Each side is asked for its files once and keeps them to the run's end: they hold the phone's session, and an
@@ -674,39 +922,45 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
 
 ## Events and commands
 
-- **Commands**: thirty-eight, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine
-  (but `set_menu` and `popup_menu`, into the shell's own menu in `app/tauri/src/menu.rs`):
-  `app_info`, `subscribe`, `hello`, `get_dictionary`, `get_settings`, `update_setting`, `open_zone`, `open_entry`,
-  `open_parent`, `open_ancestor`, `move_cursor`, `show_rows`, `select` (`panel`, `request`: `toggle`, `toggle-by-key`,
-  `sweep`, `all`, `none`, `invert`, `same-extension`, `restore`), `select_by_mask` (`panel`, `mode`: it asks for the
-  mask; the mask comes back through `answer_question`), `size_folders` (`panel`, `which`: the selected folders' sizes,
-  the cursor's when none is selected, or every folder's), `cancel_sizing` (`panel`: stops every sizing and counting of
-  the panel), `sort_by` (`panel`, `key`: sorts the panel by a column, or reverses it when it is sorted by that column)
-  and `toggle_folders_first` (no argument: turns "Folders before files" over for both panels), each off the main
-  thread, as each press saves the settings file, `count_entries` (`panel`: counts what the selection or the cursor's
-  entry holds), `compare_panels` (no argument: it asks the compare form; the answer comes back through
-  `answer_question`), `load_selection` (`panel`, `entry`: selects the entries the list file `entry` names),
-  `save_selection` (`panel`: asks the save form; the answer comes back through `answer_question`), `ask_quit` (F10: it
-  asks whether to quit; Quit comes back through `answer_question`), `activate_panel`, `run_action`, `close_view`,
-  `cancel_operation`, `answer_question` (`id`, `answer`, `forAll`, `values`), `get_key_editor` (the key editor's
-  page: a row per command with its chords, a warning on a reserved one, whether the user changed it, the dropped
-  bindings and the function-key notice) and `edit_keymap` (`edit`: bind, unbind or reset; the changes are written to the
-  module's hidden `changes` setting through the engine's own settings write, which sends `SettingChanged` and
-  `KeymapChanged`) and `set_menu` (`menu`: the bar the UI worded, built natively by the shell; a failure is
-  `internal`) and `popup_menu` (`menu`, `x`, `y`: the menu's items built as the bar's and shown at a point of the
-  window in logical pixels; a failure is `internal`) and `context_menu` (`panel`, `entry` or `null`: it moves the
-  cursor to the entry, makes the panel the active one and answers the items of the right-click menu; `unknown-entry`
-  for a stale entry) and `get_user_commands` (the commands' page: the user commands and every placeholder with its
-  label) and `edit_user_commands` (`edit`: save, remove or move a command, or save, remove or move a button of the
-  button bar; a refused save is `invalid-fields` with the problem under each field: `name`, `program`, `args`, `folder`,
-  and for a button `runs`; removing a command drops its buttons in the same save) and `run_user_command` (`command`,
-  `panel`: it returns once the run has started; `unknown-command`, `command-not-applicable`, `not-on-disk`) and
-  `find_commands` (`query`: the palette's lines, best first, each with its title, first chord, menu place, whether it
-  can run now and the marked runs of its title; the recent list that breaks ties is in memory only) and `breakdown`
-  (`request`: show, into, back or close; the view comes by `BreakdownChanged`). Their refusals: `no-provider` (no module
-  keeps the keys), `key-taken` (the chord runs another command, named by its title), `unknown-command` (a user command
-  that is gone) and `unknown-action`. Each returns `Result<_, Refusal>` (`app_info` and `subscribe` cannot be
-  refused). `app_info` answers `AppInfo { name, version, build }`, the build being Tauri state the setup manages.
+- **Commands**: forty, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine
+  (but `set_menu` and `popup_menu`, into the shell's own menu in `app/tauri/src/menu.rs`): `app_info`, `subscribe`,
+  `hello`, `get_dictionary`, `get_settings`, `update_setting`, `open_zone`, `act_on_zone`, `open_entry`, `open_parent`,
+  `open_ancestor`, `move_cursor`, `show_rows`, `select` (`panel`, `request`: `toggle`, `toggle-by-key`, `sweep`, `all`,
+  `none`, `invert`, `same-extension`, `restore`), `select_by_mask` (`panel`, `mode`: it asks for the mask; the mask
+  comes back through `answer_question`), `size_folders` (`panel`, `which`: the selected folders' sizes, the cursor's
+  when none is selected, or every folder's), `cancel_sizing` (`panel`: stops every sizing and counting of the panel),
+  `sort_by` (`panel`, `key`: sorts the panel by a column, or reverses it when it is sorted by that column) and
+  `toggle_folders_first` (no argument: turns "Folders before files" over for both panels), each off the main thread, as
+  each press saves the settings file, `count_entries` (`panel`: counts what the selection or the cursor's entry holds),
+  `compare_panels` (no argument: it asks the compare form; the answer comes back through `answer_question`),
+  `load_selection` (`panel`, `entry`: selects the entries the list file `entry` names), `save_selection` (`panel`: asks
+  the save form; the answer comes back through `answer_question`), `ask_quit` (F10: it asks whether to quit; Quit comes
+  back through `answer_question`), `activate_panel`, `run_action`, `close_view`, `cancel_operation`, `answer_question`
+  (`id`, `answer`, `forAll`, `values`), `get_key_editor` (the key editor's page: a row per command with its chords, a
+  warning on a reserved one, whether the user changed it, the dropped bindings and the function-key notice) and
+  `edit_keymap` (`edit`: bind, unbind or reset; the changes are written to the module's hidden `changes` setting through
+  the engine's own settings write, which sends `SettingChanged` and `KeymapChanged`) and `set_menu` (`menu`: the bar the
+  UI worded, built natively by the shell; a failure is `internal`) and `popup_menu` (`menu`, `x`, `y`: the menu's items
+  built as the bar's and shown at a point of the window in logical pixels; a failure is `internal`) and `context_menu`
+  (`panel`, `entry` or `null`: it moves the cursor to the entry, makes the panel the active one and answers the items of
+  the right-click menu; `unknown-entry` for a stale entry) and `zone_menu` (`zone`: the menu of a zone's tab, an item
+  `zone-act` for each act the place offers, in its order, `enabled` false only while something is being done to the
+  zone; nothing for a zone that offers none, and no cursor or panel moves; `unknown-zone` for a zone that is gone) and
+  `get_user_commands` (the commands' page: the user
+  commands and every placeholder with its label) and `edit_user_commands` (`edit`: save, remove or move a command, or
+  save, remove or move a button of the button bar; a refused save is `invalid-fields` with the problem under each field:
+  `name`, `program`, `args`, `folder`, and for a button `runs`; removing a command drops its buttons in the same save)
+  and `run_user_command` (`command`, `panel`: it returns once the run has started; `unknown-command`,
+  `command-not-applicable`, `not-on-disk`) and `find_commands` (`query`: the palette's lines, best first, each with its
+  title, first chord, menu place, whether it can run now and the marked runs of its title; the recent list that breaks
+  ties is in memory only) and `breakdown` (`request`: show, into, back or close; the view comes by `BreakdownChanged`).
+  Their refusals: `no-provider` (no module keeps the keys), `key-taken` (the chord runs another command, named by its
+  title), `unknown-command` (a user command that is gone) and `unknown-action`; of the disks (plan 022): `act_on_zone`
+  is refused `unknown-zone`, `zone-act-not-offered`, `zone-in-use` (with the running operation's title) and
+  `disk-busy` (the zone something is being done to already), and an open of a zone that is not mounted or leaving is
+  refused `source`, in the words of its notice (`core.source.not-mounted`, `core.source.leaving`). `ZoneView.volume` and
+  `PanelView.stale` are in "Zones". Each returns `Result<_, Refusal>` (`app_info` and `subscribe` cannot be refused).
+  `app_info` answers `AppInfo { name, version, build }`, the build being Tauri state the setup manages.
 - **The selection by mask**: the mask dialog (`mask_question`) proposes `*.<ext>` of the file under the cursor, else
   `*.txt` (`mask_proposal`; an extension holding `*`, `?`, `;`, `|` or surrounding whitespace falls back to `*.txt`).
   Its answer adds or removes every entry `NamePattern::selects` takes (`NamePattern`,
@@ -749,9 +1003,18 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   `OperationStarted`, `OperationProgress`, `OperationFinished`, `SettingChanged`, `LocaleChanged`,
   `ThemeChanged`, `KeymapChanged` (the keymap, the actions with their keys and the menu bar with those keys),
   `MenuChanged` (the menu bar with its items enabled anew), `ButtonsChanged` (the button bar: shown, its buttons and
-  what they can run), `OpenFailed` (an open that failed while the panel kept its folder, or a list that was not used),
+  what they can run), `OpenFailed` (an open that failed: the panel kept its folder or shows a volume's last listing; or
+  a list that was not used),
   `QuestionAsked`, `QuestionClosed`, `BreakdownChanged` (the breakdown opened, changed or closed; the snapshot carries
-  it as `breakdown`; a line not shown is refused `unknown-line`), `FunctionKeysChanged`, `QuitConfirmed` (Quit was
+  it as `breakdown`; a line not shown is refused `unknown-line`), `FunctionKeysChanged`, `ZoneActFailed` (an eject, an
+  unmount or a mount the system refused, did not answer or that panicked, with the zone and the reason in the core's
+  words; the UI puts it in the notice line; the command is `act_on_zone { zone, act }`, `ZoneAct` being `"eject" |
+  "unmount" | "mount"`, accepted or refused at once; the key command `eject-zone` (`⌘E`, the File menu's last group,
+  the palette) never reaches the engine: the UI turns it into `act_on_zone` with the active panel's zone; an item of a
+  zone's menu is `MenuItem::ZoneAct { act, zone, title, enabled }` (`"kind": "zone-act"`), a command of the keymap
+  cannot name a zone of this session, and the UI names it `z:` and `{"act":"eject","zone":4}`, which `zoneActOf` takes
+  back only for the three acts and a whole number),
+  `QuitConfirmed` (Quit was
   answered: the event forwarder passes it on, then ends the app with `AppHandle::exit(0)`, so the run loop's
   `ExitRequested` shuts the engine down as for any quit) and `MenuActivated` (sent by the shell, never by the engine: a
   native menu item was chosen; `EventForwarder::send` puts it on the same channel). The snapshot carries the bar too
@@ -962,11 +1225,11 @@ every operation passes the reach first and the executor admits each act again. T
 the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a sandbox, `RefusingTrash` in a dry run
 (which acts on nothing), the system's `MacTrash` in a release build only.
 
-| Mode    | Build                                     | Paths                                                               | Reach                                                                     | Trash                         |
-| ------- | ----------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------- |
-| release | release                                   | the data folder, the home, `/Volumes`, `/`                          | `RealDisk` (exists only in a release build)                               | `MacTrash`, the system's      |
-| dry run | debug, `COMMANDER_SANDBOX` unset or empty | the development identifier's data folder, the home, `/Volumes`, `/` | `DryRun`: checked and logged, nothing done                                | `RefusingTrash`               |
-| sandbox | debug, `COMMANDER_SANDBOX=<folder>`       | `<folder>/.commander-data`, `<folder>/home`, `/Volumes`, `/`        | `Sandbox`: strictly inside `<folder>/home`, never the sandbox's own files | `SandboxTrash`, `home/.Trash` |
+| Mode    | Build                                     | Paths                                              | Reach                                                                     | Trash                         |
+| ------- | ----------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------- |
+| release | release                                   | the data folder, the home                          | `RealDisk` (exists only in a release build)                               | `MacTrash`, the system's      |
+| dry run | debug, `COMMANDER_SANDBOX` unset or empty | the development identifier's data folder, the home | `DryRun`: checked and logged, nothing done                                | `RefusingTrash`               |
+| sandbox | debug, `COMMANDER_SANDBOX=<folder>`       | `<folder>/.commander-data`, `<folder>/home`        | `Sandbox`: strictly inside `<folder>/home`, never the sandbox's own files | `SandboxTrash`, `home/.Trash` |
 
 - **A zone off the disk** has a rule of its own beside the mode's reach: `ZoneReach` (`commander-operations`) is the
   disk's `Reach` with a `ZoneRule`, chosen by the mode and the bus (`zone_rule`, `app/tauri/src/compose.rs`); no
@@ -979,11 +1242,23 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
   | sandbox | `ReadOnly`                             | `Only`, the zones whose key is a phone's |
   | release | `All` (exists only in a release build) | `Only`, the zones whose key is a phone's |
 
+- **The disks' acts** have a rule of their own too: `GuardedDisks` (`commander-operations`) stands in front of the
+  disks `LocalZones` is given, its `DiskRule` chosen by the mode and by whether the disks are the Mac's (`disk_rule`,
+  `app/tauri/src/compose.rs`); no variable and no setting widens it. What is listed is not guarded. `ImagesOnly` judges
+  the list the act itself resolves the disk on (`Disks::act_if`): the disk, and for an eject every volume of its
+  device, is a disk image, else `DiskError::Development`; a kind not told yet is not an image.
+
+  | Mode    | Real disks (`HostDisks::Real`)         | Simulated ones (`HostDisks::Simulated`) |
+  | ------- | -------------------------------------- | --------------------------------------- |
+  | dry run | `Nothing`                              | `Nothing`                               |
+  | sandbox | `ImagesOnly`                           | `Simulated`                             |
+  | release | `All` (exists only in a release build) | `Simulated`                             |
+
 - **The variable is read once, by a debug build only**: `COMMANDER_SANDBOX` exists only in debug code; a release
   build ignores it whatever it holds and always runs on the real disk.
 - **A refused sandbox stops the app**: a folder that `SandboxRoot::open` refuses (no marker, a damaged one, a link,
   not a folder) ends the start with the error on stderr; it never falls back to the dry run, so a mistyped path cannot
-  pass for a sandbox. In a sandbox the zones stay the Mac's (`/Volumes`, `/`), so the panels may browse the rest of
+  pass for a sandbox. In a sandbox the zones stay the Mac's own disks, so the panels may browse the rest of
   the disk, read only: every operation on a path outside the sandbox's `home` is refused by the reach, and a marker
   damaged after the start refuses every later act.
 - **The identity check**: a debug build under the released app's identifier (`io.github.alexsergey.childhood-commander`)
@@ -1023,8 +1298,8 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
 | `themes/` | one folder per kit (`modern/`): its components and tokens in layers (`tokens/primitive`, `semantic`, `motion`, `base/typography`; colours only in `primitive.css`); a theme only draws | `ipc/`, `state/`, `app/`, another theme; `logic/` but as types |
 | `app/`    | the composition: picks the kit by the theme setting, lays out the screen through it                    | —                                                              |
 
-- **The panel's root** (`kit.Panel`) carries `data-panel` (`left` or `right`): the logic finds where a menu pops up
-  through it, never through a kit's class name.
+- **The panel's root** (`kit.Panel`) carries `data-panel` (`left` or `right`), and each zone tab `data-zone` (its id):
+  the logic finds where a menu pops up through them, never through a kit's class name.
 - **The size cell**: a row's `SizeView` becomes the cell's text in `logic/size-text.ts` (`sizeText`): `bytes` and a
   whole `counted` by `formatSize`, a partial one as `ui.size.at-least` ("≥ 4 kB"), `counting` as `ui.size.counting`,
   `unknown` empty; `usePanel` gives the kit the text, so no kit reads a `SizeView`.
@@ -1153,9 +1428,15 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
   row opens nothing when its first click was seen on another entry (`usePanel`, for every kit): a sort may move the rows
   between them. A first click that only brought the window to the front never reaches the page and refuses nothing; the
   clicks are forgotten when the window loses the focus.
+- **A panel that is not current** (`PanelModel.stale`, `StatusBarProps.stale`): a kit writes `ui.panel.not-current`
+  before the status, in an element of its own. The modern kit draws the rows in the list's secondary text too
+  (`data-stale` on the panel), the selected ones in their own colour; the words are the sign, the colour only helps.
+  They stand in a polite live region that is always there, so a screen reader tells them when they come. The last part
+  of the path is a button then, described by `ui.panel.list-again`; in the modern kit it is plain text otherwise.
 - **The virtual list**: the panel's list is a scroller with a block of `total` rows' height; it draws only the rows of
   the core's window, shifted into place. `kit/virtual-range.ts` (pure arithmetic every kit may share) turns the scroll
-  offset into the range of rows to ask for, and the kit sends `show_rows` on every change of it. Beside it,
+  offset into the range of rows to ask for, and the kit sends `show_rows` on every change of it, and once more when the
+  core's window has moved off the range. Beside it,
   `kit/focus-trap.ts` (`nextFocus`) cycles Tab and Shift+Tab through a dialog's enabled controls.
 - **The modern kit's tokens in two layers**: `tokens/primitive.css` holds every colour value, `tokens/semantic.css` the
   tokens the components read (surfaces, text, lines, the `--list-*` group of the file list with its row lines and every

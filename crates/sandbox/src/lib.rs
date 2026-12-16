@@ -13,6 +13,8 @@ mod case_file;
 mod case_path;
 mod checklist;
 mod cli;
+mod disk_checks;
+mod disk_spec;
 mod generate;
 mod phone_checks;
 mod phone_spec;
@@ -23,6 +25,7 @@ pub use case_file::{
 };
 pub use checklist::checklist;
 pub use cli::{Line, Run, run};
+pub use disk_spec::{DiskAct, DiskKind, DiskRefusal, DiskSpec, SpaceSpec};
 pub use generate::{GenerateError, Generated, generate};
 pub use phone_spec::{
     PhoneAbility, PhoneAct, PhoneExpected, PhoneFail, PhoneFileSpec, PhoneSpec, PhoneState, SecondEntrySpec,

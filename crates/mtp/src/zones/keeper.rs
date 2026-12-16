@@ -251,7 +251,8 @@ impl Keeper {
                 keeper.let_go(phone);
                 keeper.open_and_list(&usb);
             }),
-            Some(ZoneState::Ready) | None => {}
+            // A phone is never `NotAnswering` nor `NotMounted`: those are a volume's.
+            Some(ZoneState::Ready | ZoneState::NotAnswering | ZoneState::NotMounted) | None => {}
         }
     }
 

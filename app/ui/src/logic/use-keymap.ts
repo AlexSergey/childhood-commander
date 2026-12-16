@@ -3,10 +3,11 @@ import { useCallback, useEffect } from 'react';
 import type { EntryId, KeyBinding, KeyChord, KeyCommand, Modifier, PanelId, Snapshot } from '../ipc/bindings.generated';
 import type { CoreState } from '../state/core-state';
 import type { CoreSignal } from '../state/store';
-import type { NativeMenuApi } from './use-native-menu';
+import type { NativeMenuApi, ZoneActChoice } from './use-native-menu';
 
 import {
   activatePanel,
+  actOnZone,
   askQuit,
   breakdown,
   cancelSizing,
@@ -29,8 +30,9 @@ import {
 } from '../ipc';
 import { send } from '../state/connect';
 import { pressedKey } from './chord-of';
-import { cursorAnchor, panelAnchor } from './panel-anchor';
+import { cursorAnchor, panelAnchor, zoneTabAt } from './panel-anchor';
 import { useCoreStore } from './use-send';
+import { popZoneMenu } from './zone-menu';
 
 const HELD: Readonly<Record<Modifier, (event: KeyboardEvent) => boolean>> = {
   command: (event) => event.metaKey,
@@ -62,9 +64,10 @@ export const isTextField = (target: EventTarget | null): boolean =>
 const isInDialog = (target: EventTarget | null): boolean =>
   target instanceof Element && target.closest('dialog') !== null;
 
-// Enter and Space on a focused button activate that button: the keymap leaves them to it.
+// Enter and Space on a focused button activate that button: the keymap leaves them to it, unless the button refused
+// its own press (a zone tab refuses Space, which is the keymap's select).
 const isButtonActivation = (event: KeyboardEvent): boolean =>
-  event.target instanceof HTMLButtonElement && (event.key === 'Enter' || event.key === ' ');
+  event.target instanceof HTMLButtonElement && (event.key === 'Enter' || event.key === ' ') && !event.defaultPrevented;
 
 /** Whether a key press is the app's (the keymap's or the open breakdown's): none of a text field, of a dialog, nor
  * Enter or Space on a focused button. */
@@ -98,7 +101,7 @@ export const runnable = (state: CoreState, paused: boolean): null | Snapshot =>
   paused || state.views.length > 0 ? null : state.snapshot;
 
 // Held, each of these would turn the order over and save the settings file on every repeat.
-const ONCE_PER_PRESS: ReadonlySet<KeyCommand['kind']> = new Set(['sort-by', 'toggle-folders-first']);
+const ONCE_PER_PRESS: ReadonlySet<KeyCommand['kind']> = new Set(['eject-zone', 'sort-by', 'toggle-folders-first']);
 
 const other = (panel: PanelId): PanelId => (panel === 'left' ? 'right' : 'left');
 
@@ -129,6 +132,9 @@ const commandFor = (
     }
     case 'count-entries': {
       return (): Promise<void> => countEntries(active);
+    }
+    case 'eject-zone': {
+      return (): Promise<void> => actOnZone(snapshot[active].zone, 'eject');
     }
     case 'load-selection': {
       return onCursor(cursor, (entry) => loadSelection(active, entry));
@@ -238,17 +244,13 @@ const commandFor = (
 export const useKeymap = ({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused }: KeymapOptions): KeymapApi => {
   const store = useCoreStore();
 
-  const runCommand = useCallback(
-    (command: KeyCommand): void => {
+  // What a chosen item of either kind goes through: nothing while paused, the open breakdown closed first.
+  const runWith = useCallback(
+    (make: (snapshot: Snapshot) => (() => Promise<void>) | null): void => {
       const snapshot = runnable(store.getState(), paused);
+      const run = snapshot === null ? null : make(snapshot);
 
-      if (snapshot === null) {
-        return;
-      }
-
-      const run = commandFor(command, snapshot, { menu, onOpenPalette, onOpenSettings, onShowKeys });
-
-      if (run === null) {
+      if (snapshot === null || run === null) {
         return;
       }
 
@@ -262,7 +264,21 @@ export const useKeymap = ({ menu, onOpenPalette, onOpenSettings, onShowKeys, pau
             },
       );
     },
-    [menu, onOpenPalette, onOpenSettings, onShowKeys, paused, store],
+    [paused, store],
+  );
+
+  const runCommand = useCallback(
+    (command: KeyCommand): void => {
+      runWith((snapshot) => commandFor(command, snapshot, { menu, onOpenPalette, onOpenSettings, onShowKeys }));
+    },
+    [menu, onOpenPalette, onOpenSettings, onShowKeys, runWith],
+  );
+
+  const runZoneAct = useCallback(
+    ({ act, zone }: ZoneActChoice): void => {
+      runWith(() => (): Promise<void> => actOnZone(zone, act));
+    },
+    [runWith],
   );
 
   useEffect(() => {
@@ -270,13 +286,27 @@ export const useKeymap = ({ menu, onOpenPalette, onOpenSettings, onShowKeys, pau
       const snapshot = runnable(store.getState(), paused);
 
       // While the breakdown is open the keys are its own (`useBreakdown`).
-      if (snapshot?.breakdown !== null || !isAppKey(event)) {
+      if (snapshot?.breakdown !== null) {
         return;
       }
 
       const binding = snapshot.keymap.find((candidate: KeyBinding) => matches(event, candidate.chord));
+      const tab = zoneTabAt(event.target);
 
-      if (binding === undefined) {
+      // The context menu's key on a tab opens the tab's menu, and never presses the tab (Enter does, on a button).
+      if (tab !== null && binding?.command.kind === 'context-menu') {
+        event.preventDefault();
+
+        if (!event.repeat) {
+          void send(store, async () => {
+            await popZoneMenu(tab.zone, tab.point, menu.popup);
+          });
+        }
+
+        return;
+      }
+
+      if (!isAppKey(event) || binding === undefined) {
         return;
       }
 
@@ -294,18 +324,21 @@ export const useKeymap = ({ menu, onOpenPalette, onOpenSettings, onShowKeys, pau
     return (): void => {
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [paused, runCommand, store]);
+  }, [menu, paused, runCommand, store]);
 
   useEffect(
     () =>
       store.listen((signal: CoreSignal) => {
         const command = menu.commandOf(signal.item);
+        const choice = menu.zoneActOf(signal.item);
 
         if (command !== null) {
           runCommand(command);
+        } else if (choice !== null) {
+          runZoneAct(choice);
         }
       }),
-    [menu, runCommand, store],
+    [menu, runCommand, runZoneAct, store],
   );
 
   return { runCommand };

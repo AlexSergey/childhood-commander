@@ -11,20 +11,22 @@ use std::path::Path;
 
 use commander_core::{
     ByteSize, CommandError, DestinationLimits, EntryKind, ItemFacts, LineKind, Location, OPERATION_REFUSED_NOT_A_FILE,
-    OPERATION_REFUSED_READ_ONLY, OperationError, OperationReport, Phase, REPORT_FAILED_EXISTS, REPORT_KEPT_TEMPORARY,
-    Text, TextArg, core_text,
+    OPERATION_REFUSED_READ_ONLY, OperationError, OperationReport, Phase, REPORT_FAILED_CHANGED, REPORT_FAILED_EXISTS,
+    Text, core_text,
 };
 use rustix::fs::{Mode, OFlags, open, openat};
 use rustix::io::Errno;
 
-use super::conflict::{Resolution, clear_lock, decide_written, restore_flags};
-use super::copy::{ItemFailure, OldItem, Placed, not_on_disk, put_away, rename_existing};
+use super::conflict::{Resolution, decide_written, still_taken, unlocked};
+use super::copy::{ItemFailure, OldItem, Placed, Stopped, free_aside, not_on_disk, put_away, rename_existing, stopped};
 use super::make::{a_folder_not_a_link, unreadable};
+use super::ours::{Ours, discard};
 use super::temp_name::temp_name;
-use super::walk::{Found, FoundKind, Identity, look};
-use super::{Run, name_of, said};
-use crate::deletion::{self, Removal, RenameError, rename_new, swap};
+use super::walk::{FoundKind, Itself, look, renamed_to};
+use super::{Run, folder_of, name_of, said};
+use crate::deletion::{RenameError, rename_new, swap};
 use crate::disk_copier::{errno_error, io_error};
+use crate::sidecar::left_beside;
 use crate::system::settled;
 use crate::{Admitted, Role};
 
@@ -34,7 +36,7 @@ enum Placement {
     /// The exclusive rename onto a free name.
     New,
     /// The swap with the file the user answered Replace for (`answered`), its lock cleared first when `unlock`.
-    Replace { unlock: bool, answered: Identity },
+    Replace { unlock: bool, answered: Itself },
 }
 
 /// Writes `lines`, each followed by `\n`, as the file `name` in `parent`: under a temporary name, then renamed into
@@ -51,11 +53,12 @@ pub(crate) fn run(
     // The walk to the name refuses a link on the way.
     run.admit(&named, Role::New)?;
     a_folder_not_a_link(folder)?;
-    let facts = run.ports.volumes.facts(folder).map_err(|_| unreadable(folder, ErrorKind::Other))?;
+    let (facts, disk) = run.facts_and_disk(folder).map_err(|_| unreadable(folder, ErrorKind::Other))?;
     if facts.read_only {
         return Err(OperationError::Refused { reason: core_text(OPERATION_REFUSED_READ_ONLY) });
     }
     facts.limits.check_name(name).map_err(|problem| OperationError::Refused { reason: problem.text(name) })?;
+    run.device = Some(disk);
     let bytes = text_of(lines);
     let length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     let (target, placement) = match look(&named) {
@@ -72,8 +75,8 @@ pub(crate) fn run(
                 }
                 Resolution::Fail(text) => return Err(failed(run, text)),
                 Resolution::KeepBoth(free) => (folder.join(free), Placement::New),
-                Resolution::RenameExisting(free) => {
-                    rename_existing(run, &mut Placed::new(), &named, &folder.join(free))
+                Resolution::RenameExisting { name: free, answered } => {
+                    rename_existing(run, &mut Placed::new(), (&named, answered), &folder.join(free))
                         .map_err(|failure| ended(run, folder, failure))?;
                     (named, Placement::New)
                 }
@@ -86,9 +89,10 @@ pub(crate) fn run(
     };
     run.stop_if_cancelled()?;
     run.tell(Phase::Acting, target.file_name());
-    let temp = temporary(run, folder, name, &bytes, &facts.limits).map_err(|error| refused(run, folder, error))?;
+    let (temp, ours) =
+        temporary(run, folder, name, &bytes, &facts.limits).map_err(|error| refused(run, folder, error))?;
     run.report.bytes_done = ByteSize::new(length);
-    place(run, &temp, &target, placement).map_err(|error| refused(run, folder, error))?;
+    place(run, (&temp, ours), &target, placement, &facts.limits).map_err(|error| refused(run, folder, error))?;
     run.report.items_done = 1;
     run.report.land_on = target.file_name().map(OsStr::to_os_string);
     Ok(run.report.clone())
@@ -104,16 +108,16 @@ fn text_of(lines: &[String]) -> Vec<u8> {
     bytes
 }
 
-/// `bytes` written in full, synced and closed under a free temporary name of `name` in `folder`: created exclusively
+/// `bytes` written in full and synced under a free temporary name of `name` in `folder`: created exclusively
 /// (never following a link) in the folder opened as itself, `n` grown while the name is someone else's. A failed write
-/// removes what it made through the deletion point.
+/// removes what it made through the deletion point. The file is held open until it has its name.
 fn temporary(
     run: &mut Run<'_>,
     folder: &Path,
     name: &str,
     bytes: &[u8],
     limits: &DestinationLimits,
-) -> Result<Admitted, OperationError> {
+) -> Result<(Admitted, Ours), OperationError> {
     let opened = open(folder, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty());
     let at = opened.map_err(|errno| failed(run, errno_error(errno).text(name)))?;
     let flags = OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
@@ -121,6 +125,7 @@ fn temporary(
     loop {
         let temp_name = temp_name(OsStr::new(name), run.number, n, limits);
         let temp = run.admit(&folder.join(&temp_name), Role::New)?;
+        run.still_on_the_disk(folder)?;
         let fd = match openat(&at, temp_name.as_os_str(), flags, Mode::from_raw_mode(0o666)) {
             Ok(fd) => fd,
             // Someone else's item at that name: never written to, never removed.
@@ -132,82 +137,119 @@ fn temporary(
         };
         let mut file = File::from(fd);
         let written = file.write_all(bytes).and_then(|()| settled(run.system, &file));
-        drop(file);
-        if let Err(error) = written {
-            discard(run, &temp, &folder.join(name));
+        let mut ours = Ours::of(file);
+        if let Err(error) = written.and_then(|()| ours.is_whole_now()) {
+            discard(run, &folder.join(name), &temp, Some(ours));
             return Err(failed(run, io_error(&error).text(name)));
         }
-        return Ok(temp);
+        return Ok((temp, ours));
     }
 }
 
 /// The written temporary file given the name `target`: the exclusive rename, or the swap of a Replace with the file the
-/// user answered about, still there (its lock cleared only now, set back on a failed swap), the old file then put away
-/// through the deletion point once the folder is on the disk for good, else kept. A failure before the placing removes
-/// the temporary file.
-fn place(run: &mut Run<'_>, temp: &Admitted, target: &Path, placement: Placement) -> Result<(), OperationError> {
+/// user answered about, still as it was (its lock cleared only now, set back on a failed swap), the old file then put
+/// away through the deletion point once the folder is on the disk for good, else kept. A failure before the placing
+/// removes the temporary file; one that left the old file aside has its line, and the list is saved when it has the name.
+fn place(
+    run: &mut Run<'_>,
+    (temp, ours): (&Admitted, Ours),
+    target: &Path,
+    placement: Placement,
+    limits: &DestinationLimits,
+) -> Result<(), OperationError> {
+    let before = match Itself::at(temp.path()) {
+        Ok(before) if ours.is(&before) => before,
+        // Another file came to the hidden name: it is neither renamed nor removed.
+        looked => {
+            let reason = looked
+                .map_or_else(|error| io_error(&error).text(&name_of(target)), |_| said(REPORT_FAILED_CHANGED, target));
+            let error = failed(run, reason);
+            return Err(discarded(run, (temp, ours), target, error));
+        }
+    };
+    let sidecars = run.sidecars_of(target);
     let Placement::Replace { unlock, answered } = placement else {
         let placed = run.admit(target, Role::New).and_then(|to| {
-            rename_new(temp, &to).map_err(|error| match error {
-                RenameError::Exists => failed(run, said(REPORT_FAILED_EXISTS, target)),
-                RenameError::Io(error) => failed(run, io_error(&error).text(&name_of(target))),
-            })
+            run.still_on_the_disk(folder_of(target))?;
+            rename_new(run.renames, temp, &to, sidecars).map_err(|error| not_placed(run, error, target))
         });
-        return placed.map_err(|error| discarded(run, temp, target, error));
+        return placed.map_err(|error| discarded(run, (temp, ours), target, error));
     };
-    if !look(target).is_ok_and(|now| now.identity() == answered) {
-        let error = failed(run, said(REPORT_FAILED_EXISTS, target));
-        return Err(discarded(run, temp, target, error));
+    let taken = || still_taken(target, target, Some(&answered));
+    if Itself::at(target).ok() != Some(answered) {
+        let error = failed(run, taken());
+        return Err(discarded(run, (temp, ours), target, error));
     }
-    let to = run.admit(target, Role::Existing).map_err(|error| discarded(run, temp, target, error))?;
-    let new = match look(temp.path()) {
-        Ok(new) => Found { path: target.to_path_buf(), ..new },
-        Err(error) => {
-            let error = failed(run, io_error(&error).text(&name_of(target)));
-            return Err(discarded(run, temp, target, error));
-        }
-    };
-    let locked = match unlock.then(|| clear_lock(target)).transpose() {
-        Ok(locked) => locked,
-        Err(error) => {
-            let error = failed(run, io_error(&error).text(&name_of(target)));
-            return Err(discarded(run, temp, target, error));
-        }
-    };
-    if let Err(error) = swap(temp, &to) {
-        if let Some(flags) = locked {
-            let _ = restore_flags(target, flags);
-        }
-        let error = match error {
-            RenameError::Exists => failed(run, said(REPORT_FAILED_EXISTS, target)),
-            RenameError::Io(error) => failed(run, io_error(&error).text(&name_of(target))),
+    // The system would remove a file `._x` of the user's with the old `x`.
+    if let Some(text) = sidecars.then(|| left_beside(target)).flatten() {
+        let error = failed(run, text);
+        return Err(discarded(run, (temp, ours), target, error));
+    }
+    let to =
+        match run.admit(target, Role::Existing).and_then(|to| run.still_on_the_disk(folder_of(target)).map(|()| to)) {
+            Ok(to) => to,
+            Err(error) => return Err(discarded(run, (temp, ours), target, error)),
         };
-        return Err(discarded(run, temp, target, error));
+    let unlocked = unlocked(run.system, target, &answered, unlock).map(|unlocked| unlocked.ready_or_said(run, target));
+    let (was, locked) = match unlocked {
+        Ok(Some(unlocked)) => unlocked,
+        Ok(None) => {
+            let error = failed(run, taken());
+            return Err(discarded(run, (temp, ours), target, error));
+        }
+        Err(error) => {
+            let error = failed(run, io_error(&error).text(&name_of(target)));
+            return Err(discarded(run, (temp, ours), target, error));
+        }
+    };
+    if let Err(error) = swap(run.renames, temp, &to, &was, sidecars, || free_aside(run, target, limits)) {
+        let placed = &mut Placed::new();
+        let reason = match stopped(run, placed, error, (temp.path(), &before), (target, &was, locked)) {
+            Stopped::Placed => return Ok(()),
+            Stopped::Done(error) => {
+                put_away(run, placed, &OldItem::swapped(temp.path(), target, &was, locked), false);
+                return Err(failed(run, error.text(&name_of(target))));
+            }
+            // What is at the temporary name may be the old list.
+            Stopped::Unknown(error) => return Err(failed(run, error.text(&name_of(target)))),
+            Stopped::Taken => taken(),
+            Stopped::Unchanged(error) | Stopped::Failed(error) => error.text(&name_of(target)),
+            Stopped::Sidecar(clash) => clash.text(&name_of(target)),
+        };
+        let error = failed(run, reason);
+        return Err(discarded(run, (temp, ours), target, error));
     }
-    let old = OldItem::swapped(temp.path(), target, Removal::File, locked);
-    let folder = target.parent().unwrap_or(target);
-    let is_replaced = not_on_disk(run, folder, &BTreeSet::new()).is_empty() && look(target).is_ok_and(|now| now == new);
+    let new = renamed_to(target, &before);
+    let old = OldItem::swapped(temp.path(), target, &was, locked);
+    let folder = folder_of(target);
+    let is_replaced =
+        not_on_disk(run, folder, &BTreeSet::new()).is_empty() && look(target).is_ok_and(|now| now.is_still(&new));
     put_away(run, &mut Placed::new(), &old, is_replaced);
     Ok(())
 }
 
+/// The run's end when the list did not get the name `target`.
+fn not_placed(run: &mut Run<'_>, error: RenameError, target: &Path) -> OperationError {
+    let reason = match error {
+        RenameError::Exists => said(REPORT_FAILED_EXISTS, target),
+        RenameError::Sidecar(clash) => clash.text(&name_of(target)),
+        error => run.not_renamed(error).text(&name_of(target)),
+    };
+    failed(run, reason)
+}
+
 /// The temporary file removed after `error`, handed back with the report so far (a temporary file that stays has its
 /// line in it).
-fn discarded(run: &mut Run<'_>, temp: &Admitted, target: &Path, error: OperationError) -> OperationError {
-    discard(run, temp, target);
+fn discarded(
+    run: &mut Run<'_>,
+    (temp, ours): (&Admitted, Ours),
+    target: &Path,
+    error: OperationError,
+) -> OperationError {
+    discard(run, target, temp, Some(ours));
     match error {
         OperationError::Failed { reason, .. } => failed(run, reason),
         other => other,
-    }
-}
-
-/// The temporary file of `target` removed through the deletion point; one that stays is never left in silence: a line
-/// names its hidden path.
-fn discard(run: &mut Run<'_>, temp: &Admitted, target: &Path) {
-    if deletion::remove(temp, Removal::File).is_err() && look(temp.path()).is_ok() {
-        let at = TextArg::Path(temp.path().to_string_lossy().into_owned());
-        run.has_changed = true;
-        run.line(LineKind::Failed, said(REPORT_KEPT_TEMPORARY, target).with("kept", at));
     }
 }
 
@@ -217,6 +259,7 @@ fn ended(run: &Run<'_>, folder: &Path, failure: ItemFailure) -> OperationError {
     match failure {
         ItemFailure::Fail(text) | ItemFailure::Skip(text) => failed(run, text),
         ItemFailure::Refused(reason) => run.refused(reason, folder),
+        ItemFailure::Gone => run.gone(),
         ItemFailure::Cancelled | ItemFailure::Taken => run.cancelled(),
     }
 }
@@ -254,7 +297,7 @@ mod tests {
             let home = sandbox.path("home");
             fs::write(home.join(".selection.txt.ccpart-1-1"), "theirs").unwrap();
 
-            let temp = with_run(&sandbox, Vec::new(), |run| {
+            let (temp, _) = with_run(&sandbox, Vec::new(), |run| {
                 temporary(run, &home, "selection.txt", b"a\n", &apfs_volume(1).limits).unwrap()
             });
 
@@ -270,7 +313,7 @@ mod tests {
             symlink(home.join("a.txt"), home.join(".selection.txt.ccpart-1-1")).unwrap();
             let before = fs::read(home.join("a.txt")).unwrap();
 
-            let temp = with_run(&sandbox, Vec::new(), |run| {
+            let (temp, _) = with_run(&sandbox, Vec::new(), |run| {
                 temporary(run, &home, "selection.txt", b"a\n", &apfs_volume(1).limits).unwrap()
             });
 
@@ -293,7 +336,7 @@ mod tests {
             let sandbox = test_sandbox();
             let home = sandbox.path("home");
 
-            let temp = with_run(&sandbox, Vec::new(), |run| {
+            let (temp, _) = with_run(&sandbox, Vec::new(), |run| {
                 temporary(run, &home, "selection.txt", b"a\nb\n", &apfs_volume(1).limits).unwrap()
             });
 

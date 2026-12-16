@@ -12,9 +12,10 @@ use crate::size::{ByteSize, Timestamp};
 use crate::source::SourceError;
 use crate::text::{Text, TextArg};
 use crate::texts::{
-    REPORT_FAILED_CANCELLED, REPORT_FAILED_CHANGED, REPORT_FAILED_EXISTS, REPORT_FAILED_FAILED, REPORT_FAILED_GONE,
-    REPORT_FAILED_NO_SPACE, REPORT_FAILED_PERMISSION_DENIED, REPORT_FAILED_SILENT, REPORT_FAILED_TOO_LARGE,
-    REPORT_FAILED_UNSUPPORTED, REPORT_KEPT_NEW_ITEMS, REPORT_SKIPPED_CHANGED, REPORT_UNKNOWN, core_text,
+    REPORT_FAILED_BESIDE_SIDECAR, REPORT_FAILED_CANCELLED, REPORT_FAILED_CHANGED, REPORT_FAILED_EXISTS,
+    REPORT_FAILED_FAILED, REPORT_FAILED_GONE, REPORT_FAILED_NO_SPACE, REPORT_FAILED_PERMISSION_DENIED,
+    REPORT_FAILED_SILENT, REPORT_FAILED_TOO_LARGE, REPORT_FAILED_UNSUPPORTED, REPORT_KEPT_NEW_ITEMS, REPORT_LEFT_ASIDE,
+    REPORT_LEFT_EMPTY, REPORT_SKIPPED_CHANGED, REPORT_SKIPPED_SIDECAR, REPORT_UNKNOWN, core_text,
 };
 use crate::volume::DestinationLimits;
 
@@ -179,6 +180,35 @@ pub enum ZoneError {
     /// An act was answered as done, and the zone shows otherwise.
     #[error("the zone said it was done and shows otherwise")]
     OnlySaid,
+    /// An act failed, and an empty file of ours stays under the name `name`.
+    #[error("an empty file was left")]
+    LeftEmpty {
+        /// The name.
+        name: String,
+    },
+    /// A replacement stopped with the old item at `path`. `placed`: the new one has the name.
+    #[error("the old item was left aside")]
+    LeftAside {
+        /// Where the old item was seen last.
+        path: PathBuf,
+        /// The new one has the name.
+        placed: bool,
+        /// The name of an empty file of ours that stays too.
+        empty: Option<String>,
+    },
+    /// Nothing was made: the name is `._x` and `of` (`x`) is there, whose marks it would turn into.
+    #[error("the name is that of the marks of another item")]
+    SidecarOf {
+        /// The name of the item whose marks it would be.
+        of: String,
+    },
+    /// Nothing was removed or replaced: the file `sidecar` (`._x`) of the user's lies beside the item `x`, and macOS
+    /// would remove it with `x`.
+    #[error("a file of the user's would go with the item")]
+    BesideSidecar {
+        /// Its name.
+        sidecar: String,
+    },
     /// Any other failure, by the kind the system or the protocol gives it.
     #[error("failed: {kind}")]
     Failed {
@@ -200,11 +230,19 @@ impl ZoneError {
             Self::NotFound | Self::Changed => named(REPORT_SKIPPED_CHANGED),
             Self::OnlySaid => named(REPORT_FAILED_CHANGED),
             Self::Exists => named(REPORT_FAILED_EXISTS),
+            Self::LeftEmpty { name } => core_text(REPORT_LEFT_EMPTY).with("name", TextArg::Text(name.clone())),
+            Self::LeftAside { path, .. } => {
+                named(REPORT_LEFT_ASIDE).with("old", TextArg::Path(path.to_string_lossy().into_owned()))
+            }
             Self::NotEmpty => named(REPORT_KEPT_NEW_ITEMS),
             Self::NoSpace => named(REPORT_FAILED_NO_SPACE),
             Self::PermissionDenied => named(REPORT_FAILED_PERMISSION_DENIED),
             Self::TooLarge => zoned(REPORT_FAILED_TOO_LARGE),
             Self::Unsupported => zoned(REPORT_FAILED_UNSUPPORTED),
+            Self::SidecarOf { of } => named(REPORT_SKIPPED_SIDECAR).with("of", TextArg::Text(of.clone())),
+            Self::BesideSidecar { sidecar } => {
+                named(REPORT_FAILED_BESIDE_SIDECAR).with("sidecar", TextArg::Text(sidecar.clone()))
+            }
             Self::Failed { kind } => named(REPORT_FAILED_FAILED).with("kind", TextArg::Text(kind.clone())),
         }
     }
@@ -226,6 +264,10 @@ impl ZoneError {
             | Self::TooLarge
             | Self::Unsupported
             | Self::OnlySaid
+            | Self::LeftEmpty { .. }
+            | Self::LeftAside { .. }
+            | Self::SidecarOf { .. }
+            | Self::BesideSidecar { .. }
             | Self::Failed { .. } => SourceError::Failed,
         }
     }
@@ -247,6 +289,12 @@ impl ZoneError {
 pub trait ZoneFiles: Send + Sync {
     /// What the zone takes.
     fn facts(&self) -> Result<ZoneFacts, ZoneError>;
+
+    /// `ZoneFacts::keeps_dates` as the zone knows it now, nothing else asked of it: never its free space. Of the facts
+    /// where nothing cheaper is there.
+    fn keeps_dates(&self) -> Result<Option<bool>, ZoneError> {
+        self.facts().map(|facts| facts.keeps_dates)
+    }
 
     /// The item at `path`, asked of the zone now, by the zone's own rule of equal names.
     fn look(&self, path: &Path, cancel: &CancelToken) -> Result<Option<ZoneItem>, ZoneError>;
@@ -364,12 +412,16 @@ mod tests {
             ZoneError::Unconfirmed => ("core.report.unknown", true),
             ZoneError::NotFound | ZoneError::Changed => ("core.report.skipped.changed", false),
             ZoneError::OnlySaid => ("core.report.failed.changed", false),
+            ZoneError::LeftEmpty { .. } => ("core.report.left-empty", false),
+            ZoneError::LeftAside { .. } => ("core.report.left-aside", false),
             ZoneError::Exists => ("core.report.failed.exists", false),
             ZoneError::NotEmpty => ("core.report.kept.new-items", false),
             ZoneError::NoSpace => ("core.report.failed.no-space", false),
             ZoneError::PermissionDenied => ("core.report.failed.permission-denied", false),
             ZoneError::TooLarge => ("core.report.failed.too-large", true),
             ZoneError::Unsupported => ("core.report.failed.unsupported", true),
+            ZoneError::SidecarOf { .. } => ("core.report.skipped.sidecar", false),
+            ZoneError::BesideSidecar { .. } => ("core.report.failed.beside-sidecar", false),
             ZoneError::Failed { .. } => ("core.report.failed.failed", false),
         }
     }
@@ -391,6 +443,10 @@ mod tests {
             ZoneError::PermissionDenied,
             ZoneError::Unsupported,
             ZoneError::OnlySaid,
+            ZoneError::LeftEmpty { name: "a.jpg".to_owned() },
+            ZoneError::LeftAside { path: "/.a.jpg.ccold-0-1".into(), placed: false, empty: None },
+            ZoneError::SidecarOf { of: "a.jpg".to_owned() },
+            ZoneError::BesideSidecar { sidecar: "._a.jpg".to_owned() },
             failed("not-as-sent"),
         ]
     }
@@ -452,6 +508,10 @@ mod tests {
                     | ZoneError::TooLarge
                     | ZoneError::Unsupported
                     | ZoneError::OnlySaid
+                    | ZoneError::LeftEmpty { .. }
+                    | ZoneError::LeftAside { .. }
+                    | ZoneError::SidecarOf { .. }
+                    | ZoneError::BesideSidecar { .. }
                     | ZoneError::Failed { .. } => SourceError::Failed,
                 };
                 assert_eq!(error.source(), expected, "{error:?}");

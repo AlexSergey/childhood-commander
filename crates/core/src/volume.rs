@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::size::ByteSize;
+use crate::size::{ByteSize, Timestamp};
 use crate::text::{Text, TextArg};
 use crate::texts::{self, core_text};
 
@@ -10,10 +10,37 @@ use crate::texts::{self, core_text};
 pub trait Volumes: Send + Sync {
     /// The facts of the volume holding the folder `path`.
     fn facts(&self, path: &Path) -> Result<VolumeFacts, VolumeError>;
+    /// The device of the folder `path` and `VolumeFacts::sidecars` of its volume, both from one look at the folder, by
+    /// the same rule, nothing else asked of it: never its free space, which may wait for the disk. Of the facts where
+    /// nothing cheaper is there.
+    fn sidecars(&self, path: &Path) -> Result<(u64, bool), VolumeError> {
+        self.facts(path).map(|facts| (facts.device, facts.sidecars))
+    }
+    /// The device of the folder `path` and `VolumeFacts::read_only` of its volume, both from one look at the folder,
+    /// nothing else asked of it: never its free space nor its limits. Of the facts where nothing cheaper is there.
+    fn read_only(&self, path: &Path) -> Result<(u64, bool), VolumeError> {
+        self.facts(path).map(|facts| (facts.device, facts.read_only))
+    }
+    /// The device of the folder `path` now, never through a link, nothing else asked of its volume.
+    fn device(&self, path: &Path) -> Result<u64, VolumeError>;
+    /// The epoch of the listed volume mounted on `device` now, from the disks' table in memory: another one at each
+    /// mount, where the device number may come again with the next disk. Never asks the system. `None` where no table
+    /// is kept, or it lists no volume on that device (the startup disk's data, a hidden mount).
+    fn epoch(&self, device: u64) -> Option<u64> {
+        let _ = device;
+        None
+    }
+    /// Whether another volume is mounted at `folder`, which is on `device` and lies in a folder on `above`. Folders
+    /// that the system joins are no other volume. What cannot be told is one.
+    fn is_mounted_at(&self, folder: &Path, device: u64, above: u64) -> bool;
 }
 
 /// What a volume is and what it takes.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is one fact the system reports of the volume, apart from the others"
+)]
 pub struct VolumeFacts {
     /// The device: two paths with one device make a move a rename.
     pub device: u64,
@@ -29,6 +56,35 @@ pub struct VolumeFacts {
     pub free: Option<ByteSize>,
     /// The names and sizes the volume accepts.
     pub limits: DestinationLimits,
+    /// What it keeps of a file beside its bytes.
+    pub keeps: VolumeKeeps,
+    /// The marks of `x` lie in a file `._x` beside it.
+    pub sidecars: bool,
+}
+
+/// What a volume keeps of a file beside its bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VolumeKeeps {
+    /// Permissions, the owner, the ACL and the flags (a lock): FAT and exFAT keep none of them.
+    pub permissions: bool,
+    /// The seconds a date is rounded down to.
+    pub date_step: u8,
+}
+
+impl VolumeKeeps {
+    /// All of it, to the second.
+    pub const ALL: VolumeKeeps = VolumeKeeps { permissions: true, date_step: 1 };
+
+    /// Whether `copy` is the date `source` as this volume keeps it: no later, and earlier by less than the step. A
+    /// date that is not known is kept only by another that is not known.
+    pub(crate) fn keeps_date(self, source: Option<Timestamp>, copy: Option<Timestamp>) -> bool {
+        match (source, copy) {
+            (Some(source), Some(copy)) => {
+                source.secs().checked_sub(copy.secs()).is_some_and(|earlier| earlier < u64::from(self.date_step))
+            }
+            (source, copy) => source == copy,
+        }
+    }
 }
 
 /// Why a volume could not be read.

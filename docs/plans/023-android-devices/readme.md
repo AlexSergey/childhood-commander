@@ -81,7 +81,8 @@ Written by 05/03, which is open: both phones are tried by hand there, on a relea
 - **Found on the way**, all older than this plan: six [known issues](../../known-issues/README.md). Two were fixed right
   after it: "Replace for all" could reach an item that the same run renamed, and the old file went before its copy was
   synced ([deletion safety](../../restrictions/deletion-safety.md), "Nothing old goes before its copy is on the disk").
-  The others stay open: [FAT, exFAT and SMB](../../known-issues/operations-nothing-is-copied-to-fat-exfat-smb.md) (plan 022), [the
-  folder watches](../../known-issues/system-folder-watches-answer-slowly.md), [the goldens and the temp
+  The others stay open: [nothing may be copied to a network
+  disk](../../known-issues/operations-nothing-is-copied-to-network-disks.md) (plan 022), [the folder
+  watches](../../known-issues/fixed/system-folder-watches-answer-slowly.md), [the goldens and the temp
   path](../../known-issues/repo-goldens-hold-the-length-of-the-temp-path.md), and [an open that fails during a
-  refresh](../../known-issues/engine-failed-open-loses-the-refresh-after-a-run.md).
+  refresh](../../known-issues/fixed/engine-failed-open-loses-the-refresh-after-a-run.md).

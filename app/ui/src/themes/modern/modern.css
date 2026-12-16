@@ -226,9 +226,13 @@
   cursor: pointer;
 }
 
+[data-theme='modern'] button.mk-path-current,
+[data-theme='modern'] button.mk-path-name:hover {
+  color: var(--text-primary);
+}
+
 [data-theme='modern'] button.mk-path-name:hover {
   background: var(--surface-hover);
-  color: var(--text-primary);
 }
 
 [data-theme='modern'] .mk-columns,
@@ -448,6 +452,11 @@
   color: var(--list-selected-text);
 }
 
+/* Rows that may be out of date; the status line says so in words. */
+[data-theme='modern'] .mk-panel[data-stale] .mk-entry:not([data-selected], [data-hidden]) {
+  color: var(--list-text-secondary);
+}
+
 /* Not a coloured border: a rounded box paints stray corner pieces of one in WebKit. */
 [data-theme='modern'] .mk-entry[data-selected]::before {
   content: '';
@@ -489,6 +498,13 @@
 [data-theme='modern'] .mk-entry .mk-cell-size,
 [data-theme='modern'] .mk-entry .mk-cell-date {
   color: var(--list-text-secondary);
+}
+
+/* A selected row is in the selection colour over the whole of it, not in its name alone. */
+[data-theme='modern'] .mk-entry[data-selected] .mk-cell-ext,
+[data-theme='modern'] .mk-entry[data-selected] .mk-cell-size,
+[data-theme='modern'] .mk-entry[data-selected] .mk-cell-date {
+  color: var(--list-selected-text);
 }
 
 /* The columns give way as the panel narrows: Extension first, then Date, then Size; Name always stays. */
@@ -548,6 +564,12 @@
   top: 0;
   height: 1px;
   background: var(--separator-line);
+}
+
+[data-theme='modern'] .mk-status-stale {
+  margin-inline-end: var(--space-1);
+  color: var(--text-primary);
+  font-weight: 600;
 }
 
 [data-theme='modern'] .mk-actions {

@@ -39,6 +39,7 @@ use commander_core::{
     ProgressSink, Questions, RunPolicies, Transfer, ZoneOperations, ZonePlace, ZonePlaces, Zones, core_text,
 };
 
+use crate::deletion::Renames;
 use crate::system::{MacSystem, System};
 use crate::{DiskPorts, Reach, ReachError, ZoneReach};
 
@@ -53,6 +54,7 @@ pub struct ZoneExecutor {
     zones: Arc<dyn Zones>,
     disk: Arc<DiskPorts>,
     system: Arc<dyn System>,
+    renames: Renames,
     /// The next run's number, from 1: the temporary names' `<run>`.
     runs: AtomicU64,
 }
@@ -60,7 +62,14 @@ pub struct ZoneExecutor {
 impl ZoneExecutor {
     /// The executor on `reach`: a zone off the disk through `zones`, a side on the disk through `disk`.
     pub fn new(reach: ZoneReach, zones: Arc<dyn Zones>, disk: DiskPorts) -> ZoneExecutor {
-        ZoneExecutor { reach, zones, disk: Arc::new(disk), system: Arc::new(MacSystem), runs: AtomicU64::new(1) }
+        ZoneExecutor {
+            reach,
+            zones,
+            disk: Arc::new(disk),
+            system: Arc::new(MacSystem),
+            renames: Renames::System,
+            runs: AtomicU64::new(1),
+        }
     }
 
     /// The same executor over a system that a test sees or makes fail.
@@ -69,12 +78,19 @@ impl ZoneExecutor {
         ZoneExecutor { system, ..self }
     }
 
+    /// The same executor over a disk that renames as `renames` says.
+    #[cfg(test)]
+    fn renaming(self, renames: Renames) -> ZoneExecutor {
+        ZoneExecutor { renames, ..self }
+    }
+
     /// The side of a run whose items are in `folder`, or land there. A zone's files are asked for here alone, once a
     /// run.
     fn side(&self, End { place, folder }: End<'_>) -> Result<Side, OperationError> {
         if place.kind.is_on_disk() {
             let files = DiskFiles::new(self.reach.disk().clone(), Arc::clone(&self.disk), folder.to_path_buf());
-            return Ok(Side::on_disk(place.clone(), files.over(Arc::clone(&self.system))));
+            let files = files.over(Arc::clone(&self.system)).renaming(self.renames.clone());
+            return Ok(Side::on_disk(place.clone(), files));
         }
         let files = self.zones.files(&place.key).ok_or_else(zone_gone)?;
         Ok(Side::off_disk(place.clone(), files))

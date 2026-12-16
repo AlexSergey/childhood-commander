@@ -11,10 +11,10 @@ import { PathBar } from './path-bar';
 const segments = (names: readonly string[]): readonly PathSegmentModel[] =>
   names.map((name) => ({ name, open: vi.fn() }));
 
-const show = (path: readonly PathSegmentModel[]): void => {
+const show = (path: readonly PathSegmentModel[], stale = false): void => {
   render(
     <I18nProvider core={dictionary} locale="en">
-      <PathBar path={path} />
+      <PathBar path={path} stale={stale} />
     </I18nProvider>,
   );
 };
@@ -62,6 +62,18 @@ describe('PathBar', () => {
 
       expect(path[1]?.open).toHaveBeenCalledTimes(1);
       expect(path[0]?.open).not.toHaveBeenCalled();
+    });
+
+    it('the current folder of a stale panel is a button that lists it again and says so', () => {
+      const path = segments(['Macintosh HD', 'Users', 'me']);
+      show(path, true);
+
+      const current = screen.getByRole('button', { name: 'me' });
+      fireEvent.click(current);
+
+      expect(path[2]?.open).toHaveBeenCalledTimes(1);
+      expect(current).toHaveAttribute('aria-current', 'location');
+      expect(current).toHaveAccessibleDescription('List this folder again');
     });
 
     it('the copy measures the current folder in its own weight', () => {

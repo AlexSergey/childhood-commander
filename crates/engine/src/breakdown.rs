@@ -8,13 +8,14 @@ use std::sync::Arc;
 
 use commander_core::{
     BreakdownItem, BreakdownRequest, BreakdownView, ByteSize, CancelToken, CommandError, Entry, EntryKind, Event,
-    LevelState, PanelId, SizeView, SourceError, Tally, ZoneKey, breakdown_view,
+    LevelState, PanelId, SizeView, SourceError, Tally, ZoneId, ZoneKey, breakdown_view,
 };
 
 use crate::engine::Inner;
 use crate::sizes::Throttle;
 use crate::state::State;
 use crate::walk::{Stopped, walk};
+use crate::zones::ZoneTable;
 
 /// The name of every breakdown thread.
 const THREAD_NAME: &str = "commander-breakdown";
@@ -24,7 +25,7 @@ const THREAD_NAME: &str = "commander-breakdown";
 #[derive(Debug)]
 pub(crate) struct Breakdown {
     panel: PanelId,
-    zone: ZoneKey,
+    zone: ZoneId,
     levels: Vec<Level>,
     cancel: CancelToken,
 }
@@ -86,9 +87,10 @@ impl Level {
     }
 }
 
-/// What one walk needs: the zone, the folder of the level it works for and its token.
+/// What one walk needs: the zone's source key, the folder of the level it works for and its token.
 struct Job {
-    key: ZoneKey,
+    /// `None` once the zone is gone, though another one may have its key: the level is then unreadable.
+    key: Option<ZoneKey>,
     folder: PathBuf,
     cancel: CancelToken,
 }
@@ -105,22 +107,21 @@ pub(crate) fn request(inner: &Arc<Inner>, request: &BreakdownRequest) -> Result<
             let entry = shown.cursor_entry().ok_or(CommandError::NotAFolder)?;
             let (id, name) = (entry.id, entry.name.clone());
             let location = shown.folder_of(id)?;
-            let key = state
-                .zones
-                .info(location.zone)
-                .map(|info| info.key.clone())
-                .ok_or(CommandError::UnknownZone { zone: location.zone })?;
+            let key = key_of(&state.zones, location.zone).ok_or(CommandError::UnknownZone { zone: location.zone })?;
+            refuse_closed(&state.zones, location.zone)?;
             if let Some(open) = &state.breakdown {
                 open.cancel();
             }
             let cancel = CancelToken::new();
             let level = Level::new(location.path, name);
-            let job = Job { key: key.clone(), folder: level.folder.clone(), cancel: cancel.clone() };
-            state.breakdown = Some(Breakdown { panel, zone: key, levels: vec![level], cancel });
+            let job = Job { key: Some(key), folder: level.folder.clone(), cancel: cancel.clone() };
+            state.breakdown = Some(Breakdown { panel, zone: location.zone, levels: vec![level], cancel });
             Some(job)
         }
         BreakdownRequest::Into { line } => {
-            let open = state.breakdown.as_mut().ok_or(CommandError::UnknownLine { line })?;
+            let State { breakdown, zones, .. } = &mut *state;
+            let open = breakdown.as_mut().ok_or(CommandError::UnknownLine { line })?;
+            refuse_closed(zones, open.zone)?;
             let shown = open.view().lines.into_iter().find(|shown| shown.line == line);
             let shown = shown.ok_or(CommandError::UnknownLine { line })?;
             if shown.kind != EntryKind::Folder {
@@ -132,19 +133,21 @@ pub(crate) fn request(inner: &Arc<Inner>, request: &BreakdownRequest) -> Result<
             let level = Level::new(last.folder.join(exact), shown.name);
             open.cancel();
             open.cancel = CancelToken::new();
-            let job = Job { key: open.zone.clone(), folder: level.folder.clone(), cancel: open.cancel.clone() };
+            let job = Job { key: key_of(zones, open.zone), folder: level.folder.clone(), cancel: open.cancel.clone() };
             open.levels.push(level);
             Some(job)
         }
         BreakdownRequest::Back => {
-            let Some(open) = state.breakdown.as_mut().filter(|open| open.levels.len() > 1) else {
+            let State { breakdown, zones, .. } = &mut *state;
+            let Some(open) = breakdown.as_mut().filter(|open| open.levels.len() > 1) else {
                 return Ok(());
             };
+            refuse_closed(zones, open.zone)?;
             open.cancel();
             open.cancel = CancelToken::new();
             open.levels.pop();
             let cancel = open.cancel.clone();
-            let key = open.zone.clone();
+            let key = key_of(zones, open.zone);
             open.levels.last().filter(|level| !level.done()).map(|level| Job {
                 key,
                 folder: level.folder.clone(),
@@ -172,6 +175,16 @@ pub(crate) fn request(inner: &Arc<Inner>, request: &BreakdownRequest) -> Result<
     Ok(())
 }
 
+/// The source key of the zone; `None` when it is gone.
+fn key_of(zones: &ZoneTable, zone: ZoneId) -> Option<ZoneKey> {
+    zones.info(zone).map(|info| info.key.clone())
+}
+
+/// Nothing of a zone that is leaving is walked.
+fn refuse_closed(zones: &ZoneTable, zone: ZoneId) -> Result<(), CommandError> {
+    zones.closed(zone).map_or(Ok(()), |error| Err(CommandError::Source(error)))
+}
+
 /// Starts the worker `commander-breakdown`; refused only after shutdown.
 fn spawn_walk(inner: &Arc<Inner>, job: Job) -> Result<(), CommandError> {
     let worker = Arc::clone(inner);
@@ -188,17 +201,25 @@ fn spawn_walk(inner: &Arc<Inner>, job: Job) -> Result<(), CommandError> {
 
 /// Lists the level when it is not listed, then walks each line still `Counting`, in order.
 fn work(inner: &Arc<Inner>, job: &Job) {
-    let source = inner.ports.zones.source(&job.key);
+    let source = job.key.as_ref().and_then(|key| inner.ports.zones.source(key));
     let mut throttle = Throttle::new(inner.ports.clock.millis());
     if level_state(inner, job) == Some(LevelState::Listing) {
         let mut entries: Vec<Entry> = Vec::new();
-        let listed = match &source {
-            Some(source) => match source.list(&job.folder, &job.cancel, &mut entries) {
-                Ok(()) => true,
-                Err(SourceError::Cancelled) => return,
-                Err(_) => false,
-            },
-            None => false,
+        let listed = match (&source, &job.key) {
+            (Some(source), Some(key)) => {
+                let reading = inner.readers.enter(key);
+                if job.cancel.is_cancelled() {
+                    return;
+                }
+                let listed = source.list(&job.folder, &job.cancel, &mut entries);
+                drop(reading);
+                match listed {
+                    Ok(()) => true,
+                    Err(SourceError::Cancelled) => return,
+                    Err(_) => false,
+                }
+            }
+            _ => false,
         };
         if !listed {
             update(inner, job, |level| {
@@ -214,14 +235,15 @@ fn work(inner: &Arc<Inner>, job: &Job) {
             counting
         });
     }
-    let Some(source) = source else {
+    let (Some(source), Some(key)) = (source, &job.key) else {
         // A level gone back to after its disk went: nothing can walk its lines any more.
         give_up(inner, job);
         return;
     };
     for (index, exact) in counting_lines(inner, job) {
         let mut tally = Tally::default();
-        let walked = walk(source.as_ref(), &job.folder.join(exact), &job.cancel, &mut tally, &mut |_| {});
+        let reader = (&inner.readers, key);
+        let walked = walk(source.as_ref(), reader, &job.folder.join(exact), &job.cancel, &mut tally, &mut |_| {});
         if walked == Err(Stopped::Cancelled) {
             return;
         }
@@ -311,7 +333,7 @@ fn give_up(inner: &Arc<Inner>, job: &Job) {
 
 /// Under the lock, once the zones changed: an open breakdown whose zone is gone or cannot be used ends as it is.
 pub(crate) fn zones_changed(state: &mut State) {
-    let Some(open) = state.breakdown.as_mut().filter(|open| !state.zones.is_ready(&open.zone)) else { return };
+    let Some(open) = state.breakdown.as_mut().filter(|open| !state.zones.is_ready(open.zone)) else { return };
     open.cancel();
     let Some(level) = open.levels.last_mut().filter(|level| !level.done()) else { return };
     level.give_up();
@@ -363,7 +385,7 @@ mod tests {
             let counted = SizeView::Counted { bytes: ByteSize::new(3), partial: false };
             let open = Breakdown {
                 panel: PanelId::Right,
-                zone: ZoneKey::new("fake"),
+                zone: ZoneId::new(1),
                 levels: vec![
                     level(LevelState::Listed, vec![line("outer", counted)]),
                     Level { segment: "inner".to_owned(), ..level(LevelState::Listed, vec![line("deep", counted)]) },

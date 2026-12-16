@@ -9,8 +9,13 @@ type Measures = { readonly available: number; readonly more: number; readonly wi
 
 const UNMEASURED: Measures = { available: Infinity, more: 0, widths: [] };
 
-/** The panel's path: the folders as buttons, the current one last; the middle collapses when the row does not fit. */
-export function PathBar({ path }: { readonly path: readonly PathSegmentModel[] }): ReactElement {
+type Props = { readonly path: readonly PathSegmentModel[]; readonly stale: boolean };
+
+/**
+ * The panel's path: the folders as buttons, the current one last, a button only when the panel is stale, to list it
+ * again; the middle collapses when the row does not fit.
+ */
+export function PathBar({ path, stale }: Props): ReactElement {
   const { t } = useI18n();
   const barRef = useRef<HTMLElement>(null);
   const copyRef = useRef<HTMLOListElement>(null);
@@ -78,7 +83,17 @@ export function PathBar({ path }: { readonly path: readonly PathSegmentModel[] }
 
           return (
             <li key={`${part.index}-${segment.name}`}>
-              {part.index === last ? (
+              {part.index === last && stale ? (
+                <button
+                  aria-current="location"
+                  className="mk-path-name mk-path-current"
+                  onClick={segment.open}
+                  title={t('ui.panel.list-again')}
+                  type="button"
+                >
+                  {segment.name}
+                </button>
+              ) : part.index === last ? (
                 <span aria-current="location" className="mk-path-name mk-path-current">
                   {segment.name}
                 </span>

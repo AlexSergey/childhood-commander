@@ -123,6 +123,25 @@ wants a protected storage for them, so a password is never kept in plain text (t
 - **SMB and WebDAV** are mounted by macOS (NetFS, through `commander-macos`) with the Keychain password: the share
   becomes a volume zone of plan 022's kind `Network`, unmounted on disconnect. No SMB or WebDAV protocol of our own.
 
+### What plan 022 built for it
+
+- **A share is a zone of `VolumeKind::Network`** as soon as macOS mounts it (`LocalZones` over `MacDisks`,
+  `crates/system/src/local_zones.rs`, `crates/macos/src/disks.rs`): its tab, its kind's icon, its space read on a thread
+  of its own; its source of the mount table, which names the user, is never kept. Its act is `Eject`, which unmounts it
+  (`ZoneAct`, `crates/core/src/disks.rs`): the disconnect of a mounted share is `Zones::act` with it, through
+  `act_on_zone` and its refusals (`zone-in-use`, `disk-busy`), as built in `crates/engine/src/zone_acts.rs`.
+- **A share that does not answer**: its listings run on a thread of their own and are refused after 5 s without an
+  entry (`LimitedSource`, `crates/system/src/slow_source.rs`); the zone is then `ZoneState::NotAnswering`, an operation
+  that names it is refused, and a panel on it keeps its rows marked `PanelView.stale`. The last listing of each network
+  zone is kept in memory (`State.last_listings`, `crates/engine/src/last_listing.rs`) and shown for a zone opened anew
+  that does not answer. A server of this plan's own (FTP, SFTP) takes the same state, the same mark and the same last
+  listing through its `FolderSource`; what it needs is a `Zones` part that answers `NotAnswering` by its own limit.
+- **Not built**: copies to a share go by the exclusive rename and the swap as on any disk; whether a share has them is
+  measured in plan 022's step 06/03 ([a known
+  issue](../../known-issues/operations-nothing-is-copied-to-network-disks.md)).
+  A run inside the system on a share that died is not cancelled before macOS gives up ([another
+  one](../../known-issues/operations-run-hangs-on-a-dead-network-disk.md)).
+
 ### Compare and sync, permissions
 
 Plan 017's comparison and synchronisation read through `FolderSource` and write through the operations, so they work

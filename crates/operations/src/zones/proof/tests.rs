@@ -193,6 +193,10 @@ mod negative {
             | ZoneError::PermissionDenied
             | ZoneError::Unsupported
             | ZoneError::OnlySaid
+            | ZoneError::LeftEmpty { .. }
+            | ZoneError::LeftAside { .. }
+            | ZoneError::SidecarOf { .. }
+            | ZoneError::BesideSidecar { .. }
             | ZoneError::Failed { .. } => ZoneError::Changed,
         }
     }

@@ -1,0 +1,9 @@
+# A disk image, as the reading probe says it (docs/testing.md, "Measurements").
+kind = "disk-image"
+label = "DISK"
+protocol = "virtual-interface"
+image-model = "yes"
+removable = "yes"
+ejectable = "yes"
+internal = "unsaid"
+network = "no"

@@ -9,13 +9,13 @@ use std::path::{Path, PathBuf};
 
 use commander_core::{
     ByteSize, CancelToken, CoreKey, EntryKind, Kept, Leftover, LineKind, Metadata, NewFile, Phase,
-    REPORT_FAILED_CHANGED, REPORT_FAILED_EXISTS, REPORT_FAILED_NO_FREE_NAME, REPORT_FAILED_VERIFY,
-    REPORT_KEPT_REPLACED, REPORT_KEPT_TEMPORARY, REPORT_SKIPPED_CHANGED, REPORT_SKIPPED_KIND_DIFFERS, TextArg,
-    WriteFailure, ZoneError, ZoneItem,
+    REPORT_FAILED_BEING_WRITTEN, REPORT_FAILED_CHANGED, REPORT_FAILED_EXISTS, REPORT_FAILED_NO_FREE_NAME,
+    REPORT_FAILED_VERIFY, REPORT_KEPT_REPLACED, REPORT_KEPT_TEMPORARY, REPORT_LEFT_ASIDE, REPORT_LEFT_EITHER,
+    REPORT_SKIPPED_CHANGED, REPORT_SKIPPED_KIND_DIFFERS, Text, TextArg, WriteFailure, ZoneError, ZoneItem,
 };
 
 use super::bytes::{Bytes, opened};
-use super::check::{answered_about, same_content, same_facts, same_item, still, untouched};
+use super::check::{answered_about, is_renamed_item, same_content, same_facts, same_item, still, untouched};
 use super::conflict::{Resolution, free_beside, resolve};
 use super::copy::{
     Acting, Incoming, Moved, Room, Stop, TAKEN_ATTEMPTS, after_an_act, ended_by, look, make_room, unanswered,
@@ -334,16 +334,17 @@ fn give_name(
                     }
                 }
             }
-            Way::Replace { answered } => swap_names(run, to, source, &written.item, (&target, answered))?,
+            Way::Replace { answered } => swap_names(run, acting, source, &written.item, (&target, answered))?,
             Way::MakeRoom { .. } => Named::Taken,
         };
         if let Some(item) = named.placed().cloned() {
-            let end = finish(run, acting, source, &written.item, (&target, &way), named);
+            let end = finish(run, acting, source, &written.item, &target, named);
             return Ok(Placed { source: source.clone(), item, proof: written.proof.clone(), end });
         }
         taken += 1;
         if taken == TAKEN_ATTEMPTS {
-            return Err(ItemEnd::Fail(said(REPORT_FAILED_EXISTS, &source.path)).into());
+            let answered = if let Way::Replace { answered } = &way { Some(answered) } else { None };
+            return Err(ItemEnd::Fail(still_taken(to, source, &target, answered)).into());
         }
         let there = to.files().look(&target, &go_on).map_err(|error| Stop::of(to, error))?;
         match (there, &way) {
@@ -365,15 +366,32 @@ fn give_name(
     }
 }
 
+/// Why `source` did not take the name `target` once every question was used up: an item appeared there, or the one the
+/// user answered Replace about last (`answered`) changed after each answer.
+pub(super) fn still_taken(to: &Side, source: &ZoneItem, target: &Path, answered: Option<&ZoneItem>) -> Text {
+    let is_written_to = |answered: &ZoneItem| {
+        let there = to.files().look(target, &CancelToken::new()).ok().flatten();
+        there.is_some_and(|there| to.files().same_place(answered, &there) && !answered_about(answered, &there))
+    };
+    match answered {
+        Some(answered) if is_written_to(answered) => said(REPORT_FAILED_BEING_WRITTEN, target),
+        _ => said(REPORT_FAILED_EXISTS, &source.path),
+    }
+}
+
 /// What became of one try to take a name; the file as it is at that name.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Named {
     /// The file has the name, which was free.
     New(Box<ZoneItem>),
-    /// The file has the name, and the old one is where the new one was.
-    Swapped(Box<ZoneItem>),
+    /// The file has the name, and the old one is where the new one was. `old`: the one the user answered about, as it
+    /// was looked at right after the swap. `None` when another one, or nothing, is there: nothing is removed then.
+    Swapped { new: Box<ZoneItem>, old: Option<Box<ZoneItem>> },
     /// The file has the name and was read there; the old one waits at a hidden name of its own.
     PutAside(Box<ZoneItem>, Box<Old>),
+    /// The file has the name, and the old one was left aside, which is said. What is where the new one was is not
+    /// looked at.
+    LeftAside(Box<ZoneItem>),
     /// Nothing was changed: another item is there, or one of the two was touched.
     Taken,
 }
@@ -381,16 +399,13 @@ pub(super) enum Named {
 impl Named {
     fn placed(&self) -> Option<&ZoneItem> {
         match self {
-            Named::New(placed) | Named::Swapped(placed) | Named::PutAside(placed, _) => Some(placed),
+            Named::New(placed)
+            | Named::Swapped { new: placed, .. }
+            | Named::PutAside(placed, _)
+            | Named::LeftAside(placed) => Some(placed),
             Named::Taken => None,
         }
     }
-}
-
-/// The checked file `written` once it is at `target`, where the zone's answer is enough: whatever is there later is
-/// compared with what was checked. On the disk its id is another one by then, its place is the same.
-fn at_its_name(written: &ZoneItem, target: &Path) -> ZoneItem {
-    ZoneItem { path: target.to_path_buf(), ..written.clone() }
 }
 
 /// The exclusive rename. Where its answer proves nothing, the file has the name once it gave there what its source
@@ -411,17 +426,26 @@ fn take_free_name(
     let placed = match rename_once(run, to, &ours, target)? {
         Acted::Done(placed) => placed,
         Acted::Refused(ZoneError::Exists | ZoneError::Changed | ZoneError::NotFound) => return Ok(Named::Taken),
-        Acted::Refused(error) => return Err(Stop::of(to, error).into()),
+        Acted::Refused(error) => {
+            acting.remember_left(&error, target);
+            return Err(Stop::of(to, error).into());
+        }
         // At its hidden name still, by its bytes, it is removed there; else it may lie at the other one.
         Acted::OnlySaid if acting.renames() => match stands(to, &ours, &written.proof) {
             Ok(()) => return Err(Stop::of(to, ZoneError::OnlySaid).into()),
             Err(error) => return Err(not_counted(run, to, source, (&ours.path, target), &error)),
         },
-        Acted::OnlySaid => return Err(Stop::of(to, ZoneError::OnlySaid).into()),
+        // The disk's: it may have the name, or be at its hidden one.
+        Acted::OnlySaid => {
+            acting.remember_there([&ours.path, target]);
+            may_be_at(run, to, &source.path, (&ours.path, target));
+            let unknown = ZoneError::Unconfirmed.text(&name_of(&source.path), to.name());
+            return Err(Unplaced::Unknown(ItemEnd::Fail(unknown)));
+        }
         Acted::Unknown(error) => return Err(not_counted(run, to, source, (&ours.path, target), &error)),
     };
     if !acting.renames() {
-        return Ok(Named::New(Box::new(at_its_name(&written.item, target))));
+        return Ok(Named::New(Box::new(placed)));
     }
     match read_there(run, acting, source, written, (&ours.path, &placed)) {
         Ok(()) => Ok(Named::New(Box::new(placed))),
@@ -451,20 +475,48 @@ fn changed_or_lost(source: &ZoneItem, error: &ZoneError) -> ItemEnd {
 /// The swap with the file the user answered about; with no other one, and with none that changed since.
 fn swap_names(
     run: &mut ZoneRun<'_>,
-    to: &Side,
+    acting: &mut Acting<'_>,
     source: &ZoneItem,
     written: &ZoneItem,
     (target, answered): (&Path, &ZoneItem),
 ) -> Result<Named, Unplaced> {
+    let to = acting.to;
     let go_on = CancelToken::new();
     let ours = still(to, written, &go_on).map_err(|error| midway(to, error, source))?;
     let there = to.files().look(target, &go_on).map_err(|error| Stop::of(to, error))?;
     let Some(old) = there.filter(|there| answered_about(answered, there)) else { return Ok(Named::Taken) };
     let new = run.reach.admit_item(&to.zone, &ours).map_err(|error| run.refused(&ours.path, &error))?;
     let replaced = run.reach.admit_item(&to.zone, &old).map_err(|error| run.refused(target, &error))?;
+    let there = |path: &Path, was: &ZoneItem| {
+        let now = to.files().look(path, &go_on).ok().flatten();
+        now.filter(|now| is_renamed_item(to.files(), was, now, to.is_special(now))).map(Box::new)
+    };
+    // Another one there is none of ours: no later look equals the written one at that path.
+    let placed =
+        || there(target, &ours).unwrap_or_else(|| Box::new(ZoneItem { path: target.to_path_buf(), ..ours.clone() }));
     match acted(swap_in_zone(&new, &replaced)) {
-        Acted::Done(()) => Ok(Named::Swapped(Box::new(at_its_name(written, target)))),
-        Acted::Refused(ZoneError::Changed | ZoneError::NotFound) => Ok(Named::Taken),
+        Acted::Done(()) => Ok(Named::Swapped { new: placed(), old: there(&ours.path, &old) }),
+        Acted::Refused(ZoneError::LeftAside { path, placed: is_placed, empty }) => {
+            if let Some(name) = empty {
+                let left = ZoneError::LeftEmpty { name };
+                acting.remember_left(&left, if is_placed { &ours.path } else { target });
+                run.line(LineKind::Failed, left.text(&name_of(target), to.name()));
+            }
+            // Where the new one was may be either of them: nobody touches it. Else the old one is aside for sure.
+            let is_either = !is_placed && path == ours.path;
+            let text = if is_either {
+                left_either(acting, target, (target, &path))
+            } else {
+                shown(run, acting, &path, target)
+            };
+            if is_placed {
+                run.line(LineKind::Failed, text);
+                return Ok(Named::LeftAside(placed()));
+            }
+            let end = ItemEnd::Fail(text);
+            Err(if is_either { Unplaced::Unknown(end) } else { end.into() })
+        }
+        Acted::Refused(ZoneError::Changed | ZoneError::NotFound | ZoneError::Exists) => Ok(Named::Taken),
         Acted::Unknown(error) => {
             let end = unanswered(run, to, &source.path, &error);
             // The user's old file may be there: called an unfinished copy only when it is one for sure.
@@ -482,6 +534,39 @@ fn swap_names(
     }
 }
 
+/// The old file of `target` is at one of `places`, and nobody can tell at which; its line. What is seen there is
+/// remembered.
+fn left_either(acting: &mut Acting<'_>, target: &Path, (one, other): (&Path, &Path)) -> Text {
+    acting.remember_there([one, other]);
+    let at = |path: &Path| TextArg::Path(path.to_string_lossy().into_owned());
+    said(REPORT_LEFT_EITHER, target).with("one", at(one)).with("other", at(other))
+}
+
+/// The old file that a stopped Replace left at `aside` gets a visible free name beside `target`, by one try; the line
+/// that says where it is then. A locked one keeps its lock, and so its hidden name.
+fn shown(run: &mut ZoneRun<'_>, acting: &mut Acting<'_>, aside: &Path, target: &Path) -> Text {
+    let (to, go_on) = (acting.to, CancelToken::new());
+    let at =
+        |path: &Path| said(REPORT_LEFT_ASIDE, target).with("old", TextArg::Path(path.to_string_lossy().into_owned()));
+    let Ok(Some(old)) = to.files().look(aside, &go_on) else { return at(aside) };
+    let Ok(Some(free)) = free_beside(run, acting, target, EntryKind::File, &go_on) else { return at(aside) };
+    let visible = target.with_file_name(free);
+    match rename_once(run, to, &old, &visible) {
+        // The report says where it is: no later item of the run may replace it there.
+        Ok(Acted::Done(shown)) => {
+            acting.remember(shown);
+            at(&visible)
+        }
+        Ok(Acted::OnlySaid | Acted::Unknown(_)) => left_either(acting, target, (aside, &visible)),
+        Ok(Acted::Refused(error @ ZoneError::LeftEmpty { .. })) => {
+            acting.remember_left(&error, &visible);
+            run.line(LineKind::Failed, error.text(&name_of(target), to.name()));
+            at(aside)
+        }
+        Ok(Acted::Refused(_)) | Err(_) => at(aside),
+    }
+}
+
 /// The file has its name: it is remembered, so that no later item of the run takes it, the old one is put away, and a
 /// date that was lost is said.
 pub(super) fn finish(
@@ -489,24 +574,24 @@ pub(super) fn finish(
     acting: &mut Acting<'_>,
     source: &ZoneItem,
     written: &ZoneItem,
-    (target, way): (&Path, &Way),
+    target: &Path,
     named: Named,
 ) -> Option<ItemEnd> {
     let to = acting.to;
     let now = to.files().look(target, &CancelToken::new()).ok().flatten();
     // What is there by now may be another program's: ours is known by its place.
-    let placed = now.filter(|now| to.files().same_place(written, now));
-    acting.remember(placed.unwrap_or_else(|| ZoneItem { path: target.to_path_buf(), ..written.clone() }));
-    let end = match (named, way.answered()) {
-        (Named::Swapped(new), Some(answered)) => put_away(run, acting, &written.path, answered, &new),
-        (Named::PutAside(_, old), _) => remove_old(run, acting, &old),
-        _ => None,
+    let itself = named.placed().unwrap_or(written);
+    let placed = now.filter(|now| to.files().same_place(itself, now));
+    acting.remember(placed.unwrap_or_else(|| ZoneItem { path: target.to_path_buf(), ..itself.clone() }));
+    let end = match named {
+        Named::Swapped { new, old } => put_away(run, acting, &written.path, old.as_deref(), &new),
+        Named::PutAside(_, old) => remove_old(run, acting, &old),
+        Named::New(_) | Named::LeftAside(_) | Named::Taken => None,
     };
     // A copy within the device has none of it. A zone that does not tell is met by the next act.
-    let is_lost =
-        || acting.way == Route::Within || to.files().facts().is_ok_and(|facts| facts.keeps_dates == Some(false));
+    let is_lost = || acting.way == Route::Within || to.files().keeps_dates().is_ok_and(|keeps| keeps == Some(false));
     if source.modified.is_some() && is_lost() {
-        let lost = Kept::Partly { lost: vec![Metadata::Modified] };
+        let lost = Kept::lost(vec![Metadata::Modified]);
         if let Some(text) = lost.text(&name_of(&source.path)) {
             run.line(LineKind::KeptPartly, text);
         }
@@ -515,14 +600,15 @@ pub(super) fn finish(
 }
 
 /// The old file of a Replace, at the hidden name `hidden` since the swap: removed when the swap is on the Mac's disk
-/// for good, the new file `new` still in its place, and it is the one the user answered about; else, or when it stays,
-/// it gets a visible name beside `new` and is said, with its hidden path when it gets none or is out of sight. `Some`
-/// ends the run; the new file has its name all the same.
+/// for good, the new file `new` still in its place, and it is `was`, the one the user answered about as it was right
+/// after the swap (none: another one was there); else, or when it stays, it gets a visible name beside `new` and is
+/// said, with its hidden path when it gets none or is out of sight. `Some` ends the run; the new file has its name all
+/// the same.
 fn put_away(
     run: &mut ZoneRun<'_>,
     acting: &mut Acting<'_>,
     hidden: &Path,
-    answered: &ZoneItem,
+    was: Option<&ZoneItem>,
     new: &ZoneItem,
 ) -> Option<ItemEnd> {
     let to = acting.to;
@@ -551,7 +637,7 @@ fn put_away(
             return Some(run.refused(hidden, &error));
         }
     };
-    if is_replaced && same_item(to, answered, &old) {
+    if is_replaced && was.is_some_and(|was| same_item(to, was, &old)) {
         match acted(remove_in_zone(&admitted)) {
             Acted::Done(()) | Acted::Refused(ZoneError::NotFound) => return None,
             Acted::Unknown(error) => {
@@ -577,20 +663,26 @@ fn make_visible(run: &mut ZoneRun<'_>, acting: &mut Acting<'_>, hidden: &Path, t
         let Ok(Some(free)) = free_beside(run, acting, target, EntryKind::File, &go_on) else { break };
         let visible = target.with_file_name(free);
         match rename_once(run, to, &old, &visible) {
-            Ok(Acted::Done(_)) => {
+            Ok(Acted::Done(shown)) => {
                 // The report says where it is: no later item of the run may replace it there.
-                acting.remember(ZoneItem { path: visible.clone(), ..old });
+                acting.remember(shown);
                 kept_at(run, REPORT_KEPT_REPLACED, target, &visible);
                 return None;
             }
             Ok(Acted::Refused(ZoneError::Exists | ZoneError::Changed)) => {}
             Ok(Acted::OnlySaid) => {
+                acting.remember_there([hidden, &visible]);
                 may_be_at(run, to, target, (hidden, &visible));
                 return None;
             }
             Ok(Acted::Unknown(error)) => {
                 may_be_at(run, to, target, (hidden, &visible));
                 return Some(ItemEnd::lost(&error));
+            }
+            Ok(Acted::Refused(error @ ZoneError::LeftEmpty { .. })) => {
+                acting.remember_left(&error, &visible);
+                run.line(LineKind::Failed, error.text(&name_of(target), to.name()));
+                break;
             }
             Ok(Acted::Refused(_)) | Err(_) => break,
         }

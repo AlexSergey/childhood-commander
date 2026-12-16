@@ -6,6 +6,7 @@ use std::sync::Arc;
 use commander_core::{EntryKind, ZoneFiles, ZoneItem, ZonePlace};
 
 use super::disk_files::DiskFiles;
+use crate::executor::walk::can_be_mounted;
 use crate::zone_reach::ZoneSide;
 
 /// One side of a run: the zone, its files and, for the Mac, its own. Kept to the run's end: a phone's session is held
@@ -51,6 +52,16 @@ impl Side {
     /// and their ids are the disk's own.
     pub(crate) fn same_zone(&self, other: &Side) -> bool {
         (self.disk.is_some() && other.disk.is_some()) || self.zone.place.key == other.zone.place.key
+    }
+
+    /// Whether the folder `folder` lies on a volume that keeps marks in `._` files; only the disk has them.
+    pub(crate) fn sidecars(&self, folder: &Path) -> bool {
+        self.disk.as_ref().is_some_and(|disk| disk.sidecars_in(folder))
+    }
+
+    /// Whether another volume is mounted at `item`, a folder of the disk; off the disk `false`.
+    pub(crate) fn is_mounted_at(&self, item: &ZoneItem) -> bool {
+        can_be_mounted(item.kind) && self.disk.as_ref().is_some_and(|disk| disk.is_mounted_at(&item.path))
     }
 
     /// Whether `item` is a FIFO, a socket or a device, which is listed as a file; only the disk has them.

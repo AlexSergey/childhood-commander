@@ -83,7 +83,9 @@ fn named(id: u32, name: &str, args: Vec<Arg>, group: Option<&str>) -> UserComman
 fn menu_title(item: &MenuItem) -> (String, Option<TextArg>) {
     let title = match item {
         MenuItem::Command { title, .. } | MenuItem::Submenu { title, .. } => title,
-        MenuItem::Separator | MenuItem::System { .. } => unreachable!("the user menu holds commands and submenus"),
+        MenuItem::Separator | MenuItem::System { .. } | MenuItem::ZoneAct { .. } => {
+            unreachable!("the user menu holds commands and submenus")
+        }
     };
     (title.key().as_str().to_owned(), title.args().get("name").cloned())
 }

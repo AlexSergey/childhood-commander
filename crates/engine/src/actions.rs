@@ -10,7 +10,7 @@ use commander_core::{
     is_inside, is_own_text, shipped_locales,
 };
 
-use crate::engine::Inner;
+use crate::engine::{Inner, PANELS};
 use crate::listing::{Arrival, prepare_listing, spawn_listing};
 use crate::operations::{self, Launch, Requester};
 use crate::questions::{Asker, EngineQuestions};
@@ -46,9 +46,12 @@ pub(crate) fn start_action(inner: &Arc<Inner>, action: &ActionId, panel: PanelId
     }
     let zone = target.folder.zone;
     let key = state.zones.info(zone).ok_or(CommandError::UnknownZone { zone })?.key.clone();
+    if let Some(error) = state.zones.closed(zone) {
+        return Err(CommandError::Source(error));
+    }
     let settings = state.settings.module(action.module());
     let started: BTreeMap<PanelId, Location> =
-        [PanelId::Left, PanelId::Right].map(|shown| (shown, state.panels.get(shown).location().clone())).into();
+        PANELS.map(|shown| (shown, state.panels.get(shown).location().clone())).into();
     let locale = state.settings.locale(&shipped_locales());
     let cancel = CancelToken::new();
     state.action = Some(cancel.clone());
@@ -511,6 +514,8 @@ mod tests {
                 space: None,
                 state: ZoneState::Ready,
                 parts: None,
+                epoch: 0,
+                volume: None,
             };
             let source = FakeFolderSource::new(Path::new("/Volumes/Stick"), &[Node::File("photo.jpg", 9)]).unwrap();
             setup.zones.add(stick, Arc::new(source));

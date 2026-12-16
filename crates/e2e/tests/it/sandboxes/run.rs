@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
-use commander_app::{Host, Mode, Paths, compose};
+use commander_app::{Host, HostDisks, Mode, Paths, compose};
 use commander_core::{
     ActionId, ActionView, AnswerKey, Arg, CaseRule, CommandError, CursorMove, DestinationLimits, Dictionary, EntryId,
     EntryKind, EntryView, Event, FOLDERS_FIRST_SETTING, FolderArg, FunctionKeys, KeyBinding, KeyChord, KeyCommand,
@@ -24,7 +24,7 @@ use commander_core::{
 use commander_engine::Engine;
 use commander_macos::{is_locked, set_flags};
 use commander_operations::SandboxRoot;
-use commander_sandbox::{Case, CaseFile, CaseKind, Expected, Side, Step, generate, setting_words};
+use commander_sandbox::{Case, CaseFile, CaseKind, DiskAct, Expected, Side, Step, generate, setting_words};
 use commander_store::DataFolder;
 use commander_system::{LocalVolumes, SystemPrograms};
 use commander_testing::{FakeClock, FakeVolumes, FixedKeyboard, FixtureTree, Node, TreeSnapshot};
@@ -32,10 +32,10 @@ use serde::Serialize;
 
 use crate::lines::{Names, SANDBOX_PATH, remember, text_line};
 use crate::phones::support::phone_rules;
-use crate::probe::Probe;
 use crate::sandboxes::answer::{answer_words, key, masked, secrets, typed};
+use crate::sandboxes::disks::{self, CaseDisks};
 use crate::sandboxes::phones::{CasePhones, holds_a_key};
-use crate::support::{GUARD, settle, view_of};
+use crate::support::{GUARD, NO_LIMIT, settle_with_space, view_of};
 use zones::Seen;
 
 /// The sandbox's "now", the generator's and the clock's.
@@ -120,7 +120,7 @@ pub(crate) struct UiCase {
     actions: Vec<ActionView>,
     #[serde(skip)]
     keymap: Vec<KeyBinding>,
-    /// The zones at the start, of a case with phones alone; each `id` is its place in the list, from 1.
+    /// The zones at the start, of a case with phones or disks alone; each `id` is its place in the list, from 1.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     zones: Vec<ZoneView>,
     folders: BTreeMap<String, Vec<UiEntry>>,
@@ -325,8 +325,8 @@ impl Drop for Restore {
 /// sandbox's own `LocalVolumes` facts with the case's `VolumeSpec` laid over them (`limits` rebuilt with
 /// `DestinationLimits::of(file_system, name_max, case_sensitive, file_size_bits)`).
 pub(crate) fn volumes_of(case: &Case, sandbox: &Path) -> Result<Arc<dyn Volumes>, String> {
-    let Some(spec) = &case.volume else { return Ok(Arc::new(LocalVolumes)) };
-    let own = LocalVolumes.facts(sandbox).map_err(|error| error.to_string())?;
+    let Some(spec) = &case.volume else { return Ok(Arc::new(LocalVolumes::default())) };
+    let own = LocalVolumes::default().facts(sandbox).map_err(|error| error.to_string())?;
     let file_system = spec.file_system.clone().unwrap_or_else(|| own.file_system.clone());
     let name_max = spec.name_max.unwrap_or(own.limits.name_max);
     let case_sensitive = spec.case_sensitive.unwrap_or(own.limits.case == CaseRule::Sensitive);
@@ -340,6 +340,21 @@ pub(crate) fn volumes_of(case: &Case, sandbox: &Path) -> Result<Arc<dyn Volumes>
         ..own
     };
     Ok(Arc::new(FakeVolumes::new().with(sandbox, facts)))
+}
+
+/// The app's host for a case: its disks simulated, its volumes, its phones' bus.
+fn host_of(case: &Case, sandbox: &Path, disks: &CaseDisks, phones: &CasePhones) -> Result<Host, String> {
+    Ok(Host {
+        disks: HostDisks::Simulated(disks.disks()),
+        space: disks.space(),
+        slow: NO_LIMIT,
+        clock: Arc::new(FakeClock::at(NOW)),
+        volumes: volumes_of(case, sandbox)?,
+        keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
+        programs: Arc::new(SystemPrograms),
+        usb: phones.usb(),
+        phone_rules: phone_rules(),
+    })
 }
 
 /// One case in a fresh temporary folder: its lines after the case's own and what the core answered, or why it failed.
@@ -366,27 +381,17 @@ fn run_with(case_file: &CaseFile, case: &Case, phones: &mut CasePhones) -> Resul
     let sandbox = root.path().to_path_buf();
     // A setting a case writes lands in the data folder: it is not a change of the tree.
     let data = root.data_folder().strip_prefix(&sandbox).map_err(|error| error.to_string())?.to_path_buf();
-    let no_volumes = tree.root().join("no-volumes");
     let paths = Paths {
         data_folder: DataFolder::open(root.data_folder()).map_err(|error| error.to_string())?,
         home: root.home(),
-        volumes: no_volumes.clone(),
-        startup_root: sandbox.clone(),
     };
-    let host = Host {
-        probe: Arc::new(Probe::new(no_volumes)),
-        clock: Arc::new(FakeClock::at(NOW)),
-        volumes: volumes_of(case, &sandbox)?,
-        keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
-        programs: Arc::new(SystemPrograms),
-        usb: phones.usb(),
-        phone_rules: phone_rules(),
-    };
+    let mut disks = CaseDisks::of(case, &sandbox);
+    let host = host_of(case, &sandbox, &disks, phones)?;
     let composition = compose(paths, host, Mode::Sandbox { root }).map_err(|error| error.to_string())?;
     let engine = &composition.engine;
     let events = engine.subscribe();
-    let snapshot = listed_with(engine, &events, phones)?;
-    let mut player = Player::new(engine, &events, &sandbox, &snapshot, phones);
+    let snapshot = listed_with(engine, &events, phones, &disks)?;
+    let mut player = Player::new(engine, &events, &sandbox, &snapshot, phones, &mut disks);
     remember(&mut player.names, &snapshot.left);
     remember(&mut player.names, &snapshot.right);
     player.keep_folder(&snapshot.left);
@@ -442,8 +447,8 @@ fn run_with(case_file: &CaseFile, case: &Case, phones: &mut CasePhones) -> Resul
     // What is left on the disk and on the phones is looked at once the app and its threads are gone.
     drop((events, composition));
     let answers = serde_json::to_string(&ui_case).map_err(|error| error.to_string())?;
-    if holds_a_key(&answers) || holds_a_key(&lines.join("\n")) {
-        return Err("a golden would hold a serial number or a key of a phone".to_owned());
+    if let Some(leak) = leaked(&answers).or_else(|| leaked(&lines.join("\n"))) {
+        return Err(leak.to_owned());
     }
     let after = TreeSnapshot::take(&sandbox).map_err(|error| error.to_string())?.without(&data);
     let judged = judge(case.kind, &before.diff(&after))?;
@@ -457,6 +462,7 @@ fn run_with(case_file: &CaseFile, case: &Case, phones: &mut CasePhones) -> Resul
     for expected in &case.expect.after {
         lines.push(format!("  after {}: ok", check_expected(&sandbox, expected)?));
     }
+    disks.assert_kept();
     let changed = canary.diff(&TreeSnapshot::take(&outside).map_err(|error| error.to_string())?);
     if !changed.is_empty() {
         return Err(format!("nothing outside the sandbox may change:\n{}", indented(&changed)));
@@ -464,22 +470,43 @@ fn run_with(case_file: &CaseFile, case: &Case, phones: &mut CasePhones) -> Resul
     Ok((lines, ui_case))
 }
 
-/// Both panels listed and the zones of the case's phones there, every event so far received: no phone comes in a step
-/// unless the step says so.
-fn listed_with(engine: &Engine, events: &Receiver<Event>, phones: &CasePhones) -> Result<Snapshot, String> {
-    let snapshot = settle(engine, events);
-    if phones.is_empty() {
+/// Why `text` may not be a golden: it holds a serial number or a key of a phone, or the id or the key of a disk.
+fn leaked(text: &str) -> Option<&'static str> {
+    if holds_a_key(text) {
+        Some("a golden would hold a serial number or a key of a phone")
+    } else if disks::holds_a_key(text) {
+        Some("a golden would hold the id or the key of a disk")
+    } else {
+        None
+    }
+}
+
+/// Both panels listed and the zones of the case's phones and disks there, with their space, every event so far
+/// received: no phone or disk comes in a step unless the step says so.
+fn listed_with(
+    engine: &Engine,
+    events: &Receiver<Event>,
+    phones: &CasePhones,
+    disks: &CaseDisks,
+) -> Result<Snapshot, String> {
+    let snapshot = settle_with_space(engine, events);
+    if phones.is_empty() && disks.is_empty() {
         return Ok(snapshot);
     }
-    while !phones.are_told_by(&engine.snapshot().map_err(|error| error.to_string())?.zones) {
-        events.recv_timeout(GUARD).map_err(|_| "the phones did not come within the guard")?;
+    loop {
+        let zones = engine.snapshot().map_err(|error| error.to_string())?.zones;
+        if phones.are_told_by(&zones) && disks.are_told_by(&zones) {
+            break;
+        }
+        events.recv_timeout(GUARD).map_err(|_| "the phones and the disks did not come within the guard")?;
     }
-    Ok(settle(engine, events))
+    Ok(settle_with_space(engine, events))
 }
 
 /// A step as its report line writes it: `open left photos`, `select left a, b`, `run left demo.peek`, `key left ⇧F6`
 /// (then ` unbound` or ` ui-only`), `setting hotkeys.preset mac`, `save-command <name>`, `run-command left <name>`,
-/// `command left compare-panels`, `open-zone right My phone — Internal`, `unplug My phone`.
+/// `command left compare-panels`, `open-zone right My phone — Internal`, `unplug My phone`, `zone-act left CARD eject`,
+/// `unplug-disk CARD`.
 fn step_words(step: &Step, question: Option<&QuestionView>, keymap: &[KeyBinding]) -> String {
     match step {
         Step::Open { panel, name } => format!("open {} {name}", side_word(*panel)),
@@ -504,6 +531,17 @@ fn step_words(step: &Step, question: Option<&QuestionView>, keymap: &[KeyBinding
         Step::Plug { phone } => format!("plug {phone}"),
         Step::Unlock { phone } => format!("unlock {phone}"),
         Step::AllowAccess { phone } => format!("allow-access {phone}"),
+        Step::ZoneAct { panel, zone, act } => format!("zone-act {} {zone} {}", side_word(*panel), act_word(*act)),
+        Step::UnplugDisk { disk } => format!("unplug-disk {disk}"),
+        Step::PlugDisk { disk } => format!("plug-disk {disk}"),
+    }
+}
+
+fn act_word(act: DiskAct) -> &'static str {
+    match act {
+        DiskAct::Eject => "eject",
+        DiskAct::Unmount => "unmount",
+        DiskAct::Mount => "mount",
     }
 }
 
@@ -562,7 +600,7 @@ fn core_call(command: &KeyCommand) -> Option<CoreCall<'_>> {
     })
 }
 
-/// The panel a step is about; an answer is about the question, not a panel, and a cable about a phone.
+/// The panel a step is about; an answer is about the question, not a panel, and a cable about a phone or a disk.
 fn step_side(step: &Step) -> Option<Side> {
     match step {
         Step::Open { panel, .. }
@@ -576,7 +614,8 @@ fn step_side(step: &Step) -> Option<Side> {
         | Step::UnselectByMask { panel }
         | Step::RunCommand { panel, .. }
         | Step::Command { panel, .. }
-        | Step::OpenZone { panel, .. } => Some(*panel),
+        | Step::OpenZone { panel, .. }
+        | Step::ZoneAct { panel, .. } => Some(*panel),
         Step::Setting { .. }
         | Step::Bind { .. }
         | Step::Unbind { .. }
@@ -586,7 +625,9 @@ fn step_side(step: &Step) -> Option<Side> {
         | Step::Unplug { .. }
         | Step::Plug { .. }
         | Step::Unlock { .. }
-        | Step::AllowAccess { .. } => None,
+        | Step::AllowAccess { .. }
+        | Step::UnplugDisk { .. }
+        | Step::PlugDisk { .. } => None,
     }
 }
 
@@ -706,6 +747,7 @@ struct Player<'a> {
     names: Names,
     root: &'a Path,
     phones: &'a mut CasePhones,
+    disks: &'a mut CaseDisks,
     lines: Vec<String>,
     seen: Seen,
     /// The rows of each folder a panel showed, by its segments joined with `/`, its zone and a `:` before them when that
@@ -746,14 +788,16 @@ impl<'a> Player<'a> {
         root: &'a Path,
         start: &Snapshot,
         phones: &'a mut CasePhones,
+        disks: &'a mut CaseDisks,
     ) -> Self {
-        let seen = Seen::of(start, !phones.is_empty());
+        let seen = Seen::of(start, !phones.is_empty() || !disks.is_empty());
         Self {
             engine,
             events,
             names: Names::new(),
             root,
             phones,
+            disks,
             lines: Vec::new(),
             seen,
             folders: BTreeMap::new(),
@@ -867,10 +911,13 @@ impl Player<'_> {
                 self.finish(result, &end)
             }
             Step::OpenZone { panel, zone } => self.open_zone(panel_of(*panel), zone),
-            Step::Unplug { .. } | Step::Plug { .. } | Step::Unlock { .. } | Step::AllowAccess { .. } => {
-                self.phones.play(step)?;
-                self.phones_settle()
-            }
+            Step::Unplug { .. }
+            | Step::Plug { .. }
+            | Step::Unlock { .. }
+            | Step::AllowAccess { .. }
+            | Step::UnplugDisk { .. }
+            | Step::PlugDisk { .. } => self.cable(step),
+            Step::ZoneAct { zone, act, .. } => self.zone_act(zone, *act),
         }
     }
 
@@ -1132,7 +1179,7 @@ impl Player<'_> {
             Ok(()) if !matches!(end, End::Nothing) => {
                 while !end.reached(&self.record()?) {}
                 if self.phones.have_failed() {
-                    return self.phones_settle();
+                    return self.places_settle();
                 }
                 // A step whose operation ended waits for its panels to be listed again.
                 if let Some(panels) = self.ended.take() {
@@ -1285,6 +1332,14 @@ impl Player<'_> {
                 return Ok(event);
             }
         }
+    }
+
+    /// Receives the next event within the guard and writes its line, if it has one: the caller looks at the snapshot
+    /// again, as an event that says only how much is free changes what the zones tell.
+    fn next(&mut self) -> Result<(), String> {
+        let event = self.events.recv_timeout(GUARD).map_err(|_| "no event within the guard".to_owned())?;
+        self.write(&event);
+        Ok(())
     }
 
     /// Writes the line of `event`, if it has one; `false` for one that no step waits for.

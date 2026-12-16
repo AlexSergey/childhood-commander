@@ -73,6 +73,17 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
 - **`fixtures/mtp/*.hex`** holds messages of the phones' file protocol as text: pairs of hexadecimal digits, `#` for a
   comment up to the line's end, the first line saying where the bytes come from (`# written from the specification` or
   `# recorded, cleaned`). `hex_fixture(name)` (`commander-testing`) reads one, `parse_hex(text)` any such text.
+- **`fixtures/disks/*.toml`** holds what this system said of a disk, one file a disk, in the words of the reading probe
+  of the disks ("Measurements"): the fields its kind is told by, and `kind`, the one expected. The label is written
+  `DISK`, and no maker or model is in it. `every_recorded_description_has_its_kind` (`crates/macos/src/disks/probe.rs`)
+  reads them.
+- **No test a hook runs lists the Mac's disks**, nor mounts, unmounts or ejects one: `MacDisks::new` and the calls under
+  it (`mounts`, `hear_disks` in `crates/macos/src/ffi/disks.rs`) are run by the probe and the app itself alone
+  (`Host::system`, which only the setup calls); every other test has a `FakeDisks`, and the app's tests, the sandboxes'
+  runner and the e2e cases compose `HostDisks::Simulated`. The acts of `MacDisks` (`crates/macos/src/disks/acts.rs`) are
+  tested on what they would ask, never by asking. What is listed, the epochs and the joining of a mount with its
+  description are pure rules with tests of their own (`disks/table.rs`); the thread, its watcher and its end are tested
+  on a channel in place of the session (`MacDisks::hearing`, `disks/tests.rs`).
 - **No test a hook runs opens a USB device**, nor lists them: `NusbBus` (`crates/mtp/src/usb.rs`) is called by the app
   itself (`Host::system`, which only the setup calls) and by the probe, which is `#[ignore]`d ("Measurements"). The
   app's tests, the sandbox cases and the phones' end-to-end tests (`crates/e2e/tests/it/phones/`) compose it over a
@@ -157,9 +168,52 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   its folder where another case of a name replaced a file: the last line says so, and the person deletes it on the
   phone. Its own tests, on an invented phone, run by hand too: `cargo nextest run --release -p commander-mtp`. What the
   phone said of the probe's objects is kept as `fixtures/mtp/recorded-*.hex`, its dates replaced.
-- **What no hook and no CI run starts**, all `#[ignore]`d, by hand in release: the two probes, which alone open a real
-  phone; the two long runs of the fuzzing; the three measurements (the order of names, the lock of a sort, the listing
-  of a phone). The writing probe and its own tests are compiled only in a release build, so no hook builds them either.
+- **The reading probe of the disks**, `reads_the_disks` (`crates/macos/src/disks/probe.rs`), prints what macOS says of
+  this Mac's disks and changes nothing: for each mount and each disk not mounted one line of fixed words and numbers,
+  never a name, a server, a maker or a model. Without its word it stops and reads nothing. `COMMANDER_DISKS_PROBE=now`
+  reads once; `COMMANDER_DISKS_PROBE=watch` then says what comes and goes, until the list changed four times or 60 s
+  passed in silence: `COMMANDER_DISKS_PROBE=now cargo nextest run -p commander-macos --run-ignored only --no-capture -E
+  'test(=disks::probe::reads_the_disks)'`. The answers are in the design of plan
+  [022](./plans/022-volumes/00-design.md), "Measured first".
+- **The writing probe of the disks**, `asks_a_disk` (`crates/operations/src/volume_probe.rs`, a release build's), asks
+  the file system of a folder what it does with the renames, the inodes, the marks, the `._` files and the syncs, one
+  line an answer of fixed words and numbers, then times the syncs of 1000 small files. It asserts no answer. Without
+  its word `COMMANDER_VOLUME_PROBE=<folder>` it stops and touches nothing. The folder has to be absolute, no link,
+  empty and on another disk than `/`, the temporary folder and the repository (`volume_probe/fence.rs`, tested in every
+  build). It makes one folder of its own in it, removes only what it made, through the single deletion point, and its
+  last line says what is left: anything but `left: 0` fails. It runs on images made for it; **on a real disk only with
+  the user's word each time**. An image is attached out of sight at a folder of one's own, so `/Volumes` is not touched
+  (`-fs` is `MS-DOS FAT32`, `ExFAT`, `Journaled HFS+` or `APFS`; `I` an absolute path without a link on the way, so
+  `/private/tmp`, not `/tmp`), and detached by name, never by force:
+
+  ```sh
+  hdiutil create -size 200m -fs ExFAT -volname PROBE "$I/disk.dmg"
+  mkdir "$I/disk" && hdiutil attach -nobrowse -mountpoint "$I/disk" "$I/disk.dmg" && mkdir "$I/disk/ours"
+  COMMANDER_VOLUME_PROBE="$I/disk/ours" cargo nextest run --release -p commander-operations --run-ignored only \
+    --no-capture -E 'test(=volume_probe::asks_a_disk)'
+  hdiutil detach "$I/disk"
+  ```
+
+  A run that is broken off says no `left:` and leaves `commander-probe-<number>` in the folder, and the next one refuses
+  it: delete that folder by hand, or throw the image away. The line before the last counts the questions that an error
+  cut short; look at it, as it fails nothing.
+
+  It asks FAT for no swap (`may_swap`, `volume_probe/fence.rs`) and says so: there a refused one makes the next one of
+  the same name hang in the kernel, and no signal ends such a process.
+
+  The answers are in the design of plan [022](./plans/022-volumes/00-design.md), "Measured first". The tests of its own
+  folder run by hand too: `cargo nextest run --release -p commander-operations volume_probe`.
+- **Disk images by hand**: whole runs of both executors on images of FAT32, exFAT and HFS+ (a Replace, a group, a move
+  within the volume, a lone `._x`), an eject, an unmount and a mount through `MacDisks` on an image of FAT32, were run
+  by hand during plan 022, one at a time, each image new, attached with `-mountpoint` at a folder of the run's own and
+  detached and removed at its end; their results are in that plan's conclusions. No test of the repository attaches an
+  image, and none is run by a hook.
+- **What no hook and no CI run starts**, all `#[ignore]`d, by hand: the reading probe of the disks, which alone lists
+  them; and in release the two probes, which alone open a real phone; the two long runs of the fuzzing; the three
+  measurements (the order of names, the lock of a sort, the listing of a phone); and the writing probe of the disks,
+  which alone writes outside the temporary folder. The two writing probes and the tests of their own ground are
+  compiled only in a release build, so no hook builds them either: after a change run `cargo clippy --release -p
+  commander-operations --all-targets --locked -- -D warnings`, or the same for `commander-mtp`.
 - **`crates/testing`** (`commander-testing`) — shared test helpers, a dev dependency only:
   - `FixtureTree::build(&[Node::Folder("a"), Node::File("a/b.bin", size)])` builds a tree in a new temporary folder,
     removed when dropped. A file is written sparse, so a large size costs no disk. A path must be relative and made of
@@ -175,8 +229,24 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
     to stop waiting (behind a closed gate only a cancel does that).
   - `FakeFolderSource::new(root, &nodes)` — an in-memory `FolderSource` built from the same `Node`s (pages, links,
     capabilities, `held()`, `disappear()`, a count of listings).
-  - `FakeZones` and `startup_disk(root, name)` — an in-memory `Zones` that calls its watcher on `add` and `remove`;
-    `with_files(key, files)` and `set_files` give a zone its `ZoneFiles`, without a call.
+  - `FakeZones` and `startup_disk(root, name)` — an in-memory `Zones` that calls its watcher on `add`, `remove` and
+    `set_state(key, state)`, which makes a volume stop answering for the engine's tests, with no limit in play;
+    `looks()` are the zones whose space was asked for (`look_again`), in order; `with_files(key, files)` and `set_files`
+    give a zone its `ZoneFiles`, without a call. Its acts do what macOS would and call the watcher (an eject takes every
+    zone of the volume's `device`, an unmount its zone alone); `refuse_acts(key, error)`, `hold_acts()` (a gate, or the
+    act's token: `Cancelled`) and `acts()` drive and record them.
+  - `FakeDisks`, `disk(root, label, kind)` and `startup_volume(root, label)` — a `Disks` in memory: `with(disk)` without
+    a call, `plug`, `unplug` and `remount(id)` (the same path, another epoch) call the watcher, with no lock held. An
+    act that succeeds does to the list what macOS would and calls the watcher before it returns: an eject takes every
+    volume of the device, an unmount sets `root` to `None`, a mount gives back the path it had with the next epoch
+    (one that never had a path is `Unsupported`, an id not listed `Gone`). `refusing(act, error)` answers the next such
+    act with `error` once and changes nothing; `held(act)` gives a `Gate` at which every such act waits, or until its
+    token is set (`Cancelled`); `acts()` are the acts asked, in order, the refused ones too; `assert_kept` fails a
+    test whose refusal was never asked for. `disk` makes the id and the device from the label, so a test with two
+    volumes of one label gives them ids of their own.
+  - `FakeSpace` — a `SpaceProbe` by prefix: `with(prefix, space)`, the longest prefix wins, no space outside every one.
+    `set(prefix, space)` changes it later (`None`: it cannot be read); `held(prefix)` gives a `Gate` at which every
+    answer under the prefix waits, for a volume that hangs.
   - `MemoryZoneFiles::new(&[(path, bytes)])` — a `ZoneFiles` in memory, by absolute paths in the zone, for the tests of
     the operations. It stands in for a phone, so what it lists and what lies on its disk (`files()`) are two things, and
     it refuses what a zone must refuse (`Changed`, `Exists`, `NotEmpty`).
@@ -218,9 +288,18 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
     that moves them further apart, or together, fails there. A new answer or a new line gets its row.
   - `FakeTrash` — a `Trash` that touches no file: it records each item it takes (`trashed()`, in order) and answers
     `/fake-trash/<file name>`; `unavailable_for(items, detail)` makes those items answer `Unavailable` unrecorded.
-  - `FakeVolumes` and `apfs_volume(device)` — a `Volumes` that answers the `VolumeFacts` a test names for a path
-    prefix (`with(prefix, facts)`, the longest prefix wins, `Unreadable` outside every prefix); `apfs_volume` is an
-    ordinary APFS folder (writable, clones, a Trash, 1 TiB free, 255 bytes, 56 file size bits as a real disk reports).
+  - `FakeVolumes`, `apfs_volume(device)`, `fat_volume(device)` and `exfat_volume(device)` — a `Volumes` that answers the
+    `VolumeFacts` a test names for a path prefix (`with(prefix, facts)`, the longest prefix wins, `Unreadable` outside
+    every prefix), and another volume mounted only at the folders `mounted(folder)` names, whatever the devices it is
+    given; `now_on(prefix, device)`, during a run, puts every path under `prefix` on `device` from then on (its disk
+    went, or another one came), by the same longest-prefix rule; `apfs_volume` is an ordinary APFS folder (writable,
+    clones, a Trash, 1 TiB free, 255 bytes, 56 file size bits as a real disk reports, keeps everything to the second, no
+    `._` files); `fat_volume` and `exfat_volume` are FAT32 and exFAT as they were measured: no clone, no Trash, no
+    permissions, `._` files, 255 UTF-16 units, FAT 32 file size bits and dates to two seconds. The executor's whole runs
+    on a disk (`executor/test_disk.rs`) take the facts of `dst` from one of them (`Disk::far`), and their copier keeps
+    what those facts say: without permissions every copy is `0700`, a file's date is rounded down to the step;
+    `Disk::mounted` names the folders below `home` at which another volume is mounted, and `Disk::volumes` hands the
+    volumes over to a test that changes them during the run (`Disk::run_on`).
   - `FakeCopier::new(inner)` — a `Copier` that wraps another (tests pass `Arc::new(DiskCopier)`) and records every
     call (`calls()`, `CopierCall` by its first path); `losing(metadata)` drops a kind from `copy_metadata`'s `keep`
     (`Flags`: `copy_flags` does nothing), `corrupting_byte(offset)` inverts a byte of the copied data,
@@ -283,6 +362,31 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
     `foreign_texts` and `is_inside`, the same functions the engine calls; `run_unchecked` skips that. A listing that
     fails (`.listing_fails(error)`) or a cancelled run (`.cancelled()`) comes back as an `Ok` run whose `result` is
     the module's error.
+- **A disk that renames otherwise** (`Renames::Plain`, `crates/operations/src/deletion/plain.rs`, in the tests alone):
+  the system's calls on a temporary folder, each done by the functions of the deletion point. `Plain::another_inode()`
+  gives an empty file that was renamed another inode, as FAT and exFAT do; `Plain::as_the_mac()` passes each call on.
+  `Plain::fat()` does that too and has neither the exclusive rename (`ENOTSUP`, but `EEXIST` when the name is taken) nor
+  the swap, and calls itself `msdos`; `Plain::named(file_system)` is another one without the two, `Plain::hfs()` one
+  without the swap alone, `Plain::ntfs()` NTFS through a driver that writes as it was measured: without the two, every
+  inode kept, a change of case answered done and not taken, and the lock set and not kept; `refusing(errno)` one that
+  answers another error, `refusing_swap(errno)` one that refuses the swap alone so, and `untold(errno)` one whose file
+  system nobody can tell. `before(nth, act)` and `after(nth, act)` act right beside the nth call of a run, as another
+  program would: the exclusive rename, the swap, the change of case, the empty file that takes a name and the plain
+  rename onto it count as one each.
+  `denying(nth)` does that call and answers an error; `failing(nth, errno)` and `failing_once_done(nth, errno)` are for
+  the nth rename onto a free name, by whichever way it goes, not done and done; `gone_from(nth)` answers nothing from
+  the nth call on, no look of the deletion point either, and `gone_once_done(nth)` does that call still; `no_removal()`
+  refuses the clean-up of our empty file, and `removing_once_done()` does it and answers an error. `calls()` lists
+  what was asked, in order, refused or not, as an act for a call that never came proves nothing. `executor/test_disk.rs`
+  has the disk of the executor's whole runs (`Disk`, `Ran`): a sandbox of two volumes, each sync seen and answered, and
+  `renaming(renames)`. `executor/copy/settle/tests.rs` and `executor/other_disks.rs` use it: the second holds what a run
+  does on such a disk and what may come between a look and a rename, its `fat.rs` whole runs without the two calls, its
+  `ntfs.rs` those on NTFS through a driver that writes, its `existing.rs` the item that was there, renamed by a call
+  that answers an error, and its `replace.rs` those of a Replace by three renames on FAT, on HFS+ and on NTFS.
+  `deletion/tests/by_case.rs` has the change of case a disk did not take. `deletion/tests/by_renames.rs` has a test for
+  each line of the table of
+  that Replace ("Overwrite is asked, never assumed" in `restrictions/deletion-safety.md`); after each stop it reads the
+  whole tree. The other executor has the same double by `ZoneExecutor::renaming` and `DiskFiles::renaming`.
 - **`crates/operations/tests/it/`** — the executor's integration tests on the crate's public API: `make.rs`,
   `delete.rs`, `copy_plan.rs`, `copy.rs`, `conflict.rs`, `transfer.rs` and `rename.rs`, each on a sandbox in a fixture
   tree (`support/mod.rs`: `sandbox`, the executor composed with `FakeTrash`, `FakeCopier` over `DiskCopier` and
@@ -303,11 +407,19 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   from the user's first command on (the cursor, `demo.peek`, `close_view`) are written one per line, entries by name,
   and compared with `fixtures/golden/demo-peek.txt` and `demo-peek-file.txt`. `tests/it/settings.rs` runs the real
   settings file in a temporary data folder: it survives a restart, a newer file stays byte for byte. `tests/it/browse.rs`
-  browses real folders: the engine on the real local folder source and the real `LocalZones` over a temporary volumes
-  folder with a fake probe; going down and up, the path's ancestors, paging a folder of 1 001 rows, a folder of mode
+  browses real folders: the engine on the real local folder source and the real `LocalZones` over disks in memory
+  (`FakeDisks`, `FakeSpace`); going down and up, the path's ancestors, paging a folder of 1 001 rows, a folder of mode
   `000` refused while the panel stays, the zones listed; compared with `fixtures/golden/browse-down-up.txt`,
-  `browse-ancestor.txt`, `browse-window.txt` and `browse-open-failed.txt`. Run with `--no-capture`, it prints the size
-  of one `PanelChanged` (8 605 bytes of JSON for 64 rows of 1 001).
+  `browse-ancestor.txt`, `browse-window.txt` and `browse-open-failed.txt`; the engine starts, lists and quits while no
+  volume says its space. **`settle_with_space`** (`tests/it/support/mod.rs`) is `settle` for a test over `LocalZones`,
+  whose space comes a moment after the zones: it waits until every zone on the disk has it. Run with `--no-capture`, it
+  prints the size of one `PanelChanged` (8 605 bytes of JSON for 64 rows of 1 001).
+- **The two limits of a slow volume** (`SlowLimits`, `Host.slow`): `Duration::ZERO` only where a source is held, so that
+  it is late for sure (the tests of `slow_source.rs` and `local_zones.rs`), and `Duration::MAX` in every host of a test
+  (`NO_LIMIT`), as with zero a network disk that does answer might be called silent. No test waits for a limit to pass.
+  The engine's tests (`crates/engine/tests/it/slow_volumes.rs`) have no limit: a source gives what the test says, one
+  answer a listing, and `FakeZones::set_state` turns the share silent and ready. That nothing is listed by itself is
+  seen between two looks at the zones the test asks for (`lists_nothing_by_itself`), never by a wait.
 - **Key checks** (localization): the core's check of its catalog and dictionaries lives in `commander-core`; the
   UI's is `app/ui/src/i18n/keys.test.ts` — every key of `locales/en.json` is used in the source and every `'ui.…'`
   literal is in it, and each other `locales/*.json` passes `checkTranslation` (`src/test/translations.ts`): known
@@ -579,10 +691,49 @@ Development only; the app never depends on it.
   An `open-zone` is a click on the tab: `open_zone` is sent with the zone's id, then the rows, or the reason, and the
   tabs the core sent last are on the screen. `phones.spec.ts` is the flow by the keyboard: a locked phone's tab, the
   delete-first question, two phones in two panels, a phone that goes away.
+- **The disks of a case**: `[[case.disk]]` is a volume the runner simulates (`CaseDisks` in
+  `crates/e2e/tests/it/sandboxes/disks.rs`, on `FakeDisks` and `FakeSpace`; the app is composed with
+  `HostDisks::Simulated`, so no disk of the Mac is listed, mounted or ejected). Its keys: `name` (the label, no `/`; two
+  may have one), `kind` (`internal`, `external`, `removable`, `network`, `disk-image`), `root` (a folder of the case
+  below `home`, in no other disk's root; left out for a disk that is not mounted at the start, which then has no
+  `read-only` and no `space`), `device` (the same for the volumes of one disk, which an eject takes together; a disk of
+  its own when left out), `read-only`, `space` (`{ free, total }`, 1 000 000 000 free of 2 000 000 000 when left out)
+  and `refuses`, what the system answers to an act, each once: `{ eject = "in-use" }`, with `in-use-by` (the program
+  `Preview`), `refused` and `no-answer`; `unmount` and `mount` too. Two disks of one label are both mounted and their
+  roots end in different names, which their zones are called by (`CARD`, `CARD 1`). Every root is a folder of the one
+  disk the sandbox is on, so a move between two "volumes" is a rename: the copy and the check between two devices are
+  proved by `crates/operations` and by the by-hand plan of the disks, never by a case. `EXPECTED.md` says that such a
+  case is proved by the runner on a simulated disk and that a development build ejects disk images only. A case fails
+  when a refusal was never asked for (`FakeDisks::assert_kept`) and when a golden would hold the id or the device of the
+  fake or the key of a zone not mounted (`unmounted:`).
+- **The steps of disks**: `do = "zone-act"` (`panel`, `zone`, `act`: `eject`, `unmount`, `mount`) does to the zone named
+  `zone` what its tab's button or menu does (`Engine::act_on_zone`); `open-zone` and `zone-act` name a zone of the case,
+  a phone's or a disk's, else the file is refused (`nothing has the zone`). `unplug-disk` and `plug-disk` (`disk`, a
+  label only one disk has) pull the disk out, every volume of its device with it, and put it back; a disk without a root
+  is never mounted or plugged by a step. The end of a `zone-act`: refused at once, it is a line; accepted, it is the
+  first of its `zone-act-failed` and the disk's change in `FakeDisks::acts`, then the zones say so (each disk with its
+  space, none leaving), no operation runs and both panels are `Ready`, then the barrier. A question left open by an
+  earlier step stays: a refused act keeps it. `unplug-disk` and `plug-disk` end in the same way. The runner waits by
+  `are_told_by`, not by `settle_with_space`: a disk that is not mounted never has a space. Their events go through the
+  one order of `in_order` (the question's close, the operation's lines and `zone-act-failed`, the last `zones-changed`,
+  the left panel's, the right one's), so "leaving", which may or may not be seen before the disk is gone, is never in a
+  golden; the engine's own tests hold it. The lines are `zone-act left CARD eject`, `unplug-disk CARD`,
+  `plug-disk CARD`, `zone-act-failed zone=CARD reason=<text>` and `zones-changed [CARD, SCANS:core.source.not-mounted]`.
+- **The disks' cases**: `volumes.toml`, 11 negative and 8 positive cases, each in its own folder with a disk `CARD` of
+  its own: read-only (n1 to n3: copy, trash and delete, move, each refused before a question as
+  `core.operation.refused.read-only-zone`), an eject while a copy only asks its question, which closes it (n4), also of
+  the other volume of its disk (n5), what the system answers (n6 in use, n7 the program that holds it, n8 no answer), a
+  partition of the Mac's own disk (n9), a disk that is not mounted (n10), a disk pulled out under an open question
+  (n11); two disks of one name (p1), an eject of both volumes (p2), an unmount and a mount (p3), a file there and back
+  (p4), a copy from a read-only disk (p5), a disk pulled out and back (p6), a disk image ejected (p7) and a network
+  disk, which is never only unmounted (p8). The UI replays all but n8, n11, p3, p6 and p8: an unmount and a mount are in
+  the native menu of a tab alone (their flow is `eject.spec.ts`), and a cable is not on the screen. An eject is played
+  by `⌘E` when the left panel shows the zone, else by the tab's button "Eject CARD", and sends `act_on_zone` with the
+  zone's id; a zone act while a question is shown is passed over, its dialog being modal (n4, n5).
 - **The rule**: every module the app registers (`commander_app::module_ids()`) and every feature of the core with
-  behaviour a person can try (`CORE_FEATURES` in `sandboxes.rs`, now `android`, `panels`, `select-by-mask`, `selection`
-  and `sorting`) has its case file. `missing_case_files` lists the registered modules without one, `unknown_case_files`
-  the case files of a feature that is neither a module nor in `CORE_FEATURES`; the test
+  behaviour a person can try (`CORE_FEATURES` in `sandboxes.rs`, now `android`, `panels`, `select-by-mask`, `selection`,
+  `sorting` and `volumes`) has its case file. `missing_case_files` lists the registered modules without one,
+  `unknown_case_files` the case files of a feature that is neither a module nor in `CORE_FEATURES`; the test
   `every_registered_module_has_a_case_file` fails for either.
 
 ## Golden files and generated bindings

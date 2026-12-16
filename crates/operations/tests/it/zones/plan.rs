@@ -9,12 +9,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use commander_core::{
-    AnswerKey, ByteSize, CancelToken, EntryKind, FieldAnswer, FieldId, FieldValue, LimitProblem, LineKind, NewFile,
-    OPERATION_REFUSED_DEVELOPMENT, OPERATION_REFUSED_INTO_ITSELF, OPERATION_REFUSED_NOT_PLAIN,
+    AnswerKey, ByteSize, CancelToken, EntryKind, FieldAnswer, FieldId, FieldValue, LeftOut, LimitProblem, LineKind,
+    NewFile, OPERATION_REFUSED_DEVELOPMENT, OPERATION_REFUSED_INTO_ITSELF, OPERATION_REFUSED_NOT_PLAIN,
     OPERATION_REFUSED_READ_ONLY, OPERATION_REFUSED_READ_ONLY_ZONE, OPERATION_REFUSED_SAME_FOLDER, OPERATION_ZONE_GONE,
     Operation, OperationError, OperationReport, Phase, Placing, Question, REPORT_FAILED_SPECIAL, REPORT_REFUSED_LINK,
     RefusedView, ReportLine, SourceError, Text, TextArg, Transfer, TransferFacts, VolumeFacts, WriteFailure, ZoneError,
-    ZoneFacts, ZoneFiles, ZoneItem, conflicts_note, core_text, space_note, transfer_fields, transfer_question,
+    ZoneFacts, ZoneFiles, ZoneItem, conflicts_note, core_text, no_room, space_note, transfer_fields, transfer_question,
     zone_note,
 };
 use commander_testing::{
@@ -66,7 +66,7 @@ fn named(key: commander_core::CoreKey, name: &str) -> Text {
 }
 
 fn view(name: &str, reason: Text) -> RefusedView {
-    RefusedView { name: name.to_owned(), reason }
+    RefusedView { name: name.to_owned(), reason, left_out: LeftOut::Refused }
 }
 
 fn limit(name: &str, problem: &LimitProblem) -> RefusedView {
@@ -169,6 +169,17 @@ impl<F: Fn(&ZoneItem) -> Option<Vec<ZoneItem>> + Send + Sync> ZoneFiles for Says
 
 mod negative {
     use super::*;
+
+    #[test]
+    fn a_copy_that_cannot_fit_is_refused_before_anything_is_written() {
+        let full = VolumeFacts { free: Some(ByteSize::new(2)), ..apfs_volume(1) };
+        let sides = sides(&[Node::Folder("dst")], pictures()).on_volume("dst", full);
+
+        let ended = refused_unasked(&sides, &sides.copy(&["/DCIM/a.jpg"], "dst"));
+
+        let reason = no_room(ByteSize::new(3), Some(ByteSize::new(2))).unwrap();
+        assert_eq!(ended, Err(OperationError::Refused { reason }));
+    }
 
     #[test]
     fn a_missing_source_is_refused() {
@@ -626,6 +637,28 @@ mod positive {
     }
 
     #[test]
+    fn the_typed_folder_is_told_before_the_first_act() {
+        let sides = sides(&[Node::Folder("dst"), Node::Folder("other")], pictures());
+        let other = sides.sandbox.home("other");
+        let questions = ScriptedQuestions::new(vec![typed(&other.to_string_lossy()), typed(&other.to_string_lossy())]);
+
+        // Stopped at the first progress that tells the typed folder: nothing may have been written by then.
+        let ran = sides.run_told(&sides.copy(&["/DCIM/a.jpg"], "dst"), &questions, |progress, token| {
+            if progress.written_to.is_some() {
+                token.cancel();
+            }
+        });
+
+        let told = ran.progress.iter().find(|progress| progress.written_to.is_some()).unwrap();
+        assert_eq!((told.phase, told.written_to.clone()), (Phase::Acting, Some(other)));
+        assert!(
+            ran.progress.iter().take_while(|progress| progress.written_to.is_none()).all(|p| p.phase != Phase::Acting)
+        );
+        assert!(matches!(ran.result, Err(OperationError::Cancelled { .. })), "{:?}", ran.result);
+        sides.nothing_changed();
+    }
+
+    #[test]
     fn the_proposed_destination_in_another_case_is_the_same_folder() {
         let phone = pictures().with_node("/DCIM/12:30.jpg", file(b"1"));
         let sides = sides(&[Node::Folder("dst")], phone).on_volume("DST", fat());
@@ -638,15 +671,29 @@ mod positive {
     }
 
     #[test]
-    fn too_little_space_is_a_note() {
+    fn a_copy_that_fits_once_its_conflicts_are_skipped_is_asked_with_the_note() {
         let full = VolumeFacts { free: Some(ByteSize::new(2)), ..apfs_volume(1) };
-        let sides = sides(&[Node::Folder("dst")], pictures()).on_volume("dst", full);
+        let sides = sides(&[Node::File("dst/a.jpg", 3)], pictures()).on_volume("dst", full);
 
         let asked = asked(&sides, &sides.copy(&["/DCIM/a.jpg"], "dst"), vec![cancel()]);
 
-        let notes = vec![space_note(ByteSize::new(3), ByteSize::new(2))];
-        let facts = TransferFacts { refused: Vec::new(), notes };
-        assert_eq!(asked, [question(&["a.jpg"], 3, &sides.sandbox.home("dst"), facts)]);
+        let commander_core::QuestionBody::Transfer { notes, .. } = asked[0].body() else {
+            unreachable!("{:?}", asked[0].body())
+        };
+        assert!(notes.contains(&space_note(ByteSize::new(3), ByteSize::new(2))), "{notes:?}");
+    }
+
+    #[test]
+    fn a_folder_over_a_file_of_its_name_counts_nothing_of_it_at_the_least() {
+        // Skipped, `/P/t` writes none of its 3 bytes; `/P/b.jpg` is 1 byte in 2 free.
+        let phone = MemoryZoneFiles::new(&[("/P/t/a.jpg", b"abc"), ("/P/b.jpg", b"d")]);
+        let full = VolumeFacts { free: Some(ByteSize::new(2)), ..apfs_volume(1) };
+        let sides = sides(&[Node::File("dst/t", 1)], phone).on_volume("dst", full);
+
+        let asked = asked(&sides, &sides.copy(&["/P/t", "/P/b.jpg"], "dst"), vec![cancel()]);
+
+        let commander_core::QuestionBody::Transfer { notes, .. } = asked[0].body() else { unreachable!() };
+        assert!(notes.contains(&space_note(ByteSize::new(4), ByteSize::new(2))), "{notes:?}");
     }
 
     #[test]

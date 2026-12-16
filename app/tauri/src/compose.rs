@@ -1,24 +1,24 @@
 //! The composition root: the registry and the real adapters, built into one engine whose operations pass the reach.
 
 use std::fmt;
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use commander_core::{
-    BuildMode, Clock, DescriptorError, JoinedZones, KeyboardSettings, ModuleId, Operations, Programs, UsbBus, Volumes,
-    Zones,
+    BuildMode, Clock, DescriptorError, Disks, JoinedZones, KeyboardSettings, ModuleId, Operations, Programs,
+    SpaceProbe, UsbBus, Volumes, Zones,
 };
 use commander_engine::{Engine, EngineConfig, EngineError, Ports, Registry, RegistryError};
-use commander_macos::MacKeyboard;
+use commander_macos::{MacDisks, MacKeyboard};
 use commander_mtp::{HostRules, NusbBus, PhoneZones};
 use commander_operations::{
-    DiskCopier, DiskPorts, DryRun, Executor, GuardedOperations, GuardedPrograms, JsonlRunLog, Reach, RunId,
-    RunLogError, SandboxError, SandboxRoot, ZoneExecutor, ZoneReach, ZoneRule,
+    DiskCopier, DiskPorts, DiskRule, DryRun, Executor, GuardedDisks, GuardedOperations, GuardedPrograms, JsonlRunLog,
+    Reach, RunId, RunLogError, SandboxError, SandboxRoot, ZoneExecutor, ZoneReach, ZoneRule,
 };
 use commander_store::{DataFolder, DataFolderError, FileRecentStore, FileSelectionList, FileSettingsStore};
-use commander_system::{LocalContent, LocalVolumes, LocalZones, SystemClock, SystemProbe, SystemPrograms, VolumeProbe};
+use commander_system::{LocalContent, LocalVolumes, LocalZones, SlowLimits, SystemClock, SystemPrograms, SystemSpace};
 use tauri::RunEvent;
 
 use crate::compose::trash::trash_for;
@@ -43,7 +43,10 @@ pub enum ComposeError {
     Engine(#[from] EngineError),
     /// The thread that forwards events could not start.
     #[error("the event thread did not start: {0}")]
-    EventThread(#[from] std::io::Error),
+    EventThread(#[from] io::Error),
+    /// The Mac's disks could not be read.
+    #[error("the disks could not be read: {0}")]
+    Disks(#[source] io::Error),
     /// The folder named as the sandbox is not one.
     #[error("the sandbox was refused: {0}")]
     Sandbox(#[from] SandboxError),
@@ -63,10 +66,23 @@ pub struct Paths {
     pub data_folder: DataFolder,
     /// The home folder, where both panels start.
     pub home: PathBuf,
-    /// The folder that lists the mounted volumes.
-    pub volumes: PathBuf,
-    /// The startup disk's root.
-    pub startup_root: PathBuf,
+}
+
+/// The Mac's disks, and whether they are real.
+pub enum HostDisks {
+    /// The Mac's own.
+    Real(Arc<MacDisks>),
+    /// Those in memory.
+    Simulated(Arc<dyn Disks>),
+}
+
+impl fmt::Debug for HostDisks {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Real(_) => "Real",
+            Self::Simulated(_) => "Simulated",
+        })
+    }
 }
 
 /// The phones' bus, and whether its phones are real: only a simulated one's may ever be written by a debug build.
@@ -86,11 +102,15 @@ impl fmt::Debug for Usb {
     }
 }
 
-/// The system's answers a test replaces: the volumes' probe, the clock, the volumes, the keyboard's preferences, the
-/// user's programs and the phones' bus.
+/// The system's answers a test replaces: the disks, their space and how long a slow one is waited for, the clock, the
+/// volumes, the keyboard's preferences, the user's programs and the phones' bus.
 pub struct Host {
-    /// Tells a volume's name, capacity and kind.
-    pub probe: Arc<dyn VolumeProbe>,
+    /// The disks and the volumes on them.
+    pub disks: HostDisks,
+    /// Tells a volume's free and total space.
+    pub space: Arc<dyn SpaceProbe>,
+    /// How long a network volume is waited for: `SLOW` in the app, no limit in a test whose volumes answer.
+    pub slow: SlowLimits,
     /// The current time.
     pub clock: Arc<dyn Clock>,
     /// Tells a volume's device, file system, limits and free space.
@@ -111,14 +131,21 @@ impl fmt::Debug for Host {
     }
 }
 
+/// How long the app waits for a network volume.
+const SLOW: SlowLimits = SlowLimits { listing: Duration::from_secs(5) };
+
 impl Host {
-    /// The real system: `SystemProbe`, `SystemClock`, `LocalVolumes`, `MacKeyboard`, `SystemPrograms` and `NusbBus`. For
-    /// the app's `setup` alone: whoever composes it opens the phones plugged into this Mac.
-    pub fn system() -> Host {
-        Host {
-            probe: Arc::new(SystemProbe),
+    /// The real system: `MacDisks`, `SystemSpace`, `SystemClock`, `LocalVolumes` over the same `MacDisks` (the epoch
+    /// of a device), `MacKeyboard`, `SystemPrograms` and `NusbBus`. For the app's `setup` alone: it lists the disks of
+    /// this Mac, and whoever composes it opens the phones plugged in. An error: the disks cannot be read.
+    pub fn system() -> io::Result<Host> {
+        let disks = Arc::new(MacDisks::new(tell_disks_unheard)?);
+        Ok(Host {
+            volumes: Arc::new(LocalVolumes::over(Arc::clone(&disks) as _)),
+            disks: HostDisks::Real(disks),
+            space: Arc::new(SystemSpace),
+            slow: SLOW,
             clock: Arc::new(SystemClock),
-            volumes: Arc::new(LocalVolumes),
             keyboard: Arc::new(MacKeyboard),
             programs: Arc::new(SystemPrograms),
             usb: Usb::Real(Arc::new(NusbBus::new())),
@@ -127,7 +154,7 @@ impl Host {
                 utc_of: commander_macos::local_time_to_utc,
                 wait_event: |events, limit| events.next(limit),
             },
-        }
+        })
     }
 }
 
@@ -149,7 +176,7 @@ pub enum Mode {
     Release,
 }
 
-/// The composed app: the engine, the phones, the operations port the engine was given and the build's mode.
+/// The composed app: the engine, the phones, the operations port the engine was given, the build's mode and the disks.
 pub struct Composition {
     /// The engine.
     pub engine: Engine,
@@ -159,6 +186,8 @@ pub struct Composition {
     pub operations: Arc<dyn Operations>,
     /// How this build reaches the disk, as `app_info` tells the UI.
     pub build: BuildMode,
+    /// The Mac's own disks, for the end of the app (`MacDisks::close`); `None` for simulated ones.
+    pub disks: Option<Arc<MacDisks>>,
 }
 
 impl fmt::Debug for Composition {
@@ -168,18 +197,19 @@ impl fmt::Debug for Composition {
 }
 
 /// The engine over `paths` and `host`: the registry (`hotkeys`, `file-operations`, `commands`, and the demo module in a
-/// debug build only), `JoinedZones` of `LocalZones` over `paths.volumes` and `paths.startup_root` with `host.probe` and
-/// of `PhoneZones` over `host.usb` with `host.phone_rules`, `host.clock`, the settings file in the data folder, and
-/// `GuardedOperations` with the reach made from `mode` in front of the `Executor` on the same reach as the operations
-/// port; the executor's ports are the Trash of `mode` (`trash_for`), `DiskCopier` and `host.volumes`. The operations
-/// that touch a zone off the disk go to the `ZoneExecutor`, on the same reach and ports and the `zone_rule` of `mode`
-/// and `host.usb`. The programs' port is `GuardedPrograms` with the same reach in front of `host.programs`, and the
-/// selection's list file is `FileSelectionList` in the data folder, and the remembered masks are `FileRecentStore`
-/// (`recent.json`) in it. A volumes folder that cannot be watched is told on stderr: the zones are listed, without live
-/// updates. The composition's build names `mode`: a sandbox by its canonical folder.
+/// debug build only), `JoinedZones` of `LocalZones` over `host.disks` (their acts behind `GuardedDisks` and the
+/// `disk_rule` of `mode` and `host.disks`) with `host.space` and `host.slow` and of `PhoneZones` over `host.usb` with
+/// `host.phone_rules`, `host.clock`, the settings file in the data folder, and `GuardedOperations` with the reach made
+/// from `mode` in front of the `Executor` on the same reach as the operations port; the executor's ports are the Trash
+/// of `mode` (`trash_for`), `DiskCopier` and `host.volumes`. The operations that touch a zone off the disk go to the
+/// `ZoneExecutor`, on the same reach and ports and the `zone_rule` of `mode` and `host.usb`. The programs' port is
+/// `GuardedPrograms` with the same reach in front of `host.programs`, and the selection's list file is
+/// `FileSelectionList` in the data folder, and the remembered masks are `FileRecentStore` (`recent.json`) in it. The
+/// composition's build names `mode`: a sandbox by its canonical folder.
 pub fn compose(paths: Paths, host: Host, mode: Mode) -> Result<Composition, ComposeError> {
     let trash = trash_for(&mode, &host.volumes);
     let rule = zone_rule(&mode, &host.usb);
+    let disk_rule = disk_rule(&mode, &host.disks);
     let (reach, build) = match mode {
         Mode::DryRun { log } => (Reach::DryRun(DryRun::new(log, tell_log_stopped)), BuildMode::DryRun),
         Mode::Sandbox { root } => {
@@ -194,10 +224,15 @@ pub fn compose(paths: Paths, host: Host, mode: Mode) -> Result<Composition, Comp
     let executor: Arc<dyn Operations> = Arc::new(Executor::new(reach.clone(), disk()));
     let programs: Arc<dyn Programs> = Arc::new(GuardedPrograms::new(reach.clone(), host.programs));
     let operations: Arc<dyn Operations> = Arc::new(GuardedOperations::new(reach.clone(), executor));
-    let zones = Arc::new(LocalZones::new(paths.volumes, paths.startup_root, host.probe));
+    let (disks, real_disks): (Arc<dyn Disks>, _) = match host.disks {
+        HostDisks::Real(disks) => (Arc::clone(&disks) as _, Some(disks)),
+        HostDisks::Simulated(disks) => (disks, None),
+    };
+    let guarded_disks = Arc::new(GuardedDisks::new(disk_rule, disks));
+    let zones = Arc::new(LocalZones::new(guarded_disks, host.space, host.slow));
     let (Usb::Real(bus) | Usb::Simulated(bus)) = host.usb;
     let phones = Arc::new(PhoneZones::new(bus, host.phone_rules));
-    let joined: Arc<dyn Zones> = Arc::new(JoinedZones::new(vec![Arc::clone(&zones) as _, Arc::clone(&phones) as _]));
+    let joined: Arc<dyn Zones> = Arc::new(JoinedZones::new(vec![zones, Arc::clone(&phones) as _]));
     let zone_operations = ZoneExecutor::new(ZoneReach::new(reach, rule), Arc::clone(&joined), disk());
     let selection_list = Arc::new(FileSelectionList::new(paths.data_folder.clone()));
     let ports = Ports {
@@ -213,10 +248,7 @@ pub fn compose(paths: Paths, host: Host, mode: Mode) -> Result<Composition, Comp
         content: Arc::new(LocalContent),
     };
     let engine = Engine::new(registry()?, ports, EngineConfig { home: paths.home })?;
-    if !zones.live() {
-        tell("the volumes folder is not watched: mounted and ejected volumes show up after the next listing");
-    }
-    Ok(Composition { engine, phones, operations, build })
+    Ok(Composition { engine, phones, operations, build, disks: real_disks })
 }
 
 /// What this build may change off the disk: a development build only the phone a test simulates, whose keys start with
@@ -230,15 +262,37 @@ fn zone_rule(mode: &Mode, usb: &Usb) -> ZoneRule {
     }
 }
 
-/// The longest a quit waits, for the engine's threads and the phones together: as long as the engine's own shutdown.
+/// Which disks this build acts on, by the mode and by whether the disks are real. No variable and no setting widens it.
+fn disk_rule(mode: &Mode, disks: &HostDisks) -> DiskRule {
+    disk_rule_of(mode, matches!(disks, HostDisks::Real(_)))
+}
+
+/// `disk_rule` of disks that are the Mac's own when `real`: a dry run acts on none, a sandbox on the disk images alone
+/// of the Mac's, a release build on every one; disks in memory take every act but in a dry run.
+fn disk_rule_of(mode: &Mode, real: bool) -> DiskRule {
+    match (mode, real) {
+        (Mode::DryRun { .. }, _) => DiskRule::Nothing,
+        (Mode::Sandbox { .. }, true) => DiskRule::ImagesOnly,
+        (_, false) => DiskRule::Simulated,
+        #[cfg(not(debug_assertions))]
+        (Mode::Release, true) => DiskRule::All,
+    }
+}
+
+/// The longest a quit waits, for the engine's threads, the phones and the disks together: as long as the engine's own
+/// shutdown.
 const QUIT: Duration = Duration::from_secs(5);
 
 /// Ends the engine, then the phones, which may still be needed to undo what a cancelled operation began. A phone that
-/// hangs does not hold the quit past its limit: the process ends without a goodbye to it.
-pub(crate) fn shut_down(engine: &Engine, phones: &PhoneZones) {
+/// hangs does not hold the quit past its limit: the process ends without a goodbye to it. The disks' notices end last,
+/// with what is left of the limit.
+pub(crate) fn shut_down(engine: &Engine, phones: &PhoneZones, disks: Option<&MacDisks>) {
     let end = Instant::now() + QUIT;
     engine.shutdown();
     phones.close(end.saturating_duration_since(Instant::now()));
+    if let Some(disks) = disks {
+        disks.close(end.saturating_duration_since(Instant::now()));
+    }
 }
 
 /// Whether `event` tells the app's end, and so `shut_down` is due: `ExitRequested` for a quit asked of the run loop
@@ -255,41 +309,29 @@ pub fn module_ids() -> Result<Vec<ModuleId>, ComposeError> {
 }
 
 /// What `setup` reads from Tauri and the build: the data folder (the development identifier's in a debug build), the
-/// home, the volumes' folder, the startup disk's root, and where a dry run's log goes (`None` in a release build).
+/// home, and where a dry run's log goes (`None` in a release build).
 pub(crate) struct Places {
     pub(crate) data_folder: PathBuf,
     pub(crate) home: PathBuf,
-    pub(crate) volumes: PathBuf,
-    pub(crate) startup_root: PathBuf,
     pub(crate) dev_runs: Option<PathBuf>,
-}
-
-impl Places {
-    /// The macOS conventions: volumes in `/Volumes`, the startup disk at `/`.
-    pub(crate) fn macos(data_folder: PathBuf, home: PathBuf, dev_runs: Option<PathBuf>) -> Places {
-        Places { data_folder, home, volumes: PathBuf::from("/Volumes"), startup_root: PathBuf::from("/"), dev_runs }
-    }
 }
 
 /// Composes `choice` over `places`: the real disk (refused by a debug build), the dry run with its log, or the
 /// sandbox, opened before anything else so a refused one stops the start and never falls back to the dry run.
 pub(crate) fn compose_choice(choice: Choice, places: Places, host: Host) -> Result<Composition, ComposeError> {
-    let Places { data_folder, home, volumes, startup_root, dev_runs } = places;
+    let Places { data_folder, home, dev_runs } = places;
     let (paths, mode) = match choice {
         #[cfg(debug_assertions)]
         Choice::Release => return Err(ComposeError::ReleaseInDebug),
         #[cfg(not(debug_assertions))]
-        Choice::Release => {
-            (Paths { data_folder: DataFolder::open(data_folder)?, home, volumes, startup_root }, Mode::Release)
-        }
+        Choice::Release => (Paths { data_folder: DataFolder::open(data_folder)?, home }, Mode::Release),
         Choice::DryRun => {
             let log = dev_runs.and_then(|folder| dry_run_log(&folder, host.clock.as_ref()));
-            (Paths { data_folder: DataFolder::open(data_folder)?, home, volumes, startup_root }, Mode::DryRun { log })
+            (Paths { data_folder: DataFolder::open(data_folder)?, home }, Mode::DryRun { log })
         }
         Choice::Sandbox(path) => {
             let root = SandboxRoot::open(&path)?;
-            let paths =
-                Paths { data_folder: DataFolder::open(root.data_folder())?, home: root.home(), volumes, startup_root };
+            let paths = Paths { data_folder: DataFolder::open(root.data_folder())?, home: root.home() };
             (paths, Mode::Sandbox { root })
         }
     };
@@ -310,7 +352,7 @@ fn dry_run_log(folder: &Path, clock: &dyn Clock) -> Option<JsonlRunLog> {
 
 /// The app's one output function: a warning told on stderr.
 fn tell(warning: &str) {
-    write_warning(&mut std::io::stderr(), warning);
+    write_warning(&mut io::stderr(), warning);
 }
 
 /// One line. A development build's output may be closed before the app ends, and nothing fails for that.
@@ -328,6 +370,16 @@ fn tell_log_stopped(error: &RunLogError) {
     tell(&format!("the dry run's log stopped: {error}"));
 }
 
+/// The session of the disks' notices could not be opened, or ended by itself.
+#[expect(clippy::needless_pass_by_value, reason = "called by MacDisks::new with an error of its own")]
+fn tell_disks_unheard(error: io::Error) {
+    tell(&disks_unheard(&error));
+}
+
+fn disks_unheard(error: &io::Error) -> String {
+    format!("the disks are not heard: {error}; one plugged in or taken out shows up after the next start")
+}
+
 fn registry() -> Result<Registry, ComposeError> {
     let mut registry = Registry::new()?;
     registry.register(Box::new(commander_module_hotkeys::HotkeysModule::new()?))?;
@@ -338,20 +390,23 @@ fn registry() -> Result<Registry, ComposeError> {
     Ok(registry)
 }
 
-/// The tests' host: `SystemProbe` (the app's tests assert no zone), `FakeClock::at(1_700_000_000)`, the function
-/// keys `Standard`, `FakePrograms` and a USB bus in memory without a phone.
+/// The tests' host: one startup disk at `root`, without a space, `FakeClock::at(1_700_000_000)`, the function keys
+/// `Standard`, `FakePrograms`, no limit on a slow volume and a USB bus in memory without a phone.
 #[cfg(test)]
-pub(crate) fn test_host() -> Host {
-    host_with(&commander_testing::FakeUsbBus::new())
+pub(crate) fn test_host(root: &Path) -> Host {
+    host_with(root, &commander_testing::FakeUsbBus::new())
 }
 
 /// `test_host` with the phones of `bus`; its rules never wait and take the local time for UTC.
 #[cfg(test)]
-pub(crate) fn host_with(bus: &commander_testing::FakeUsbBus) -> Host {
+pub(crate) fn host_with(root: &Path, bus: &commander_testing::FakeUsbBus) -> Host {
+    let disks = commander_testing::FakeDisks::new().with(commander_testing::startup_volume(root, "Disk"));
     Host {
-        probe: Arc::new(SystemProbe),
+        disks: HostDisks::Simulated(Arc::new(disks)),
+        space: Arc::new(commander_testing::FakeSpace::new()),
+        slow: SlowLimits { listing: Duration::MAX },
         clock: Arc::new(commander_testing::FakeClock::at(1_700_000_000)),
-        volumes: Arc::new(LocalVolumes),
+        volumes: Arc::new(LocalVolumes::default()),
         keyboard: Arc::new(commander_testing::FixedKeyboard::new(commander_core::FunctionKeys::Standard)),
         programs: Arc::new(commander_testing::FakePrograms::new()),
         usb: Usb::Simulated(Arc::new(bus.clone())),

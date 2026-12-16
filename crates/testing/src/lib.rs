@@ -1,8 +1,9 @@
 //! Test helpers of Childhood Commander (dev only): fixture trees built in temporary folders, never in the real home
 //! folder, a report of a tree to compare with a golden file, and fakes of the core's ports that need no disk and no
-//! wall clock: `FakeClock`, `FakeContent`, `FakeCopier` (wrapping a real copier), `FakeFolderSource`, `FakePrograms`,
-//! `FakeTrash`, `FakeVolumes`, `FakeZones`, `FixedKeyboard`, `MemorySelectionList`, `MemorySettingsStore`,
-//! `MemoryZoneFiles`, `RecordingOperations` and `ScriptedQuestions`, with the `Gate` that holds a slow one.
+//! wall clock: `FakeClock`, `FakeContent`, `FakeCopier` (wrapping a real copier), `FakeDisks`, `FakeFolderSource`,
+//! `FakePrograms`, `FakeSpace`, `FakeTrash`, `FakeVolumes`, `FakeZones`, `FixedKeyboard`, `MemorySelectionList`,
+//! `MemorySettingsStore`, `MemoryZoneFiles`, `RecordingOperations` and `ScriptedQuestions`, with the `Gate` that holds
+//! a slow one.
 //! `remove_item`, `rename_item`, `move_item` and `swap_items` are the tests' way to what only the deletion point calls.
 //! `ModuleHarness` runs a module's action on a fake folder and `check_module` asserts the contract every module keeps.
 //! `hex_fixture` reads the bytes of the phones' protocol from `fixtures/mtp/`, and `FakeUsbBus` with its `FakePhone`s
@@ -13,10 +14,12 @@
 mod fake_clock;
 mod fake_content;
 mod fake_copier;
+mod fake_disks;
 mod fake_keyboard;
 mod fake_phone;
 mod fake_programs;
 mod fake_source;
+mod fake_space;
 mod fake_trash;
 mod fake_usb_bus;
 mod fake_volumes;
@@ -39,16 +42,18 @@ mod zone_acts;
 pub use fake_clock::FakeClock;
 pub use fake_content::FakeContent;
 pub use fake_copier::{CopierCall, FakeCopier};
+pub use fake_disks::{FakeDisks, disk, startup_volume};
 pub use fake_keyboard::FixedKeyboard;
 pub use fake_phone::{
     Ability, FakePhone, Fault, Leftover, LeftoverActs, PhoneCall, PhoneObject, PhoneOperation, phone_byte,
 };
 pub use fake_programs::FakePrograms;
 pub use fake_source::FakeFolderSource;
+pub use fake_space::FakeSpace;
 pub use fake_trash::FakeTrash;
 pub use fake_usb_bus::FakeUsbBus;
-pub use fake_volumes::{FakeVolumes, apfs_volume};
-pub use fake_zones::{FakeZones, startup_disk};
+pub use fake_volumes::{FakeVolumes, apfs_volume, exfat_volume, fat_volume};
+pub use fake_zones::{FakeZones, not_mounted, startup_disk};
 pub use fixture_tree::{FixtureError, FixtureTree, Node};
 pub use gate::Gate;
 pub use harness::{ContractProblem, HarnessError, HarnessRun, ModuleHarness, check_module, check_outcome_texts};

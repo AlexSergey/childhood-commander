@@ -69,6 +69,7 @@ const panelModel = (over: Partial<PanelModel>): PanelModel => ({
   ],
   rowAt: () => null,
   showRows: vi.fn(),
+  stale: false,
   status: '0 files',
   toggleSelect: vi.fn(),
   total: 0,
@@ -197,6 +198,23 @@ describe('the modern panel', () => {
       expect(screen.getAllByRole('option').map((row) => row.querySelector('bdi')?.textContent)).toEqual(names);
     });
 
+    it('a current panel says nothing of it', () => {
+      show(panelModel(rowsOf([entry({})])));
+
+      expect(screen.queryByText(en['ui.panel.not-current'])).toBeNull();
+      expect(screen.getByRole('region')).not.toHaveAttribute('data-stale');
+    });
+
+    it('a stale panel says so before its status and not by colour alone', () => {
+      show(panelModel({ stale: true, ...rowsOf([entry({ name: 'old.txt' })]) }));
+      const mark = screen.getByText(en['ui.panel.not-current']);
+
+      expect(document.querySelector('.mk-status')?.textContent).toBe(`${en['ui.panel.not-current']} 0 files`);
+      expect(mark).toBeVisible();
+      expect(screen.getByRole('region')).toHaveAttribute('data-stale');
+      expect(screen.getByRole('option', { name: /old/ })).toBeTruthy();
+    });
+
     it("a failed folder shows the core's text and no rows", () => {
       show(panelModel({ failed: true, status: 'The folder could not be read', total: 0 }));
 
@@ -229,6 +247,31 @@ describe('the modern panel', () => {
 
       expect(panel.toggleSelect).not.toHaveBeenCalled();
       expect(panel.moveCursorTo).not.toHaveBeenCalled();
+    });
+
+    it("a click on a zone tab of the panel keeps the tab's focus", () => {
+      const panel = panelModel(rowsOf([entry({ id: 5, name: 'five' })]));
+      render(
+        <I18nProvider core={dictionary} locale="en">
+          <Panel
+            panel={panel}
+            zoneTabs={
+              <div role="tablist">
+                <button role="tab" type="button">
+                  Disk
+                </button>
+              </div>
+            }
+          />
+        </I18nProvider>,
+      );
+      const tab = screen.getByRole('tab', { name: 'Disk' });
+      tab.focus();
+
+      fireEvent.click(tab);
+
+      expect(tab).toHaveFocus();
+      expect(panel.activate).toHaveBeenCalledTimes(1);
     });
 
     it('a row of an inactive panel carries no active marker', () => {
@@ -305,6 +348,60 @@ describe('the modern panel', () => {
       await waitFor(() => {
         expect(panel.showRows).toHaveBeenCalledWith(0, 28);
       });
+    });
+
+    it("asks again for the visible range when the core's window moved off it, once", async () => {
+      const panel = panelModel(listing(1000));
+      const redraw = show(panel);
+      scrollTo(100 * ROW_HEIGHT);
+      await waitFor(() => {
+        expect(panel.showRows).toHaveBeenLastCalledWith(92, 36);
+      });
+      const asked = askedWindows(panel).length;
+      const moved = { ...panel, rowAt: (index: number): EntryModel | null => (index < 64 ? panel.rowAt(index) : null) };
+
+      // The same folder, total and cursor: only the rows sent are others.
+      redraw(moved);
+      redraw({ ...moved, status: '1000 files' });
+
+      await waitFor(() => {
+        expect(askedWindows(panel)).toHaveLength(asked + 1);
+      });
+      expect(panel.showRows).toHaveBeenLastCalledWith(92, 36);
+    });
+
+    it.each([
+      ['End', 0, 999, 972, 28],
+      ['PageDown', 19, 527, 500, 36],
+    ])('%s asks for its own rows alone', async (_key, from, to, sentFrom, sentCount) => {
+      const panel = panelModel(listing(1000, from));
+      const redraw = show(panel);
+      await waitFor(() => {
+        expect(panel.showRows).toHaveBeenCalledExactlyOnceWith(0, 28);
+      });
+      const next = listing(1000, to);
+      const isSent = (index: number): boolean => index >= sentFrom && index < sentFrom + sentCount;
+
+      // The core's window goes with the cursor: the rows drawn now are gone in the same view.
+      redraw({ ...panel, ...next, rowAt: (index) => (isSent(index) ? (next.rowAt?.(index) ?? null) : null) });
+
+      await waitFor(() => {
+        expect(askedWindows(panel).length).toBeGreaterThan(1);
+      });
+      expect(isInViewport(to)).toBe(true);
+      const [, ...later] = askedWindows(panel);
+      expect(later).toHaveLength(1);
+      expect(later[0]?.[0]).toBeGreaterThan(400);
+    });
+
+    it('the mark of a stale panel is told politely when it comes', () => {
+      const redraw = show(panelModel({}));
+      const region = document.querySelector('.mk-status [aria-live="polite"]');
+      expect(region).toBeEmptyDOMElement();
+
+      redraw(panelModel({ stale: true }));
+
+      expect(region).toHaveTextContent(en['ui.panel.not-current']);
     });
 
     it('scrolling asks for the new range', async () => {
@@ -392,6 +489,37 @@ describe('the modern panel', () => {
 
       expect(panel.moveCursorTo).toHaveBeenCalledWith(5);
       expect(panel.open).toHaveBeenCalledWith(5);
+    });
+
+    it("a click on the list off the rows takes the keyboard's place from a focused zone tab too", () => {
+      show(panelModel(rowsOf([entry({ id: 5, name: 'five' })])));
+      const tabs = document.createElement('div');
+      tabs.setAttribute('role', 'tablist');
+      const tab = document.createElement('button');
+      tabs.append(tab);
+      document.body.append(tabs);
+      tab.focus();
+
+      fireEvent.click(screen.getByRole('listbox'));
+
+      expect(tab).not.toHaveFocus();
+      tabs.remove();
+    });
+
+    it("a click on a row takes the keyboard's place from a focused zone tab", () => {
+      const panel = panelModel(rowsOf([entry({ id: 5, name: 'five' })]));
+      show(panel);
+      const tabs = document.createElement('div');
+      tabs.setAttribute('role', 'tablist');
+      const tab = document.createElement('button');
+      tabs.append(tab);
+      document.body.append(tabs);
+      tab.focus();
+
+      fireEvent.click(screen.getByRole('option'));
+
+      expect(tab).not.toHaveFocus();
+      tabs.remove();
     });
 
     it('an empty folder says so', () => {

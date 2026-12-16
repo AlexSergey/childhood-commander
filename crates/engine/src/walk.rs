@@ -2,7 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use commander_core::{CancelToken, Entry, EntryKind, FolderSource, ListingSink, SourceError, Tally};
+use commander_core::{CancelToken, Entry, EntryKind, FolderSource, ListingSink, SourceError, Tally, ZoneKey};
+
+use crate::readers::Readers;
 
 /// Why a walk ended before its last folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,10 +20,11 @@ pub(crate) enum Stopped {
 /// each listed entry to `tally` (`Tally::add`); `top` itself is not added (the caller counts its top items). A
 /// `Folder` is walked, a `Link` counted as itself and never listed; a folder whose listing fails adds one to
 /// `unreadable` and the walk goes on, unless the source itself is lost. `seen` is called after each folder listed or
-/// failed. The token is looked at before each folder; `Err(Stopped::Cancelled)` once it is cancelled (or the source
-/// says `Cancelled`).
+/// failed. The token is looked at before each folder, once the walk counts as a reader of `zone`, which it is while it
+/// lists and no longer; `Err(Stopped::Cancelled)` once it is cancelled (or the source says `Cancelled`).
 pub(crate) fn walk(
     source: &dyn FolderSource,
+    (readers, zone): (&Readers, &ZoneKey),
     top: &Path,
     cancel: &CancelToken,
     tally: &mut Tally,
@@ -29,11 +32,13 @@ pub(crate) fn walk(
 ) -> Result<(), Stopped> {
     let mut stack = vec![top.to_path_buf()];
     while let Some(folder) = stack.pop() {
+        let reading = readers.enter(zone);
         if cancel.is_cancelled() {
             return Err(Stopped::Cancelled);
         }
         let mut sink = Counted { folder: &folder, tally: &mut *tally, stack: &mut stack };
         let listed = source.list(&folder, cancel, &mut sink);
+        drop(reading);
         if listed == Err(SourceError::Cancelled) {
             return Err(Stopped::Cancelled);
         }
@@ -70,13 +75,22 @@ impl ListingSink for Counted<'_> {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use commander_core::{ByteSize, CancelToken, Tally};
+    use std::sync::LazyLock;
+
+    use commander_core::{ByteSize, CancelToken, Tally, ZoneKey};
     use commander_testing::{FakeFolderSource, Node};
 
     use super::{Stopped, walk};
+    use crate::readers::Readers;
 
     fn top() -> PathBuf {
         Path::new("/fake").join("top")
+    }
+
+    /// Readers of the fake's zone that no act waits for.
+    fn reader() -> (&'static Readers, &'static ZoneKey) {
+        static READERS: LazyLock<(Readers, ZoneKey)> = LazyLock::new(|| (Readers::default(), ZoneKey::new("/fake")));
+        (&READERS.0, &READERS.1)
     }
 
     fn source(nodes: &[Node<'_>]) -> FakeFolderSource {
@@ -86,7 +100,7 @@ mod tests {
     /// Walks `top()` on `source` with a fresh tally.
     fn walked(source: &FakeFolderSource) -> (Result<(), Stopped>, Tally) {
         let mut tally = Tally::default();
-        let result = walk(source, &top(), &CancelToken::new(), &mut tally, &mut |_| {});
+        let result = walk(source, reader(), &top(), &CancelToken::new(), &mut tally, &mut |_| {});
         (result, tally)
     }
 
@@ -131,7 +145,7 @@ mod tests {
             let source = source(&nodes);
             let mut tally = Tally::default();
 
-            let result = walk(&source, &top(), &CancelToken::new(), &mut tally, &mut |_| source.disappear());
+            let result = walk(&source, reader(), &top(), &CancelToken::new(), &mut tally, &mut |_| source.disappear());
 
             assert_eq!(result, Err(Stopped::SourceLost));
             assert_eq!((source.listings(), tally.unreadable, tally.folders), (2, 1, 3));
@@ -143,7 +157,7 @@ mod tests {
             let cancel = CancelToken::new();
             let mut tally = Tally::default();
 
-            let result = walk(&source, &top(), &cancel, &mut tally, &mut |_| cancel.cancel());
+            let result = walk(&source, reader(), &top(), &cancel, &mut tally, &mut |_| cancel.cancel());
 
             assert_eq!(result, Err(Stopped::Cancelled));
             assert_eq!(source.listings(), 1);
@@ -174,7 +188,8 @@ mod tests {
             let mut seen = Vec::new();
             let mut tally = Tally::default();
 
-            let result = walk(&source, &top(), &CancelToken::new(), &mut tally, &mut |now| seen.push(now.bytes.get()));
+            let result =
+                walk(&source, reader(), &top(), &CancelToken::new(), &mut tally, &mut |now| seen.push(now.bytes.get()));
 
             assert_eq!(result, Ok(()));
             assert_eq!(seen, [1, 21]);

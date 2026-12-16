@@ -24,7 +24,7 @@ pub(crate) fn check_phones(file: &CaseFile) -> Result<(), CaseFileError> {
     Ok(())
 }
 
-/// Each step about a phone names one of the case, or a zone one of them shows.
+/// Each step about a phone names one of the case.
 pub(crate) fn check_phone_steps(file: &CaseFile) -> Result<(), CaseFileError> {
     for case in &file.cases {
         for step in &case.steps {
@@ -36,9 +36,6 @@ pub(crate) fn check_phone_steps(file: &CaseFile) -> Result<(), CaseFileError> {
                     if case.phones.iter().all(|known| known.name != *phone) =>
                 {
                     return Err(CaseFileError::UnknownPhone { case: case.name.clone(), phone: phone.clone() });
-                }
-                Step::OpenZone { zone, .. } if !case.phones.iter().any(|phone| phone.shows(zone)) => {
-                    return Err(CaseFileError::UnknownZone { case: case.name.clone(), zone: zone.clone() });
                 }
                 _ => {}
             }
@@ -94,12 +91,12 @@ fn wrong_name(name: &str) -> Option<String> {
     (!plain_name(name)).then(|| format!("`{name}` is not a plain name"))
 }
 
-fn wrong_path(path: &str) -> Option<String> {
+pub(crate) fn wrong_path(path: &str) -> Option<String> {
     (!path.split('/').all(plain_name)).then(|| format!("`{path}` is not a relative path of plain names"))
 }
 
 /// The folders above `path`.
-fn above(path: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn above(path: &str) -> impl Iterator<Item = &str> {
     path.match_indices('/').filter_map(|(end, _)| path.get(..end))
 }
 

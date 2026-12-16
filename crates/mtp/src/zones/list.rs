@@ -110,6 +110,8 @@ impl Listing {
                     space: storage.said.space,
                     state: ZoneState::Ready,
                     parts: Some(ZoneParts { device: self.name.clone(), storage: storage.name.clone() }),
+                    epoch: 0,
+                    volume: None,
                 })
                 .collect(),
             PhoneState::NotReady(state) => vec![ZoneInfo {
@@ -120,6 +122,8 @@ impl Listing {
                 space: None,
                 state: *state,
                 parts: None,
+                epoch: 0,
+                volume: None,
             }],
         }
     }

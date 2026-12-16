@@ -8,7 +8,7 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::fd::{AsFd, OwnedFd};
 use std::path::Path;
 
-use commander_core::{Acl, CancelToken, Copier, CopyError, Metadata, MetadataFacts, Timestamp};
+use commander_core::{Acl, CancelToken, Copier, CopyError, DataTarget, Metadata, MetadataFacts, Timestamp};
 use rustix::fs::{
     AtFlags, CWD, CloneFlags, FileType, Gid, Mode, OFlags, Stat, Timestamps, Uid, XattrFlags, fchmod, fchown,
     fclonefileat, fcntl_nocache, fgetxattr, fgetxattr_query, flistxattr, flistxattr_query, fsetxattr, fstat, fsync,
@@ -16,6 +16,7 @@ use rustix::fs::{
 };
 use rustix::io::Errno;
 
+use crate::executor::walk::device_of;
 use crate::io_kind::io_kind;
 
 /// The size of one block of `copy_data`: `cancel` is checked and `written` told once per block.
@@ -47,24 +48,32 @@ impl Copier for DiskCopier {
         &self,
         from: &Path,
         to: &Path,
-        offset: u64,
+        into: DataTarget,
         cancel: &CancelToken,
         written: &mut dyn FnMut(u64),
     ) -> Result<(), CopyError> {
         let mut source = File::from(regular_file(from)?);
-        let mut target = if offset == 0 {
-            let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW;
-            File::from(open(to, flags, Mode::from_raw_mode(0o600)).map_err(errno_error)?)
-        } else {
-            // NONBLOCK: a FIFO put at `to` meanwhile fails at once instead of waiting for a reader.
-            let flags = OFlags::WRONLY | OFlags::APPEND | OFlags::NOFOLLOW | OFlags::NONBLOCK;
-            let target = open(to, flags, Mode::empty()).map_err(errno_error)?;
-            let stat = fstat(&target).map_err(errno_error)?;
-            if !is_regular(&stat) || u64::try_from(stat.st_size).ok() != Some(offset) {
-                return Err(failed("changed"));
+        let mut target = match into {
+            DataTarget::New => {
+                let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW;
+                let created = File::from(open(to, flags, Mode::from_raw_mode(0o600)).map_err(errno_error)?);
+                written(0);
+                created
             }
-            source.seek(SeekFrom::Start(offset)).map_err(|error| io_error(&error))?;
-            File::from(target)
+            DataTarget::Append { offset, device } => {
+                // NONBLOCK: a FIFO put at `to` meanwhile fails at once instead of waiting for a reader.
+                let flags = OFlags::WRONLY | OFlags::APPEND | OFlags::NOFOLLOW | OFlags::NONBLOCK;
+                let target = open(to, flags, Mode::empty()).map_err(errno_error)?;
+                let stat = fstat(&target).map_err(errno_error)?;
+                if device_of(&stat) != device {
+                    return Err(CopyError::Gone);
+                }
+                if !is_regular(&stat) || u64::try_from(stat.st_size).ok() != Some(offset) {
+                    return Err(failed("changed"));
+                }
+                source.seek(SeekFrom::Start(offset)).map_err(|error| io_error(&error))?;
+                File::from(target)
+            }
         };
         let mut block = vec![0_u8; BLOCK];
         loop {
@@ -260,7 +269,9 @@ mod tests {
     use std::process::Command;
     use std::time::{Duration, SystemTime};
 
-    use commander_core::{CancelToken, Copier, CopyError, Kept, Metadata, Timestamp};
+    use std::os::unix::fs::MetadataExt;
+
+    use commander_core::{CancelToken, Copier, CopyError, DataTarget, Kept, Metadata, Timestamp, VolumeKeeps};
     use commander_testing::FixtureTree;
 
     use crate::DiskCopier;
@@ -280,10 +291,21 @@ mod tests {
         (0..size).map(|index| u8::try_from(index % 251).unwrap()).collect()
     }
 
+    /// Into a new file for an `offset` of 0, else appended to `to` on the device of its folder.
     fn copy_data(from: &Path, to: &Path, offset: u64) -> (Result<(), CopyError>, Vec<u64>) {
+        let into = if offset == 0 { DataTarget::New } else { DataTarget::Append { offset, device: device_of(to) } };
+        copy_into(from, to, into)
+    }
+
+    fn copy_into(from: &Path, to: &Path, into: DataTarget) -> (Result<(), CopyError>, Vec<u64>) {
         let mut blocks = Vec::new();
-        let result = DiskCopier.copy_data(from, to, offset, &CancelToken::new(), &mut |n| blocks.push(n));
+        let result = DiskCopier.copy_data(from, to, into, &CancelToken::new(), &mut |n| blocks.push(n));
         (result, blocks)
+    }
+
+    /// The device of the folder of `path`.
+    fn device_of(path: &Path) -> u64 {
+        fs::metadata(path.parent().unwrap()).unwrap().dev()
     }
 
     fn xattr_write(name: &str, value: &str, path: &Path) {
@@ -329,13 +351,15 @@ mod tests {
             let cancel = CancelToken::new();
             let mut blocks = Vec::new();
 
-            let result = DiskCopier.copy_data(&from, &to, 0, &cancel, &mut |n| {
+            let result = DiskCopier.copy_data(&from, &to, DataTarget::New, &cancel, &mut |n| {
                 blocks.push(n);
-                cancel.cancel();
+                if n > 0 {
+                    cancel.cancel();
+                }
             });
 
             assert_eq!(result, Err(CopyError::Cancelled));
-            assert_eq!(blocks, vec![MIB as u64]);
+            assert_eq!(blocks, vec![0, MIB as u64]);
             assert_eq!(fs::read(&to).unwrap(), content(MIB));
         }
 
@@ -362,6 +386,19 @@ mod tests {
 
             assert_eq!(result, Err(failed("filesystem-loop")));
             assert!(!to.exists());
+        }
+
+        #[test]
+        fn resume_never_appends_to_a_file_on_another_device() {
+            let (_tree, from, to) = tree_with(3000);
+            fs::write(&to, &content(3000)[..1000]).unwrap();
+            let device = device_of(&to) + 1;
+
+            let (result, blocks) = copy_into(&from, &to, DataTarget::Append { offset: 1000, device });
+
+            assert_eq!(result, Err(CopyError::Gone));
+            assert_eq!(blocks, Vec::<u64>::new());
+            assert_eq!(fs::read(&to).unwrap(), &content(3000)[..1000]);
         }
 
         #[test]
@@ -460,7 +497,7 @@ mod tests {
             let (result, blocks) = copy_data(&from, &to, 0);
 
             result.unwrap();
-            assert_eq!(blocks, vec![MIB as u64, MIB as u64, (MIB / 2) as u64]);
+            assert_eq!(blocks, vec![0, MIB as u64, MIB as u64, (MIB / 2) as u64]);
             assert_eq!(fs::read(&to).unwrap(), content(2 * MIB + MIB / 2));
             assert_eq!(fs::metadata(&to).unwrap().permissions().mode() & 0o7777, 0o600);
         }
@@ -486,7 +523,7 @@ mod tests {
             DiskCopier.copy_metadata(&from, &to, &all_but_flags()).unwrap();
 
             let (source, copy) = (DiskCopier.read_metadata(&from).unwrap(), DiskCopier.read_metadata(&to).unwrap());
-            assert_eq!(Kept::of(&source, &copy, true), Kept::All);
+            assert_eq!(Kept::of(&source, &copy, true, &VolumeKeeps::ALL), Kept::All);
             assert_eq!(copy.mode & 0o7777, 0o640);
             assert_eq!(copy.xattrs.get("user.note").map(Vec::as_slice), Some(b"hello".as_slice()));
             assert!(copy.xattrs.contains_key(TAGS));
@@ -504,7 +541,7 @@ mod tests {
             DiskCopier.copy_metadata(&from, &to, &keep).unwrap();
 
             let (source, copy) = (DiskCopier.read_metadata(&from).unwrap(), DiskCopier.read_metadata(&to).unwrap());
-            assert_eq!(Kept::of(&source, &copy, true), Kept::Partly { lost: vec![Metadata::Tags] });
+            assert_eq!(Kept::of(&source, &copy, true, &VolumeKeeps::ALL), Kept::lost(vec![Metadata::Tags]));
             assert!(copy.xattrs.contains_key("user.note"));
             assert!(!copy.xattrs.contains_key(TAGS));
         }
@@ -533,7 +570,7 @@ mod tests {
             File::open(&from).unwrap().read_to_end(&mut read).unwrap();
             let after = DiskCopier.read_metadata(&from).unwrap();
 
-            assert_eq!(Kept::of(&before, &after, true), Kept::All);
+            assert_eq!(Kept::of(&before, &after, true, &VolumeKeeps::ALL), Kept::All);
         }
 
         #[test]

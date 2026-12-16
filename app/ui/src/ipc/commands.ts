@@ -1,6 +1,7 @@
 // The Rust names of the commands (`#[tauri::command]` in app/tauri), the only place they are spelled.
 export const COMMANDS = {
   activatePanel: 'activate_panel',
+  actOnZone: 'act_on_zone',
   answerQuestion: 'answer_question',
   appInfo: 'app_info',
   askQuit: 'ask_quit',
@@ -38,6 +39,7 @@ export const COMMANDS = {
   subscribe: 'subscribe',
   toggleFoldersFirst: 'toggle_folders_first',
   updateSetting: 'update_setting',
+  zoneMenu: 'zone_menu',
 } as const;
 
 export type CommandKey = keyof typeof COMMANDS;

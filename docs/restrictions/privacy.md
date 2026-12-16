@@ -96,6 +96,36 @@ A file manager sees every folder the user opens. These rules keep what it sees o
   `no_event_or_snapshot_holds_the_serial_number` and `no_folder_of_a_phone_is_read_unasked` in
   `crates/e2e/tests/it/phones/mod.rs`).
 
+## Disks
+
+- **Rule:** the source of a network mount (`//user@server/share`) names a user and a server: it is dropped where the
+  mount table is read, so it is never kept, logged, shown or put in an error or a `Debug` text. The id of a network
+  volume is its mount point, and its `Debug` prints `[disk]`.
+- **What is read unasked:** of every volume its name, what kind of disk it is on (with the model, to tell a disk image)
+  and where and how it is mounted, from what the system keeps in memory, and its free and total space, which the system
+  may ask the volume for. No folder or file on it is opened. It stays in memory; serial numbers are not read.
+  The free space is what macOS calls available (`volumeAvailableCapacity` of the volume's root, what Finder shows),
+  else `statfs`'s. Whether macOS asks the user for access because of it is not measured; plan 022,
+  step 06/03 sees it on a real stick. If it does, the space of a removable or a network volume is read only after
+  its first opening, and the design is changed first.
+- **What stays in memory:** the names, sizes and dates of the folder of each network volume that was listed last, so
+  that a volume that does not answer can show them (`State.last_listings`, plan 022). They are dropped when the volume
+  goes and at the quit, and are never written to disk, logged or sent.
+- **What macOS asks the user:** once each, before the app first reads a folder of a removable and of a network volume.
+  The reason it shows is the app's, the same sentence for both (`app/tauri/Info.plist`,
+  `NSRemovableVolumesUsageDescription` and `NSNetworkVolumesUsageDescription`): "To show and copy the files on this disk
+  when you open it." Whether it asks, and when, is looked at on a real stick in plan 022, step 06/03.
+- **No connection of its own:** a share is mounted by macOS, with macOS's connection; the app opens none to reach it,
+  and reads its files as those of any other volume ("The network only for what the user set up").
+- **What the probe prints:** fixed words and numbers alone; the descriptions recorded for the tests (`fixtures/disks/`)
+  hold those words, the label written `DISK`.
+- **Why:** a share's address names a person and a place of theirs, and a disk's label is the user's own text.
+- **Enforced by:** `short_name` (`crates/macos/src/ffi/disks.rs`), which keeps the name of a `/dev/` source alone, and
+  its test `the_source_of_a_network_mount_is_not_kept`; `DiskId`'s `Debug`
+  (`a_mount_point_is_not_in_the_debug_text_of_an_id`, `crates/core/src/disks.rs`); the type of the probe's lines, which
+  has no place for another text (`no_text_of_a_disk_is_in_its_line`, `crates/macos/src/disks/probe.rs`);
+  `the_reasons_for_the_access_to_disks_are_not_empty` (`app/tauri/tests/config.rs`).
+
 ## Secrets typed in a dialog
 
 - **Rule:** a value typed in a secret field (a password) is never logged, journaled, put in an event, a view, a

@@ -9,30 +9,35 @@ mod settle;
 
 use std::collections::HashSet;
 use std::ffi::OsStr;
+use std::os::fd::AsFd;
 use std::path::{Path, PathBuf};
 
 use commander_core::{
     CopyError, CopyOptions, ErrorDecision, Kept, LineKind, Location, Metadata, OperationError, OperationReport, Phase,
-    REPORT_FAILED_EXISTS, REPORT_SKIPPED_CHANGED, REPORT_SKIPPED_KIND_DIFFERS, Text, Transfer,
+    REPORT_FAILED_EXISTS, REPORT_KEPT_RENAMED, REPORT_REFUSED_MOUNT_POINT, REPORT_SKIPPED_CHANGED,
+    REPORT_SKIPPED_KIND_DIFFERS, Text, TextArg, Transfer, VolumeKeeps,
 };
 
-pub(super) use old::{OldItem, kept_at, put_away};
+pub(super) use old::{OldItem, Stopped, free_aside, kept_at, lost, put_away, stopped};
 use rustix::fs::{Mode, OFlags, mkdirat, open};
 use rustix::io::Errno;
 
+use super::became::{Became, became};
 use super::conflict::{Resolution, decide, decide_moving, protection_of};
 use super::plan::{self, PlannedAct, TransferPlan};
 use super::transfer::{ended, stamp};
 use super::walk::Found;
-use super::walk::{FoundKind, look, unchanged};
-use super::{Run, name_of, said};
+use super::walk::{FoundKind, Identity, Itself, is_mounted, look, unchanged};
+use super::{Run, folder_of, name_of, said, why_not_renamed};
 use crate::deletion::{RenameError, rename_new};
-use crate::disk_copier::{errno_error, io_error};
+use crate::disk_copier::errno_error;
+use crate::sidecar::{Clash, clash_where, is_at};
 use crate::{Admitted, Role};
 
 use file::copy_file;
+use old::left_either;
 pub(super) use settle::not_on_disk;
-use settle::{Dues, settle};
+use settle::{Above, Dues, settle};
 
 /// What a copy keeps with `copy_metadata`: everything but the flags, set after the rename into place.
 const KEEP: [Metadata; 8] = [
@@ -112,10 +117,20 @@ pub(super) enum ItemFailure {
     Refused(Text),
     /// The new name of a copy under a new name was taken after the plan: asked again under the name field.
     Taken,
+    /// The disk that is written to went: the run ends `Failed` with `core.operation.zone-gone` and its report.
+    Gone,
+}
+
+impl ItemFailure {
+    /// The item `path` left out, nothing asked, as its name is that of the marks of another item: it is skipped.
+    pub(super) fn of_clash(clash: &Clash, path: &Path) -> ItemFailure {
+        ItemFailure::Skip(clash.text(&name_of(path)))
+    }
 }
 
 impl From<OperationError> for ItemFailure {
     /// The run's own ends inside an item: the reach's refusal, else a cancel (a question unanswered, the token set).
+    /// A disk that went is told where it is found (`ItemFailure::Gone`), never by the words of an error.
     fn from(error: OperationError) -> Self {
         match error {
             OperationError::Refused { reason } => ItemFailure::Refused(reason),
@@ -143,6 +158,8 @@ struct Acting<'p> {
     open: Vec<OpenFolder>,
     /// The top item being copied, and whether all of it was so far.
     top: Option<(bool, PathBuf)>,
+    /// The top item's folder: no source on another device goes.
+    above: Above,
     /// What waits for the copies to be on the disk for good.
     dues: Dues,
 }
@@ -204,6 +221,7 @@ pub(crate) fn act(
         acts,
         open: Vec::new(),
         top: None,
+        above: Above::default(),
         dues: Dues::default(),
     };
     let acted = act_each(run, &mut acting);
@@ -233,6 +251,7 @@ fn act_each(run: &mut Run<'_>, acting: &mut Acting<'_>) -> Result<(), ItemFailur
         if planned.top {
             let last = acting.top.replace((true, planned.source.path.clone()));
             count_top(run, acting, last);
+            acting.above = Above::of(run, &planned.source.path);
         }
         if left_out.iter().any(|folder| planned.source.path.starts_with(folder)) {
             continue;
@@ -246,8 +265,10 @@ fn act_each(run: &mut Run<'_>, acting: &mut Acting<'_>) -> Result<(), ItemFailur
         let outcome = match act.source.kind {
             FoundKind::Folder => make_folder(run, acting, &act, more).map(|folder| acting.open.push(folder)),
             FoundKind::File | FoundKind::Link => copy_moving(run, acting, &act, more),
-            // The plan refused every special file; one put there since is left alone.
-            FoundKind::Special => Err(ItemFailure::Skip(said(REPORT_SKIPPED_CHANGED, &act.source.path))),
+            // The plan refused every special file and other volume; one put there since is left alone.
+            FoundKind::Special | FoundKind::Mounted => {
+                Err(ItemFailure::Skip(said(REPORT_SKIPPED_CHANGED, &act.source.path)))
+            }
         };
         if let Err(failure) = outcome {
             acting.not_whole();
@@ -275,16 +296,16 @@ fn copy_moving(run: &mut Run<'_>, acting: &mut Acting<'_>, act: &PlannedAct, mor
         Acts::Move => {
             let before = stamp(&act.source.path);
             let copy = copy_file(run, acting, act, more)?;
-            acting.dues.source(&act.source, before, copy);
+            acting.dues.source(&act.source, before, copy, acting.above);
             Ok(())
         }
     }
 }
 
 /// The resolution of a conflict: what this run placed or renamed fails the item without a question (a clash the plan
-/// missed, two spellings of one name, or an existing item under its new name); a move never offers Resume (its copy is
-/// written whole and checked). What waits for the disk is settled before a question: none is open while an old file
-/// hides.
+/// missed, two spellings of one name, or an existing item under its new name); a folder at which another volume is
+/// mounted leaves the item out; a move never offers Resume (its copy is written whole and checked). What waits for the
+/// disk is settled before a question: none is open while an old file hides.
 fn resolve(
     run: &mut Run<'_>,
     acting: &mut Acting<'_>,
@@ -294,6 +315,9 @@ fn resolve(
 ) -> Result<Resolution, OperationError> {
     if acting.placed.contains(&(existing.device, existing.inode)) {
         return Ok(Resolution::Fail(said(REPORT_FAILED_EXISTS, &act.source.path)));
+    }
+    if is_mounted(run.ports.volumes.as_ref(), existing) {
+        return Ok(Resolution::Skip(said(REPORT_REFUSED_MOUNT_POINT, &existing.path)));
     }
     let is_merge = act.source.kind == FoundKind::Folder && existing.kind == FoundKind::Folder;
     if !is_merge && (!run.policies.is_conflict_answered() || protection_of(&existing.path).is_some()) {
@@ -366,8 +390,8 @@ fn make_folder(
                 Resolution::Skip(text) => return Err(ItemFailure::Skip(text)),
                 Resolution::Fail(text) => return Err(ItemFailure::Fail(text)),
                 Resolution::KeepBoth(name) => target = sibling(&target, &name),
-                Resolution::RenameExisting(name) => {
-                    rename_existing(run, &mut acting.placed, &target, &sibling(&target, &name))?;
+                Resolution::RenameExisting { name, answered } => {
+                    rename_existing(run, &mut acting.placed, (&target, answered), &sibling(&target, &name))?;
                 }
                 // Never offered for a folder against another kind.
                 Resolution::Replace { .. } | Resolution::Resume(_) => {
@@ -376,8 +400,10 @@ fn make_folder(
             }
         }
         let admitted = run.admit(&target, Role::New)?;
-        match make_new_folder(&admitted) {
-            Ok(()) => {
+        run.still_on_the_disk(folder_of(&target)).map_err(|_| ItemFailure::Gone)?;
+        match make_new_folder(&admitted, acting.plan.facts.sidecars) {
+            Ok(Some(clash)) => return Err(ItemFailure::of_clash(&clash, &target)),
+            Ok(None) => {
                 remember(&mut acting.placed, &target);
                 return Ok(opened(target, true));
             }
@@ -394,19 +420,30 @@ fn make_folder(
     }
 }
 
-/// The admitted path's folder opened without following a link, then `mkdirat` with `0o700`.
-fn make_new_folder(target: &Admitted) -> Result<(), Errno> {
+/// The admitted path's folder opened without following a link, then, on a volume with `._` files (`sidecars`), what the
+/// name meets there, then `mkdirat` with `0o700`. A clash: nothing was made.
+fn make_new_folder(target: &Admitted, sidecars: bool) -> Result<Option<Clash>, Errno> {
     let (Some(folder), Some(name)) = (target.path().parent(), target.path().file_name()) else {
         return Err(Errno::INVAL);
     };
     let folder = open(folder, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())?;
-    mkdirat(&folder, name, Mode::from_raw_mode(0o700))
+    // Something at the name is `EEXIST` of `mkdirat`, as without `._` files.
+    if let Some(clash) = clash_where(sidecars, folder.as_fd(), name)?
+        && !is_at(folder.as_fd(), name)?
+    {
+        return Ok(Some(clash));
+    }
+    mkdirat(&folder, name, Mode::from_raw_mode(0o700)).map(|()| None)
 }
 
-/// A made folder's metadata, flags and read-back, after its content; a merged folder is left as it is. For a move, the
-/// source then goes in its turn when everything inside was moved.
+/// A made folder's metadata, flags and read-back, after its content, while it is the folder made; a merged folder is
+/// left as it is, and so is another one at its path, as on a disk that came in place of the one that went: its line
+/// says that none of the metadata was set. For a move, the source then goes in its turn when everything inside was
+/// moved.
 fn finish_folder(run: &mut Run<'_>, acting: &mut Acting<'_>, folder: &OpenFolder) {
-    if folder.made {
+    if folder.made && !is_the_made(folder) {
+        left_without_metadata(run, &folder.source);
+    } else if folder.made {
         // Its permissions may be such that nothing in it can be removed any more.
         if acting.dues.hides_in(&folder.target) {
             settle(run, acting);
@@ -415,11 +452,30 @@ fn finish_folder(run: &mut Run<'_>, acting: &mut Acting<'_>, folder: &OpenFolder
         // A failure to set them is seen by the read-back and reported as a loss.
         let _ = copier.copy_metadata(&folder.source, &folder.target, &KEEP);
         let _ = copier.copy_flags(&folder.source, &folder.target);
-        report_kept(run, &folder.source, &folder.target);
+        report_kept(run, acting.plan.facts.keeps, &folder.source, &folder.target);
     }
     if acting.acts.moves() && folder.whole {
-        acting.dues.folder(&folder.source, &folder.target, folder.itself.clone());
+        if acting.plan.holding.contains(&folder.source) {
+            // The plan left something in it out, with its line: it stays for that.
+            acting.not_whole_above(&folder.source);
+        } else {
+            acting.dues.folder(&folder.source, &folder.target, folder.itself.clone(), acting.above);
+        }
     }
+}
+
+/// The line of the item `source` whose copy got none of its metadata, its flags included.
+fn left_without_metadata(run: &mut Run<'_>, source: &Path) {
+    let lost = [&KEEP[..], &[Metadata::Flags]].concat();
+    if let Some(text) = Kept::lost(lost).text(&name_of(source)) {
+        run.line(LineKind::KeptPartly, text);
+    }
+}
+
+/// The folder at `folder.target` is the one that was there when it was made, by its device and inode.
+fn is_the_made(folder: &OpenFolder) -> bool {
+    let made = folder.itself.as_ref().map(|made| (made.device, made.inode));
+    made.is_some() && look(&folder.target).ok().map(|now| (now.device, now.inode)) == made
 }
 
 /// Every open folder finished, the innermost first, the last top item counted, and all that waits done.
@@ -432,35 +488,65 @@ fn finish_all(run: &mut Run<'_>, acting: &mut Acting<'_>) {
     settle(run, acting);
 }
 
-/// The source's and the copy's metadata read back and compared; a loss is a `KeptPartly` line. The owner counts only
-/// when the source's owner is the effective user: the app never elevates.
-fn report_kept(run: &mut Run<'_>, source: &Path, copy: &Path) {
+/// The source's and the copy's metadata read back and compared on a volume that keeps `keeps`; a loss is a
+/// `KeptPartly` line. What the disk keeps of no file is a line of the run, each kind the first time it is lost. The
+/// owner counts only when the source's owner is the effective user: the app never elevates.
+fn report_kept(run: &mut Run<'_>, keeps: VolumeKeeps, source: &Path, copy: &Path) {
     let copier = run.ports.copier.as_ref();
     let (Ok(original), Ok(read_back)) = (copier.read_metadata(source), copier.read_metadata(copy)) else { return };
     let owner_settable = original.owner.0 == commander_macos::effective_uid();
-    if let Some(text) = Kept::of(&original, &read_back, owner_settable).text(&name_of(source)) {
+    let kept = Kept::of(&original, &read_back, owner_settable, &keeps);
+    if let Some(text) = kept.disk_text(&mut run.said_by_the_disk) {
+        run.line(LineKind::KeptPartly, text);
+    }
+    if let Some(text) = kept.text(&name_of(source)) {
         run.line(LineKind::KeptPartly, text);
     }
 }
 
-/// The existing item at `existing` given the free name `to`, exclusively, and remembered in `placed`.
+/// The item the user answered about (`answered`), at `existing`, given the free name `to`, exclusively, and remembered
+/// in `placed`. Another one that is there by then, or one that cannot be looked at, is not renamed: the incoming item's
+/// exclusive rename meets it, and it is asked about itself. After an error of the disk nothing takes the name, but the
+/// rename may have been done all the same: then the item is remembered too, and its line says where it is.
 pub(super) fn rename_existing(
     run: &mut Run<'_>,
     placed: &mut Placed,
-    existing: &Path,
+    (existing, answered): (&Path, Identity),
     to: &Path,
 ) -> Result<(), ItemFailure> {
+    let Some(before) = Itself::at(existing).ok().filter(|now| now.identity() == answered) else { return Ok(()) };
     let from = run.admit(existing, Role::Existing)?;
     let to = run.admit(to, Role::New)?;
-    match rename_new(&from, &to) {
-        Ok(()) => {
+    run.still_on_the_disk(folder_of(to.path())).map_err(|_| ItemFailure::Gone)?;
+    let Err(error) = rename_new(run.renames, &from, &to, run.sidecars_of(to.path())) else {
+        run.has_changed = true;
+        remember(placed, to.path());
+        return Ok(());
+    };
+    if let RenameError::Sidecar(clash) = &error {
+        return Err(ItemFailure::of_clash(clash, to.path()));
+    }
+    let is_refused = matches!(error, RenameError::Exists);
+    let why = match if is_refused { Became::NotDone } else { became(existing, to.path(), &before) } {
+        Became::Done => {
             run.has_changed = true;
             remember(placed, to.path());
-            Ok(())
+            let at = TextArg::Path(to.path().to_string_lossy().into_owned());
+            run.line(LineKind::Failed, said(REPORT_KEPT_RENAMED, existing).with("kept", at));
+            why_not_renamed(&error)
         }
-        Err(RenameError::Exists) => Err(ItemFailure::Fail(CopyError::Exists.text(&name_of(existing)))),
-        Err(RenameError::Io(error)) => Err(ItemFailure::Fail(io_error(&error).text(&name_of(existing)))),
-    }
+        Became::Unknown => {
+            left_either(run, placed, existing, (existing, to.path()));
+            why_not_renamed(&error)
+        }
+        Became::NotDone | Became::Another => {
+            if let RenameError::LeftEmpty { path, .. } = &error {
+                remember(placed, path);
+            }
+            run.not_renamed(error)
+        }
+    };
+    Err(ItemFailure::Fail(why.text(&name_of(existing))))
 }
 
 /// What is at `path` now is the run's: no later item of it replaces it.
@@ -507,6 +593,7 @@ pub(super) fn sibling(path: &Path, name: &OsStr) -> PathBuf {
 mod tests {
     use std::fs;
 
+    use commander_core::{OPERATION_ZONE_GONE, core_text};
     use commander_testing::apfs_volume;
 
     use super::*;
@@ -515,6 +602,16 @@ mod tests {
 
     mod negative {
         use super::*;
+
+        #[test]
+        fn a_failure_worded_as_a_disk_that_went_is_no_disk_that_went() {
+            let report = Box::new(OperationReport::default());
+            let worded = OperationError::Failed { reason: core_text(OPERATION_ZONE_GONE), report };
+
+            let failure = ItemFailure::from(worded);
+
+            assert!(!matches!(failure, ItemFailure::Gone), "{failure:?}");
+        }
 
         #[test]
         fn a_folder_this_run_made_is_never_merged_into() {
@@ -526,10 +623,12 @@ mod tests {
                 destination: sandbox.path("home/dst"),
                 is_destination_new: false,
                 facts: apfs_volume(1),
+                disk: crate::same_disk::SameDisk::on(&commander_testing::FakeVolumes::new(), 1),
                 acts: Vec::new(),
                 refused: Vec::new(),
                 same_volume: true,
                 unwalked: false,
+                holding: HashSet::new(),
             };
             let mut acting = Acting {
                 plan: &plan,
@@ -539,6 +638,7 @@ mod tests {
                 acts: Acts::Copy,
                 open: Vec::new(),
                 top: None,
+                above: Above::default(),
                 dues: Dues::default(),
             };
             // Planned free (another spelling the plan did not catch): `mkdirat` meets the folder made before.

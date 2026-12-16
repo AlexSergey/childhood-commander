@@ -1,0 +1,297 @@
+feature volumes
+case 1 negative: nothing is copied to a read-only disk
+  step 1 open left n1
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n1 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open-zone right CARD
+    panel-changed panel=Right folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor left b.txt
+    panel-changed panel=Left folder=/home/n1 total=3 rows=0..3 [.. .. b.txt] cursor=b.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 run left file-operations.copy
+    operation-finished id=1 outcome=refused display=dialog summary=core.outcome.copy.refused() lines=[] reason=core.operation.refused.read-only-zone(zone=CARD)
+  tree unchanged
+  after home/n1/CARD/b.txt absent: ok
+  after home/n1/b.txt text "b": ok
+case 2 negative: nothing is deleted on a read-only disk
+  step 1 open-zone right CARD
+    panel-changed panel=Right folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 cursor right a.txt
+    panel-changed panel=Right zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 run right file-operations.trash
+    operation-finished id=1 outcome=refused display=dialog summary=core.outcome.trash.refused() lines=[] reason=core.operation.refused.read-only-zone(zone=CARD)
+  step 4 run right file-operations.delete
+    operation-finished id=2 outcome=refused display=dialog summary=core.outcome.delete-permanently.refused() lines=[] reason=core.operation.refused.read-only-zone(zone=CARD)
+  tree unchanged
+  after home/n2/CARD/a.txt text "abc": ok
+case 3 negative: nothing is moved off a read-only disk
+  step 1 open-zone left CARD
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right n3
+    panel-changed panel=Right folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/n3 total=2 rows=0..2 [.. .. CARD] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor left a.txt
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 run left file-operations.move
+    operation-finished id=1 outcome=refused display=dialog summary=core.outcome.move.refused() lines=[] reason=core.operation.refused.read-only-zone(zone=CARD)
+  tree unchanged
+  after home/n3/CARD/a.txt text "abc": ok
+  after home/n3/a.txt absent: ok
+case 4 negative: a disk ejected while a copy only asks its question gets nothing
+  step 1 open left n4
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n4 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open-zone right CARD
+    panel-changed panel=Right folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor left b.txt
+    panel-changed panel=Left folder=/home/n4 total=3 rows=0..3 [.. .. b.txt] cursor=b.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 5 zone-act right CARD eject
+    question-closed id=1
+    operation-finished id=1 outcome=cancelled display=strip summary=core.outcome.copy.cancelled(count=0, failed=0) lines=[]
+    zones-changed [/sandbox]
+    panel-changed panel=Right folder=/home total=0 rows=0..0 [- .. -] cursor=none selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Ready status=core.panel.zone-gone()
+  tree unchanged
+  after home/n4/CARD/b.txt absent: ok
+case 5 negative: nor does it when the other volume of its disk is ejected
+  step 1 open left n5
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n5 total=4 rows=0..4 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 2 open-zone right CARD
+    panel-changed panel=Right folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor left b.txt
+    panel-changed panel=Left folder=/home/n5 total=4 rows=0..4 [.. .. b.txt] cursor=b.txt@3 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 4 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 5 zone-act right SCANS eject
+    question-closed id=1
+    operation-finished id=1 outcome=cancelled display=strip summary=core.outcome.copy.cancelled(count=0, failed=0) lines=[]
+    zones-changed [/sandbox]
+    panel-changed panel=Right folder=/home total=0 rows=0..0 [- .. -] cursor=none selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Ready status=core.panel.zone-gone()
+  tree unchanged
+  after home/n5/CARD/b.txt absent: ok
+case 6 negative: a disk with an open file stays and the reason is told
+  step 1 open-zone left CARD
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 zone-act left CARD eject
+    zone-act-failed zone=CARD reason=core.disk.in-use(zone=CARD)
+    zones-changed [/sandbox, CARD]
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  after home/n6/CARD/a.txt text "abc": ok
+case 7 negative: the program that holds a disk is named
+  step 1 open-zone left CARD
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 zone-act left CARD eject
+    zone-act-failed zone=CARD reason=core.disk.in-use-by(program=Preview, zone=CARD)
+    zones-changed [/sandbox, CARD]
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  after home/n7/CARD/a.txt text "abc": ok
+case 8 negative: a disk that does not finish is said to
+  step 1 open-zone left CARD
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 zone-act left CARD unmount
+    zone-act-failed zone=CARD reason=core.disk.no-answer(zone=CARD)
+    zones-changed [/sandbox, CARD]
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  after home/n8/CARD/a.txt text "abc": ok
+case 9 negative: a partition of the Mac's own disk is not ejected
+  step 1 open-zone left CARD
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 zone-act left CARD eject
+    refused zone-act-not-offered
+  tree unchanged
+  after home/n9/CARD/a.txt text "abc": ok
+case 10 negative: a disk that is not mounted says how to mount it
+  step 1 open-zone right SCANS
+    refused source
+  tree unchanged
+case 11 negative: a disk pulled out while its question is open gets nothing
+  step 1 open left n11
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n11 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open-zone right CARD
+    panel-changed panel=Right folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor left b.txt
+    panel-changed panel=Left folder=/home/n11 total=3 rows=0..3 [.. .. b.txt] cursor=b.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 5 unplug-disk CARD
+    question-closed id=1
+    operation-finished id=1 outcome=cancelled display=strip summary=core.outcome.copy.cancelled(count=0, failed=0) lines=[]
+    zones-changed [/sandbox]
+    panel-changed panel=Right folder=/home total=0 rows=0..0 [- .. -] cursor=none selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Ready status=core.panel.zone-gone()
+  tree unchanged
+  after home/n11/b.txt text "b": ok
+case 12 positive: two disks of one name are told apart
+  step 1 open-zone left CARD
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open-zone right CARD 1
+    panel-changed panel=Right folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=CARD 1 folder=/ total=1 rows=0..1 [b.txt .. b.txt] cursor=b.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+case 13 positive: an eject takes both volumes of a disk
+  step 1 open-zone left CARD
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open-zone right SCANS
+    panel-changed panel=Right folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=SCANS folder=/ total=1 rows=0..1 [b.txt .. b.txt] cursor=b.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 zone-act left CARD eject
+    zones-changed [/sandbox]
+    panel-changed panel=Left folder=/home total=0 rows=0..0 [- .. -] cursor=none selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Ready status=core.panel.zone-gone()
+    panel-changed panel=Right folder=/home total=0 rows=0..0 [- .. -] cursor=none selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Ready status=core.panel.zone-gone()
+  tree unchanged
+  after home/p2/CARD/a.txt text "abc": ok
+  after home/p2/SCANS/b.txt text "b": ok
+case 14 positive: an unmounted volume leaves its disk, and is mounted again
+  step 1 open-zone left CARD
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 zone-act left CARD unmount
+    zones-changed [/sandbox, CARD:core.source.not-mounted, SCANS]
+    panel-changed panel=Left folder=/home total=0 rows=0..0 [- .. -] cursor=none selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Ready status=core.panel.zone-gone()
+  step 3 zone-act left CARD mount
+    zones-changed [/sandbox, CARD, SCANS]
+  step 4 open-zone left CARD
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  after home/p3/CARD/a.txt text "abc": ok
+case 15 positive: a file goes to a disk and back
+  step 1 open left p4
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p4 total=3 rows=0..3 [.. .. b.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open-zone right CARD
+    panel-changed panel=Right folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor left b.txt
+    panel-changed panel=Left folder=/home/p4 total=3 rows=0..3 [.. .. b.txt] cursor=b.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 4 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 5 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p4 total=3 rows=0..3 [.. .. b.txt] cursor=b.txt@2 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p4 total=3 rows=0..3 [.. .. b.txt] cursor=b.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+    panel-changed panel=Right zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=CARD folder=/ total=2 rows=0..2 [a.txt .. b.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 6 cursor right a.txt
+    panel-changed panel=Right zone=CARD folder=/ total=2 rows=0..2 [a.txt .. b.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 7 run right file-operations.copy
+    operation-started id=2 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=2 phase=planning items=0/?
+    operation-progress id=2 phase=confirming items=0/1
+    question-asked id=2 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 8 answer confirm
+    question-closed id=2
+    operation-progress id=2 phase=acting items=0/1
+    operation-progress id=2 phase=acting items=1/1
+    operation-finished id=2 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p4 total=3 rows=0..3 [.. .. b.txt] cursor=b.txt@2 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p4 total=4 rows=0..4 [.. .. b.txt] cursor=b.txt@3 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+    panel-changed panel=Right zone=CARD folder=/ total=2 rows=0..2 [a.txt .. b.txt] cursor=a.txt@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right zone=CARD folder=/ total=2 rows=0..2 [a.txt .. b.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  tree changed
+    ~ home/p4
+    ~ home/p4/CARD
+    + home/p4/CARD/b.txt
+    + home/p4/a.txt
+  after home/p4/CARD/b.txt text "b": ok
+  after home/p4/a.txt text "abc": ok
+case 16 positive: a read-only disk is copied from
+  step 1 open-zone left CARD
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open right p5
+    panel-changed panel=Right folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p5 total=2 rows=0..2 [.. .. CARD] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 cursor left a.txt
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 4 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 5 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+    panel-changed panel=Right folder=/home/p5 total=2 rows=0..2 [.. .. CARD] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p5 total=3 rows=0..3 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  tree changed
+    ~ home/p5
+    + home/p5/a.txt
+  after home/p5/a.txt text "abc": ok
+  after home/p5/CARD/a.txt text "abc": ok
+case 17 positive: a disk pulled out sends its panel home, and comes back
+  step 1 open-zone left CARD
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 unplug-disk CARD
+    zones-changed [/sandbox]
+    panel-changed panel=Left folder=/home total=0 rows=0..0 [- .. -] cursor=none selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Ready status=core.panel.zone-gone()
+  step 3 plug-disk CARD
+    zones-changed [/sandbox, CARD]
+  step 4 open-zone left CARD
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  tree unchanged
+  after home/p6/CARD/a.txt text "abc": ok
+case 18 positive: a disk image is ejected
+  step 1 zone-act left CARD eject
+    zones-changed [/sandbox]
+  tree unchanged
+  after home/p7/CARD/a.txt text "abc": ok
+case 19 positive: a network disk is ejected, never only unmounted
+  step 1 open-zone left CARD
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left zone=CARD folder=/ total=1 rows=0..1 [a.txt .. a.txt] cursor=a.txt@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 zone-act left CARD unmount
+    refused zone-act-not-offered
+  step 3 zone-act left CARD eject
+    zones-changed [/sandbox]
+    panel-changed panel=Left folder=/home total=0 rows=0..0 [- .. -] cursor=none selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home total=21 rows=0..21 [.. .. p8] cursor=..@0 selected=0 listing=Ready status=core.panel.zone-gone()
+  tree unchanged
+  after home/p8/CARD/a.txt text "abc": ok

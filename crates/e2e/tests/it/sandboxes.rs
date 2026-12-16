@@ -6,6 +6,7 @@
 //! `<feature>.json`. `UPDATE_GOLDEN=1 npm run test:e2e:core` rewrites both.
 
 mod answer;
+mod disks;
 mod phones;
 mod run;
 
@@ -25,11 +26,21 @@ use commander_testing::{FixtureTree, Node};
 use run::{case_files_folder, check_expected, judge, root_reads_a_locked_folder, run_case, run_feature, volumes_of};
 
 /// The features whose case files this test runs.
-const TESTED: [&str; 9] =
-    ["android", "commands", "demo", "file-operations", "hotkeys", "panels", "select-by-mask", "selection", "sorting"];
+const TESTED: [&str; 10] = [
+    "android",
+    "commands",
+    "demo",
+    "file-operations",
+    "hotkeys",
+    "panels",
+    "select-by-mask",
+    "selection",
+    "sorting",
+    "volumes",
+];
 
 /// The core's features with a case file of their own; a later plan adds to it.
-const CORE_FEATURES: &[&str] = &["android", "panels", "select-by-mask", "selection", "sorting"];
+const CORE_FEATURES: &[&str] = &["android", "panels", "select-by-mask", "selection", "sorting", "volumes"];
 
 /// The registered modules without a case file, by id, in the modules' order.
 fn missing_case_files(modules: &[ModuleId], features: &[String]) -> Vec<String> {
@@ -357,6 +368,33 @@ mod negative {
         assert!(!phones::holds_a_key("zones-changed [Disk, My phone:core.source.locked]"));
     }
 
+    const CARD: &str = "[[case.dir]]\npath = \"home/c/CARD\"\n[[case.disk]]\nname = \"CARD\"\nkind = \"removable\"\nroot = \"c/CARD\"\n\
+                        [[case.step]]\ndo = \"open-zone\"\npanel = \"left\"\nzone = \"CARD\"\n[case.expect]\n";
+
+    #[test]
+    fn a_key_of_a_disk_that_reaches_a_golden_fails_the_case() {
+        // The id of the fake disk is `fakedisk0` and the key of a zone not mounted begins `unmounted:`: a disk named so
+        // stands for a leak.
+        for leak in ["fakedisk0", "unmounted:x"] {
+            let failure = failure_of("positive", &CARD.replace("CARD", leak));
+
+            assert_eq!(failure, "a golden would hold the id or the key of a disk", "{leak}");
+        }
+    }
+
+    #[test]
+    fn a_refusal_of_a_disk_never_asked_for_fails_the_case() {
+        let body = CARD.replace("root = \"c/CARD\"\n", "root = \"c/CARD\"\nrefuses = { unmount = \"no-answer\" }\n");
+        let text = format!("feature = \"volumes\"\n[[case]]\nname = \"one\"\nkind = \"positive\"\n{body}");
+        let file = CaseFile::parse("volumes", &text).unwrap();
+
+        let ran = std::panic::catch_unwind(|| run_case(&file, &file.cases[0]).is_ok());
+
+        let said = ran.expect_err("a case that proved nothing");
+        let said = said.downcast_ref::<String>().expect("the words of `assert_kept`");
+        assert!(said.contains("never asked") && said.contains("Unmount"), "{said}");
+    }
+
     #[test]
     fn a_fault_that_never_happens_fails_the_case() {
         let body =
@@ -445,6 +483,17 @@ mod positive {
     }
 
     #[test]
+    fn a_failed_act_names_its_zone_and_its_reason() {
+        let reason = text("core.disk.in-use").with("zone", TextArg::Text("STICK".to_owned()));
+        let event = Event::ZoneActFailed { zone: ZoneId::new(4), reason };
+        let zones = crate::lines::ZoneNames::from([(ZoneId::new(4), "STICK".to_owned())]);
+        let line_in = crate::lines::event_line_in(&event, &crate::lines::Names::new(), &zones, Path::new("/root"));
+
+        assert_eq!(line_in, "zone-act-failed zone=STICK reason=core.disk.in-use(zone=STICK)");
+        assert_eq!(line_of(&event, "/root"), "zone-act-failed zone=4 reason=core.disk.in-use(zone=STICK)");
+    }
+
+    #[test]
     fn the_operation_lines_name_phase_and_items() {
         let title = text("core.operation.title.copy").with("count", TextArg::Count(2));
         let started = Event::OperationStarted { operation: OperationId::new(3), kind: OperationKind::Copy, title };
@@ -458,6 +507,7 @@ mod positive {
                 bytes_total: Some(ByteSize::new(8192)),
                 current: Some("a.txt".to_owned()),
                 seconds_left: Some(9),
+                written_to: None,
             },
         };
         let report = OperationReport {
@@ -530,6 +580,7 @@ mod positive {
             sort: Sort::default(),
             listing,
             status: text("core.panel.loading"),
+            stale: false,
         };
         let event = |word: &&str| match *word {
             "closed" => Event::QuestionClosed { question: QuestionId::new(1) },
@@ -627,6 +678,11 @@ mod positive {
     #[test]
     fn the_demo_cases_hold() {
         assert_feature("demo");
+    }
+
+    #[test]
+    fn the_volumes_cases_hold() {
+        assert_feature("volumes");
     }
 
     #[test]

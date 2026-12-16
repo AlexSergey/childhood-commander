@@ -2,14 +2,14 @@
 //! the executor with its fakes, one run with a recording sink, and the questions that change the tree meanwhile.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use commander_core::{
     AnswerError, AnswerKey, CancelToken, FieldAnswer, FieldId, FieldValue, Location, Operation, OperationError,
     OperationProgress, OperationReport, Operations, ProgressSink, Question, Questions, Reply, SANDBOX_MARKER,
-    SandboxMarker, Timestamp, Unanswered, ZoneId,
+    SandboxMarker, Timestamp, Unanswered, VolumeError, VolumeFacts, Volumes, ZoneId,
 };
 use commander_operations::{DiskCopier, DiskPorts, Executor, Reach, SandboxRoot};
 use commander_testing::{
@@ -61,6 +61,38 @@ impl Sandbox {
     /// The executor on this sandbox's reach.
     pub(crate) fn executor(&self, ports: DiskPorts) -> Executor {
         Executor::new(Reach::Sandbox(self.root.clone()), ports)
+    }
+}
+
+/// The volumes of the sandbox, counting how often the facts of a folder are read.
+pub(crate) struct Counting {
+    inner: FakeVolumes,
+    facts: AtomicUsize,
+}
+
+impl Counting {
+    pub(crate) fn new(inner: FakeVolumes) -> Counting {
+        Counting { inner, facts: AtomicUsize::new(0) }
+    }
+
+    /// How often the facts were read so far.
+    pub(crate) fn read(&self) -> usize {
+        self.facts.load(Ordering::SeqCst)
+    }
+}
+
+impl Volumes for Counting {
+    fn device(&self, path: &Path) -> Result<u64, VolumeError> {
+        self.inner.device(path)
+    }
+
+    fn is_mounted_at(&self, folder: &Path, device: u64, above: u64) -> bool {
+        self.inner.is_mounted_at(folder, device, above)
+    }
+
+    fn facts(&self, path: &Path) -> Result<VolumeFacts, VolumeError> {
+        self.facts.fetch_add(1, Ordering::SeqCst);
+        self.inner.facts(path)
     }
 }
 

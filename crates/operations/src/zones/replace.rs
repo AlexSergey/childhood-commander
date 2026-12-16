@@ -3,8 +3,6 @@
 //! old one goes last, after the new one was read under the name; whatever stops it before, the report names where both
 //! are.
 
-use std::ffi::{OsStr, OsString};
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
 use commander_core::{
@@ -21,7 +19,7 @@ use super::proof::{Proof, proof_of, stands};
 use super::run::{ItemEnd, ZoneRun, said};
 use super::side::Side;
 use crate::deletion::rename_in_zone;
-use crate::executor::temp_name::temp_name;
+use crate::executor::temp_name::old_name;
 
 /// What became of an act that renames, moves or removes, by its answer alone; the one place that tells them apart.
 #[derive(Debug, PartialEq, Eq)]
@@ -430,22 +428,12 @@ fn name_for_the_old(run: &ZoneRun<'_>, acting: &mut Acting<'_>, target: &Path) -
     let name = target.file_name().unwrap_or_default();
     for _ in 0..HIDDEN_NAMES {
         acting.old_names += 1;
-        let path =
-            target.with_file_name(old_name(&temp_name(name, run.number, acting.old_names, &acting.facts.limits)));
+        let path = target.with_file_name(old_name(name, run.number, acting.old_names, &acting.facts.limits));
         if to.files().look(&path, &CancelToken::new()).map_err(|error| Stop::of(to, error))?.is_none() {
             return Ok(path);
         }
     }
     Err(Stop::of(to, ZoneError::Exists))
-}
-
-/// `temporary`, a name of `temp_name`, as the name of an old file: `.<name>.ccold-<run>-<n>`, a byte shorter.
-fn old_name(temporary: &OsStr) -> OsString {
-    const NEW: &[u8] = b".ccpart-";
-    let bytes = temporary.as_bytes();
-    // The last one: the file's own name may hold it too.
-    let Some(at) = bytes.windows(NEW.len()).rposition(|part| part == NEW) else { return temporary.to_owned() };
-    OsString::from_vec([&bytes[..at], b".ccold-", &bytes[at + NEW.len()..]].concat())
 }
 
 /// The line of a replacement of `target` that did not come to its end: where the old file is and where the new one.

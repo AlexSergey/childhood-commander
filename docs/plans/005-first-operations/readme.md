@@ -293,7 +293,7 @@ Each plan's conclusions list its review minors, none a breach. The ones a person
   (`EXPECTED.md`), until someone has such a disk; a sandbox always composes the sandbox's Trash, so these two checks
   need a release build.
 - From the final review, each a known issue: a walk goes on into a volume mounted inside a folder
-  ([`operations-walk-crosses-mount-points.md`](../../known-issues/operations-walk-crosses-mount-points.md)); a change
+  ([`operations-walk-crosses-mount-points.md`](../../known-issues/fixed/operations-walk-crosses-mount-points.md)); a change
   of case may replace an item put at the new name in the instant before the rename
   ([`operations-rename-case-race.md`](../../known-issues/operations-rename-case-race.md)); on the real disk, paths
   under `/tmp`, `/var` and `/etc` are refused

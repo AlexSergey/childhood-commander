@@ -77,13 +77,17 @@ pub(crate) fn keep(state: &mut State, panel: PanelId, kind: OperationKind) {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
     use crate::ids::IdCounter;
     use crate::keys::Keys;
     use crate::panels::{Panel, Panels, SortedListing};
     use crate::settings::SettingsState;
+    use crate::testing::engine_on;
     use crate::zones::ZoneTable;
-    use commander_core::{Entry, EntryId, EntryKind, FunctionKeys, Order, SettingsSchema, ZoneId};
+    use commander_core::{Entry, EntryId, EntryKind, Event, FunctionKeys, Order, SettingsSchema, ZoneId};
+    use commander_testing::Node;
 
     fn folder() -> Location {
         Location { zone: ZoneId::new(1), path: "/root/a".into() }
@@ -131,6 +135,23 @@ mod tests {
 
     mod positive {
         use super::*;
+
+        #[test]
+        fn all_none_and_invert_publish_the_panel_before_they_return() {
+            let setup = engine_on(&[Node::File("home/a.jpg", 1), Node::Folder("home/docs")], Vec::new());
+            // A thread of the engine that is still sending would send these too, perhaps after the command returned.
+            assert!(setup.engine.wait_idle(Duration::from_secs(10)));
+            setup.events.try_iter().for_each(drop);
+            let mut published = Vec::new();
+            for request in [SelectRequest::All, SelectRequest::None, SelectRequest::Invert] {
+                setup.engine.select(PanelId::Left, request).unwrap();
+                published.push(setup.events.try_iter().find_map(|event| match event {
+                    Event::PanelChanged { panel: PanelId::Left, view } => Some(view.selected),
+                    _ => None,
+                }));
+            }
+            assert_eq!(published, [Some(2), Some(0), Some(2)]);
+        }
 
         #[test]
         fn keep_stores_the_selected_names_with_the_folder() {

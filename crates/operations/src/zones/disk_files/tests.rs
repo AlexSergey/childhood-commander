@@ -5,20 +5,28 @@ use std::os::fd::AsFd;
 use std::os::macos::fs::MetadataExt as _;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use commander_core::{
-    ByteSize, CancelToken, EntryKind, Leftover, NewFile, Placing, SANDBOX_MARKER, Timestamp, VolumeFacts, Why,
-    WriteFailure, ZoneError, ZoneFacts, ZoneFiles, ZoneItem,
+    ByteSize, CancelToken, EntryKind, Leftover, NewFile, Placing, SANDBOX_MARKER, Timestamp, VolumeError, VolumeFacts,
+    Volumes, Why, WriteFailure, ZoneError, ZoneFacts, ZoneFiles, ZoneItem,
 };
 use commander_testing::{
-    CopierCall, FakeCopier, FakeTrash, FakeVolumes, TreeSnapshot, apfs_volume, remove_item, rename_item, swap_items,
+    CopierCall, FakeCopier, FakeTrash, FakeVolumes, TreeSnapshot, apfs_volume, fat_volume, remove_item, rename_item,
+    swap_items,
 };
 
+use rustix::fs::{AtFlags, CWD, Timespec, Timestamps, utimensat};
 use rustix::io::Errno;
 
-use super::{DiskFiles, LEFT_UNLOCKED, LOCKED, items_of, made_folder, renamed_item};
+use super::{DiskFiles, LEFT_UNLOCKED, LOCKED, items_of, listed, made_folder, renamed_item};
+use crate::deletion::Renames;
+use crate::deletion::plain::Plain;
+use crate::executor::walk::Itself;
+use crate::system::watched::{Watched, well};
 use crate::system::{MacSystem, System};
 use crate::test_sandbox::{TestSandbox, test_sandbox};
 use crate::{DiskCopier, DiskPorts, Reach};
@@ -30,11 +38,12 @@ struct Disk {
     sandbox: TestSandbox,
 }
 
-/// `home/docs` lies on another volume, so the facts tell which folder was asked about.
+/// `home/docs` has facts of its own, so they tell which folder was asked about; it lies on the device of `home`, which
+/// the disk's acts are made in.
 fn disk() -> Disk {
     let sandbox = test_sandbox();
     let copier = Arc::new(FakeCopier::new(Arc::new(DiskCopier)));
-    let docs = VolumeFacts { read_only: true, free: Some(ByteSize::new(7)), ..apfs_volume(2) };
+    let docs = VolumeFacts { read_only: true, free: Some(ByteSize::new(7)), ..apfs_volume(1) };
     let volumes = FakeVolumes::new().with(sandbox.root.path(), apfs_volume(1)).with(&sandbox.path("home/docs"), docs);
     let ports = DiskPorts {
         trash: Arc::new(FakeTrash::new()),
@@ -134,6 +143,8 @@ struct FakeSystem {
     no_restore: bool,
     /// Runs right after a lock was taken off.
     unlocked: Option<Box<dyn Fn() + Send + Sync>>,
+    /// Runs right before a lock is taken off.
+    before_unlock: Option<Box<dyn Fn() + Send + Sync>>,
     synced: Mutex<Vec<String>>,
 }
 
@@ -158,8 +169,9 @@ impl System for FakeSystem {
         self.sync("plain", file, self.plain)
     }
 
-    fn clear_lock(&self, path: &Path) -> io::Result<u32> {
-        let flags = MacSystem.clear_lock(path)?;
+    fn clear_lock(&self, path: &Path, was: &Itself) -> io::Result<Option<u32>> {
+        self.before_unlock.iter().for_each(|act| act());
+        let flags = MacSystem.clear_lock(path, was)?;
         self.unlocked.iter().for_each(|act| act());
         Ok(flags)
     }
@@ -188,8 +200,107 @@ impl<F: FnOnce()> Read for Meanwhile<F> {
     }
 }
 
+/// The sandbox's disk as FAT, `._` files and all.
+fn fat_disk() -> Disk {
+    let sandbox = test_sandbox();
+    let copier = Arc::new(FakeCopier::new(Arc::new(DiskCopier)));
+    let volumes = FakeVolumes::new().with(sandbox.root.path(), fat_volume(1));
+    let ports = DiskPorts {
+        trash: Arc::new(FakeTrash::new()),
+        copier: Arc::<FakeCopier>::clone(&copier),
+        volumes: Arc::new(volumes),
+    };
+    let files = DiskFiles::new(Reach::Sandbox(sandbox.root.clone()), Arc::new(ports), sandbox.path("home"))
+        .renaming(Renames::Plain(Arc::new(Plain::fat())));
+    Disk { files, copier, sandbox }
+}
+
+/// The volumes of the sandbox, FAT through and through, counting how often the facts of a folder are read.
+struct Counting {
+    inner: FakeVolumes,
+    facts: AtomicUsize,
+}
+
+impl Volumes for Counting {
+    fn device(&self, path: &Path) -> Result<u64, VolumeError> {
+        self.inner.device(path)
+    }
+
+    fn is_mounted_at(&self, folder: &Path, device: u64, above: u64) -> bool {
+        self.inner.is_mounted_at(folder, device, above)
+    }
+
+    fn facts(&self, path: &Path) -> Result<VolumeFacts, VolumeError> {
+        self.facts.fetch_add(1, Ordering::SeqCst);
+        self.inner.facts(path)
+    }
+}
+
+/// The sandbox's disk on `volumes`, renaming as FAT does.
+fn disk_on(volumes: Arc<dyn Volumes>) -> Disk {
+    let sandbox = test_sandbox();
+    let copier = Arc::new(FakeCopier::new(Arc::new(DiskCopier)));
+    let ports = DiskPorts { trash: Arc::new(FakeTrash::new()), copier: Arc::<FakeCopier>::clone(&copier), volumes };
+    let files = DiskFiles::new(Reach::Sandbox(sandbox.root.clone()), Arc::new(ports), sandbox.path("home"))
+        .renaming(Renames::Plain(Arc::new(Plain::fat())));
+    Disk { files, copier, sandbox }
+}
+
 mod negative {
     use super::*;
+
+    #[test]
+    fn a_disk_that_went_answers_gone() {
+        let volumes = Arc::new(FakeVolumes::new().with(Path::new("/"), apfs_volume(1)));
+        let disk = disk_on(Arc::<FakeVolumes>::clone(&volumes));
+        fs::write(disk.path("home/old.txt"), "old").unwrap();
+        let (item, old) = (disk.look("home/a.txt"), disk.look("home/old.txt"));
+        // Made for a folder whose device could not be read.
+        let lost = disk.files.at(&disk.path("home/none"));
+        fs::create_dir(disk.path("home/none")).unwrap();
+        let before = TreeSnapshot::take(disk.sandbox.tree.root()).unwrap();
+
+        volumes.now_on(&disk.path("home"), 9);
+
+        assert_eq!(disk.write("home/new", 1, &mut &b"n"[..]), Err(refused(ZoneError::Gone)));
+        assert_eq!(disk.files.make_folder(&disk.path("home/new")), Err(ZoneError::Gone));
+        assert_eq!(rename_item(&disk.files, &item, OsStr::new("b.txt")), Err(ZoneError::Gone));
+        assert_eq!(swap_items(&disk.files, &item, &old), Err(ZoneError::Gone));
+        assert_eq!(lost.make_folder(&disk.path("home/none/new")), Err(ZoneError::Gone));
+        assert_eq!(before.diff(&TreeSnapshot::take(disk.sandbox.tree.root()).unwrap()), "");
+    }
+
+    #[test]
+    fn a_disk_mounted_anew_on_the_same_device_answers_gone() {
+        let volumes = Arc::new(FakeVolumes::new().with(Path::new("/"), apfs_volume(1)));
+        volumes.set_epoch(1, 7);
+        let disk = disk_on(Arc::<FakeVolumes>::clone(&volumes));
+        let item = disk.look("home/a.txt");
+
+        volumes.set_epoch(1, 8);
+
+        assert_eq!(disk.write("home/new", 1, &mut &b"n"[..]), Err(refused(ZoneError::Gone)));
+        assert_eq!(disk.files.make_folder(&disk.path("home/new")), Err(ZoneError::Gone));
+        assert_eq!(rename_item(&disk.files, &item, OsStr::new("b.txt")), Err(ZoneError::Gone));
+        assert!(!disk.path("home/new").exists());
+        assert!(!disk.path("home/b.txt").exists());
+    }
+
+    #[test]
+    fn a_volume_that_cannot_be_read_is_taken_for_one_with_sidecars() {
+        let disk = disk_on(Arc::new(FakeVolumes::new()));
+        fs::write(disk.path("home/a.txt"), "a").unwrap();
+        fs::write(disk.path("home/._a.txt"), "mine").unwrap();
+        fs::write(disk.path("home/._new"), "alone").unwrap();
+        let item = disk.look("home/a.txt");
+
+        assert_eq!(remove_item(&disk.files, &item), Err(ZoneError::BesideSidecar { sidecar: "._a.txt".to_owned() }));
+        assert_eq!(
+            disk.files.make_folder(&disk.path("home/._docs")),
+            Err(ZoneError::SidecarOf { of: "docs".to_owned() })
+        );
+        assert_eq!(disk.text("home/a.txt"), "a");
+    }
 
     #[test]
     fn nothing_outside_the_sandbox_is_written_renamed_removed_or_swapped() {
@@ -233,6 +344,29 @@ mod negative {
             assert_eq!(rename_item(&disk.files, &item, OsStr::new(name)), failed("name"), "{name:?}");
         }
         assert_eq!(disk.look("home/a.txt"), item);
+    }
+
+    #[test]
+    fn nothing_is_made_beside_its_file_as_a_sidecar_for_a_phone() {
+        let disk = fat_disk();
+        let of = |of: &str| ZoneError::SidecarOf { of: of.to_owned() };
+
+        assert_eq!(disk.write("home/._a.txt", 1, &mut &b"n"[..]), Err(refused(of("a.txt"))));
+        assert_eq!(disk.files.make_folder(&disk.path("home/._docs")), Err(of("docs")));
+        assert!(!disk.path("home/._a.txt").exists() && !disk.path("home/._docs").exists());
+    }
+
+    #[test]
+    fn a_file_of_its_own_beside_an_item_is_never_removed_or_replaced_with_it() {
+        let disk = fat_disk();
+        fs::write(disk.path("home/._a.txt"), "mine").unwrap();
+        let old = disk.file("home/a.txt", "old", 1);
+        let new = disk.file("home/new.txt", "new", 1);
+        let beside = || ZoneError::BesideSidecar { sidecar: "._a.txt".to_owned() };
+
+        assert_eq!(remove_item(&disk.files, &old), Err(beside()));
+        assert_eq!(swap_items(&disk.files, &new, &old), Err(beside()));
+        assert_eq!((disk.text("home/a.txt"), disk.text("home/._a.txt")), ("old".to_owned(), "mine".to_owned()));
     }
 
     #[test]
@@ -361,6 +495,20 @@ mod negative {
     }
 
     #[test]
+    fn a_folder_that_another_took_the_place_of_since_it_was_looked_at_is_never_listed() {
+        let disk = disk();
+        fs::create_dir(disk.path("home/m")).unwrap();
+        fs::create_dir(disk.path("home/other")).unwrap();
+        fs::write(disk.path("home/other/intruder.txt"), "x").unwrap();
+        let folder = disk.look("home/m");
+        // As a volume mounted on it between the look and the listing.
+        disk.sandbox.tree.rename("sandbox/home/m", "sandbox/home/covered").unwrap();
+        disk.sandbox.tree.rename("sandbox/home/other", "sandbox/home/m").unwrap();
+
+        assert_eq!(listed(&folder), Err(ZoneError::Changed));
+    }
+
+    #[test]
     fn a_failed_source_keeps_its_own_error() {
         struct Unplugged;
         impl Read for Unplugged {
@@ -447,6 +595,23 @@ mod negative {
     }
 
     #[test]
+    fn a_lock_taken_off_an_item_written_to_right_after_is_given_back() {
+        let mut disk = disk();
+        disk.file("home/c.txt", "new", 1);
+        let _unlock = disk.lock("home/a.txt");
+        let _unlock_new = disk.lock("home/c.txt");
+        let path = disk.path("home/a.txt");
+        let write = move || fs::write(&path, "written right after").unwrap();
+        disk.files.system = Arc::new(FakeSystem { unlocked: Some(Box::new(write)), ..FakeSystem::default() });
+
+        let swapped = swap_items(&disk.files, &disk.look("home/c.txt"), &disk.look("home/a.txt"));
+
+        assert_eq!(swapped, Err(ZoneError::Changed));
+        assert!(disk.is_locked("home/a.txt"));
+        assert_eq!(disk.text("home/a.txt"), "written right after");
+    }
+
+    #[test]
     fn a_lock_is_never_set_on_another_item() {
         let mut disk = disk();
         disk.file("home/c.txt", "new", 1);
@@ -467,6 +632,34 @@ mod negative {
         assert_eq!(swapped, failed(LEFT_UNLOCKED));
         assert_eq!(disk.text("home/a.txt"), "of the user");
         assert!(!disk.is_locked("home/a.txt"));
+    }
+
+    #[test]
+    fn a_lock_is_never_taken_off_another_item() {
+        let mut disk = disk();
+        disk.file("home/c.txt", "new", 1);
+        let _unlock = disk.lock("home/a.txt");
+        disk.file("home/his", "his", 2);
+        let _unlock_his = disk.lock("home/his");
+        // Another program's locked file comes to the name right before the lock is taken off. No program may move a
+        // locked one over a name in one call, so it is locked there.
+        let (his, name, aside) = (disk.path("home/his"), disk.path("home/a.txt"), disk.path("home/aside"));
+        let mv = |from: &Path, to: &Path| {
+            assert!(Command::new("/bin/mv").arg(from).arg(to).status().unwrap().success());
+        };
+        let act = move || {
+            set_flags(&name, 0);
+            mv(&name, &aside);
+            set_flags(&his, 0);
+            mv(&his, &name);
+            set_flags(&name, commander_macos::UF_IMMUTABLE);
+        };
+        disk.files.system = Arc::new(FakeSystem { before_unlock: Some(Box::new(act)), ..FakeSystem::default() });
+
+        let swapped = swap_items(&disk.files, &disk.look("home/c.txt"), &disk.look("home/a.txt"));
+
+        assert_eq!(swapped, Err(ZoneError::Changed));
+        assert_eq!((disk.text("home/a.txt"), disk.is_locked("home/a.txt")), ("his".to_owned(), true));
     }
 
     #[test]
@@ -501,9 +694,200 @@ mod negative {
         let item = disk.look("home/a.txt");
 
         for path in ["home/docs/b.txt", "home/none.txt"] {
-            assert_eq!(renamed_item(&item, &disk.path(path)), Err(ZoneError::OnlySaid), "{path}");
+            assert_eq!(renamed_item(&disk.files, &item, &disk.path(path)), Err(ZoneError::OnlySaid), "{path}");
             assert_eq!(made_folder(&disk.path(path)), Err(ZoneError::OnlySaid), "{path}");
         }
+    }
+
+    #[test]
+    fn a_rename_that_left_an_empty_file_names_it() {
+        let disk = disk();
+        let item = disk.file("home/a.txt", "a", 1);
+        let plain = Plain::fat().failing(1, Errno::IO).no_removal();
+        let files = disk.files.renaming(Renames::Plain(Arc::new(plain)));
+
+        let renamed = rename_item(&files, &item, OsStr::new("new"));
+
+        assert_eq!(renamed, Err(ZoneError::LeftEmpty { name: "new".to_owned() }));
+        assert_eq!(fs::read_to_string(&item.path).unwrap(), "a");
+    }
+
+    #[test]
+    fn a_rename_that_was_done_or_cannot_be_told_is_only_said() {
+        for plain in [
+            Plain::fat().failing_once_done(1, Errno::IO),
+            Plain::hfs().failing_once_done(1, Errno::PERM),
+            Plain::as_the_mac().denying(1),
+        ] {
+            let disk = disk();
+            let item = disk.file("home/a.txt", "a", 1);
+            let files = disk.files.renaming(Renames::Plain(Arc::new(plain)));
+
+            assert_eq!(rename_item(&files, &item, OsStr::new("new")), Err(ZoneError::OnlySaid));
+            assert!(!item.path.exists());
+        }
+        for (plain, is_done) in [(Plain::as_the_mac().denying(1), true), (Plain::hfs().failing(1, Errno::IO), false)] {
+            let disk = disk();
+            let item = disk.file("home/docs/a.txt", "a", 1);
+            let docs = disk.path("home/docs");
+            let mode = |path: &Path, mode| fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+            let path = docs.clone();
+            let plain = plain.after(1, move || mode(&path, 0o000));
+            let files = disk.files.renaming(Renames::Plain(Arc::new(plain)));
+
+            let renamed = rename_item(&files, &item, OsStr::new("new"));
+
+            mode(&docs, 0o755);
+            assert_eq!(renamed, Err(ZoneError::OnlySaid));
+            assert_eq!(item.path.exists(), !is_done);
+        }
+        // One that surely was not done is the disk's refusal.
+        let disk = disk();
+        let item = disk.file("home/a.txt", "a", 1);
+        let files = disk.files.renaming(Renames::Plain(Arc::new(Plain::hfs().failing(1, Errno::PERM))));
+        assert_eq!(rename_item(&files, &item, OsStr::new("new")), Err(ZoneError::PermissionDenied));
+        assert_eq!(fs::read_to_string(&item.path).unwrap(), "a");
+    }
+
+    /// The old `a.txt`, its text `old`, locked or not, replaced by `c.txt` over `plain`; the answer.
+    fn stopped(disk: &mut Disk, old: &str, is_locked: bool, plain: Plain) -> Result<(), ZoneError> {
+        disk.file("home/c.txt", "new", 2);
+        disk.file("home/a.txt", old, 1);
+        set_flags(&disk.path("home/a.txt"), if is_locked { commander_macos::UF_IMMUTABLE } else { 0 });
+        let renames = Renames::Plain(Arc::new(plain));
+        disk.files.system = Watched::on(renames.clone(), disk.path("home"), well());
+        disk.files.renames = renames;
+        swap_items(&disk.files, &disk.look("home/c.txt"), &disk.look("home/a.txt"))
+    }
+
+    const DISKS: [fn() -> Plain; 2] = [Plain::fat, Plain::hfs];
+
+    #[test]
+    fn a_stopped_swap_says_where_the_old_one_is() {
+        let aside = "home/.a.txt.ccold-0-1";
+        for double in DISKS {
+            for (plain, placed, left) in [
+                (double().failing(2, Errno::IO).failing(3, Errno::IO), false, "home/c.txt"),
+                (double().failing(3, Errno::IO), true, "home/a.txt"),
+            ] {
+                let mut disk = disk();
+
+                let swapped = stopped(&mut disk, "old", false, plain);
+
+                let path = disk.path(aside);
+                assert_eq!(swapped, Err(ZoneError::LeftAside { path, placed, empty: None }));
+                assert_eq!((disk.text(aside), disk.text(left)), ("old".to_owned(), "new".to_owned()));
+            }
+        }
+        for (nth, placed, empty) in [(2, false, "a.txt"), (3, true, "c.txt")] {
+            let mut disk = disk();
+
+            let swapped = stopped(&mut disk, "old", false, Plain::fat().failing(nth, Errno::IO).no_removal());
+
+            let (path, empty) = (disk.path(aside), Some(empty.to_owned()));
+            assert_eq!(swapped, Err(ZoneError::LeftAside { path, placed, empty }));
+        }
+    }
+
+    #[test]
+    fn a_swap_whose_last_rename_nobody_could_look_after_says_where_the_old_one_is_now() {
+        // FAT: three calls a rename; the third rename is done, then the disk answers nothing.
+        for (double, last) in [(Plain::fat as fn() -> Plain, 9), (Plain::hfs, 3)] {
+            for is_locked in [false, true] {
+                let mut disk = disk();
+                let _unlock = Unlock(disk.path("home"));
+
+                let swapped = stopped(&mut disk, "old", is_locked, double().gone_once_done(last));
+
+                let path = disk.path("home/c.txt");
+                assert_eq!(swapped, Err(ZoneError::LeftAside { path, placed: true, empty: None }), "{last}");
+                assert_eq!((disk.text("home/a.txt"), disk.text("home/c.txt")), ("new".to_owned(), "old".to_owned()));
+                assert_eq!(disk.is_locked("home/c.txt"), is_locked);
+            }
+        }
+    }
+
+    #[test]
+    fn an_old_one_back_at_its_name_whose_lock_cannot_be_set_back_says_so() {
+        // The first rename is not answered, and nothing was done: the old one is at its name, its lock off.
+        for double in DISKS {
+            let mut disk = disk();
+            let _unlock = Unlock(disk.path("home"));
+            disk.file("home/c.txt", "new", 2);
+            disk.file("home/a.txt", "old", 1);
+            set_flags(&disk.path("home/a.txt"), commander_macos::UF_IMMUTABLE);
+            disk.files.system = Arc::new(FakeSystem { no_restore: true, ..FakeSystem::default() });
+            disk.files.renames = Renames::Plain(Arc::new(double().gone_from(1)));
+
+            let swapped = swap_items(&disk.files, &disk.look("home/c.txt"), &disk.look("home/a.txt"));
+
+            assert_eq!(swapped, failed(LEFT_UNLOCKED));
+            assert_eq!((disk.text("home/a.txt"), disk.is_locked("home/a.txt")), ("old".to_owned(), false));
+        }
+    }
+
+    /// The old file is where the new one was: nobody may take it for a part of the new one.
+    #[test]
+    fn a_swap_that_was_done_and_answers_an_error_says_where_the_old_one_is() {
+        for is_locked in [false, true] {
+            let mut disk = disk();
+            let _unlock = Unlock(disk.path("home"));
+
+            let swapped = stopped(&mut disk, "old", is_locked, Plain::as_the_mac().denying(1));
+
+            let path = disk.path("home/c.txt");
+            assert_eq!(swapped, Err(ZoneError::LeftAside { path, placed: true, empty: None }));
+            assert_eq!((disk.text("home/a.txt"), disk.text("home/c.txt")), ("new".to_owned(), "old".to_owned()));
+            assert_eq!((disk.is_locked("home/c.txt"), disk.is_locked("home/a.txt")), (is_locked, false));
+        }
+    }
+
+    #[test]
+    fn a_stopped_swap_locks_the_old_one_where_it_lies() {
+        for double in DISKS {
+            for old in ["old", ""] {
+                for (plain, at) in [
+                    (double().failing(1, Errno::IO), "home/a.txt"),
+                    (double().failing(2, Errno::IO), "home/a.txt"),
+                    (double().failing(3, Errno::IO), "home/.a.txt.ccold-0-1"),
+                ] {
+                    let mut disk = disk();
+                    let _unlock = Unlock(disk.path("home"));
+
+                    let swapped = stopped(&mut disk, old, true, plain);
+
+                    assert!(swapped.is_err() && swapped != failed(LEFT_UNLOCKED), "{old:?} {at}: {swapped:?}");
+                    assert_eq!((disk.is_locked(at), disk.text(at)), (true, old.to_owned()));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_item_put_at_the_name_right_before_the_renames_is_not_swapped() {
+        for double in DISKS {
+            let mut disk = disk();
+            fs::write(disk.path("his"), "his").unwrap();
+            let (his, name) = (disk.path("his"), disk.path("home/a.txt"));
+            let take = move || assert!(Command::new("/bin/mv").arg(&his).arg(&name).status().unwrap().success());
+
+            let swapped = stopped(&mut disk, "old", false, double().before(1, take));
+
+            assert_eq!(swapped, Err(ZoneError::Exists));
+            assert_eq!((disk.text("home/a.txt"), disk.text("home/c.txt")), ("his".to_owned(), "new".to_owned()));
+        }
+    }
+
+    #[test]
+    fn a_pipe_is_never_an_empty_file_that_was_renamed() {
+        let disk = disk();
+        let pipe = disk.sandbox.tree.fifo("sandbox/home/pipe").unwrap();
+        let empty = disk.file("home/empty", "", 1);
+        let date = Timespec { tv_sec: 1, tv_nsec: 0 };
+        let dates = Timestamps { last_access: date, last_modification: date };
+        utimensat(CWD, &pipe, &dates, AtFlags::SYMLINK_NOFOLLOW).unwrap();
+
+        assert_eq!(renamed_item(&disk.files, &empty, &pipe), Err(ZoneError::OnlySaid));
     }
 
     #[test]
@@ -604,6 +988,60 @@ mod negative {
 mod positive {
     use super::*;
 
+    /// macOS removes a `._x` that lies alone, or takes it for the marks of `x`, once `x` is made: as in Finder, it is
+    /// in the way of nothing (the user's decision). A temporary folder keeps it.
+    #[test]
+    fn an_item_is_made_beside_a_lone_sidecar_for_a_phone() {
+        for name in ["new", "made", "renamed"] {
+            let disk = fat_disk();
+            fs::write(disk.path(&format!("home/._{name}")), "alone").unwrap();
+            let item = disk.look("home/a.txt");
+
+            match name {
+                "new" => assert!(disk.write("home/new", 1, &mut &b"n"[..]).is_ok()),
+                "made" => assert!(disk.files.make_folder(&disk.path("home/made")).is_ok()),
+                _ => assert!(rename_item(&disk.files, &item, OsStr::new("renamed")).is_ok()),
+            }
+            assert!(disk.path(&format!("home/{name}")).exists(), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_facts_of_a_volume_are_read_once_for_all_its_files() {
+        let fat = FakeVolumes::new().with(Path::new("/"), fat_volume(1));
+        let volumes = Arc::new(Counting { inner: fat, facts: AtomicUsize::new(0) });
+        let disk = disk_on(Arc::<Counting>::clone(&volumes) as Arc<dyn Volumes>);
+        disk.write("home/one", 1, &mut &b"1"[..]).unwrap();
+        let once = volumes.facts.load(Ordering::SeqCst);
+
+        for name in ["two", "three"] {
+            disk.write(&format!("home/{name}"), 1, &mut &b"n"[..]).unwrap();
+            remove_item(&disk.files, &disk.look(&format!("home/{name}"))).unwrap();
+        }
+
+        assert_eq!(volumes.facts.load(Ordering::SeqCst), once);
+    }
+
+    #[test]
+    fn a_replace_without_a_swap_reads_the_facts_of_its_volume_once() {
+        let fat = FakeVolumes::new().with(Path::new("/"), fat_volume(1));
+        let volumes = Arc::new(Counting { inner: fat, facts: AtomicUsize::new(0) });
+        let disk = disk_on(Arc::<Counting>::clone(&volumes) as Arc<dyn Volumes>);
+        let replace = |name: &str| {
+            let new = disk.file(&format!("home/new-{name}"), "new", 1);
+            let old = disk.file(&format!("home/{name}"), "old", 1);
+            swap_items(&disk.files, &new, &old).unwrap();
+        };
+        replace("one");
+        let once = volumes.facts.load(Ordering::SeqCst);
+
+        replace("two");
+        replace("three");
+
+        assert_eq!(volumes.facts.load(Ordering::SeqCst), once);
+        assert_eq!(disk.text("home/three"), "new");
+    }
+
     #[test]
     fn the_date_is_set_and_read_back() {
         let disk = disk();
@@ -657,6 +1095,28 @@ mod positive {
         assert_eq!((disk.text("home/a.txt"), disk.text("home/c.txt")), ("new".to_owned(), "old".to_owned()));
         // The old one can go now.
         assert_eq!(remove_item(&disk.files, &disk.look("home/c.txt")), Ok(()));
+    }
+
+    #[test]
+    fn a_locked_item_is_swapped_by_renames() {
+        for plain in [Plain::fat, Plain::hfs] {
+            for old in ["old", ""] {
+                let disk = disk();
+                let _unlock = Unlock(disk.path("home"));
+                let new = disk.file("home/c.txt", "new", 1);
+                disk.file("home/a.txt", old, 1);
+                set_flags(&disk.path("home/a.txt"), commander_macos::UF_IMMUTABLE);
+                let renames = Renames::Plain(Arc::new(plain()));
+                let system = Watched::on(renames.clone(), disk.path("home"), well());
+                let files = disk.files.over(system).renaming(renames);
+                let old_item = files.look(&disk.sandbox.path("home/a.txt"), &CancelToken::new()).unwrap().unwrap();
+
+                assert_eq!(swap_items(&files, &new, &old_item), Ok(()), "{old:?}");
+
+                let text = |path: &str| fs::read_to_string(disk.sandbox.path(path)).unwrap();
+                assert_eq!((text("home/a.txt"), text("home/c.txt")), ("new".to_owned(), old.to_owned()));
+            }
+        }
     }
 
     #[test]
@@ -760,6 +1220,20 @@ mod positive {
             assert_eq!(system.synced(), ["full: 3 bytes @1000000", "plain: 3 bytes @1000000"]);
             assert_eq!(disk.files.settle(&disk.path("home/docs")), Ok(()));
         }
+    }
+
+    #[test]
+    fn an_empty_file_is_known_after_its_rename() {
+        let disk = disk();
+        let (empty, full) = (disk.file("home/empty", "", 1), disk.file("home/full", "1", 1));
+        let files = disk.files.renaming(Renames::Plain(Arc::new(Plain::another_inode())));
+
+        let renamed = rename_item(&files, &empty, OsStr::new("new")).unwrap();
+
+        assert!(!files.same_place(&empty, &renamed));
+        assert_eq!((renamed.size, renamed.modified), (empty.size, empty.modified));
+        let renamed = rename_item(&files, &full, OsStr::new("other")).unwrap();
+        assert!(files.same_place(&full, &renamed));
     }
 
     #[test]

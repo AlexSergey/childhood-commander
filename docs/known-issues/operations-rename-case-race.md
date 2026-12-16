@@ -1,6 +1,6 @@
 # A change of case may replace an item put at the new name in the instant before the rename
 
-**Status:** parked · **Updated:** 2026-12-08
+**Status:** parked · **Updated:** 2026-12-16
 
 ## Symptom
 
@@ -14,6 +14,10 @@ and the rename, that item is replaced without a question.
 new name is the item itself, so `RENAME_EXCL` always refuses. It checks the device and inode at the new name right
 before the rename instead, which leaves a window between the check and the act. Reaching it needs a case-sensitive
 volume, a hard link of the item under the other case, and another process writing that name in that instant.
+
+On a disk that answers the change done and keeps the old case, the item goes by a hidden name of ours
+(`deletion/by_case.rs`), each step exclusive. Between the read-back and the first step another program's item put at
+the old name would be the one renamed, to the new case: visible, never replaced or lost.
 
 ## What was tried
 

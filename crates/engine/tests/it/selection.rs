@@ -1,5 +1,5 @@
-//! The selection through the engine's public API: every request is applied under the lock and published before the
-//! command returns.
+//! The selection through the engine's public API: what each request selects and publishes. That the panel is published
+//! before the command returns is tested in `src/selection.rs`.
 
 use crate::support::{Setup, assert_no_event_before_the_barrier, engine_on, next_event, wait_both_ready};
 use commander_core::{
@@ -141,20 +141,6 @@ mod positive {
         select(&setup, SelectRequest::Toggle { entry: row(&setup, "b.jpg").id });
         assert_eq!(selected_names(&setup), ["b.jpg"]);
         assert_eq!(cursor_name(&setup), "a.jpg");
-    }
-
-    #[test]
-    fn all_none_and_invert_publish_the_panel_before_they_return() {
-        let setup = listed();
-        let mut published = Vec::new();
-        for request in [SelectRequest::All, SelectRequest::None, SelectRequest::Invert] {
-            setup.engine.select(PanelId::Left, request).unwrap();
-            published.push(setup.events.try_iter().find_map(|event| match event {
-                Event::PanelChanged { panel: PanelId::Left, view } => Some(view.selected),
-                _ => None,
-            }));
-        }
-        assert_eq!(published, [Some(5), Some(0), Some(5)]);
     }
 
     #[test]

@@ -123,6 +123,41 @@ device: string,
 storage: string, };
 
 /**
+ * What a volume is on.
+ */
+export type VolumeKind = "internal" | "external" | "removable" | "network" | "disk-image";
+
+/**
+ * What can be done to a zone as a whole.
+ */
+export type ZoneAct = "eject" | "unmount" | "mount";
+
+/**
+ * What a volume is, as its tab shows it.
+ */
+export type VolumeView = { 
+/**
+ * What it is on: the icon of its tab.
+ */
+kind: VolumeKind, 
+/**
+ * Whether it refuses writes.
+ */
+readOnly: boolean, 
+/**
+ * Whether its disk can be ejected.
+ */
+canEject: boolean, 
+/**
+ * Its kind, worded.
+ */
+what: Text, 
+/**
+ * Whether it is mounted: one that is not is drawn muted.
+ */
+mounted: boolean, };
+
+/**
  * A zone as the UI draws it; `name` is the system's name of the place (user data, not a text key).
  */
 export type ZoneView = { 
@@ -149,7 +184,11 @@ space: Space | null,
 /**
  * Why the zone cannot be used now, in the core's words; `None` when it can.
  */
-notice: Text | null, };
+notice: Text | null, 
+/**
+ * What the volume is; `None` for the startup disk, a phone, a server.
+ */
+volume: VolumeView | null, };
 
 /**
  * Where a folder's path starts: at the home folder when the folder is the home folder or below it on the startup
@@ -425,7 +464,11 @@ listing: ListingState,
 /**
  * The status line: the counts, "Loading…", or why a listing failed.
  */
-status: Text, };
+status: Text, 
+/**
+ * The rows may be out of date: the zone does not answer.
+ */
+stale: boolean, };
 
 /**
  * Where the cursor goes.
@@ -520,7 +563,7 @@ key: SortKey, } | { "kind": "toggle-folders-first" } | { "kind": "count-entries"
 /**
  * The command to run.
  */
-command: UserCommandId, } | { "kind": "user-menu" } | { "kind": "show-menu" } | { "kind": "context-menu" } | { "kind": "open-palette" } | { "kind": "show-keys" } | { "kind": "toggle-button-bar" } | { "kind": "quit" };
+command: UserCommandId, } | { "kind": "user-menu" } | { "kind": "show-menu" } | { "kind": "context-menu" } | { "kind": "eject-zone" } | { "kind": "open-palette" } | { "kind": "show-keys" } | { "kind": "toggle-button-bar" } | { "kind": "quit" };
 
 /**
  * A key chord and what it does.
@@ -1841,7 +1884,23 @@ items: Array<MenuItem>, } | { "kind": "separator" } | { "kind": "system",
 /**
  * Which.
  */
-item: SystemItem, };
+item: SystemItem, } | { "kind": "zone-act", 
+/**
+ * The act.
+ */
+act: ZoneAct, 
+/**
+ * The zone it is done to.
+ */
+zone: ZoneId, 
+/**
+ * Its title.
+ */
+title: Text, 
+/**
+ * Whether it can be asked now.
+ */
+enabled: boolean, };
 
 /**
  * A menu of the bar.
@@ -2144,7 +2203,15 @@ breakdown: BreakdownView | null, } | { "type": "function-keys-changed",
 /**
  * The preference now.
  */
-functionKeys: FunctionKeys, } | { "type": "quit-confirmed" } | { "type": "menu-activated", 
+functionKeys: FunctionKeys, } | { "type": "zone-act-failed", 
+/**
+ * The zone.
+ */
+zone: ZoneId, 
+/**
+ * Why, in the core's words.
+ */
+reason: Text, } | { "type": "quit-confirmed" } | { "type": "menu-activated", 
 /**
  * The id the UI gave the item.
  */

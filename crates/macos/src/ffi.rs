@@ -1,6 +1,9 @@
 //! The system's C functions, each wrapped in a safe function: one `unsafe` operation per block, each with the invariant
 //! that makes it sound.
 
+pub(crate) mod acts;
+pub(crate) mod disks;
+
 use std::ffi::{CStr, CString, OsStr, c_char, c_int, c_void};
 use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd};
@@ -10,7 +13,9 @@ use std::ptr::{self, NonNull};
 
 use commander_core::LocalTime;
 use objc2::rc::{Retained, autoreleasepool};
-use objc2_foundation::{NSString, NSURL, NSUserDefaults};
+use objc2_foundation::{
+    NSNumber, NSString, NSURL, NSURLVolumeAvailableCapacityKey, NSURLVolumeNameKey, NSUserDefaults,
+};
 
 /// `acl_type_t`'s `ACL_TYPE_EXTENDED` (`<sys/acl.h>`): the only ACL type macOS has.
 const ACL_TYPE_EXTENDED: c_int = 0x0000_0100;
@@ -76,6 +81,91 @@ pub(crate) fn fpathconf(fd: BorrowedFd<'_>, name: PathConf) -> io::Result<Option
         Some(0 | libc::EINVAL) => Ok(None),
         _ => Err(error),
     }
+}
+
+/// What a volume says of two of its capabilities; `None`: it does not say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct VolumeCapabilities {
+    /// `VOL_CAP_FMT_NO_PERMISSIONS`: it keeps no permissions.
+    pub(crate) no_permissions: Option<bool>,
+    /// `VOL_CAP_INT_EXTENDED_ATTR`: it keeps extended attributes itself.
+    pub(crate) extended_attributes: Option<bool>,
+}
+
+/// The buffer `fgetattrlist` fills for `ATTR_VOL_CAPABILITIES` alone: its length, then the attribute.
+#[repr(C)]
+struct CapabilitiesBuffer {
+    length: u32,
+    capabilities: libc::vol_capabilities_attr_t,
+}
+
+/// The capabilities of the volume of `fd` (`fgetattrlist`, `ATTR_VOL_CAPABILITIES`), each with whether it is said.
+pub(crate) fn volume_capabilities(fd: BorrowedFd<'_>) -> io::Result<VolumeCapabilities> {
+    let (mut list, mut buffer) = capabilities_question();
+    // SAFETY: the descriptor is borrowed for the call; `list` and `buffer` are locals that outlive the call, and the
+    // size given is `buffer`'s, which holds the length and the one attribute the list names.
+    let result = unsafe {
+        libc::fgetattrlist(
+            fd.as_raw_fd(),
+            ptr::from_mut(&mut list).cast(),
+            ptr::from_mut(&mut buffer).cast(),
+            size_of::<CapabilitiesBuffer>(),
+            0,
+        )
+    };
+    capabilities_answer(result, &buffer)
+}
+
+/// As `volume_capabilities`, of the volume of the item at `path` (`getattrlist`), whose last link is not followed: for
+/// a folder that can be entered but not opened for reading.
+pub(crate) fn volume_capabilities_at(path: &Path) -> io::Result<VolumeCapabilities> {
+    let path = CString::new(path.as_os_str().as_bytes()).map_err(|_| io::Error::from_raw_os_error(libc::EINVAL))?;
+    let (mut list, mut buffer) = capabilities_question();
+    // SAFETY: `path` is a NUL-terminated string that outlives the call; `list` and `buffer` are locals that outlive it
+    // too, and the size given is `buffer`'s, which holds the length and the one attribute the list names.
+    let result = unsafe {
+        libc::getattrlist(
+            path.as_ptr(),
+            ptr::from_mut(&mut list).cast(),
+            ptr::from_mut(&mut buffer).cast(),
+            size_of::<CapabilitiesBuffer>(),
+            libc::FSOPT_NOFOLLOW,
+        )
+    };
+    capabilities_answer(result, &buffer)
+}
+
+/// The list that names `ATTR_VOL_CAPABILITIES` alone, and the buffer for its answer.
+fn capabilities_question() -> (libc::attrlist, CapabilitiesBuffer) {
+    let list = libc::attrlist {
+        bitmapcount: libc::ATTR_BIT_MAP_COUNT,
+        reserved: 0,
+        commonattr: 0,
+        volattr: libc::ATTR_VOL_INFO | libc::ATTR_VOL_CAPABILITIES,
+        dirattr: 0,
+        fileattr: 0,
+        forkattr: 0,
+    };
+    let buffer = CapabilitiesBuffer {
+        length: 0,
+        capabilities: libc::vol_capabilities_attr_t { capabilities: [0; 4], valid: [0; 4] },
+    };
+    (list, buffer)
+}
+
+/// The capabilities in `buffer`, filled by a call that answered `result`.
+fn capabilities_answer(result: c_int, buffer: &CapabilitiesBuffer) -> io::Result<VolumeCapabilities> {
+    if result != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let said = |set: usize, bit: u32| {
+        let capabilities = &buffer.capabilities;
+        (capabilities.valid[set] & bit != 0).then_some(capabilities.capabilities[set] & bit != 0)
+    };
+    Ok(VolumeCapabilities {
+        no_permissions: said(libc::VOL_CAPABILITIES_FORMAT, libc::VOL_CAP_FMT_NO_PERMISSIONS),
+        extended_attributes: said(libc::VOL_CAPABILITIES_INTERFACES, libc::VOL_CAP_INT_EXTENDED_ATTR),
+    })
 }
 
 /// Copies the ACL of `from` to `to` (`fcopyfile` with `COPYFILE_ACL` only, no state). The system also carries the
@@ -174,6 +264,40 @@ pub(crate) fn url_path(url: &NSURL) -> Option<PathBuf> {
     })
 }
 
+/// The name of the volume at `root`, from its URL. Asked of the startup disk alone: another disk could make it wait.
+pub(crate) fn volume_name(root: &Path) -> Option<String> {
+    let url = file_url(root)?;
+    // SAFETY: a constant string of the framework, set when it is loaded and never changed.
+    let key = unsafe { NSURLVolumeNameKey };
+    autoreleasepool(|_| {
+        let mut name = None;
+        // SAFETY: `name` is a local that outlives the call, of the type the call fills: any object.
+        unsafe { url.getResourceValue_forKey_error(&mut name, key) }.ok()?;
+        name?.downcast::<NSString>().ok().map(|name| name.to_string())
+    })
+}
+
+/// The key `available_capacity` asks for: the plain available capacity, without the space macOS could purge.
+fn available_key() -> &'static NSString {
+    // SAFETY: a constant string of the framework, set when it is loaded and never changed.
+    unsafe { NSURLVolumeAvailableCapacityKey }
+}
+
+/// What the system calls available on the volume at `root` (`volumeAvailableCapacity`, what Finder and `df` show), in
+/// bytes; purgeable space is not counted.
+/// The URL is made anew for each call and dropped inside the pool: a URL keeps the values it read until its thread's
+/// run loop turns, and ours have none. `None` when the call fails or answers a negative number.
+pub(crate) fn available_capacity(root: &Path) -> Option<u64> {
+    autoreleasepool(|_| {
+        let url = file_url(root)?;
+        let mut value = None;
+        // SAFETY: `value` is a local that outlives the call, of the type the call fills: any object.
+        unsafe { url.getResourceValue_forKey_error(&mut value, available_key()) }.ok()?;
+        let bytes = value?.downcast::<NSNumber>().ok()?.longLongValue();
+        u64::try_from(bytes).ok()
+    })
+}
+
 /// The boolean of the user's defaults at `key` (the app's domain, then the global one); false when absent.
 pub(crate) fn global_bool(key: &str) -> bool {
     autoreleasepool(|_| NSUserDefaults::standardUserDefaults().boolForKey(&NSString::from_str(key)))
@@ -218,4 +342,14 @@ pub(crate) fn localtime_r(secs: i64) -> Option<LocalTime> {
 /// `name` in its canonical composed form (`precomposedStringWithCanonicalMapping`).
 pub(crate) fn composed(name: &str) -> String {
     autoreleasepool(|_| NSString::from_str(name).precomposedStringWithCanonicalMapping().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    mod positive {
+        #[test]
+        fn the_free_space_is_asked_by_the_plain_key_finder_shows() {
+            assert_eq!(super::super::available_key().to_string(), "NSURLVolumeAvailableCapacityKey");
+        }
+    }
 }

@@ -3,20 +3,24 @@
 //! says what was found, and a destination typed in it is planned again before anything is written (`confirm.rs`).
 
 use std::collections::HashMap;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use commander_core::{
     ByteSize, DestinationProblem, EntryKind, LineKind, Location, OPERATION_REFUSED_DOUBLED_FOLDER,
     OPERATION_REFUSED_INTO_ITSELF, OPERATION_REFUSED_READ_ONLY, OPERATION_REFUSED_READ_ONLY_ZONE,
-    OPERATION_REFUSED_SAME_FOLDER, Phase, Placing, REPORT_FAILED_SPECIAL, REPORT_REFUSED_LINK, REPORT_SKIPPED_CHANGED,
-    RefusedView, Text, TextArg, Transfer, ZoneError, ZoneFacts, ZoneItem, core_text, space_note,
+    OPERATION_REFUSED_SAME_FOLDER, Phase, Placing, REPORT_FAILED_SPECIAL, REPORT_REFUSED_LINK,
+    REPORT_REFUSED_MOUNT_POINT, REPORT_SKIPPED_CHANGED, RefusedView, Text, TextArg, Transfer, ZoneError, ZoneFacts,
+    ZoneItem, core_text, no_room, space_note,
 };
 
 use super::route::Route;
 use super::run::{ItemEnd, ZoneRun, name_of, said};
 use super::side::Side;
+use crate::executor::walk::in_walk_order;
+use crate::room::least_bytes;
+use crate::sidecar::{Beside, paired, sidecar_items};
 use crate::zone_reach::ZoneReachError;
 use crate::{ReachError, Role};
 
@@ -27,7 +31,7 @@ mod select;
 pub(crate) use confirm::{Confirmed, confirm, first_one_file, keeps_note, one_file_lines, one_file_notes};
 use elsewhere::moved_path;
 pub(super) use elsewhere::{beside_itself, copied_as, into_new};
-use select::{Candidate, Refused, with_existing, within_limits, without_clashes};
+use select::{Candidate, Refused, with_existing, within_limits, without_clashes, without_sidecars_of_others};
 
 /// What a copy or a move will do, found before anything is written.
 pub(crate) struct ZonePlan {
@@ -60,6 +64,11 @@ pub(crate) struct PlannedItem {
     pub(crate) exists: Option<ZoneItem>,
 }
 
+/// The act's target is there and is not a folder it merges with: a question is asked about it.
+fn is_conflict(act: &PlannedItem) -> bool {
+    act.exists.as_ref().is_some_and(|there| !merges(&act.source, there))
+}
+
 impl ZonePlan {
     /// The top items kept.
     fn items(&self) -> u64 {
@@ -82,6 +91,15 @@ impl ZonePlan {
         ByteSize::new(if self.way == Route::Move { 0 } else { self.bytes() })
     }
 
+    /// The bytes the destination must take at the least: every conflict answered Skip (`room::least_bytes`).
+    fn least_needed(&self) -> ByteSize {
+        if self.way == Route::Move {
+            return ByteSize::new(0);
+        }
+        let acts = self.acts.iter().map(|act| (act.source.path.as_path(), act.source.size.get(), is_conflict(act)));
+        ByteSize::new(least_bytes(acts))
+    }
+
     /// The note on the room, when it is short. Every item's: an old one is still there while its new one is written.
     pub(super) fn room_note(&self) -> Option<Text> {
         let needed = self.needed();
@@ -90,8 +108,7 @@ impl ZonePlan {
 
     /// The targets already there, but a folder merged with an incoming folder.
     fn conflicts(&self) -> u64 {
-        self.acts.iter().filter(|act| act.exists.as_ref().is_some_and(|there| !merges(&act.source, there))).count()
-            as u64
+        self.acts.iter().filter(|act| is_conflict(act)).count() as u64
     }
 
     /// The folder was made, or the item has its new name: everything planned at `was` goes to `now`.
@@ -107,7 +124,7 @@ impl ZonePlan {
             run.line(LineKind::Skipped, text.clone());
         }
         for view in &self.refused {
-            run.line(LineKind::Refused, view.reason.clone());
+            run.line(view.left_out.line_kind(), view.reason.clone());
         }
     }
 
@@ -188,7 +205,12 @@ fn judged(
 ) -> Result<(Vec<ZoneItem>, Vec<Text>), PlanRefusal> {
     // Every item is judged before the first is walked: a walk of a phone may take long.
     let (mut tops, mut skipped) = (Vec::with_capacity(items.len()), Vec::new());
-    for item in items {
+    // A `._x` with marks goes with its `x`, which is an item too.
+    let left_out = sidecar_items(&items.iter().map(|item| item.path.as_path()).collect::<Vec<_>>(), |folder| {
+        from.sidecars(folder)
+    });
+    let items = items.iter().filter(|item| !left_out.contains_key(&item.path)).cloned().collect();
+    for item in &paired(items, |item: &Location| item.path.as_path(), |_| Beside::Before) {
         run.tell(Phase::Planning, item.path.file_name());
         let top = if removes(transfer) || way == Route::Within {
             match as_shown(run, from, &item.path)? {
@@ -233,9 +255,15 @@ fn laid_out(
     for top in tops {
         let base = top.path.parent().map(Path::to_path_buf).unwrap_or_default();
         let found = if way == Route::Move { vec![top] } else { walk(run, from, top)? };
+        // A folder refused here: nothing below it goes, though the walk may have read it a moment before.
+        let mut left: Vec<PathBuf> = Vec::new();
         for (index, found) in found.into_iter().enumerate() {
             order += 1;
+            if left.iter().any(|folder| found.path.starts_with(folder)) {
+                continue;
+            }
             if let Some(reason) = never_copied(&found, from, to) {
+                left.push(found.path.clone());
                 refused.push(Refused::new(order, found.path, reason));
                 continue;
             }
@@ -255,12 +283,13 @@ fn laid_out(
     }
     let mut candidates = within_limits(candidates, &facts.limits, &mut refused);
     if is_there {
-        with_existing(run, to, &mut candidates, &folder.path)?;
+        candidates = with_existing(run, to, candidates, &folder.path, &mut refused)?;
     }
     let candidates = without_clashes(candidates, &facts.limits, &mut refused);
+    let candidates = without_sidecars_of_others(candidates, to.sidecars(&folder.path), &mut refused);
     refused.sort_by_key(|refused| refused.order);
     let (left_out, refused) = refused.into_iter().map(|refused| (refused.path, refused.view)).unzip();
-    Ok(ZonePlan {
+    let planned = ZonePlan {
         folder,
         facts,
         acts: candidates.into_iter().map(Candidate::planned).collect(),
@@ -268,7 +297,16 @@ fn laid_out(
         left_out,
         skipped,
         way,
-    })
+    };
+    // Onto another disk what cannot fit even with every conflict skipped is refused before anything is made or
+    // written, as the disk's own executor does; what fits so is asked with the note. A zone off the disk may make room
+    // as it goes (a phone that deletes an old item first), and within one disk the disk's executor copies: there the
+    // question has the note, and each item its own look.
+    let onto_a_disk = to.disk.is_some() && !from.same_zone(to);
+    match no_room(planned.least_needed(), planned.facts.free).filter(|_| onto_a_disk) {
+        Some(reason) => Err(PlanRefusal::Ended(ItemEnd::Refused(reason))),
+        None => Ok(planned),
+    }
 }
 
 /// The destination, a folder that is there and may be written in, and what its zone takes. It is admitted by a path in
@@ -470,7 +508,8 @@ impl<'a> Places<'a> {
 
 /// `top` and, for a folder, everything below it depth first: a folder before its content, names in byte order. A folder
 /// met again below itself ends the plan: a zone that says so would never end. So does an entry that does not lie in its
-/// folder: it would land in another one.
+/// folder: it would land in another one. A folder of the disk at which another volume is mounted is listed and never
+/// read.
 pub(super) fn walk(run: &mut ZoneRun<'_>, from: &Side, top: ZoneItem) -> Result<Vec<ZoneItem>, PlanRefusal> {
     let mut found = Vec::new();
     // The folders from the top down to the entry at hand.
@@ -480,16 +519,16 @@ pub(super) fn walk(run: &mut ZoneRun<'_>, from: &Side, top: ZoneItem) -> Result<
         run.stop_if_cancelled()?;
         run.tell(Phase::Planning, item.path.file_name());
         way.truncate(depth);
-        if item.kind == EntryKind::Folder {
+        if item.kind == EntryKind::Folder && !from.is_mounted_at(&item) {
             if way.iter().any(|above| from.files().same_place(above, &item)) {
                 return Err(malformed(&item.path, from));
             }
-            let mut inside = from.files().children(&item, run.cancel).map_err(|error| unread(&item.path, &error))?;
+            let inside = from.files().children(&item, run.cancel).map_err(|error| unread(&item.path, &error))?;
             if let Some(elsewhere) = inside.iter().find(|child| child.path.parent() != Some(&item.path)) {
                 return Err(malformed(&elsewhere.path, from));
             }
-            inside.sort_by(|one, other| other.path.file_name().cmp(&one.path.file_name()));
-            stack.extend(inside.into_iter().map(|child| (depth + 1, child)));
+            let inside = in_order(from, &item.path, inside);
+            stack.extend(inside.into_iter().rev().map(|child| (depth + 1, child)));
             way.push(item.clone());
         }
         found.push(item);
@@ -497,11 +536,27 @@ pub(super) fn walk(run: &mut ZoneRun<'_>, from: &Side, top: ZoneItem) -> Result<
     Ok(found)
 }
 
-/// Why an item is in no copy, whatever the destination's limits: a link, which is never followed instead, and what is
-/// no file at all.
+/// The items of `folder` in byte order of their names; on a volume with `._` files, as the disk's walk orders them
+/// (`in_walk_order`): a `._x` that goes with its `x` is left out.
+fn in_order(side: &Side, folder: &Path, mut inside: Vec<ZoneItem>) -> Vec<ZoneItem> {
+    if !side.sidecars(folder) {
+        inside.sort_by(|one, other| one.path.file_name().cmp(&other.path.file_name()));
+        return inside;
+    }
+    let names = inside.iter().filter_map(|item| item.path.file_name().map(OsStr::to_os_string)).collect();
+    let mut by_name: HashMap<OsString, ZoneItem> =
+        inside.into_iter().filter_map(|item| Some((item.path.file_name()?.to_os_string(), item))).collect();
+    in_walk_order(folder, names, true, Beside::Before).into_iter().filter_map(|name| by_name.remove(&name)).collect()
+}
+
+/// Why an item is in no copy, whatever the destination's limits: a link, which is never followed instead, what is
+/// no file at all, and another volume.
 fn never_copied(item: &ZoneItem, from: &Side, to: &Side) -> Option<Text> {
     if item.kind == EntryKind::Link {
         return Some(said(REPORT_REFUSED_LINK, &item.path).with("zone", TextArg::Text(to.name().to_owned())));
+    }
+    if from.is_mounted_at(item) {
+        return Some(said(REPORT_REFUSED_MOUNT_POINT, &item.path));
     }
     from.is_special(item).then(|| said(REPORT_FAILED_SPECIAL, &item.path))
 }

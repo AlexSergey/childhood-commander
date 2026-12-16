@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use commander_core::{KeyChord, Locale, core_dictionary};
 
 use crate::case_file::{Case, CaseFile, CaseKind, CaseValue, Expected, Side, Step, VolumeSpec, setting_words};
+use crate::disk_spec::DiskAct;
 use crate::phone_spec::PhoneExpected;
 
 /// The checklist of a run by hand: `EXPECTED.md`.
@@ -48,6 +49,12 @@ fn layout_lines(case: &Case) -> Vec<String> {
     if !case.phones.is_empty() {
         lines.push(
             "Proved by the runner on a simulated phone. By hand it needs your own phone: a development build only reads it; changing it needs a release build."
+                .to_owned(),
+        );
+    }
+    if !case.disks.is_empty() {
+        lines.push(
+            "Proved by the runner on a simulated disk. By hand it needs a disk of your own; a development build ejects disk images only."
                 .to_owned(),
         );
     }
@@ -156,6 +163,16 @@ fn step_line(step: &Step) -> String {
         Step::Unlock { phone } | Step::AllowAccess { phone } => {
             format!("On “{phone}”, unlock the screen and allow access to its files.")
         }
+        Step::ZoneAct { panel, zone, act } => {
+            let act = match act {
+                DiskAct::Eject => "eject",
+                DiskAct::Unmount => "unmount",
+                DiskAct::Mount => "mount",
+            };
+            format!("In the {} panel, {act} “{zone}”.", side(*panel))
+        }
+        Step::UnplugDisk { disk } => format!("Pull out “{disk}”."),
+        Step::PlugDisk { disk } => format!("Plug “{disk}” in again."),
     }
 }
 
@@ -638,6 +655,51 @@ phone = [
   - On “My phone — Internal”, `DCIM/l.txt` holds “x”.
   - On “My phone — Internal”, `DCIM` is a folder.
   - On “My phone — Internal”, `DCIM/b.jpg` is not there.
+";
+            assert!(text.contains(lines), "{text}");
+        }
+
+        #[test]
+        fn a_disks_case_says_what_it_needs_by_hand() {
+            let body = r#"
+[[case.dir]]
+path = "home/c/CARD"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "c/CARD"
+[[case.step]]
+do = "zone-act"
+panel = "left"
+zone = "CARD"
+act = "eject"
+[[case.step]]
+do = "zone-act"
+panel = "right"
+zone = "CARD"
+act = "unmount"
+[[case.step]]
+do = "zone-act"
+panel = "left"
+zone = "CARD"
+act = "mount"
+[[case.step]]
+do = "unplug-disk"
+disk = "CARD"
+[[case.step]]
+do = "plug-disk"
+disk = "CARD"
+[case.expect]
+"#;
+            let text = checklist(&parse(&format!(
+                "feature = \"demo\"\n[[case]]\nname = \"one\"\nkind = \"positive\"\n{body}"
+            )));
+            let lines = "  - Proved by the runner on a simulated disk. By hand it needs a disk of your own; a development build ejects disk images only.
+  - In the left panel, eject “CARD”.
+  - In the right panel, unmount “CARD”.
+  - In the left panel, mount “CARD”.
+  - Pull out “CARD”.
+  - Plug “CARD” in again.
 ";
             assert!(text.contains(lines), "{text}");
         }

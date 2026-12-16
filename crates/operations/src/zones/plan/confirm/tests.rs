@@ -20,6 +20,14 @@ impl Volumes for OnlyWhatIsThere {
     fn facts(&self, path: &Path) -> Result<VolumeFacts, VolumeError> {
         if path.is_dir() { Ok(apfs_volume(1)) } else { Err(VolumeError::Unreadable) }
     }
+
+    fn device(&self, path: &Path) -> Result<u64, VolumeError> {
+        self.facts(path).map(|facts| facts.device)
+    }
+
+    fn is_mounted_at(&self, _folder: &Path, _device: u64, _above: u64) -> bool {
+        false
+    }
 }
 
 fn place(key: &str, kind: ZoneKind) -> ZonePlace {

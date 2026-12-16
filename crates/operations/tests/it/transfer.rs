@@ -2,18 +2,21 @@
 //! as for a copy, two folders merged; across volumes each item copied, then its source removed only after its check, a
 //! folder's source only when everything inside moved. A skipped, failed or cancelled item keeps its source.
 
-use std::fs::{self, OpenOptions};
-use std::os::unix::fs::{FileExt, MetadataExt, symlink};
+use std::fs::{self, OpenOptions, Permissions};
+use std::os::unix::fs::{FileExt, MetadataExt, PermissionsExt, symlink};
 use std::path::Path;
+use std::sync::Arc;
 
 use crate::copying::*;
-use crate::support::{Meanwhile, Sandbox, confirm, fakes, run, run_cancelling, sandbox};
+use crate::support::{Counting, Meanwhile, Sandbox, confirm, fakes, run, run_cancelling, sandbox};
 use commander_core::{
     AnswerKey, CopyOptions, Destination, FieldValue, LineKind, OPERATION_REFUSED_INTO_ITSELF, OPERATION_STOPPED,
     Operation, OperationError, Phase, QuestionBody, REPORT_FAILED_EXISTS, REPORT_FAILED_VERIFY,
-    REPORT_KEPT_SOURCE_CHANGED, REPORT_SKIPPED_ANSWERED, REPORT_SKIPPED_CHANGED, SANDBOX_MARKER, core_text,
+    REPORT_KEPT_SOURCE_CHANGED, REPORT_SKIPPED_ANSWERED, REPORT_SKIPPED_CHANGED, SANDBOX_MARKER, VolumeError,
+    VolumeFacts, Volumes, core_text,
 };
-use commander_testing::{CopierCall, Node, ScriptedQuestions, ScriptedReply};
+use commander_operations::DiskPorts;
+use commander_testing::{CopierCall, FakeVolumes, Node, ScriptedQuestions, ScriptedReply, apfs_volume};
 use helpers::*;
 
 #[cfg(test)]
@@ -46,6 +49,25 @@ mod helpers {
 
     pub(crate) fn none() -> Vec<std::path::PathBuf> {
         Vec::new()
+    }
+
+    /// The sandbox's volumes, whose device alone is told as the disk's is: by `lstat`, so of a folder that can be written
+    /// in but not read too, and never of a link.
+    pub(crate) struct ByPath(pub(crate) FakeVolumes);
+
+    impl Volumes for ByPath {
+        fn facts(&self, path: &Path) -> Result<VolumeFacts, VolumeError> {
+            self.0.facts(path)
+        }
+
+        fn device(&self, path: &Path) -> Result<u64, VolumeError> {
+            fs::symlink_metadata(path).ok().filter(fs::Metadata::is_dir).ok_or(VolumeError::Unreadable)?;
+            self.0.device(path)
+        }
+
+        fn is_mounted_at(&self, folder: &Path, device: u64, above: u64) -> bool {
+            self.0.is_mounted_at(folder, device, above)
+        }
     }
 }
 
@@ -393,6 +415,27 @@ mod positive {
     }
 
     #[test]
+    fn a_move_across_volumes_reads_the_facts_of_a_volume_once_for_all_its_files() {
+        let facts_read = |items: &[&str]| {
+            let sandbox = sandbox(&[Node::File("a.txt", 1), Node::File("b.txt", 1), Node::File("c.txt", 1)]);
+            fs::create_dir(sandbox.home("far")).unwrap();
+            let (ports, _) = ports(&sandbox, "far", disk(), false);
+            let volumes = Arc::new(Counting::new(
+                FakeVolumes::new().with(sandbox.root.path(), apfs_volume(1)).with(&sandbox.home("far"), apfs_volume(2)),
+            ));
+            let ports = DiskPorts { volumes: Arc::<Counting>::clone(&volumes), ..ports };
+            let questions = ScriptedQuestions::new(vec![confirm(&[])]);
+
+            let ran = run(&sandbox.executor(ports), &moving(&sandbox, items, "far"), &questions);
+
+            assert_eq!(ran.result.unwrap().items_done, items.len() as u64);
+            volumes.read()
+        };
+
+        assert_eq!(facts_read(&["a.txt", "b.txt", "c.txt"]), facts_read(&["a.txt"]));
+    }
+
+    #[test]
     fn a_folder_moved_across_volumes_leaves_no_source() {
         let sandbox = sandbox(&[Node::File("t/a.txt", 1), Node::File("t/in/b.txt", 2), Node::Folder("far")]);
         let (ports, _) = ports(&sandbox, "far", disk(), false);
@@ -420,6 +463,25 @@ mod positive {
         assert!(exists(&sandbox.home("dst/t/x.txt")) && exists(&sandbox.home("dst/t/y.txt")));
         assert!(!exists(&sandbox.home("t")));
         assert_eq!(questions.questions().len(), 1);
+    }
+
+    #[test]
+    fn merges_into_a_folder_that_can_be_written_but_not_read() {
+        let sandbox = sandbox(&[Node::File("t/y.txt", 1), Node::File("dst/t/x.txt", 1)]);
+        let (ports, _, _) = fakes(&sandbox);
+        let volumes = ByPath(FakeVolumes::new().with(sandbox.root.path(), apfs_volume(1)));
+        let ports = DiskPorts { volumes: Arc::new(volumes), ..ports };
+        let target = sandbox.home("dst/t");
+        fs::set_permissions(&target, Permissions::from_mode(0o300)).unwrap();
+        let questions = ScriptedQuestions::new(vec![confirm(&[])]);
+
+        let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["t"], "dst"), &questions);
+
+        fs::set_permissions(&target, Permissions::from_mode(0o755)).unwrap();
+        let report = ran.result.unwrap();
+        assert_eq!((report.items_done, report.lines), (1, Vec::new()));
+        assert!(exists(&sandbox.home("dst/t/x.txt")) && exists(&sandbox.home("dst/t/y.txt")));
+        assert!(!exists(&sandbox.home("t")));
     }
 
     #[test]

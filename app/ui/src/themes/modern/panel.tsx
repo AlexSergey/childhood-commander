@@ -12,6 +12,16 @@ import { PathBar } from './path-bar';
 import { StatusBar } from './status-bar';
 import { useVirtualRows } from './use-virtual-rows';
 
+// A click in a panel, off its zone tabs, takes the keyboard's place from a focused zone tab of either panel: Space and
+// Enter are the keymap's again, never the tab's.
+const leaveZoneTabs = (clicked: EventTarget): void => {
+  const focused = document.activeElement;
+  const isOnTabs = clicked instanceof Element && clicked.closest('[role="tablist"]') !== null;
+  if (!isOnTabs && focused instanceof HTMLElement && focused.closest('[role="tablist"]') !== null) {
+    focused.blur();
+  }
+};
+
 /** The rows from `first`: a row the core has sent, else a placeholder until it arrives. */
 const rowsOf = (panel: PanelModel, first: number, count: number): readonly ReactElement[] =>
   Array.from({ length: count }, (_, offset) => {
@@ -55,16 +65,20 @@ export function Panel({ panel, zoneTabs }: PanelProps): ReactElement {
       className="mk-panel"
       data-active={panel.active ? '' : undefined}
       data-panel={panel.id}
-      onClick={panel.activate}
+      data-stale={panel.stale ? '' : undefined}
+      onClick={(event) => {
+        leaveZoneTabs(event.target);
+        panel.activate();
+      }}
       onContextMenu={(event) => {
         event.preventDefault();
         panel.contextMenu(null, { x: event.clientX, y: event.clientY });
       }}
     >
       {zoneTabs}
-      <PathBar path={panel.path} />
+      <PathBar path={panel.path} stale={panel.stale} />
       {panel.breakdown === null ? <Rows panel={panel} /> : <Breakdown model={panel.breakdown} />}
-      <StatusBar text={panel.status} />
+      <StatusBar stale={panel.stale} text={panel.status} />
     </section>
   );
 }

@@ -7,7 +7,7 @@ and the tools a machine needs. The rules they must follow are in
 A change that adds, removes or updates a dependency updates this page in the same change. Versions are exact
 (`Cargo.toml`, `package.json`); the lock files hold the full trees. Checked against `Cargo.lock`, `package-lock.json`,
 `node_modules` and `cargo metadata --locked` on 2026-12-04 (plan [002](./plans/002-base-architecture/readme.md)); the
-Rust crates again on 2026-12-13 (plan [023](./plans/023-android-devices/readme.md)).
+Rust crates again on 2026-12-15 (plan [022](./plans/022-volumes/00-design.md)).
 
 ## Shipped with the app
 
@@ -19,12 +19,14 @@ Direct dependencies of the workspace. All are taken from `[workspace.dependencie
 | Crate              | Version | Licence                                             | Used by                                                                                                   |
 | ------------------ | ------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `blake3`           | 1.8.9   | CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception | operations (the verify's hash); mtp (the phones' keys); `default-features = false`, feature `std`                           |
+| `block2`           | 0.6.2   | MIT                                                 | macos (the block that stops the run loop of the disks, the block that hears an unmount's answer); no features |
 | `futures-core`     | 0.3.34  | MIT OR Apache-2.0                                   | mtp (the stream of `nusb`'s hot plug); `default-features = false`                                         |
 | `libc`             | 0.2.191 | MIT OR Apache-2.0                                   | macos (the C functions `rustix` lacks, in its `ffi`; `mktime` and `localtime_r` for a local time)                                                      |
-| `notify`           | 8.2.2   | CC0-1.0                                             | system (mounts and ejects); feature `macos_fsevent` only                                                  |
 | `nusb`             | 0.2.9   | Apache-2.0 OR MIT                                   | mtp (the phones over USB, their hot plug too); no features                                                |
 | `objc2`            | 0.6.5   | MIT                                                 | macos (the Trash, the defaults: `Retained`, the autorelease pool)                                            |
-| `objc2-foundation` | 0.3.2   | MIT                                                 | macos (`NSFileManager`'s Trash, `NSURL`, `NSUserDefaults` for the function-key preference, `NSString`'s composed form of a name); features `std`, `NSError`, `NSFileManager`, `NSString`, `NSURL`, `NSUserDefaults` |
+| `objc2-core-foundation` | 0.3.2 | Zlib OR Apache-2.0 OR MIT                        | macos (the run loop and the values of a disk's description, the run loop's slices of a mount); features `std`, `CFArray`, `CFDate` (`CFRunLoop::run_in_mode`), `CFDictionary`, `CFNumber`, `CFRunLoop`, `CFString`, `CFURL`, `block2` |
+| `objc2-disk-arbitration` | 0.3.2 | Zlib OR Apache-2.0 OR MIT                       | macos (what the system says of the disks, that they come and go, and their mount); features `DADisk`, `DADissenter` (why a mount did not happen), `DASession`, `libc` (a dissenter's status) |
+| `objc2-foundation` | 0.3.2   | MIT                                                 | macos (`NSFileManager`'s Trash and its unmount and eject of a volume, `NSURL` (the startup disk's name and the available space of a volume), `NSUserDefaults` for the function-key preference, `NSString`'s composed form of a name); features `std`, `block2` (the unmount's answer), `FoundationErrors` (its busy error), `NSDictionary` (the process that refused it), `NSError`, `NSFileManager`, `NSString`, `NSURL`, `NSUserDefaults`, `NSValue` (the number of the available space and of that process) |
 | `rustix`           | 1.1.6   | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | system (`statfs`, for the free space), operations (the exclusive rename, the copier); testing (extended attributes); feature `fs` |
 | `serde`            | 1.0.229 | MIT OR Apache-2.0                                   | core, store, sandbox, operations; e2e, app (tests)                                                        |
 | `serde_json`       | 1.0.157 | MIT OR Apache-2.0                                   | core, store, operations; engine, e2e, app (tests)                                                         |
@@ -33,10 +35,14 @@ Direct dependencies of the workspace. All are taken from `[workspace.dependencie
 | `thiserror`        | 2.0.21  | MIT OR Apache-2.0                                   | core, engine, store, testing, sandbox, operations, mtp, app                                               |
 | `ts-rs`            | 12.0.1  | MIT                                                 | core; app (its bindings test); feature `no-serde-warnings`                                                |
 
-The full tree is `Cargo.lock`: 482 packages for every platform, our own crates included. Every licence in it is on the
+The full tree is `Cargo.lock`: 476 packages for every platform, our own crates included. Every licence in it is on the
 allowlist of `deny.toml`, or is a choice (`A OR B`) that includes an allowed one, except the MPL-2.0 crates that Tauri
 needs: `cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext` and `selectors`, each an exception in `deny.toml`.
 `cargo deny check` checks the whole tree, for the two macOS targets, on every push.
+
+Plan 022 added `objc2-disk-arbitration` and made `objc2-core-foundation` and `block2`, in the tree already, direct
+dependencies of `commander-macos`. It removed the crate of the folder watch, and with it the six crates that it alone
+brought: its crate of types, `inotify`, `inotify-sys`, `kqueue`, `kqueue-sys` and `objc2-core-services`.
 
 `nusb` brings two crates nothing else here uses: `io-kit-sys` 0.5.0 (MIT OR Apache-2.0) and `mach2` 0.5.0 (BSD-2-Clause
 OR MIT OR Apache-2.0), the macOS calls it makes. Only `commander-mtp` may depend on `nusb` (`deny.toml`).
@@ -66,7 +72,7 @@ dev dependencies only; `commander-sandbox` is our own development-only crate.
 | ------------- | ------- | ----------------- | -------------------------------------------- |
 | `proptest`    | 1.12.0  | MIT OR Apache-2.0 | the tests of `core` and `mtp`                |
 | `tauri-build` | 2.7.4   | Apache-2.0 OR MIT | the build script of `commander-app`          |
-| `toml`        | 1.2.3   | MIT OR Apache-2.0 | `sandbox` (development only: the case files) |
+| `toml`        | 1.2.3   | MIT OR Apache-2.0 | `sandbox` (development only: the case files); the tests of `macos` |
 
 ### npm packages: the UI (`app/ui`)
 

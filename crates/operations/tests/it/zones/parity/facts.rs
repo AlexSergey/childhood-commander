@@ -135,10 +135,22 @@ fn reported(report: &OperationReport) -> Vec<Fact> {
 }
 
 fn told(last: &OperationProgress) -> Vec<Fact> {
-    let OperationProgress { phase, items_done, items_total, bytes_done, bytes_total, current, seconds_left } = last;
+    let OperationProgress {
+        phase,
+        items_done,
+        items_total,
+        bytes_done,
+        bytes_total,
+        current,
+        seconds_left,
+        written_to,
+    } = last;
     let total = |total: Option<u64>| total.map_or_else(|| "unknown".to_owned(), |total| total.to_string());
     vec![
-        Fact::of(format!("{phase:?} {current:?} {seconds_left:?}")),
+        Fact::of(format!(
+            "{phase:?} {current:?} {seconds_left:?}{}",
+            if written_to.is_some() { ", a typed folder" } else { "" }
+        )),
         Fact::of(format!("{items_done} of {} items", total(*items_total))),
         Fact::of(format!("{} of {} bytes", bytes_done.get(), total(bytes_total.map(ByteSize::get)))),
     ]

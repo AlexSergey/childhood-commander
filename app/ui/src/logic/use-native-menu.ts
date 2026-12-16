@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useRef } from 'react';
 
-import type { KeyCommand, MenuBar, MenuItem, NativeItem, NativeMenuBar, Text } from '../ipc/bindings.generated';
+import type {
+  KeyCommand,
+  MenuBar,
+  MenuItem,
+  NativeItem,
+  NativeMenuBar,
+  Text,
+  ZoneAct,
+  ZoneId,
+} from '../ipc/bindings.generated';
 import type { CoreStore } from '../state/store';
 
 import { useI18n } from '../i18n';
@@ -20,11 +29,18 @@ export type NativeMenuApi = {
   readonly popup: (items: readonly MenuItem[], point: MenuPoint) => void;
   /** Pops the whole bar up as one menu, a submenu per menu, at the active panel. */
   readonly showBar: () => void;
+  /** The act on a zone that an item id names (`z:` and its wire form); `null` for any other id. */
+  readonly zoneActOf: (id: string) => null | ZoneActChoice;
 };
+
+/** An act on a zone that a menu item names. */
+export type ZoneActChoice = { readonly act: ZoneAct; readonly zone: ZoneId };
 
 // The bar's ids and a popup's: both name their command, so a stale id never resolves to another command.
 const BAR_PREFIX = 'm:';
 const POPUP_PREFIX = 'p:';
+const ZONE_ACT_PREFIX = 'z:';
+const ZONE_ACTS: readonly ZoneAct[] = ['eject', 'unmount', 'mount'];
 
 // A command item's id names its command, not its place: a choice made on an older bar still runs what it showed.
 const idOf = (prefix: string, command: KeyCommand): string => `${prefix}${JSON.stringify(command)}`;
@@ -47,6 +63,25 @@ const commandOf = (id: string): KeyCommand | null => {
     const command: unknown = JSON.parse(id.slice(prefix.length));
 
     return isCommand(command) ? command : null;
+  } catch {
+    return null;
+  }
+};
+
+const isZoneAct = (value: unknown): value is ZoneAct => ZONE_ACTS.some((act) => act === value);
+
+/** The act and the zone `id` names, or `null` for any other id: only the three acts and a whole number count. */
+const zoneActOf = (id: string): null | ZoneActChoice => {
+  if (!id.startsWith(ZONE_ACT_PREFIX)) {
+    return null;
+  }
+
+  try {
+    const choice: unknown = JSON.parse(id.slice(ZONE_ACT_PREFIX.length));
+    const act: unknown = typeof choice === 'object' && choice !== null ? Reflect.get(choice, 'act') : undefined;
+    const zone: unknown = typeof choice === 'object' && choice !== null ? Reflect.get(choice, 'zone') : undefined;
+
+    return isZoneAct(act) && typeof zone === 'number' && Number.isInteger(zone) && zone >= 0 ? { act, zone } : null;
   } catch {
     return null;
   }
@@ -79,6 +114,16 @@ const wordItem = (source: MenuItem, prefix: string, tText: Worder): NativeItem =
     }
     case 'system': {
       return { item: source.item, kind: 'system' };
+    }
+    case 'zone-act': {
+      return {
+        checked: null,
+        chord: null,
+        enabled: source.enabled,
+        id: `${ZONE_ACT_PREFIX}${JSON.stringify({ act: source.act, zone: source.zone })}`,
+        kind: 'command',
+        title: tText(source.title),
+      };
     }
   }
 };
@@ -204,6 +249,6 @@ export const useNativeMenu = (): NativeMenuApi => {
       );
     };
 
-    return { commandOf, popup, showBar };
+    return { commandOf, popup, showBar, zoneActOf };
   }, [store, tText]);
 };

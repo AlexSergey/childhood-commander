@@ -12,19 +12,19 @@ use crate::form::{
     check_values,
 };
 use crate::ids::QuestionId;
-use crate::operation::DeleteMode;
+use crate::operation::{DeleteMode, LineKind};
 use crate::run_policies::Why;
 use crate::size::ByteSize;
 use crate::text::{Text, TextArg};
 use crate::texts::{
     ANSWER_COPY_KEY, ANSWER_COPY_LABEL, ANSWER_DELETE_KEY, ANSWER_DELETE_LABEL, ANSWER_MOVE_KEY, ANSWER_MOVE_LABEL,
     ANSWER_QUIT_KEY, ANSWER_QUIT_LABEL, ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, CoreKey, FIELD_DESTINATION_LABEL,
-    FIELD_VERIFY_LABEL, QUESTION_COPY_TITLE, QUESTION_DELETE_DANGER, QUESTION_DELETE_TITLE, QUESTION_DROP_COPY_TITLE,
-    QUESTION_DROP_MOVE_TITLE, QUESTION_MORE_NAMES, QUESTION_MOVE_TITLE, QUESTION_NO_TRASH_DANGER,
-    QUESTION_NO_TRASH_MESSAGE, QUESTION_NO_TRASH_TITLE, QUESTION_ONE_FILE, QUESTION_ONE_FILE_MORE, QUESTION_QUIT_TITLE,
-    QUESTION_SIZE, QUESTION_TRANSFER_CONFLICTS, QUESTION_TRANSFER_KEEP_BOTH_NO_DATES, QUESTION_TRANSFER_MORE_REFUSED,
-    QUESTION_TRANSFER_NO_DATES, QUESTION_TRANSFER_ONLY_CONTENT, QUESTION_TRANSFER_SPACE, QUESTION_TRANSFER_ZONE,
-    QUESTION_TRASH_TITLE, core_text,
+    FIELD_VERIFY_LABEL, OPERATION_REFUSED_NO_ROOM, QUESTION_COPY_TITLE, QUESTION_DELETE_DANGER, QUESTION_DELETE_TITLE,
+    QUESTION_DROP_COPY_TITLE, QUESTION_DROP_MOVE_TITLE, QUESTION_MORE_NAMES, QUESTION_MOVE_TITLE,
+    QUESTION_NO_TRASH_DANGER, QUESTION_NO_TRASH_MESSAGE, QUESTION_NO_TRASH_TITLE, QUESTION_ONE_FILE,
+    QUESTION_ONE_FILE_MORE, QUESTION_QUIT_TITLE, QUESTION_SIZE, QUESTION_TRANSFER_CONFLICTS,
+    QUESTION_TRANSFER_KEEP_BOTH_NO_DATES, QUESTION_TRANSFER_MORE_REFUSED, QUESTION_TRANSFER_NO_DATES,
+    QUESTION_TRANSFER_ONLY_CONTENT, QUESTION_TRANSFER_SPACE, QUESTION_TRANSFER_ZONE, QUESTION_TRASH_TITLE, core_text,
 };
 use crate::view::Tone;
 
@@ -149,6 +149,29 @@ pub struct RefusedView {
     pub name: String,
     /// Why the destination refuses it.
     pub reason: Text,
+    /// How the report says it; the question does not.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub left_out: LeftOut,
+}
+
+/// How the report says an item a plan left out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeftOut {
+    /// The destination refuses it.
+    Refused,
+    /// It would turn into the marks of another item: it is skipped, so a move keeps its source.
+    Skipped,
+}
+
+impl LeftOut {
+    /// The kind of its report line.
+    pub fn line_kind(self) -> LineKind {
+        match self {
+            LeftOut::Refused => LineKind::Refused,
+            LeftOut::Skipped => LineKind::Skipped,
+        }
+    }
 }
 
 /// What the executor found before a copy or a move, said in its question.
@@ -608,9 +631,19 @@ pub fn conflicts_note(count: u64) -> Text {
     core_text(QUESTION_TRANSFER_CONFLICTS).with("count", TextArg::Count(count))
 }
 
-/// The transfer's note on the space: `core.question.transfer.space`, `needed` and `free` as sizes.
+/// The transfer's note on the space: `core.question.transfer.space`, `needed` and `free` as sizes. Said where a zone
+/// off the disk may make room as it goes (a phone deletes an old item first); onto a disk a transfer is refused instead
+/// (`no_room`).
 pub fn space_note(needed: ByteSize, free: ByteSize) -> Text {
     core_text(QUESTION_TRANSFER_SPACE).with("needed", TextArg::Size(needed)).with("free", TextArg::Size(free))
+}
+
+/// The refusal of a transfer that needs `needed` bytes where its destination has `free` (the plain available space the
+/// zone's tab shows), before anything is written, as Finder refuses: `core.operation.refused.no-room`. `None` when it
+/// fits, and when nobody knows the room: then a disk that is full fails the file with its own line.
+pub fn no_room(needed: ByteSize, free: Option<ByteSize>) -> Option<Text> {
+    let free = free.filter(|free| *free < needed)?;
+    Some(core_text(OPERATION_REFUSED_NO_ROOM).with("needed", TextArg::Size(needed)).with("free", TextArg::Size(free)))
 }
 
 /// The transfer's note on the zone it goes to.

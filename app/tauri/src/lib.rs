@@ -16,10 +16,11 @@ use std::sync::Arc;
 
 use commander_core::Event;
 use commander_engine::Engine;
+use commander_macos::MacDisks;
 use commander_mtp::PhoneZones;
 use tauri::{Manager, WindowEvent};
 
-pub use crate::compose::{ComposeError, Composition, Host, Mode, Paths, Usb, compose, module_ids};
+pub use crate::compose::{ComposeError, Composition, Host, HostDisks, Mode, Paths, Usb, compose, module_ids};
 use crate::compose::{Places, compose_choice, shut_down, tells_the_end};
 use crate::events::EventForwarder;
 use crate::menu::MenuState;
@@ -33,8 +34,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let choice = choose(Build::CURRENT, sandbox_variable());
     #[expect(clippy::disallowed_methods, reason = "the one lookup of the home folder (deletion-safety.md)")]
     let home = app.path().home_dir()?;
-    let places = Places::macos(app.path().app_data_dir()?, home, dev_runs_folder());
-    let composition = compose_choice(choice, places, Host::system())?;
+    let places = Places { data_folder: app.path().app_data_dir()?, home, dev_runs: dev_runs_folder() };
+    let composition = compose_choice(choice, places, Host::system().map_err(ComposeError::Disks)?)?;
     // The run loop tells the end, which shuts the engine down, as for any quit (`tells_the_end`).
     let handle = app.handle().clone();
     let forwarder = EventForwarder::start(composition.engine.subscribe(), Box::new(move || handle.exit(0)))
@@ -42,6 +43,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(composition.build);
     app.manage(composition.engine);
     app.manage(composition.phones);
+    app.manage(composition.disks);
     app.manage(forwarder);
     app.manage(MenuState::default());
     // A chosen item of the native bar goes up the events' channel; a system item never reaches here.
@@ -110,6 +112,7 @@ pub fn run() -> Result<(), tauri::Error> {
             commands::get_settings,
             commands::update_setting,
             commands::open_zone,
+            commands::act_on_zone,
             commands::open_entry,
             commands::open_parent,
             commands::open_ancestor,
@@ -136,6 +139,7 @@ pub fn run() -> Result<(), tauri::Error> {
             menu::set_menu,
             menu::popup_menu,
             commands::context_menu,
+            commands::zone_menu,
             commands::get_user_commands,
             commands::edit_user_commands,
             commands::run_user_command,
@@ -147,7 +151,8 @@ pub fn run() -> Result<(), tauri::Error> {
         if tells_the_end(&event)
             && let (Some(engine), Some(phones)) = (handle.try_state::<Engine>(), handle.try_state::<Arc<PhoneZones>>())
         {
-            shut_down(&engine, &phones);
+            let disks = handle.try_state::<Option<Arc<MacDisks>>>();
+            shut_down(&engine, &phones, disks.as_ref().and_then(|disks| disks.as_deref()));
         }
     });
     Ok(())

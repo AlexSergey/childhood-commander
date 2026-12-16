@@ -25,7 +25,11 @@ setup (plan 001) and adapted to a file manager, to be confirmed by the user.
   question before its first act, and acts only on the listed entries: a permanent delete removes post-order only what
   its walk listed, a folder only when it is empty, so an entry added after the confirmation keeps its folder
   (`core.report.kept.new-items`); an item that changed since the plan (kind, device, inode) is skipped
-  (`core.report.skipped.changed`). A name that is not valid UTF-8 keeps its exact name and path
+  (`core.report.skipped.changed`). On FAT and exFAT, where the inode of a removed file goes to the next one, and on a
+  volume that cannot be read, a file or a link is held by its size and date too (`Hold::Whole`; a folder, whose date
+  changes as its content goes, by its inode): one written to since the question is left. A file that took the freed
+  inode with the same size and the same date is still taken for the old one: the limit of the check. Elsewhere a file
+  that is being written can be deleted. A name that is not valid UTF-8 keeps its exact name and path
   ([fixed](../known-issues/fixed/system-non-utf8-names.md)).
   The zones' delete (`crates/operations/src/zones/delete.rs`) walks every item before its question, which is always
   asked with Cancel as its default, and adds nothing to it after: what the walk named is all that may go. It goes
@@ -36,6 +40,18 @@ setup (plan 001) and adapted to a file manager, to be confirmed by the user.
   `one_file_notes`; the first ten, "and N more"). An item counts as deleted by the zone's answer, put right by one look
   at the end ("On a phone"). Tests:
   `crates/operations/tests/it/zones/delete.rs`, `crates/e2e/tests/it/phones/in_place.rs`.
+  **A read-only volume refuses before anything is planned or asked**: the engine refuses an operation that writes to a
+  read-only zone when it is requested, before a port is called, by what the zones are at that moment
+  (`refused_by_zones`, `crates/engine/src/operations.rs`; what it writes is `Operation::written`: the destination, and
+  of a move, a delete and a move into a new folder the items too), as it refuses one with a zone that is leaving, not
+  mounted or not answering. The disk's executor refuses, before its question, a delete and a move whose items lie on a
+  read-only volume reached by another zone's path, by the read-only flag of the items' folders, asked once per device
+  (`Run::on_a_read_only_volume`, `executor/read_only.rs`). Tests:
+  `a_write_to_a_read_only_volume_is_refused_and_reaches_no_port`,
+  `a_volume_that_became_read_only_after_it_was_shown_is_refused` (`crates/engine/src/operations.rs`),
+  `a_delete_on_a_read_only_volume_is_refused_before_its_question` and
+  `a_move_from_a_read_only_volume_is_refused_before_its_question`
+  (`crates/operations/src/executor/other_disks/went.rs`); the cases n1 to n3 of `fixtures/sandboxes/volumes.toml`.
 
 ## Trash first
 
@@ -74,9 +90,10 @@ setup (plan 001) and adapted to a file manager, to be confirmed by the user.
   first, its answer "for all" kept per reason, then the conflict's own question. A locked item's lock is cleared only
   on the item answered Replace, only after that answer, right before the swap, and set back if the swap fails. Every
   skip is a report line (`core.report.skipped.answered` for a Skip the user chose). A Replace swaps only the item the
-  user answered about (its kind, device and inode checked right before the swap): another item put at the name since
-  is asked about again, never swapped out. A name taken after the question meets the exclusive rename and is asked as
-  a conflict; two folders are merged, each item inside asked on its own.
+  user answered about, all of it as it was before the question (`Itself`: kind, device, inode, size and date, as FAT
+  gives the inode of a deleted file to the next one), checked right before the swap: another item put at the name since,
+  or that one written to since, is asked about again, never swapped out. A name taken after the question meets the
+  exclusive rename and is asked as a conflict; two folders are merged, each item inside asked on its own.
   Rename the existing numbers the user's item's exact name: one that is not UTF-8 is never renamed to a numbered lossy
   text (`core.report.failed.not-renamed`). Resume reads the existing file's start again right before it appends, and
   asks again without Resume when it changed. A move asks the same questions, Resume never offered; within one volume
@@ -84,7 +101,13 @@ setup (plan 001) and adapted to a file manager, to be confirmed by the user.
   goes through the exclusive rename: a name taken meanwhile is asked again under the name field, never replaced, as
   is the name of a copy under a new name taken right before its act; a change of case only (`rename_case`) renames
   only onto the same item under another case of its name (the same device and inode, checked right before the
-  rename), anything else there is a taken name (`crates/operations/src/executor/transfer.rs`).
+  rename), anything else there is a taken name (`crates/operations/src/executor/transfer.rs`). The folder's list is
+  then read: a disk that answered done and kept the old case (NTFS through a driver that writes) gets the new one by a
+  free hidden name of ours, each step the exclusive rename, and is read again; else the item gets its first name back
+  and the run fails with `core.report.failed.case-not-taken`, with `core.report.kept.case-not-taken` and its path when
+  it could not, the hidden one once it went aside and is found at neither name, and `core.report.left-empty` for an
+  empty file of ours a step left (`crates/operations/src/deletion/by_case.rs`). It is never said done for a name not
+  listed so.
   A move into a new folder (`MoveToNewFolder`) makes its folder exclusively (`mkdirat`; a name taken meanwhile is
   asked again under the name field), so nothing is moved onto an existing item; the items then move into the empty
   folder as a move does, each admitted and checked unchanged right before its act
@@ -101,8 +124,94 @@ setup (plan 001) and adapted to a file manager, to be confirmed by the user.
   In both executors, what the run itself placed, or gave another name to keep it, is never replaced by a later item nor
   merged into, also after an answer for all: the later item fails (`core.report.failed.exists`). The disk's tells such an
   item by its device and inode (`Placed`, `crates/operations/src/executor/copy.rs`), in a copy and in both kinds of
-  move. Tests: `crates/operations/tests/it/conflict.rs`, `transfer.rs` and `zones/conflict.rs`, and `zones/parity.rs`,
-  which compares both executors.
+  move.
+  **After each rename of our own the item is looked at again**, on every disk, and that look is what is kept and
+  compared later, as FAT and exFAT give an empty file another inode at every rename. So is a copy once its flags were
+  set, which gives an empty file there another inode too. It is taken for the one that was
+  renamed when its kind, size and date are those read right before the rename, and its inode too unless the file is
+  empty (`is_renamed`, `executor/walk.rs`, the one rule of both executors; a folder's date is not compared, as it
+  changes with its content). Anything else there, nothing, or a look that failed is never called ours: what is kept then
+  is the item from before, which a later look equals only when it is that very one, so no source and no old file goes
+  for another file.
+  **What a swap put aside goes only when it is the item that was looked at right before the swap** (`OldItem::swapped`,
+  `executor/copy/old.rs`; `replace`, `executor/transfer.rs`; `Named::Swapped`, `zones/place.rs`). Between that look and
+  the swap another program may put a file at the name, or write to the one there: it was swapped out, but nobody
+  answered about it, so it stays, under a visible name or, in a move within a volume, at the source's path, and its line
+  says where. Tests: `crates/operations/src/executor/other_disks.rs`, `executor/walk.rs` and `zones/place/tests.rs`.
+  **In a move within a volume the old file goes only while the moved one is in its place**, looked at right before the
+  removal; else it stays at the source's path, with the lock it had, remembered and said. What came to the source's
+  place while a question waited, told by kind, device and inode, is neither moved nor swapped in
+  (`core.report.skipped.changed`), and what came to the name of an item the user answered Rename the existing about is
+  not renamed but asked about itself. A swap that was done though it answered an error removes nothing: both files stay,
+  the old one visible and said, and the item fails. When nobody can look whether it was done, the old one may be at its
+  name or where the new one was, and so may the new one: nothing there is touched nor called an unfinished copy, and the
+  line `core.report.left-either` names both places. In a move within a volume one of them is the source's path, so a
+  line that named one alone could call the user's only new file the old one.
+  **An item the user answered Rename the existing about may have been renamed though the disk answered an error**, as
+  may an old file that gets its visible name. Both places are looked at (`became`, `executor/became.rs`, which says that
+  nobody knows when nothing is seen at either, as a disk that went away shows it). Nothing takes the name then, the item
+  fails without a Retry, and the existing one is remembered, so that no later item of the run takes its place, also
+  after an answer for all. Its line says where it is: `core.report.kept.renamed`, or `left-either` when nobody can tell.
+  In a run with a zone off the disk the look is in `DiskFiles::rename`, which answers `ZoneError::OnlySaid` for both,
+  and the line names both places. Tests: `executor/other_disks/existing.rs`, `zones/tests.rs`,
+  `zones/disk_files/tests.rs`.
+  **An item that is written to all the time is not replaced**: each time it changed since the answer it is asked about
+  again, a few times, then the item fails, and the line says that it is being written to
+  (`core.report.failed.being-written`; `still_taken`, `executor/conflict.rs` and `zones/place.rs`), not that another one
+  appeared. A saved list fails at the first time.
+  **A lock is taken off only the item the user answered about**, told by the opened item itself right before its flags
+  are set (`clear_lock_of`, `executor/conflict.rs`): another one that came to the name keeps its own. Taken off and not
+  given back, as the item went away meanwhile, it is said (`core.report.failed.left-unlocked`); one written to right
+  after gets it back, by its identity, and is asked about again. An old file that is no longer anywhere it was put
+  cannot get its lock back, and its line says so (`core.report.kept.replaced-unknown-unlocked`); on the Mac's side of a
+  run with a phone one back at its name whose lock cannot be set back is said (`failed.left-unlocked`). A lock that
+  cannot be set back on the old file of a Replace that stopped, where it is put (also when the disk's executor sets
+  it again at the old file's own name), is not said yet ([a known
+  issue](../known-issues/operations-lock-not-set-back-is-silent.md)).
+  **On a disk without a swap a Replace is three renames that never replace** (the user's decisions 7, 9 and 12 of plan
+  022; `crates/operations/src/deletion/by_renames.rs`). **The way is chosen by the disk's answer**: any disk is asked
+  for the swap, its folder held open over the call, and its `ENOTSUP`, that error alone, goes the three renames, asked
+  again for every item. FAT, exFAT and HFS+ alone are never asked: the file system of the opened folder of the name is
+  asked first (`SWAPPED_BY_RENAMES`), and the three renames follow at once, as on FAT a swap that was refused makes the
+  next one of the same name hang in the kernel for good, so the second Replace of a file would never end. A disk of a
+  kind nobody measured may hang so too, the user's accepted risk ([a known
+  issue](../known-issues/operations-unknown-disk-may-hang-after-a-refused-swap.md)). A folder that can be written but
+  not read cannot be opened: its file system is asked by its path (`statfs`), the swap is called on any other one and
+  its refusal stays the answer, and on these three nothing is renamed, as the renames need the folder opened. When the
+  file system cannot be told, nothing is renamed and the item fails. The old item goes aside under a free hidden name,
+  `.<name>.ccold-<run>-<n>` in its folder; the new one takes the name; the old one takes the path the new one came from.
+  That is what a swap leaves, so all that follows is the same. Nothing is removed on the way, but an empty file of our
+  own ("No half file under a real name"). Between any two of the renames both items are whole. A rename that answered an
+  error may have been done, so both its places are looked at, in the folders opened before the first one, and only what
+  is seen there is followed by an act (`what_became`, `executor/became.rs`).
+
+  | It stops | What is there | What is done |
+  | --- | --- | --- |
+  | before the first rename, or the first one fails | the old one at its name, the new one where it was | nothing; the item fails, Retry is offered for a copy |
+  | what went aside is not the item answered about | that one aside | it gets its name back, and is asked about itself (a saved list fails) |
+  | the second fails, or another program took the name | the old one aside, the new one where it was | the old one gets its name back, if that is free; else it stays aside, and the item fails without a Retry |
+  | the third fails | the new one at its name, the old one aside | nothing; the item is done, and whatever is where the new one was is not touched |
+  | the old one cannot be removed at the end | both | it gets a visible free name and its line, as after a swap |
+  | the disk stops answering | what it wrote last | no more acts; both places of the old one are looked at again and the line names the one that holds it, both when neither look tells, or says that where it is now is not known |
+  | the app or the Mac dies | the same | **nobody tells it**: the old one may be under its hidden name alone |
+
+  An old item left aside gets a visible free name by one try, with the lock it had, and the line
+  `core.report.left-aside` says where it is, the hidden path when it gets none. It is remembered once its lock is back,
+  as that gives an empty file on FAT another inode, so no later item of the run takes its place. The lock goes back on
+  the old item alone, wherever it lies (`lock_again`, `executor/conflict.rs`). After the app's end the name tells:
+  `.ccold-` is a whole old file; `.ccpart-` is a new one, perhaps half-written, or the old one of a Replace that waited
+  for the disk. The Mac's side of a run with a zone off the disk does the same (`DiskFiles::swap`,
+  `ZoneError::LeftAside`; `swap_names`, `zones/place.rs`); a zone knows no run, so `<run>` is 0 in its hidden name.
+  There the old file has its lock again before it could get a visible name, so a locked one keeps the hidden name, and
+  is said there. **What is left:** after a rename whose end is not known the zones' side names the hidden path alone
+  (`ZoneError::LeftAside` has one place), also when both places were seen without the old file, where the disk's
+  executor says `core.report.kept.replaced-unknown` (`kept.replaced-unknown-unlocked` when its lock could not be set
+  back); nothing is removed then, and the line points to an empty place.
+  Tests: `crates/operations/src/deletion/tests/by_renames.rs`, one for each line, and whole runs in
+  `executor/other_disks/replace.rs`; `zones/disk_files/tests.rs`, `zones/place/tests.rs` and `zones/tests.rs`.
+  Tests of the rest: `crates/operations/tests/it/conflict.rs`, `transfer.rs` and `zones/conflict.rs`, and
+  `zones/parity.rs`, which compares both executors.
+  On FAT and exFAT the files of marks (`._x`) beside an item: "The files `._x` of FAT and exFAT", below.
   Where a zone can only rename onto a free name and its answers prove nothing, as a phone's (`zones/replace.rs`,
   `proof.rs`):
   - An item that does not stand alone, one of two entries that may be one file or one of two items of exactly one name,
@@ -182,6 +291,144 @@ setup (plan 001) and adapted to a file manager, to be confirmed by the user.
   `core.operation.refused.into-itself` or `core.operation.refused.same-folder` before the question. A move into the
   folder it is already in plans nothing and ends done.
 
+## Never into another disk
+
+- **Rule:** a volume mounted at a folder inside the items of an operation is none of theirs: a copy, a move and a
+  permanent delete never enter it, never remove it and never merge anything into one at the destination; each such
+  folder is one line, `core.report.refused.mount-point`.
+- **Why:** a disk image or a share mounted inside a user's folder is another disk; a delete of the folder would remove
+  its files, and a move across volumes would remove them after copying them, though the user never chose them.
+- **Enforced by:** the walk (`crates/operations/src/executor/walk.rs`, `walk`) asks the port `Volumes` of each folder,
+  the item itself too, against the device of the folder it is in (`is_mounted_at`; `LocalVolumes` answers `false` at
+  once on one device, else `statfs` of the folder names the mount point of its volume, held by device and inode, so a
+  folder the system joins to its sealed volume is none, and what cannot be told is one). Such a folder is listed as
+  `FoundKind::Mounted` and nothing of it is read; `look` never answers so. A folder is listed through a descriptor of
+  it (`listed_as`), opened without following a link and checked by `fstat` of that very descriptor to be the folder
+  looked at: one that another took the place of since, as a volume mounted between the look and the listing, is
+  `Mounted` too. The plan of a copy or a move leaves it out (a top item that a move within a volume does not walk too),
+  and the folders above it stay after a move, as they are not empty. A permanent delete keeps it and the folders above
+  it, and refuses an item that is one before its question, also after the Trash could not take it; to the Trash an
+  item goes unwalked, as before, and macOS moves it or refuses. An existing folder at the destination that is one takes
+  nothing: the plan (`with_existing`), the act of a copy (`resolve`) and of a move within a volume (`move_item`,
+  `merge`) leave the item and all in it out. The zones' executor does the same on a side that is the disk
+  (`Side::is_mounted_at`; off the disk there is none), and lists a folder of the disk through `listed_as` too
+  (`DiskFiles::children`: another folder there is `Changed`). A removal never crosses a device, whatever the walk met:
+  a permanent delete (`remove_tree`) removes no entry on another device than its item's folder (or when that folder
+  cannot be read), one line `core.report.refused.mount-point` for the first of such a branch, its folders kept; a move
+  across volumes removes no source on another device than its top item's folder (`settle`), each with that line; and
+  so does a move from the disk to another zone (`Moving::on_its_disk`, by the same rule `crosses`), the folders above
+  kept. Tested in `executor/other_disks/mounted.rs`, `walk.rs`, `delete.rs`, `copy/settle/tests.rs`, `zones/tests.rs`,
+  `zones/disk_files/tests.rs` and `zones/transfer/tests.rs`.
+- **What is left, each on the safe side:**
+  - a mount point met while acting (`resolve` in `copy.rs`, `move_item` in `transfer.rs`) is a `Skipped` line, one met
+    by the plan, a merge or a removal a `Refused` one, with the same words: two kinds for one cause, by when it was
+    seen;
+  - a folder replaced by an ordinary one between the look and the listing is told with the mount-point words (the
+    disk's executor) or ends the zones' plan as unread;
+  - a top item that is itself a folder the system joins to its sealed volume (`/Applications`, `/Users`) is refused by
+    the removal rule, as its folder is on the system's volume, though the walk calls it no mount point;
+  - the mount point that `statfs` names is the path at the time of the mount: after a folder above it was renamed it
+    may name another item, and the folder is then entered (a removal still never crosses the device);
+  - a child of a volume mounted after its folder was opened is still walked and read; its removal is refused;
+  - the size of a folder, its count and the space breakdown do walk into a volume mounted inside it, reading only
+    ([a known issue](../known-issues/engine-sizing-walks-into-mounted-volumes.md)).
+- **Rule:** when the disk that is written to goes, or another one comes at its path, nothing more is written there: the
+  folder left at its mount point is the Mac's own, and a disk that came in its place is not the one the user chose.
+- **Enforced by:** the disk's executor keeps the disk of the folder it writes into (`Run.device`, a `SameDisk`: of the
+  plan that was confirmed, of a new folder or file, a saved list and a rename the one read before their question): its
+  device and the epoch the disks' table gives the volume on it (`Volumes::epoch`, from `MacDisks` in memory, another
+  number at each mount). macOS gives a device number again to the next disk, mounted at the same path too (a stick with
+  the default label put in the same port), so the number alone does not tell it. Right before each new name is made it
+  asks the port `Volumes` for the device of the folder and that device's epoch (`Run::still_on_the_disk`, by
+  `SameDisk::holds`; `LocalVolumes::device` is an `lstat`, never through a link; the epoch is read from memory, no
+  call to the system): another device, another epoch, or an epoch where there was none or none where there was one is
+  another disk. Where the table lists no volume on the device (the startup disk's data, a hidden mount, tests without
+  disks) the device alone tells it, as before. What a run keeps of a volume (its `._` files, its read-only flag) is
+  kept by the device and the epoch together. Each act: a temporary file, a folder, a new folder or file, each
+  exclusive rename and swap of a new name, an append. The file an append opens is written to only while it is on the
+  device it was looked at on right before the folder's device was asked (`DataTarget::Append`, compared with the `fstat`
+  of the opened file; another one is `CopyError::Gone`). Another device, or none, ends the run as a cancel does: what
+  waits is settled or kept, each with its line, then `Failed` with `core.operation.zone-gone` and the report. The way
+  back after a failure is not asked (the removal of a temporary file, the settle, the old item put away or left aside):
+  each looks at its item itself, whose device is part of what it compares, so a copy on a disk that went is not there
+  and its source stays. A move's source that is no longer there counts as moved only while its folder is on the disk
+  (device and epoch) it was on as its copy began (`taken_away`, `executor/transfer.rs`); on another disk, or when that
+  disk was not known, it is not counted, and its line says that its disk went away and the original stays on it
+  (`core.report.kept.source-disk-gone`), and an old file that hides on a disk that went is said at its hidden path
+  (`core.report.kept.replaced`). A run reads the epoch before the facts of a volume (`SameDisk::read`), so facts are
+  never paired with a later mount. A volume renamed during a run is mounted at another path, so it is another disk too,
+  and the run ends `core.operation.zone-gone`. A folder the run made gets its metadata only while it is the one made
+  (device and inode); another one at its path gets none, and a line says that the copy is without it. The zones'
+  `DiskFiles` reads the device of its folder and its epoch when it is made for it and answers `ZoneError::Gone` to a new
+  file, a new folder, a rename or a swap in a folder on another disk by the same rule, or one that cannot be read; the
+  run ends so. An eject, an unmount and a mount go to the zone of the epoch the engine accepted them on (`Zones::act`):
+  the list the disks act by must still have that disk with that epoch, else `Gone`.
+- **The instant that is left:** the look and the act are two calls by a path. A disk that goes between them leaves the
+  file of that one act in a folder of the Mac's own, under a hidden name (a temporary file) or its new name; nothing of
+  the user's is replaced by it, and the next act ends the run. An append checks the device seen at the look against the
+  one of the file it opened; only a flip to another disk and back between the look and the open is left. The epoch is
+  what the disks' table knows: a stick pulled and another one put at the same path, with the same device number,
+  before macOS's notice of the first reached the table (a few milliseconds) is taken for the first. Tested in
+  `executor/other_disks/went.rs`, `zones/disk_files/tests.rs` and `zones/tests.rs`.
+
+## The files `._x` of FAT and exFAT
+
+- **Rule:** on a disk that keeps the marks of `x` in a file `._x` beside it, a `._x` beside its `x` goes with `x`, and
+  one that holds no marks is a file of its own, whatever its name, never removed with an `x` of ours. A `._x` that lies
+  alone stops nothing: an item `x` is made, renamed, copied or moved beside it as in Finder, and macOS removes it or
+  takes it for the marks of `x` (the user's decision 13 of plan 022, which overrules decision 10; [a known
+  issue](../known-issues/operations-lone-sidecar-is-lost-on-fat-and-exfat.md), parked).
+- **Why:** macOS takes a `._x` without its `x` for a leftover and removes it in silence once anything named `x` is made
+  there, by a new file, a new folder or a rename; and it removes or replaces a `._x` together with its `x`, marks or
+  not. Measured on disk images of FAT and exFAT (plan 022, "Measured first"); HFS+ and APFS keep it. Refusing `x` for a
+  `._x` the user never sees was not accepted (06/03).
+- **Enforced by:** `crates/operations/src/sidecar.rs`, in both executors.
+  - **Which disks**: those that do not say that they keep extended attributes themselves (`VolumeFacts::sidecars`), FAT
+    and exFAT, and a network volume that may not say it. One rule, `has_sidecars` in
+    `crates/system/src/local_volumes.rs`, answers `facts` and the cheaper `Volumes::sidecars` both, asked once per
+    device in a run and in a `DiskFiles`, never with the free space; the device and the answer come from one look at the
+    folder, by its path where it can be written in but not read. A volume that cannot be read, or that says nothing of
+    it, is taken as one that has them, so the looks are made.
+  - **An item `._x` is not written beside its `x`**, there or coming in the same run, as it would turn into the marks
+    of `x` (`core.report.skipped.sidecar`, before any question, a merged child too; a move keeps its source). Before a
+    name `._x` is made, `x` is looked for in the folder opened for the act (`sidecar::clash`; inside `rename_new`,
+    before its exclusive rename and again inside its way round); a rename, a new folder and a new file ask the name
+    again with those words. An old item given back the name it held a moment ago is looked at for nothing. A hidden
+    name of ours (`.ccpart-`, `.ccold-`) is not looked for.
+  - **One with marks** (its first bytes are `00 05 16 07`) beside its `x` goes with `x`: a walk, a merge and the items
+    of a run leave it out. A delete that took it as a part of `x` keeps it whenever `x` stays, a cancel aside, and says
+    so (`core.report.kept.marks`).
+  - **One without marks** is a file of the user's that only has such a name: it is copied, moved and deleted as an item
+    of its own, before its `x`; moved within the volume it comes after its `x`, which takes it along whole, and one that
+    went so is moved, with no line. Where `x` itself would be removed or replaced (a permanent delete, a Replace, the
+    source of a move to another volume or of a merge, in both executors) while such a `._x` is beside it, `x` is left
+    alone with `core.report.failed.beside-sidecar`, as macOS would remove `._x` with it; a folder is looked at before
+    anything in it goes. The Trash and a move within the volume carry it along whole.
+  - **Our own marks**: the marks that macOS gives a hidden file of ours are removed by us only when a file of marks,
+    which has none of its own, takes that file's name or gives it its own, and only when they hold marks
+    (`by_name.rs`): else they would be left as `._._x`. One whose removal fails stays with no line, as the deletion
+    point answers for the rename alone (a comment in `by_name.rs` says so).
+  - **A folder that holds `._` files alone**: macOS removes it together with them, whatever they hold, on every disk.
+    So `remove` lists a folder first and never removes one in which anything is left (`RemoveError::NotEmpty`); a moved
+    folder's source that stays so says `core.report.kept.new-items`, and one that holds what the plan left out stays for
+    that entry, whose line says why.
+    Why the listing matters: when a folder is not empty, macOS's own removal of a folder looks into it and, when it
+    holds `._` names alone, deletes them itself and removes the folder: a user's lone `._x` there would be lost. On FAT
+    and exFAT that clean-up once hung in the kernel for good (an `rm -rf` of the image tests of plan 022, never the
+    app), so the app never takes that path on any disk: no folder is removed while it holds anything.
+
+  Tests: `executor/other_disks/sidecars.rs`, `sidecar.rs`, `deletion/tests.rs`, `zones/disk_files/tests.rs`,
+  `zones/tests.rs`; on images by hand (plan 022, its conclusions).
+- **What is left:**
+  - a `._x` that lies alone may be lost when an item of its name is made, as with Finder (the user's decision);
+  - the look and the act are two calls: an `x` that another program makes in that instant takes our `._x` for its
+    marks, as it would with any program;
+  - one without marks goes with its `x` when the user deletes or moves `x` alone with another program: macOS removes it
+    or carries it along, not we;
+  - ours are told by the name alone, so the marks of a file of the user's named exactly as a hidden name of ours
+    (`.x.ccpart-1-1`) may be taken for ours around a rename;
+  - a new folder `._d` on FAT is given marks of its own by macOS, `._._d`, which stays beside it.
+
 ## One single deletion point
 
 - **Rule:** nothing in the code removes a file or a folder except one single deletion point, in the crate of the file
@@ -190,14 +437,23 @@ setup (plan 001) and adapted to a file manager, to be confirmed by the user.
 - **Enforced by (now):** the single deletion point is `crates/operations/src/deletion.rs`, the only code that
   removes, replaces or renames onto a name; each of its functions takes `Admitted` paths (the reach's token): the
   exclusive rename (`rename_new`, never replacing, through which the sandbox's Trash renames), the atomic swap of a
-  Replace (`swap`, `RENAME_SWAP`), the change of case of a rename (`rename_case`, only onto the same device and
-  inode), the removal of one entry (`remove`: a file, a link or an empty folder) and the one call of the `Trash` port
-  (`trash`). On the files of a zone off the disk it has four functions more, each on `ZoneAdmitted` (the token of one
-  zone and one item, or one new path, that only `ZoneReach` hands out): `remove_in_zone` (a file, or a folder the zone
-  finds empty right before), `rename_in_zone` (a free name in the item's own folder), `move_in_zone` (into a folder
-  under its own name) and `swap_in_zone`. Each checks its tokens first and calls nothing when they are of two zones, of
-  the wrong sort or name another folder or another name (`Failed`, `wrong-token`); that the item is still itself is the
-  zone's own check, inside the act. The `ZoneExecutor` (`crates/operations/src/zones/`) calls all four. Clippy
+  Replace (`swap`, `RENAME_SWAP`; never called when the opened folder is on `msdos`, `exfat` or `hfs`
+  (`SWAPPED_BY_RENAMES`), and after its `ENOTSUP` on any other: there it is three times `rename_new`, by
+  `deletion/by_renames.rs`, with no call of its own), the change of case of a rename (`rename_case`, only onto the same
+  device and inode, read back and, where the disk kept the old case, twice `rename_new` by `deletion/by_case.rs`), the
+  removal of one entry (`remove`: a file, a link or an empty folder) and the one call of the `Trash` port (`trash`). **A
+  plain rename onto a name** (`rename_plainly`) is the ninth call. Only `rename_new` reaches it, by
+  `crates/operations/src/deletion/by_name.rs`: when the exclusive rename answered `ENOTSUP`, on any file system (the
+  disk's answer chooses the way, never its name: decision 12 of plan 022). Every other error fails as before. It goes
+  by the two folders that were opened right after that answer, never by a path, and only when the folder of the new
+  name is on the device of the item, so a disk that went meanwhile is never a folder of the Mac's own. What comes
+  before it: "No half file under a real name". On the
+  files of a zone off the disk it has four functions more, each on `ZoneAdmitted` (the token of one zone and one item,
+  or one new path, that only `ZoneReach` hands out): `remove_in_zone` (a file, or a folder the zone finds empty right
+  before), `rename_in_zone` (a free name in the item's own folder), `move_in_zone` (into a folder under its own name)
+  and `swap_in_zone`. Each checks its tokens first and calls nothing when they are of two zones, of the wrong sort or
+  name another folder or another name (`Failed`, `wrong-token`); that the item is still itself is the zone's own
+  check, inside the act. The `ZoneExecutor` (`crates/operations/src/zones/`) calls all four. Clippy
   `disallowed-methods` in `clippy.toml` forbids everywhere else
   `std::fs::{remove_file, remove_dir, remove_dir_all, rename, copy}`,
   `rustix::fs::{unlink, unlinkat, rmdir, rename, renameat, renameat_with}`,
@@ -211,24 +467,26 @@ setup (plan 001) and adapted to a file manager, to be confirmed by the user.
   case of its name in silence; and the three that write into one,
   `commander_mtp::acts::{begin_edit, send_part, end_edit}`, as an edit changes whatever its handle means.
   Only the files of an allowlist may silence the ban with a reasoned `#[expect(clippy::disallowed_methods, ...)]`:
-  `deletion.rs` (four calls on the disk, four on a zone), the one Trash call of `crates/macos/src/trash.rs`, the ACL
-  copy of `crates/macos/src/ffi.rs` (`fcopyfile` with `COPYFILE_ACL` only), `FixtureTree::rename` of the tests
-  (`crates/testing/src/fixture_tree.rs`), the tests' own four calls on a zone (`crates/testing/src/zone_acts.rs`), the
-  files of a phone behind that port (`crates/mtp/src/files.rs`, three calls, each right after its checks,
-  `crates/mtp/src/files/writing.rs`, the two that make an object, and `crates/mtp/src/files/within.rs`, the three that
-  write into the one just made), the writing
-  probe (`crates/mtp/src/probe/writing.rs`, three calls, each right after its fence), the
-  settings file moved aside and the atomic write, both in the app's own data folder
-  (`crates/store/src/settings_file.rs`, `crates/store/src/atomic.rs`), and the app's one lookup of the home folder
-  (`app/tauri/src/lib.rs`). `scripts/check-crate-deps.ts` fails on such an `#[expect]` anywhere else, and anywhere on an
-  `#[allow]` of the lint or an `allow`/`expect` of a group that holds it (`clippy::all`, `clippy::style`, `warnings`),
-  inside `cfg_attr` too; when `clippy.toml` no longer names one of the four calls on a zone or of the eight on a phone;
-  and, as a lint cannot see the same request sent by hand, on every request that changes a phone (by `Op::changes`,
-  `crates/mtp/src/codes.rs`) sent or only mentioned outside `crates/mtp/src/acts.rs`, so that none is handed on in a
-  variable either. The tests and the few sources that only speak of them may mention them (`abilities.rs`, the probe).
-  The writing probe and the session's own tests may send those that make or write an object, never the three. A
-  `NamedTempFile` that removes its own temporary file when dropped removes no user file: only the store uses it, in the
-  app's own data folder. The list file of a user command's selection (`selection.txt`,
+  `deletion.rs` (five calls on the disk, the plain rename the fifth since plan 022, and four on a zone: nine), the one
+  Trash call of `crates/macos/src/trash.rs`, the ACL copy of `crates/macos/src/ffi.rs` (`fcopyfile` with `COPYFILE_ACL`
+  only), `FixtureTree::rename` of the tests (`crates/testing/src/fixture_tree.rs`), the tests' own four calls on a zone
+  (`crates/testing/src/zone_acts.rs`), the files of a phone behind that port (`crates/mtp/src/files.rs`, three calls,
+  each right after its checks, `crates/mtp/src/files/writing.rs`, the two that make an object, and
+  `crates/mtp/src/files/within.rs`, the three that write into the one just made), the writing probe
+  (`crates/mtp/src/probe/writing.rs`, three calls, each right after its fence), the writing probe of the disks
+  (`crates/operations/src/volume_probe/ground.rs`, its one raw rename, a row of 1 compiled in a release build's tests
+  alone), the unmount and the mount of `crates/macos/src/ffi/acts.rs` (two; the thirteen bans on unmounting, ejecting
+  and mounting: "Ejecting a disk"), the settings file moved aside and the atomic write, both in the app's own data
+  folder (`crates/store/src/settings_file.rs`, `crates/store/src/atomic.rs`), and the app's one lookup of the home
+  folder (`app/tauri/src/lib.rs`). `scripts/check-crate-deps.ts` fails on such an `#[expect]` anywhere else, and
+  anywhere on an `#[allow]` of the lint or an `allow`/`expect` of a group that holds it (`clippy::all`, `clippy::style`,
+  `warnings`), inside `cfg_attr` too; when `clippy.toml` no longer names one of the four calls on a zone or of the eight
+  on a phone; and, as a lint cannot see the same request sent by hand, on every request that changes a phone (by
+  `Op::changes`, `crates/mtp/src/codes.rs`) sent or only mentioned outside `crates/mtp/src/acts.rs`, so that none is
+  handed on in a variable either. The tests and the few sources that only speak of them may mention them
+  (`abilities.rs`, the probe). The writing probe and the session's own tests may send those that make or write an
+  object, never the three. A `NamedTempFile` that removes its own temporary file when dropped removes no user file: only
+  the store uses it, in the app's own data folder. The list file of a user command's selection (`selection.txt`,
   `crates/store/src/selection_list.rs`) is overwritten by the store's atomic write and emptied the same way after the
   run, never removed, so the single deletion point stays the only code that removes a file.
   **A path of a zone off the disk** (a phone's `/DCIM/a.jpg`) never reaches the disk's executor, which would take it for
@@ -239,6 +497,13 @@ setup (plan 001) and adapted to a file manager, to be confirmed by the user.
   measurement run by hand with the user's go-ahead, never in a development build and never in the app. It deletes only
   the objects it made in the same session, by their handles, each asked about right before and a folder only when the
   phone lists nothing in it (`probe/fence.rs`); held by that fence and its tests, its three calls counted by the guard.
+  **The writing probe of the disks** (`crates/operations/src/volume_probe/ground.rs`) renames outside the deletion
+  point: it has to say what the disk itself answers, which a function that may learn a way round could not. It is a
+  measurement run by hand, in a release build's tests alone, never in the app. It takes only an empty folder on another
+  disk than the Mac's own (`volume_probe/fence.rs`) and makes one folder of its own there; every name is one plain part
+  below that folder's descriptor, and before a name is made, renamed or removed the folder's path still has to lead to
+  that very folder on the same device. It removes only names it gave, through `deletion::remove`; anything else stays,
+  is counted, and fails the run.
   **Not covered yet:** calls that truncate an existing file (`std::fs::write`, `File::create`, `File::set_len`,
   `OpenOptions::truncate`, `rustix::fs::ftruncate`) stay unbanned: the tests and the app's own files use them widely.
   The executor writes a user's file only under a new temporary name, created exclusively (see "No half file under a
@@ -497,11 +762,19 @@ the second is measured by plan [023](../plans/023-android-devices/readme.md), st
   disk for good ("Nothing old goes before its copy is on the disk"); an old item that cannot be removed, or whose new one
   could not be synced, is never left hidden in silence: it gets back a visible free name of its own and a report line
   (`core.report.kept.replaced`) says where it is, or names its hidden path when even that fails. A name that keeps
-  being taken and gone again is looked at a few times only, then the item fails (`core.report.failed.exists`). A
+  being taken and gone again is looked at a few times only, then the item fails (`core.report.failed.exists`, or
+  `core.report.failed.being-written` when it is the item that was answered about). A
   cancel, a full disk, a failed check or any other failure removes the temporary file through the deletion point. A
   folder takes its real name at once (an empty folder is no half item), made `0700` while filled. Tests:
   `crates/operations/tests/it/copy.rs` and `conflict.rs` end each case, and `transfer.rs` each move across volumes, by
   checking that no `.ccpart-` name is left.
+- **Only the file this run wrote is removed or named** (`executor/ours.rs`, one function for a copy and a saved list).
+  It is held open from the moment it is made, so what is at the hidden name right before the removal or the rename is
+  told by the handle, never by the name or by an inode read earlier. Another program's file that came there while the
+  file was written or a question waited stays under that name and is said (`core.report.kept.another`), and the item
+  fails unless it is tried again; so does one of ours that somebody wrote to, or that cannot be looked at
+  (`core.report.kept.temporary`). Only a name at which nothing is needs no line. Tests:
+  `crates/operations/src/executor/other_disks.rs`.
 - **A written list** (`WriteText`, `crates/operations/src/executor/write.rs`) follows the same rule: its text is written
   and synced under a temporary name created exclusively (`O_EXCL | O_NOFOLLOW`) in its folder opened as itself, then
   takes its name by `rename_new`. It replaces an existing file only after the conflict question (and, for a locked,
@@ -531,6 +804,31 @@ the second is measured by plan [023](../plans/023-android-devices/readme.md), st
   the write itself handed it back. What may stay is named with its path (`core.report.left-unfinished`), is offered no
   other try, and its name is taken by no later item of the run. It counts as copied only once its first bytes were read
   back under the name and are its source's. Tests: `delete_first.rs` and `crates/e2e/tests/it/phones/copy_to.rs`.
+- **The one exception on the disk: on FAT and exFAT an empty file of ours has the name for an instant** (the user's
+  decision 7 of plan 022; `crates/operations/src/deletion/by_name.rs`). These disks have no rename that never replaces.
+  There a file or a link gets its name in three acts: an empty file of ours is made under it exclusively (a taken name
+  is asked about, as everywhere); it is looked at again, by the handle that is held on it, and is left alone when it is
+  another one or no longer empty; the finished file is renamed onto it. So the name holds nothing, an empty file or
+  every byte, never half of them. A folder needs no empty file: nothing is at the name, then the plain rename, which
+  the system refuses onto a file and onto a folder with something in it. A Replace there, and on HFS+, is three renames
+  that never replace ("Overwrite is asked, never assumed"); on HFS+ each is the system's own exclusive rename, with no
+  empty file.
+  - **What remains:** what another program writes into our empty file in that instant is lost; after a pulled cable, or
+    the app's end in that moment, an empty file may be left under the real name, or the old file of a Replace under a
+    hidden name, and after the app's end no report says so. A program that saves by a rename onto our empty file in
+    that instant loses its whole file. For a folder, an empty folder made in that instant goes. No call of these disks
+    closes it. No file that was there before is ever replaced.
+  - **After a rename that failed** our empty file is removed only when it is surely ours and empty, and the finished
+    file is still where it was: the rename may have been done all the same, and then the file at the name is the only
+    copy. It is removed in the opened folder. Between that look and the removal there is the same instant.
+  - **One that stays is said** (`core.report.left-empty`, `Run::left_empty`, and `ZoneError::LeftEmpty` in a run with a
+    zone off the disk). The item fails without a question, as a Retry would ask the user about our own file, and no
+    later item of the run takes its place. So is one that was made though the disk answered an error; nothing proves it
+    ours, so it is not removed. A removal that answered an error is looked at: an empty file that is gone is not said.
+  - **A pulled cable, or the app's end, between the first act and the last** leaves an empty file under the real name,
+    beside the finished one under its hidden name or at its source.
+
+  Tests: `crates/operations/src/deletion/tests/by_name.rs`, `executor/other_disks/fat.rs`, `zones/tests.rs`.
 - **What the Mac's side of it wrote** (`DiskFiles::write_new`): a failed write names what it
   left only when that is the very file it opened, by device and inode, so another item that took the name is never
   removed for it. It says that nothing is left only when the file is gone for sure; a file that was moved meanwhile, or
@@ -593,8 +891,10 @@ the second is measured by plan [023](../plans/023-android-devices/readme.md), st
      run made, "Move to new folder", with its own folder too), then one full sync for each disk among them, which empties
      the disk's own cache. A volume that has no full sync gets a plain one (`settled`,
      `crates/operations/src/system.rs`, the one function for both executors);
-  4. the copy is looked at again in its place: the same item (device, inode, kind), as long as it was written. A disk
-     that went away and came back, or a user who removed the copy, leaves none, and then nothing goes;
+  4. the copy is looked at again in its place and held against the look right after it got its name: the same item
+     (device, inode, kind), as long as it was and, of a file or a link, of the same date (`Found::is_still`; a folder's
+     date changes with its content). A disk that went away and came back, or a user who removed the copy, leaves none,
+     and then nothing goes;
   5. the old file goes, if it is still the one that was put aside and nobody wrote to it, then the source, if it is still
      as it was when its copy began, then the emptied folders. One that somebody removed already needs nothing. The item
      counts.
@@ -616,11 +916,22 @@ the second is measured by plan [023](../plans/023-android-devices/readme.md), st
   carries no report and the panels are not listed again: a reach that refuses in the middle of one ends it `Failed`
   (`core.operation.stopped`), with every line. An emptied folder that a merge removed, an existing item that was renamed,
   a part that a failed Resume appended and a temporary file that could not be removed are changes too.
+- **What an inode can not tell on FAT.** There the inode of a file that was removed goes to the next file. So another
+  program's file in the place of our copy may have its inode, and is told by its size and its date alone; one that has
+  all three, the date to the disk's own step, passes for our copy. An empty file is told by its kind, its size and its
+  date alone right after a rename, on every disk: another empty file of the same date that came in that instant passes
+  for it, and holds nothing that could be lost but its marks.
 - **Not synced:**
   - a copy that replaces nothing, and a Resume: no file goes, the source stays as it is. After a power cut such a copy
     may be empty or cut, though the report called it done;
-  - a move within one volume, also its Replace: no byte is written. The rename, the swap and the removal are changes of
-    one volume's directory, which its file system keeps in their order.
+  - a move within one volume: no byte is written. On FAT and exFAT too, where a pulled cable may lose the entry of a
+    file that was just moved, as with any program. Of a Replace in such a move only one that the disk swaps at once: the
+    swap and the removal are changes of one volume's directory, which its file system keeps in their order.
+- **A Replace by three renames in a move within a volume is synced** (`is_moved_for_good`, `executor/transfer.rs`), as a
+  disk without a journal keeps no order: the end of the old file may be written before the name of the new one. The
+  moved file is handed to the disk, its folder synced in full, and the moved file looked at again; only then the old one
+  goes, if nobody wrote to it. When any of these fails, or the file cannot be opened, the old one gets a visible name
+  beside the new one and its line. Another program's file at the source's path by then stays there.
 - **A clone** (a copy within one APFS volume) writes no bytes, it shares those of its source. One that replaces a file is
   synced as any copy is: the bytes of a source that was written a moment ago may not be on the disk either, and the sync
   costs next to nothing.
@@ -630,8 +941,59 @@ the second is measured by plan [023](../plans/023-android-devices/readme.md), st
   one of a Replace goes, and the new one looked at again; when either fails the old one gets a visible name, or, out of
   sight with its folder, a line with the hidden path it had. A move into a new folder syncs the folder that
   holds it too (`zones/transfer.rs`).
+- **On other disks:** both syncs work on FAT, exFAT and HFS+ (measured on disk images, plan 022, step 01/02), so the
+  rule holds there unchanged. The time of 1 000 files of 4 KiB, written alone and then with a plain sync each and a full
+  one for every 128, as `settle` does: FAT32 0.7 to 1.1 s and 1.1 to 1.8 s, exFAT 0.3 to 0.5 s and 0.5 to 0.7 s, HFS+
+  under 0.1 s and 0.1 to 0.3 s (images on a fast disk, so the least it takes; the design of plan 022, "Measured
+  first"). A network disk was not measured: one that has no full sync gets a plain one, and one that syncs nothing at
+  all is taken to answer an error, so every source of a move and every old file stays, each with its line.
 - **Tests:** `crates/operations/src/executor/copy/settle/tests.rs` and `zones/tests.rs`: each sees every file of the tree
   at every sync, makes each kind of sync fail, or changes the copy, the hidden file, the source or a folder at a sync.
+
+## Ejecting a disk
+
+- **Rule:** a volume is ejected, unmounted or mounted only through macOS's own calls, never by force, never with
+  macOS's own window, and never one of the Mac's own: the startup disk and an internal volume are refused, and so is
+  the eject of a disk one of whose volumes is (`DiskError::Unsupported`). An unmount reaches a volume only while the
+  mount at its root is still the one the user saw, by its device and its short name; another disk there is `Gone`. A
+  development build ejects, unmounts and mounts disk images alone.
+- **Why:** an eject takes every volume of a disk at once, and a forced one loses what a program had not written yet;
+  a mistake of a development build must land on a disk image of its own, never on the developer's stick.
+- **Enforced by (now):** one file calls the system, `crates/macos/src/ffi/acts.rs`: the unmount and the eject through
+  `NSFileManager`'s `unmountVolumeAtURL:options:completionHandler:` (options `WithoutUI`, and
+  `AllPartitionsAndEjectDisk` for an eject; neither is a force) and the mount through DiskArbitration's `DADisk::mount`
+  at the place macOS chooses. `clippy.toml` bans every other way, each ban seen to refuse once:
+  `NSFileManager::unmountVolumeAtURL_options_completionHandler`, `DADisk::{mount, mount_with_arguments, unmount, eject,
+  rename}`, `DADiskMount`, `DADiskMountWithArguments`, `DADiskUnmount`, `DADiskEject`, `DADiskRename`, `libc::unmount`
+  and `libc::mount`; the crate guard lets that file expect the lint twice. `MacDisks::act`
+  (`crates/macos/src/disks.rs`) asks for what the pure `asked` says, waits at most 60 s and one more slice of 250 ms
+  with the token looked at every 250 ms, and never holds a lock while it waits; a mount's slices keep their deadline
+  whatever else the run loop handles, and no act runs on the main thread. The unmount itself still goes by the path:
+  between the second reading of the mounts and the call another volume could in theory come to the root, a window of
+  that reading alone, which `NSFileManager` gives no way to close. A mount goes by the system's short name, judged with
+  its epoch on the list it acts by: only another disk that takes that name between that look and the call is mounted,
+  which destroys nothing. The app puts `GuardedDisks` (`crates/operations/src/guarded_disks.rs`) in front of the disks,
+  its `DiskRule` chosen by the mode and by whether the disks are real (`disk_rule`, `app/tauri/src/compose.rs`); no
+  variable and no setting widens it, and `All` exists only in a release build. `ImagesOnly` judges the list the act
+  itself resolves the disk on (`Disks::act_if`), never one read before it:
+
+  | Mode    | Real disks                                 | Simulated ones |
+  | ------- | ------------------------------------------ | -------------- |
+  | dry run | `Nothing`                                  | `Nothing`      |
+  | sandbox | `ImagesOnly`, every volume of the disk too | `Simulated`    |
+  | release | `All` (exists only in a release build)     | `Simulated`    |
+
+  Tests, which may never go: `a_debug_build_never_acts_on_a_real_stick` (`app/tauri/src/compose/tests.rs`),
+  `a_sandbox_does_not_eject_a_stick` (`crates/operations/src/guarded_disks/tests.rs`) and
+  `the_startup_disk_is_never_asked_for` (`crates/macos/src/disks/acts.rs`).
+- **An operation that may have written is never cancelled for an eject:** the engine refuses an eject, an unmount or a
+  mount of a zone that the running operation reads or changes, with its title (`ZoneInUse`,
+  `crates/engine/src/zone_acts.rs`); the run goes on. One that only asks its question and has not told the acting phase
+  has written nothing: the eject goes, and it is cancelled as by the user's Cancel, its question closed
+  (`operations::let_go_of`, the user's decision at plan 022, 06/03). A folder typed in the run's question joins its
+  zones once it is told (`OperationProgress.written_to`, before the first act), so its volume is refused too. A folder
+  typed on a disk that is leaving gets nothing: the run ends as for a zone that is gone, before it writes there
+  (`a_run_whose_typed_folder_is_leaving_writes_nothing`, `crates/engine/tests/it/zone_acts.rs`).
 
 ## A development build writes only inside a sandbox
 
@@ -648,6 +1010,8 @@ the second is measured by plan [023](../plans/023-android-devices/readme.md), st
   operation reaches the executor without the reach's check, and the executor admits each act's path again
   (`Reach::admit`) right before it, so a marker damaged while a question is open refuses the act; a debug build under
   the released app's identifier refuses to start (`app/tauri/src/mode.rs`).
+- **No development build ejects, unmounts or mounts a real disk but a disk image, and a dry run none**: `GuardedDisks`
+  in front of the disks, its `DiskRule` chosen by the mode ("Ejecting a disk", its table and its tests).
 - **No development build changes a phone**: `ZoneReach` (`crates/operations/src/zone_reach.rs`) joins the disk's `Reach`
   with a `ZoneRule` for the zones off the disk. `ReadOnly` refuses every change of one
   (`core.operation.refused.development`) and lets it be read; `Only` names the tests' own phone; `All` exists only in a

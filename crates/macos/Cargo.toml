@@ -1,6 +1,6 @@
 [package]
 name = "commander-macos"
-description = "The macOS calls the other crates cannot make safely: path limits, the ACL, the creation date, the flags, the Trash, the function-key preference, the local time, a name's composed form."
+description = "The macOS calls the other crates cannot make safely: path limits, the ACL, the creation date, the flags, the Trash, the function-key preference, the local time, a name's composed form, the disks."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,9 +12,13 @@ workspace = true
 
 [dependencies]
 commander-core = { path = "../core" }
+block2 = { workspace = true }
 libc = { workspace = true }
 objc2 = { workspace = true }
+objc2-core-foundation = { workspace = true }
+objc2-disk-arbitration = { workspace = true }
 objc2-foundation = { workspace = true }
 
 [dev-dependencies]
 commander-testing = { path = "../testing" }
+toml = { workspace = true }

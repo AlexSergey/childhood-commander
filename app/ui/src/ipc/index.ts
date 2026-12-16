@@ -30,6 +30,7 @@ import type {
   UserCommandsEdit,
   UserCommandsView,
   ViewId,
+  ZoneAct,
   ZoneId,
 } from './bindings.generated';
 
@@ -87,6 +88,9 @@ export const updateSetting = (update: SettingUpdate): Promise<void> => call('upd
 
 export const openZone = (panel: PanelId, zone: ZoneId): Promise<void> => call('openZone', { panel, zone });
 
+/** Ejects, unmounts or mounts `zone`; the system's refusal comes as `zone-act-failed`. */
+export const actOnZone = (zone: ZoneId, act: ZoneAct): Promise<void> => call('actOnZone', { act, zone });
+
 export const openEntry = (panel: PanelId, entry: EntryId): Promise<void> => call('openEntry', { entry, panel });
 
 export const openParent = (panel: PanelId): Promise<void> => call('openParent', { panel });
@@ -122,6 +126,9 @@ export const loadSelection = (panel: PanelId, entry: EntryId): Promise<void> => 
 export const saveSelection = (panel: PanelId): Promise<void> => call('saveSelection', { panel });
 
 export const askQuit = (): Promise<void> => call('askQuit');
+
+/** The menu of a zone's tab: what can be done to the place; nothing moves. */
+export const zoneMenu = (zone: ZoneId): Promise<MenuItem[]> => call('zoneMenu', { zone });
 
 /** The context menu of `entry` (`null`: the panel's background); the core moves the cursor to it first. */
 export const contextMenu = (panel: PanelId, entry: EntryId | null): Promise<MenuItem[]> =>

@@ -82,6 +82,8 @@ type PanelOptions = {
   /** Whether the parent row is drawn; the core sends none for a failed or a first-loading panel. */
   readonly parent?: boolean;
   readonly segments?: readonly string[];
+  /** The zone does not answer: the rows may be out of date. */
+  readonly stale?: boolean;
   readonly status?: Text;
   readonly zone?: number;
 };
@@ -94,6 +96,7 @@ export const panelView = ({
   listing = 'ready',
   segments = HOME,
   parent = segments.length > 0,
+  stale = false,
   status,
   zone = 1,
 }: PanelOptions): PanelView => {
@@ -107,6 +110,7 @@ export const panelView = ({
     selected: 0,
     sort: { direction: 'ascending', key: 'name' },
     space: ZONE_STARTUP.space,
+    stale,
     status: status ?? summary(entries.length),
     total: rows.length,
     zone,
@@ -160,6 +164,7 @@ const KEYMAP: KeyBinding[] = [
   { chord: chord('r', ['control', 'command']), command: { how: { kind: 'restore' }, kind: 'select' } },
   { chord: chord('Enter', ['option', 'shift']), command: { kind: 'size-folders', which: 'all' } },
   { chord: chord('Escape'), command: { kind: 'cancel-sizing' } },
+  { chord: chord('e', ['command']), command: { kind: 'eject-zone' } },
   { chord: chord('1', ['control', 'option', 'command']), command: { key: 'name', kind: 'sort-by' } },
   { chord: chord('2', ['control', 'option', 'command']), command: { key: 'extension', kind: 'sort-by' } },
   { chord: chord('6', ['control', 'option', 'command']), command: { key: 'size', kind: 'sort-by' } },
@@ -239,6 +244,7 @@ const storageOf = (id: number, device: string): ZoneView => ({
   notice: null,
   parts: { device, storage: 'Internal' },
   space: { free: 1_000_000_000, total: 2_000_000_000 },
+  volume: null,
 });
 
 /** Two phones after the disk and the volume, each with one storage. */

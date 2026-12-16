@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 
 use crate::support::{
-    GUARD, Setup, assert_no_event_before_the_barrier, engine_denying, engine_on, home, next_event, ports,
+    GUARD, Setup, assert_no_event_before_the_barrier, engine_denying, engine_on, home, next_event, ports, zones_where,
 };
 use commander_core::{
     CancelToken, Capabilities, CommandError, CursorMove, DEFAULT_THEME, EntryId, EntryKind, Event, FolderSource,
@@ -34,6 +34,8 @@ mod helpers {
             space: None,
             state: ZoneState::Ready,
             parts: None,
+            epoch: 0,
+            volume: None,
         }
     }
 
@@ -91,11 +93,7 @@ mod helpers {
     }
 
     pub(crate) fn zones_changed(events: &Receiver<Event>) -> Vec<commander_core::ZoneView> {
-        let Event::ZonesChanged { zones } = next_event(events, |event| matches!(event, Event::ZonesChanged { .. }))
-        else {
-            unreachable!("only zone changes are awaited")
-        };
-        zones
+        zones_where(events, |_| true)
     }
 
     /// Connects the stick read through `source` and returns its id.
@@ -388,6 +386,7 @@ mod negative {
         let stick = connect_stick(&setup, Arc::clone(&held));
         setup.engine.open_zone(PanelId::Left, stick).unwrap();
         panel_event(&setup.events, PanelId::Left, |view| view.listing == ListingState::Loading);
+        assert!(gate.wait_until_reached());
 
         setup.engine.open_zone(PanelId::Left, right.zone).unwrap();
         let left = ready(&setup.events, PanelId::Left);
@@ -445,15 +444,6 @@ mod negative {
     }
 
     #[test]
-    fn a_listing_with_unchanged_zones_sends_no_zones_changed() {
-        let setup = engine_on(TREE, Vec::new());
-        let (left, _) = both_ready(&setup);
-        setup.engine.open_entry(PanelId::Left, id_of(&left, "docs")).unwrap();
-        ready(&setup.events, PanelId::Left);
-        assert_no_event_before_the_barrier(&setup);
-    }
-
-    #[test]
     fn a_cancelled_open_sends_no_open_failed() {
         let setup = engine_on(TREE, Vec::new());
         let (left, _) = both_ready(&setup);
@@ -480,6 +470,7 @@ mod negative {
         setup.engine.open_zone(PanelId::Left, stick).unwrap();
         panel_event(&setup.events, PanelId::Left, |view| view.listing == ListingState::Loading);
         setup.zones.remove(&ZoneKey::new(STICK));
+        assert_eq!(zones_changed(&setup.events).len(), 1);
         gate.open();
 
         assert_eq!(kept_with(&setup, &left), SourceError::Gone);
@@ -501,6 +492,7 @@ mod negative {
                 for key in ["phone:1:1", "phone:1:2"] {
                     setup.zones.add(zone(key, ZoneKind::Phone), Arc::new(stick_source()));
                 }
+                zones_where(&setup.events, |zones| zones.len() == 3);
             };
 
             if answers_first {
@@ -530,6 +522,7 @@ mod negative {
         panel_event(&setup.events, PanelId::Left, |view| view.listing == ListingState::Loading);
 
         setup.zones.remove(&ZoneKey::new(STICK));
+        assert_eq!(zones_changed(&setup.events).len(), 2);
         source.0.open();
 
         // `ready` refuses an `OpenFailed` on the way: the open was cancelled.
@@ -578,6 +571,28 @@ mod negative {
         assert_eq!(names(&left), ["..", "docs", "a.txt"]);
         assert_eq!(left.status.key().as_str(), "core.panel.zone-gone");
         assert_eq!(setup.engine.snapshot().unwrap().zones.len(), 1);
+    }
+
+    #[test]
+    fn a_stick_mounted_anew_at_the_same_path_sends_its_panels_home() {
+        let setup = engine_on(TREE, Vec::new());
+        let home_zone = setup.engine.snapshot().unwrap().left.zone;
+        show_the_stick_in_both_panels(&setup);
+        let old = setup.engine.snapshot().unwrap().left.zone;
+
+        let other = FakeFolderSource::new(Path::new(STICK), &[Node::File("other.txt", 1)]).unwrap();
+        setup.zones.add(ZoneInfo { epoch: stick().epoch + 1, ..stick() }, Arc::new(other));
+
+        let (left, right) = both_ready(&setup);
+        for view in [&left, &right] {
+            assert_eq!(view.zone, home_zone);
+            assert_eq!(view.folder.segments, ["home"]);
+            assert_eq!(view.status.key().as_str(), "core.panel.zone-gone");
+        }
+        let zones = setup.engine.snapshot().unwrap().zones;
+        assert_eq!(zones.len(), 2);
+        assert!(zones.iter().all(|zone| zone.id != old), "{zones:?}");
+        assert_eq!(setup.engine.open_zone(PanelId::Left, old), Err(CommandError::UnknownZone { zone: old }));
     }
 
     #[test]

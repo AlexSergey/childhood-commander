@@ -6,7 +6,7 @@ use commander_core::{
     ActionId, AnswerKey, AppInfo, BreakdownRequest, BuildMode, CommandError, CursorMove, Dictionary, EntryId, Event,
     FieldAnswer, KeyEditorView, KeymapEdit, MaskMode, MenuItem, OperationId, PaletteEntry, PanelId, QuestionId,
     Refusal, SelectRequest, SettingUpdate, SettingsView, SizeScope, Snapshot, SortKey, UserCommandId, UserCommandsEdit,
-    UserCommandsView, ViewId, ZoneId,
+    UserCommandsView, ViewId, ZoneAct, ZoneId,
 };
 use commander_engine::Engine;
 use tauri::State;
@@ -57,6 +57,12 @@ pub(crate) fn update_setting(engine: State<'_, Engine>, update: SettingUpdate) -
 #[tauri::command(async)]
 pub(crate) fn open_zone(engine: State<'_, Engine>, panel: PanelId, zone: ZoneId) -> Result<(), Refusal> {
     engine.open_zone(panel, zone).map_err(|error| error.refusal())
+}
+
+/// Ejects, unmounts or mounts `zone`: accepted or refused at once; the system's answer comes as events.
+#[tauri::command(async)]
+pub(crate) fn act_on_zone(engine: State<'_, Engine>, zone: ZoneId, act: ZoneAct) -> Result<(), Refusal> {
+    engine.act_on_zone(zone, act).map_err(|error| error.refusal())
 }
 
 /// Lists the folder `entry` of `panel`.
@@ -167,6 +173,12 @@ pub(crate) fn context_menu(
     engine.context_menu(panel, entry).map_err(|error| error.refusal())
 }
 
+/// The menu of `zone`'s tab: what can be done to the place. Nothing moves.
+#[tauri::command(async)]
+pub(crate) fn zone_menu(engine: State<'_, Engine>, zone: ZoneId) -> Result<Vec<MenuItem>, Refusal> {
+    engine.zone_menu(zone).map_err(|error| error.refusal())
+}
+
 /// Gives the focus to `panel`.
 #[tauri::command(async)]
 pub(crate) fn activate_panel(engine: State<'_, Engine>, panel: PanelId) -> Result<(), Refusal> {
@@ -252,7 +264,7 @@ pub(crate) fn breakdown(engine: State<'_, Engine>, request: BreakdownRequest) ->
 
 #[cfg(test)]
 mod tests {
-    use commander_core::{Event, ListingState, PanelView, Snapshot, TextArg};
+    use commander_core::{Event, ListingState, PanelId, PanelView, Snapshot, TextArg};
     use commander_engine::Engine;
     use commander_store::DataFolder;
     use commander_testing::{FixtureTree, Node};
@@ -274,15 +286,10 @@ mod tests {
         let data = FixtureTree::build(&[]).unwrap();
         // The home folder is below the startup disk's root, as a real one is: its listing starts with `..`.
         let disk = FixtureTree::build(&[Node::Folder("home/projects"), Node::File("home/notes.txt", 3)]).unwrap();
-        let paths = Paths {
-            data_folder: DataFolder::open(data.root().join("data")).unwrap(),
-            home: disk.root().join("home"),
-            // Not there, so not watched: see `Fixture::places` in `compose/tests.rs`.
-            volumes: disk.root().join("no-volumes"),
-            startup_root: disk.root().to_path_buf(),
-        };
+        let paths =
+            Paths { data_folder: DataFolder::open(data.root().join("data")).unwrap(), home: disk.root().join("home") };
         let app = mock_app();
-        app.manage(compose(paths, test_host(), Mode::DryRun { log: None }).unwrap().engine);
+        app.manage(compose(paths, test_host(disk.root()), Mode::DryRun { log: None }).unwrap().engine);
         Setup { app, _data: data, _disk: disk }
     }
 
@@ -303,16 +310,22 @@ mod tests {
         vec!["en".to_owned()]
     }
 
-    /// The snapshot once both panels have listed the home folder.
+    /// The snapshot once both panels have listed the home folder and every event of it was sent: whoever subscribes after
+    /// this hears only what comes later. A listing is in the snapshot before its event is sent.
     fn ready_snapshot(setup: &Setup) -> Snapshot {
-        let events = setup.app.state::<Engine>().subscribe();
+        let engine = setup.app.state::<Engine>();
+        let events = engine.subscribe();
         loop {
             let snapshot = hello(setup.app.state::<Engine>(), english()).unwrap();
             if snapshot.left.listing == ListingState::Ready && snapshot.right.listing == ListingState::Ready {
-                return snapshot;
+                break;
             }
             events.recv_timeout(GUARD).unwrap();
         }
+        // Events are sent in the order they were queued: once the barrier arrives, every earlier one has.
+        engine.activate_panel(PanelId::Left).unwrap();
+        while !matches!(events.recv_timeout(GUARD).unwrap(), Event::ActivePanelChanged { .. }) {}
+        engine.snapshot().unwrap()
     }
 
     mod negative {
@@ -337,6 +350,19 @@ mod tests {
                 .unwrap_err();
 
             assert_eq!(refusal.code, "unknown-line");
+        }
+
+        #[test]
+        fn act_on_zone_refuses_an_unknown_zone() {
+            use commander_core::{ZoneAct, ZoneId};
+
+            use crate::commands::act_on_zone;
+
+            let setup = setup();
+
+            let refusal = act_on_zone(setup.app.state::<Engine>(), ZoneId::new(u32::MAX), ZoneAct::Eject).unwrap_err();
+
+            assert_eq!(refusal.code, "unknown-zone");
         }
 
         #[test]
@@ -413,6 +439,20 @@ mod tests {
                 context_menu(setup.app.state::<Engine>(), PanelId::Left, Some(EntryId::new(u32::MAX))).unwrap_err();
 
             assert_eq!(refusal.code, "unknown-entry");
+        }
+
+        #[test]
+        fn zone_menu_refuses_an_unknown_zone() {
+            use commander_core::ZoneId;
+
+            use crate::commands::zone_menu;
+
+            let setup = setup();
+            ready_snapshot(&setup);
+
+            let refusal = zone_menu(setup.app.state::<Engine>(), ZoneId::new(9_999)).unwrap_err();
+
+            assert_eq!(refusal.code, "unknown-zone");
         }
 
         #[test]

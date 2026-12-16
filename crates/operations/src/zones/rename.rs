@@ -67,12 +67,14 @@ fn renamed(run: &mut ZoneRun<'_>, side: &Side, path: &Path, name: &OsStr) -> Res
         } else {
             run.stop_if_cancelled()?;
             folder_again(run, side, parent)?;
-            if rename(run, side, &item, &path.with_file_name(&answer))? == Named::Over {
-                return Ok(());
-            }
+            let problem = match rename(run, side, &item, &path.with_file_name(&answer))? {
+                Named::Over => return Ok(()),
+                Named::Taken => NameProblem::Taken.text(&answer),
+                Named::Clash(error) => error.text(&answer, side.name()),
+            };
             folder = folder_again(run, side, parent)?;
             taken = names_in(run, side, &folder, Some(path))?;
-            NameProblem::Taken.text(&answer)
+            problem
         };
         let problem = FieldProblem { field: name_field(), text: problem };
         asked = name_question(purpose, &answer, item.kind, taken.clone()).with_problems(vec![problem]);
@@ -85,6 +87,8 @@ enum Named {
     Over,
     /// The name is another item's: nothing was sent.
     Taken,
+    /// The name is `._x` and `x` is there (`ZoneError::SidecarOf`): nothing was sent.
+    Clash(ZoneError),
 }
 
 /// The one act: `item`, if it is still the very one the question was about, gets the name `to` and is read there. One
@@ -110,6 +114,10 @@ fn rename(run: &mut ZoneRun<'_>, side: &Side, item: &ZoneItem, to: &Path) -> Res
             // The zone said so before it did anything, so the run has not begun.
             run.acted = false;
             return Ok(Named::Taken);
+        }
+        Renamed::NotDone(error @ ZoneError::SidecarOf { .. }) => {
+            run.acted = false;
+            return Ok(Named::Clash(error));
         }
         // Nothing was sent.
         Renamed::NotDone(ZoneError::NotFound | ZoneError::Changed) => {

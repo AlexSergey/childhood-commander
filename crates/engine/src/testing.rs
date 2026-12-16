@@ -9,15 +9,15 @@ use std::time::{Duration, Instant};
 use commander_core::{
     ActionDescriptor, ActionId, Applies, Clock, Entry, EntryKind, Event, FunctionKeys, KeyChord, Keymaps, Locales,
     Location, Module, ModuleContext, ModuleDescriptor, ModuleError, ModuleId, NoZoneOperations, Operations, Order,
-    Outcome, Outcomes, Preset, SettingDescriptor, SettingKey, SettingKind, SettingValue, SettingsSchema, SettingsStore,
-    Shape, Structured, Target, UserCommands, ZoneId, ZoneInfo, ZoneKey, ZoneKind, ZoneOperations, ZoneState,
+    Outcome, Outcomes, Preset, SettingDescriptor, SettingKey, SettingKind, SettingValue, SettingsSchema, Shape,
+    Structured, Target, UserCommands, ZoneId, ZoneInfo, ZoneKey, ZoneKind, ZoneOperations, ZoneState, Zones,
 };
 use commander_testing::{
     FakeClock, FakeContent, FakeFolderSource, FakePrograms, FakeZones, FixedKeyboard, Gate, MemoryRecent,
     MemorySelectionList, MemorySettingsStore, Node, RecordingOperations, startup_disk,
 };
 
-use crate::engine::SHUTDOWN_LIMIT;
+use crate::engine::{LIMITS, Limits};
 use crate::ids::IdCounter;
 use crate::keys::Keys;
 use crate::panels::{Panel, Panels, SortedListing};
@@ -94,7 +94,7 @@ pub(crate) struct Setup {
 /// An engine over `FakeZones` with one startup disk at `root()` holding `tree` (paths relative to the root),
 /// a `FakeClock`, `RecordingOperations` and `modules` registered.
 pub(crate) fn engine_on(tree: &[Node<'_>], modules: Vec<Box<dyn Module>>) -> Setup {
-    build(tree, modules, SHUTDOWN_LIMIT, Arc::new(FakeClock::at(0)), Arc::new(RecordingOperations::new()))
+    build(tree, modules, LIMITS, Arc::new(FakeClock::at(0)), Arc::new(RecordingOperations::new()))
 }
 
 /// `engine_on` over the given settings store.
@@ -104,7 +104,7 @@ pub(crate) fn engine_with_settings(
     store: MemorySettingsStore,
 ) -> Setup {
     let clock = Arc::new(FakeClock::at(0));
-    assemble(tree_source(tree), modules, SHUTDOWN_LIMIT, clock, recording(), Arc::new(store), None)
+    assemble(tree_source(tree), modules, LIMITS, clock, recording(), Arc::new(store), None)
 }
 
 /// `engine_on` over the given clock and operations port.
@@ -114,24 +114,29 @@ pub(crate) fn engine_with_ports(
     clock: Arc<dyn Clock>,
     operations: Arc<dyn Operations>,
 ) -> Setup {
-    build(tree, modules, SHUTDOWN_LIMIT, clock, operations)
+    build(tree, modules, LIMITS, clock, operations)
 }
 
 /// `engine_on` with no modules and another limit on how long `shutdown` waits.
 pub(crate) fn engine_with_shutdown_limit(tree: &[Node<'_>], limit: Duration) -> Setup {
-    build(tree, Vec::new(), limit, Arc::new(FakeClock::at(0)), Arc::new(RecordingOperations::new()))
+    engine_with_limits(tree, Vec::new(), Limits { shutdown: limit, ..LIMITS })
+}
+
+/// `engine_on` with other limits on how long the engine waits for its threads.
+pub(crate) fn engine_with_limits(tree: &[Node<'_>], modules: Vec<Box<dyn Module>>, limits: Limits) -> Setup {
+    build(tree, modules, limits, Arc::new(FakeClock::at(0)), Arc::new(RecordingOperations::new()))
 }
 
 /// `engine_on` with no modules whose list files are read from `content`.
 pub(crate) fn engine_over_content(tree: &[Node<'_>], content: Arc<FakeContent>) -> Setup {
     let (clock, store) = (Arc::new(FakeClock::at(0)), Arc::new(MemorySettingsStore::new()));
-    assemble(tree_source(tree), Vec::new(), SHUTDOWN_LIMIT, clock, recording(), store, Some(content))
+    assemble(tree_source(tree), Vec::new(), LIMITS, clock, recording(), store, Some(content))
 }
 
 /// `engine_on` with no modules over `source`, the startup disk's source (built at `root()`).
 pub(crate) fn engine_over_source(source: FakeFolderSource) -> Setup {
     let (clock, store) = (Arc::new(FakeClock::at(0)), Arc::new(MemorySettingsStore::new()));
-    assemble(source, Vec::new(), SHUTDOWN_LIMIT, clock, recording(), store, None)
+    assemble(source, Vec::new(), LIMITS, clock, recording(), store, None)
 }
 
 /// `engine_on` whose operations on the disk run on `on_disk` and those that touch another zone on `on_zones`.
@@ -142,7 +147,7 @@ pub(crate) fn engine_with_both_ports(
     on_zones: Arc<dyn ZoneOperations>,
 ) -> Setup {
     let (clock, store) = (Arc::new(FakeClock::at(0)), Arc::new(MemorySettingsStore::new()));
-    assemble(tree_source(tree), modules, SHUTDOWN_LIMIT, clock, (on_disk, on_zones), store, None)
+    assemble(tree_source(tree), modules, LIMITS, clock, (on_disk, on_zones), store, None)
 }
 
 /// A zone named by its key, its root at `root`.
@@ -155,6 +160,8 @@ pub(crate) fn zone_info(key: &str, kind: ZoneKind, root: PathBuf) -> ZoneInfo {
         space: None,
         state: ZoneState::Ready,
         parts: None,
+        epoch: 0,
+        volume: None,
     }
 }
 
@@ -169,12 +176,12 @@ fn recording() -> OperationPorts {
 fn build(
     tree: &[Node<'_>],
     modules: Vec<Box<dyn Module>>,
-    limit: Duration,
+    limits: Limits,
     clock: Arc<dyn Clock>,
     operations: Arc<dyn Operations>,
 ) -> Setup {
     let ports = (operations, Arc::new(NoZoneOperations) as _);
-    assemble(tree_source(tree), modules, limit, clock, ports, Arc::new(MemorySettingsStore::new()), None)
+    assemble(tree_source(tree), modules, limits, clock, ports, Arc::new(MemorySettingsStore::new()), None)
 }
 
 fn tree_source(tree: &[Node<'_>]) -> FakeFolderSource {
@@ -184,7 +191,7 @@ fn tree_source(tree: &[Node<'_>]) -> FakeFolderSource {
 fn assemble(
     source: FakeFolderSource,
     modules: Vec<Box<dyn Module>>,
-    limit: Duration,
+    limits: Limits,
     clock: Arc<dyn Clock>,
     (operations, zone_operations): OperationPorts,
     store: Arc<MemorySettingsStore>,
@@ -193,26 +200,50 @@ fn assemble(
     let (source, gate) = source.held();
     let source = Arc::new(source);
     let zones = Arc::new(FakeZones::new().with(startup_disk(&root(), "Disk"), Arc::clone(&source) as _));
-    let ports = Ports {
-        zones: Arc::clone(&zones) as Arc<dyn commander_core::Zones>,
-        clock,
-        operations,
-        zone_operations,
-        settings: Arc::clone(&store) as Arc<dyn SettingsStore>,
-        programs: Arc::new(FakePrograms::new()),
-        selection_list: Arc::new(MemorySelectionList::new()),
-        keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
-        recent: Arc::new(MemoryRecent::new()),
-        content: content.unwrap_or_default(),
-    };
+    let shared = Arc::clone(&zones) as Arc<dyn Zones>;
+    let operations = (operations, zone_operations);
+    let ports = ports_over(shared, clock, operations, Arc::clone(&store), content.unwrap_or_default());
     let mut registry = Registry::new().expect("a registry");
     for module in modules {
         registry.register(module).expect("a registrable test module");
     }
-    let engine = Engine::with_shutdown_limit(registry, ports, EngineConfig { home: home() }, limit).expect("an engine");
+    let engine = Engine::with_limits(registry, ports, EngineConfig { home: home() }, limits).expect("an engine");
     let events = engine.subscribe();
     gate.open();
     Setup { engine, events, zones, source, store }
+}
+
+/// An engine with no modules over `zones`, whose startup disk is at `root()`, and its events from its start on (the
+/// first listings' may be lost).
+pub(crate) fn engine_over_zones(zones: Arc<dyn Zones>, limit: Duration) -> (Engine, Receiver<Event>) {
+    let (clock, store) = (Arc::new(FakeClock::at(0)), Arc::new(MemorySettingsStore::new()));
+    let ports = ports_over(zones, clock, recording(), store, Arc::default());
+    let registry = Registry::new().expect("a registry");
+    let limits = Limits { shutdown: limit, ..LIMITS };
+    let engine = Engine::with_limits(registry, ports, EngineConfig { home: home() }, limits).expect("an engine");
+    let events = engine.subscribe();
+    (engine, events)
+}
+
+fn ports_over(
+    zones: Arc<dyn Zones>,
+    clock: Arc<dyn Clock>,
+    (operations, zone_operations): OperationPorts,
+    store: Arc<MemorySettingsStore>,
+    content: Arc<FakeContent>,
+) -> Ports {
+    Ports {
+        zones,
+        clock,
+        operations,
+        zone_operations,
+        settings: store,
+        programs: Arc::new(FakePrograms::new()),
+        selection_list: Arc::new(MemorySelectionList::new()),
+        keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
+        recent: Arc::new(MemoryRecent::new()),
+        content,
+    }
 }
 
 /// Waits for the first event that `wanted` accepts, skipping the others; fails the test after 10 s.

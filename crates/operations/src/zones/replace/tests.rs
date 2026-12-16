@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -79,6 +80,10 @@ mod negative {
             | ZoneError::TooLarge
             | ZoneError::PermissionDenied
             | ZoneError::Unsupported
+            | ZoneError::LeftEmpty { .. }
+            | ZoneError::LeftAside { .. }
+            | ZoneError::SidecarOf { .. }
+            | ZoneError::BesideSidecar { .. }
             | ZoneError::Failed { .. } => Acted::Refused(error),
         }
     }
@@ -393,7 +398,7 @@ mod positive {
     #[test]
     fn the_name_of_an_old_file_is_hidden_and_fits_where_the_new_ones_does() {
         let limits = commander_core::ZoneFiles::facts(&zone()).unwrap().limits;
-        let old = |name: &str| old_name(&temp_name(OsStr::new(name), 3, 2, &limits));
+        let old = |name: &str| old_name(OsStr::new(name), 3, 2, &limits);
 
         assert_eq!(old("a.txt"), ".a.txt.ccold-3-2");
         // Its own name holds the mark of a new one.

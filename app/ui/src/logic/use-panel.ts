@@ -149,6 +149,7 @@ export const usePanel = (panel: PanelId, popup: NativeMenuApi['popup'], paused: 
       // Asked by the list as it scrolls or resizes, not by the user: the notice stays.
       send(() => showRows(panel, first, count), 'keeps');
     },
+    stale: view.stale,
     status: tText(view.status),
     toggleSelect: (entry): void => {
       send(() => select(panel, { entry, kind: 'toggle' }));

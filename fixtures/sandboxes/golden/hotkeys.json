@@ -937,6 +937,17 @@
     },
     {
       "chord": {
+        "key": "e",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "eject-zone"
+      }
+    },
+    {
+      "chord": {
         "key": "p",
         "modifiers": [
           "shift",
@@ -1626,6 +1637,17 @@
                 },
                 {
                   "chord": {
+                    "key": "e",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "eject-zone"
+                  }
+                },
+                {
+                  "chord": {
                     "key": "p",
                     "modifiers": [
                       "shift",
@@ -2124,6 +2146,27 @@
                           ]
                         },
                         "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "eject-zone"
+                        },
+                        "title": {
+                          "key": "core.command.eject-zone.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "e",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
                         "checked": null
                       }
                     ]
@@ -3739,6 +3782,17 @@
                 },
                 {
                   "chord": {
+                    "key": "e",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "eject-zone"
+                  }
+                },
+                {
+                  "chord": {
                     "key": "p",
                     "modifiers": [
                       "shift",
@@ -4252,6 +4306,27 @@
                           "key": "F8",
                           "modifiers": [
                             "shift"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "eject-zone"
+                        },
+                        "title": {
+                          "key": "core.command.eject-zone.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "e",
+                          "modifiers": [
+                            "command"
                           ]
                         },
                         "enabled": true,
@@ -5597,6 +5672,17 @@
                 },
                 {
                   "chord": {
+                    "key": "e",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "eject-zone"
+                  }
+                },
+                {
+                  "chord": {
                     "key": "p",
                     "modifiers": [
                       "shift",
@@ -6135,6 +6221,27 @@
                           ]
                         },
                         "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "eject-zone"
+                        },
+                        "title": {
+                          "key": "core.command.eject-zone.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "e",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
                         "checked": null
                       }
                     ]
@@ -7761,6 +7868,17 @@
                 },
                 {
                   "chord": {
+                    "key": "e",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "eject-zone"
+                  }
+                },
+                {
+                  "chord": {
                     "key": "p",
                     "modifiers": [
                       "shift",
@@ -8259,6 +8377,27 @@
                           ]
                         },
                         "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "eject-zone"
+                        },
+                        "title": {
+                          "key": "core.command.eject-zone.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "e",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
                         "checked": null
                       }
                     ]
@@ -9797,6 +9936,17 @@
                 },
                 {
                   "chord": {
+                    "key": "e",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "eject-zone"
+                  }
+                },
+                {
+                  "chord": {
                     "key": "p",
                     "modifiers": [
                       "shift",
@@ -10337,6 +10487,27 @@
                           ]
                         },
                         "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "eject-zone"
+                        },
+                        "title": {
+                          "key": "core.command.eject-zone.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "e",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
                         "checked": null
                       }
                     ]
@@ -11850,6 +12021,17 @@
                 },
                 {
                   "chord": {
+                    "key": "e",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "eject-zone"
+                  }
+                },
+                {
+                  "chord": {
                     "key": "p",
                     "modifiers": [
                       "shift",
@@ -12369,6 +12551,27 @@
                           ]
                         },
                         "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "eject-zone"
+                        },
+                        "title": {
+                          "key": "core.command.eject-zone.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "e",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
                         "checked": null
                       }
                     ]
@@ -13653,6 +13856,17 @@
                 },
                 {
                   "chord": {
+                    "key": "e",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "eject-zone"
+                  }
+                },
+                {
+                  "chord": {
                     "key": "p",
                     "modifiers": [
                       "shift",
@@ -14173,6 +14387,27 @@
                           ]
                         },
                         "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "eject-zone"
+                        },
+                        "title": {
+                          "key": "core.command.eject-zone.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "e",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
                         "checked": null
                       }
                     ]

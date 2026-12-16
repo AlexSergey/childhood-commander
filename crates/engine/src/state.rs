@@ -2,16 +2,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use commander_core::{
     CancelToken, CommandError, CompareOptions, Event, FunctionKeys, KeyCommand, Location, PanelId, PanelView,
-    RecentLists, Space, ViewId,
+    RecentLists, Space, ViewId, ZoneId,
 };
 
 use crate::breakdown::Breakdown;
 use crate::ids::IdCounter;
 use crate::keys::Keys;
+use crate::last_listing::LastListing;
 use crate::lists::ListResult;
 use crate::menus::Menus;
 use crate::operations::RunningOperation;
@@ -24,9 +25,9 @@ use crate::zones::ZoneTable;
 /// How many commands the palette remembers.
 pub(crate) const RECENT_RUNS: usize = 20;
 
-/// The zones, the panels, the home folder, the settings, the keymap, the function-key preference, the session ids, the
-/// running listings, list reads, sizings, action and operation, the open views, the questions, the names kept for
-/// Restore and the events not yet sent.
+/// The zones, the panels, the home folder, the settings, the keymap, the function-key preference, the session ids,
+/// the running listings, the last listings of the network zones, the list reads, sizings, action, operation and acts on
+/// zones, the open views, the questions, the names kept for Restore and the events not yet sent.
 #[derive(Debug)]
 pub(crate) struct State {
     pub(crate) zones: ZoneTable,
@@ -44,8 +45,10 @@ pub(crate) struct State {
     pub(crate) menus: Menus,
     /// The cancel token of each panel's running listing.
     pub(crate) listings: BTreeMap<PanelId, CancelToken>,
-    /// The running list read of each panel.
-    pub(crate) list_reads: BTreeMap<PanelId, CancelToken>,
+    /// The last listing of each network zone, whatever its folder; dropped with the zone. Never written to disk.
+    pub(crate) last_listings: BTreeMap<ZoneId, Arc<LastListing>>,
+    /// The running list read of each panel, with the zone of the folder it reads in.
+    pub(crate) list_reads: BTreeMap<PanelId, (ZoneId, CancelToken)>,
     /// The list read of each panel that ended while the panel was listed anew: it waits for the end of that.
     pub(crate) list_results: BTreeMap<PanelId, ListResult>,
     /// The cancel tokens of each panel's running sizings and countings.
@@ -76,6 +79,8 @@ pub(crate) struct State {
     pub(crate) kept: BTreeMap<PanelId, Kept>,
     /// The breakdown open now, if any.
     pub(crate) breakdown: Option<Breakdown>,
+    /// The tokens of the running acts on zones: set at shutdown, each taken out at its end.
+    pub(crate) zone_acts: Vec<CancelToken>,
     /// Events in the order the state changed; sent outside the lock by one sender at a time.
     outbox: Vec<Event>,
     sending: bool,
@@ -104,6 +109,7 @@ impl State {
             function_keys,
             menus: Menus::default(),
             listings: BTreeMap::new(),
+            last_listings: BTreeMap::new(),
             list_reads: BTreeMap::new(),
             list_results: BTreeMap::new(),
             sizings: BTreeMap::new(),
@@ -121,6 +127,7 @@ impl State {
             compare: CompareOptions::default(),
             kept: BTreeMap::new(),
             breakdown: None,
+            zone_acts: Vec::new(),
             outbox: Vec::new(),
             sending: false,
         }
@@ -200,7 +207,7 @@ impl SharedState {
 mod tests {
     use super::*;
     use crate::panels::Panel;
-    use commander_core::{KeyCommand, Location, ZoneId};
+    use commander_core::{KeyCommand, Location};
 
     fn shared() -> SharedState {
         let loading = || Panel::loading(Location { zone: ZoneId::new(1), path: "/".into() }, "/".into());

@@ -3,12 +3,12 @@
 //! first bytes and the room for the new one is known; from then on the source is the only copy, and every end says what
 //! became of the item.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use commander_core::{
     ByteSize, CancelToken, Leftover, LineKind, REPORT_DELETED_FIRST, REPORT_DELETED_FIRST_UNKNOWN,
-    REPORT_FAILED_CANCELLED, REPORT_FAILED_CHANGED, REPORT_FAILED_EXISTS, REPORT_FAILED_NOT_RENAMED,
-    REPORT_FAILED_STILL_LISTED, TextArg, WriteFailure, ZoneError, ZoneItem,
+    REPORT_FAILED_CANCELLED, REPORT_FAILED_CHANGED, REPORT_FAILED_NOT_RENAMED, REPORT_FAILED_STILL_LISTED, TextArg,
+    WriteFailure, ZoneError, ZoneItem,
 };
 
 use super::bytes::{Bytes, opened, unopened};
@@ -16,7 +16,7 @@ use super::check::answered_about;
 use super::conflict::stands_alone;
 use super::copy::{Acting, Incoming, Stop, TAKEN_ATTEMPTS, ended_by, look, unanswered, without_a_question};
 use super::leftover::{Cleaned, cleaned_up, may_be_left};
-use super::place::{Named, Place, Placed, Way, check, finish, midway, place_for, send, source_now};
+use super::place::{Named, Place, Placed, Way, check, finish, midway, place_for, send, source_now, still_taken};
 use super::proof::stands;
 use super::replace::{Acted, acted};
 use super::run::{DeletedFirst, ItemEnd, ZoneRun, said};
@@ -30,12 +30,17 @@ pub(super) fn copy_directly(
     acting: &mut Acting<'_>,
     item: &Incoming<'_>,
 ) -> Result<Placed, Stop> {
+    let mut replaced = None;
     for _ in 0..TAKEN_ATTEMPTS {
-        if let Tried::Done(placed) = one_try(run, acting, item)? {
+        if let Tried::Done(placed) = one_try(run, acting, item, &mut replaced)? {
             return Ok(*placed);
         }
     }
-    Err(ItemEnd::Fail(said(REPORT_FAILED_EXISTS, &item.source.path)).into())
+    let (target, answered) = match &replaced {
+        Some((target, answered)) => (target.as_path(), Some(answered)),
+        None => (item.target.as_path(), None),
+    };
+    Err(ItemEnd::Fail(still_taken(acting.to, item.source, target, answered)).into())
 }
 
 /// What became of one try.
@@ -46,7 +51,14 @@ pub(super) enum Tried {
     Taken,
 }
 
-fn one_try(run: &mut ZoneRun<'_>, acting: &mut Acting<'_>, item: &Incoming<'_>) -> Result<Tried, Stop> {
+/// One try; `replaced`: the target and the item the user answered Replace about, set at each answer and none after any
+/// other one.
+fn one_try(
+    run: &mut ZoneRun<'_>,
+    acting: &mut Acting<'_>,
+    item: &Incoming<'_>,
+    replaced: &mut Option<(PathBuf, ZoneItem)>,
+) -> Result<Tried, Stop> {
     let (source, to) = (item.source, acting.to);
     if let Some(DeletedFirst { path, id, .. }) = run.deleted_first.clone()
         && look(run, to, &path)?.is_some_and(|there| there.id == id)
@@ -56,6 +68,7 @@ fn one_try(run: &mut ZoneRun<'_>, acting: &mut Acting<'_>, item: &Incoming<'_>) 
         return Err(still_listed(run, to, &source.path, &path).into());
     }
     let Place { target, way } = place_for(run, acting, item)?;
+    *replaced = if let Way::Replace { answered } = &way { Some((target.clone(), answered.clone())) } else { None };
     let mut earlier = None;
     let (bytes, old) = match way {
         Way::Free => (opened(acting, source, run.cancel)?, None),
@@ -105,7 +118,7 @@ pub(super) fn write_directly(
             match whole(run, acting, &written).map(|()| stands(to, &written, &proof)) {
                 Ok(Ok(())) => {
                     let named = Named::New(Box::new(written.clone()));
-                    let end = finish(run, acting, source, &written, (target, &Way::Free), named);
+                    let end = finish(run, acting, source, &written, target, named);
                     return Ok(Tried::Done(Box::new(Placed { source: source.clone(), item: written, proof, end })));
                 }
                 Ok(Err(error)) => return Err(not_read_back(run, to, source, target, &error).into()),

@@ -8,6 +8,7 @@ use commander_core::{KeyChord, Modifier, SettingValue, is_feature_name};
 use serde::{Deserialize, Serialize};
 
 use crate::case_checks;
+use crate::disk_spec::{DiskAct, DiskSpec};
 use crate::phone_spec::{PhoneExpected, PhoneSpec};
 
 const EXTENSION: &str = "toml";
@@ -48,6 +49,9 @@ pub struct Case {
     /// The phones the runner simulates, plugged in from the start.
     #[serde(default, rename = "phone")]
     pub phones: Vec<PhoneSpec>,
+    /// The disks the runner simulates, mounted from the start unless one has no root.
+    #[serde(default, rename = "disk")]
+    pub disks: Vec<DiskSpec>,
     /// The steps a test runs.
     #[serde(default, rename = "step")]
     pub steps: Vec<Step>,
@@ -301,6 +305,25 @@ pub enum Step {
         /// The phone's name.
         phone: String,
     },
+    /// Eject, unmount or mount the zone named `zone`, as its tab's button or menu does.
+    ZoneAct {
+        /// The panel.
+        panel: Side,
+        /// The zone's name.
+        zone: String,
+        /// What to do.
+        act: DiskAct,
+    },
+    /// Pull the disk out, every volume of its device with it.
+    UnplugDisk {
+        /// The disk's label.
+        disk: String,
+    },
+    /// Put the disk back in.
+    PlugDisk {
+        /// The disk's label.
+        disk: String,
+    },
 }
 
 fn active_folder() -> String {
@@ -509,8 +532,26 @@ pub enum CaseFileError {
         /// The phone.
         phone: String,
     },
-    /// A step or an expectation that names a zone no phone of the case has.
-    #[error("`{case}`: no phone has the zone `{zone}`")]
+    /// A disk that cannot be simulated as it is written.
+    #[error("`{case}`: the disk `{disk}` is not valid: {reason}")]
+    BadDisk {
+        /// The case's name.
+        case: String,
+        /// The disk's name.
+        disk: String,
+        /// What is wrong with it.
+        reason: String,
+    },
+    /// A step that names a disk the case does not have.
+    #[error("`{case}`: no disk is named `{disk}`")]
+    UnknownDisk {
+        /// The case's name.
+        case: String,
+        /// The disk.
+        disk: String,
+    },
+    /// A step or an expectation that names a zone no phone or disk of the case has.
+    #[error("`{case}`: nothing has the zone `{zone}`")]
     UnknownZone {
         /// The case's name.
         case: String,
@@ -1090,6 +1131,141 @@ mod tests {
             }
         }
 
+        /// The reason a case with this body is refused for as a disk.
+        fn disk_refused(body: &str) -> String {
+            match refused(&one_case(body)) {
+                CaseFileError::BadDisk { case, reason, .. } if case == "one" => reason,
+                other => unreachable!("{other}"),
+            }
+        }
+
+        const FOLDERS: &str = "[[case.dir]]\npath = \"home/c/CARD\"\n[[case.dir]]\npath = \"home/c/CARD 1\"\n";
+        const CARD: &str = "[[case.disk]]\nname = \"CARD\"\nkind = \"removable\"\nroot = \"c/CARD\"\n";
+        const SCANS: &str = "[[case.disk]]\nname = \"SCANS\"\nkind = \"removable\"\n";
+
+        #[test]
+        fn rejects_a_disk_whose_root_climbs_out() {
+            for root in ["../x", "/c/CARD", "c/../CARD", "c//CARD", ""] {
+                let body =
+                    format!("{FOLDERS}[[case.disk]]\nname = \"CARD\"\nkind = \"removable\"\nroot = \"{root}\"\n");
+                assert_eq!(disk_refused(&body), format!("`{root}` is not a relative path of plain names"), "{root}");
+            }
+        }
+
+        #[test]
+        fn rejects_a_disk_whose_root_is_no_folder_of_the_case() {
+            let body = format!("{FOLDERS}{}", CARD.replace("c/CARD", "c/OTHER"));
+            assert_eq!(disk_refused(&body), "the root `c/OTHER` is no folder of the case");
+        }
+
+        #[test]
+        fn rejects_a_disk_inside_another() {
+            let inside = "[[case.disk]]\nname = \"IN\"\nkind = \"removable\"\nroot = \"c/CARD/in\"\n";
+            let body = format!("{FOLDERS}[[case.dir]]\npath = \"home/c/CARD/in\"\n{CARD}{inside}");
+            assert_eq!(disk_refused(&body), "the root `c/CARD/in` is inside the root `c/CARD`");
+            let same = CARD.replace("CARD\"\nkind", "COPY\"\nkind");
+            assert_eq!(disk_refused(&format!("{FOLDERS}{CARD}{same}")), "two disks have the root `c/CARD`");
+        }
+
+        #[test]
+        fn rejects_two_disks_of_one_name_and_one_last_part() {
+            let folders = "[[case.dir]]\npath = \"home/a/CARD\"\n[[case.dir]]\npath = \"home/b/CARD\"\n";
+            let one = CARD.replace("c/CARD", "a/CARD");
+            let other = CARD.replace("c/CARD", "b/CARD");
+            assert_eq!(
+                disk_refused(&format!("{folders}{one}{other}")),
+                "two disks named `CARD` have one last part of their roots, `CARD`"
+            );
+        }
+
+        #[test]
+        fn rejects_two_disks_of_one_name_when_one_is_not_mounted() {
+            let body = format!("{FOLDERS}{CARD}[[case.disk]]\nname = \"CARD\"\nkind = \"removable\"\n");
+            assert_eq!(disk_refused(&body), "two disks named `CARD` are not both mounted");
+        }
+
+        #[test]
+        fn rejects_two_disks_that_refuse_one_act() {
+            let folders = "[[case.dir]]\npath = \"home/a/ONE\"\n[[case.dir]]\npath = \"home/b/TWO\"\n";
+            let refusing = |name: &str, root: &str| {
+                format!(
+                    "[[case.disk]]\nname = \"{name}\"\nkind = \"removable\"\nroot = \"{root}\"\nrefuses = {{ eject = \"in-use\" }}\n"
+                )
+            };
+            let body = format!("{folders}{}{}", refusing("ONE", "a/ONE"), refusing("TWO", "b/TWO"));
+            assert_eq!(disk_refused(&body), "two disks refuse the act `eject`");
+        }
+
+        #[test]
+        fn rejects_space_of_a_disk_that_is_not_mounted() {
+            let spaced = format!("{SCANS}space = {{ free = 1, total = 2 }}\n");
+            assert_eq!(disk_refused(&spaced), "a disk that is not mounted has no space");
+            let read_only = format!("{SCANS}read-only = true\n");
+            assert_eq!(disk_refused(&read_only), "a disk that is not mounted is not read only");
+        }
+
+        #[test]
+        fn rejects_more_free_than_there_is() {
+            let body = format!("{FOLDERS}{CARD}space = {{ free = 3, total = 2 }}\n");
+            assert_eq!(disk_refused(&body), "`free` is more than `total`");
+        }
+
+        #[test]
+        fn rejects_a_disk_without_a_name_or_with_a_slash() {
+            for name in ["", "a/b"] {
+                let body =
+                    format!("{FOLDERS}[[case.disk]]\nname = \"{name}\"\nkind = \"removable\"\nroot = \"c/CARD\"\n");
+                assert_eq!(disk_refused(&body), format!("`{name}` is not a plain name"), "{name}");
+            }
+        }
+
+        #[test]
+        fn rejects_a_step_that_names_no_disk() {
+            for kind in ["unplug-disk", "plug-disk"] {
+                let step = format!("[[case.step]]\ndo = \"{kind}\"\ndisk = \"OTHER\"\n");
+                assert!(matches!(
+                    refused(&one_case(&format!("{FOLDERS}{CARD}{step}"))),
+                    CaseFileError::UnknownDisk { case, disk } if case == "one" && disk == "OTHER"
+                ));
+            }
+        }
+
+        #[test]
+        fn rejects_a_step_that_names_a_label_two_disks_have() {
+            let twice = CARD.replace("c/CARD", "c/CARD 1");
+            let step = "[[case.step]]\ndo = \"unplug-disk\"\ndisk = \"CARD\"\n";
+            assert_eq!(disk_refused(&format!("{FOLDERS}{CARD}{twice}{step}")), "two disks are named `CARD`");
+        }
+
+        #[test]
+        fn rejects_an_act_on_a_zone_no_disk_has() {
+            let act = |zone: &str| {
+                format!("[[case.step]]\ndo = \"zone-act\"\npanel = \"left\"\nzone = \"{zone}\"\nact = \"eject\"\n")
+            };
+            for step in [act("OTHER"), act("CARD 1")] {
+                let error = refused(&one_case(&format!("{FOLDERS}{CARD}{step}")));
+                assert!(matches!(&error, CaseFileError::UnknownZone { .. }), "{error}");
+                assert!(error.to_string().contains("nothing has the zone"), "{error}");
+            }
+            let open = "[[case.step]]\ndo = \"open-zone\"\npanel = \"left\"\nzone = \"OTHER\"\n";
+            assert!(matches!(refused(&one_case(&format!("{FOLDERS}{CARD}{open}"))), CaseFileError::UnknownZone { .. }));
+        }
+
+        #[test]
+        fn rejects_a_mount_of_a_disk_without_a_root() {
+            let steps = [
+                "[[case.step]]\ndo = \"zone-act\"\npanel = \"left\"\nzone = \"SCANS\"\nact = \"mount\"\n",
+                "[[case.step]]\ndo = \"plug-disk\"\ndisk = \"SCANS\"\n",
+                "[[case.step]]\ndo = \"unplug-disk\"\ndisk = \"SCANS\"\n",
+            ];
+            for step in steps {
+                assert_eq!(
+                    disk_refused(&format!("{SCANS}{step}")),
+                    "a disk without a root is never mounted or plugged by a step"
+                );
+            }
+        }
+
         #[test]
         fn rejects_a_phones_expectation_that_says_two_things() {
             let expecting = |said: &str| {
@@ -1212,7 +1388,8 @@ value = true
                     "panels",
                     "select-by-mask",
                     "selection",
-                    "sorting"
+                    "sorting",
+                    "volumes"
                 ]
             );
             for feature in &features {
@@ -1281,6 +1458,7 @@ after = [{ path = "home/right/photos/a.jpg", size = 2048 }]
                 volume: None,
                 fifos: vec![],
                 phones: vec![],
+                disks: vec![],
                 steps: vec![],
                 expect: Expect {
                     after: vec![Expected { text: Some("old".to_owned()), ..expected("home/right/report.txt") }],
@@ -1296,6 +1474,7 @@ after = [{ path = "home/right/photos/a.jpg", size = 2048 }]
                 volume: None,
                 fifos: vec![],
                 phones: vec![],
+                disks: vec![],
                 steps: vec![],
                 expect: Expect {
                     after: vec![Expected { size: Some(2048), ..expected("home/right/photos/a.jpg") }],
@@ -1616,6 +1795,105 @@ fail = { malformed = { on = "list" } }
             );
             let sizes: Vec<u64> = case.phones[0].storages[0].files.iter().map(|file| file.size).collect();
             assert_eq!(sizes, [3, 5]);
+        }
+
+        #[test]
+        fn reads_a_disk_with_its_refusals() {
+            use crate::disk_spec::{DiskAct, DiskKind, DiskRefusal, SpaceSpec};
+
+            let body = r#"
+[[case.dir]]
+path = "home/c/CARD"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "c/CARD"
+device = "one"
+read-only = true
+space = { free = 5, total = 10 }
+refuses = { eject = "in-use-by", unmount = "no-answer" }
+[[case.disk]]
+name = "SCANS"
+kind = "disk-image"
+device = "one"
+[[case.step]]
+do = "zone-act"
+panel = "left"
+zone = "CARD"
+act = "eject"
+[[case.step]]
+do = "unplug-disk"
+disk = "CARD"
+[[case.step]]
+do = "plug-disk"
+disk = "CARD"
+"#;
+            let case = case_of(body, "");
+
+            let card = DiskSpec {
+                name: "CARD".to_owned(),
+                kind: DiskKind::Removable,
+                root: Some("c/CARD".to_owned()),
+                device: Some("one".to_owned()),
+                read_only: true,
+                space: Some(SpaceSpec { free: 5, total: 10 }),
+                refuses: [(DiskAct::Eject, DiskRefusal::InUseBy), (DiskAct::Unmount, DiskRefusal::NoAnswer)].into(),
+            };
+            let scans = DiskSpec {
+                name: "SCANS".to_owned(),
+                kind: DiskKind::DiskImage,
+                root: None,
+                device: Some("one".to_owned()),
+                read_only: false,
+                space: None,
+                refuses: BTreeMap::new(),
+            };
+            assert_eq!(case.disks, [card, scans]);
+            assert_eq!(
+                case.steps,
+                [
+                    Step::ZoneAct { panel: Side::Left, zone: "CARD".to_owned(), act: DiskAct::Eject },
+                    Step::UnplugDisk { disk: "CARD".to_owned() },
+                    Step::PlugDisk { disk: "CARD".to_owned() },
+                ]
+            );
+        }
+
+        #[test]
+        fn two_disks_of_one_name_have_zones_of_their_own() {
+            let body = r#"
+[[case.dir]]
+path = "home/p/CARD"
+[[case.dir]]
+path = "home/p/CARD 1"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "p/CARD"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "p/CARD 1"
+[[case.disk]]
+name = "SCANS"
+kind = "removable"
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "CARD"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "CARD 1"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "SCANS"
+"#;
+            let case = case_of(body, "");
+
+            let zones: Vec<String> = case.disks.iter().map(|disk| disk.zone_in(&case.disks)).collect();
+            assert_eq!(zones, ["CARD", "CARD 1", "SCANS"]);
         }
 
         #[test]

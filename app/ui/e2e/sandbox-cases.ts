@@ -31,7 +31,7 @@ export type SandboxCase = {
   readonly kind: 'negative' | 'positive';
   readonly name: string;
   readonly steps: readonly SandboxStep[];
-  /** The zones at the start, of a case with phones; a step, a listing and a folder name one by its name. */
+  /** The zones at the start, of a case with phones or disks; a step, a listing and a folder name one by its name. */
   readonly zones?: readonly ZoneView[];
 };
 
@@ -41,6 +41,7 @@ export type SandboxCases = { readonly cases: readonly SandboxCase[]; readonly fe
 export type SandboxPanelStep = Extract<SandboxStep, PanelStep>;
 
 export type SandboxStep = (
+  | (PanelStep & { readonly act: 'eject' | 'mount' | 'unmount'; readonly do: 'zone-act'; readonly zone: string })
   | (PanelStep & { readonly action: string; readonly do: 'run' })
   | (PanelStep & { readonly command: string; readonly do: 'command' })
   | (PanelStep & { readonly do: 'activate' })
@@ -70,6 +71,7 @@ export type SandboxStep = (
     }
   | { readonly chord: KeyChord; readonly command: string; readonly do: 'bind' }
   | { readonly chord: KeyChord; readonly do: 'unbind' }
+  | { readonly disk: string; readonly do: 'plug-disk' | 'unplug-disk' }
   | { readonly do: 'allow-access' | 'plug' | 'unlock' | 'unplug'; readonly phone: string }
   | { readonly do: 'reset-keys' }
   | { readonly do: 'setting'; readonly key: string; readonly value: SettingValue }
@@ -114,13 +116,15 @@ type StepCore = {
 /**
  * The steps only the core's runner plays: they change the keymap or the settings under the replay's fixed snapshot,
  * run a program of the sandbox (the flow of the user commands on screen is `user-commands.spec.ts`), play a core
- * command from the menu, which is native, or are done to a phone and its cable, not to the screen.
+ * command from the menu, which is native, or are done to a phone or a disk and its cable, not to the screen. An
+ * unmount and a mount are in the native menu of a tab alone: their flow is `eject.spec.ts`.
  */
 const CORE_ONLY_STEPS: ReadonlySet<SandboxStep['do']> = new Set([
   'allow-access',
   'bind',
   'command',
   'plug',
+  'plug-disk',
   'reset-keys',
   'run-command',
   'save-command',
@@ -128,11 +132,12 @@ const CORE_ONLY_STEPS: ReadonlySet<SandboxStep['do']> = new Set([
   'unbind',
   'unlock',
   'unplug',
+  'unplug-disk',
 ]);
 
 /** Whether the case holds a step only the core's runner plays: the UI does not replay it. */
 export const coreOnly = (sandboxCase: SandboxCase): boolean =>
-  sandboxCase.steps.some((step) => CORE_ONLY_STEPS.has(step.do));
+  sandboxCase.steps.some((step) => CORE_ONLY_STEPS.has(step.do) || (step.do === 'zone-act' && step.act !== 'eject'));
 
 const GOLDEN = fileURLToPath(new URL('../../../fixtures/sandboxes/golden/', import.meta.url));
 
@@ -248,12 +253,29 @@ const listed = (sandboxCase: SandboxCase, step: SandboxPanelStep): Event => ({
 
 /**
  * Whether a person can give `step`: every step but an answer the shown question does not offer (the core refused it;
- * the screen has no button for it).
+ * the screen has no button for it) and a zone act while a question is shown (its dialog is modal).
  */
-export const playable = (sandboxCase: SandboxCase, step: SandboxStep): boolean =>
-  step.do !== 'answer' ||
-  step.answer === 'cancel' ||
-  questionBefore(sandboxCase, step).answers.some((offered) => offered.key === step.answer);
+export const playable = (sandboxCase: SandboxCase, step: SandboxStep): boolean => {
+  if (step.do === 'zone-act') {
+    return !isAsking(sandboxCase, step);
+  }
+
+  return (
+    step.do !== 'answer' ||
+    step.answer === 'cancel' ||
+    questionBefore(sandboxCase, step).answers.some((offered) => offered.key === step.answer)
+  );
+};
+
+/** Whether a question is shown before `step`: the last event about one in the case's earlier steps asked it. */
+const isAsking = (sandboxCase: SandboxCase, step: SandboxStep): boolean =>
+  sandboxCase.steps
+    .slice(0, sandboxCase.steps.indexOf(step))
+    .flatMap((earlier) => earlier.events)
+    .reduce(
+      (asking, event) => (event.type === 'question-asked' ? true : event.type === 'question-closed' ? false : asking),
+      false,
+    );
 
 /** The question shown before `step`: the last `question-asked` of the case's earlier steps. */
 export const questionBefore = (sandboxCase: SandboxCase, step: SandboxStep): QuestionView => {
@@ -289,6 +311,7 @@ export const effective = (sandboxCase: SandboxCase, step: SandboxStep): null | S
     case 'compare-panels':
     case 'context-menu':
     case 'count-entries':
+    case 'eject-zone':
     case 'load-selection':
     case 'open-palette':
     case 'open-settings':
@@ -338,6 +361,7 @@ export const effective = (sandboxCase: SandboxCase, step: SandboxStep): null | S
  * the others `answering(null, events)`, a `run` followed by the `panel-changed` of each panel its operation listed
  * again; `answerQuestion` (`answer`) the same, but for an answer the question does not offer, which no one can give.
  * `selectByMask` (`select-by-mask` and `unselect-by-mask`, in step order) answers as `run` does: the question it asks.
+ * `actOnZone` (`zone-act`) answers as `run` does, but for a zone act the shown question forbids, which no one can give.
  * `moveCursor` and `activatePanel` are answered `null` every time: a click on a row also sends both. A `key` step
  * answers as the step of its binding's command (`effective`).
  */
@@ -368,6 +392,7 @@ export const caseAnswers = (sandboxCase: SandboxCase): Parameters<typeof mockCor
     ['answerQuestion', turns(['answer'], ran)],
     ['select', turns(['select'], selected)],
     ['selectByMask', turns(['select-by-mask', 'unselect-by-mask'], ran)],
+    ['actOnZone', turns(['zone-act'], ran)],
   ] as const) {
     if (sequenced !== undefined) {
       answered.push({ [command]: sequenced });

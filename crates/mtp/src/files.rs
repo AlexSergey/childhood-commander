@@ -234,7 +234,14 @@ fn unready(error: SourceError) -> ZoneError {
         SourceError::Silent => ZoneError::Silent,
         SourceError::Busy => ZoneError::Busy,
         SourceError::Locked | SourceError::Charging => ZoneError::Locked,
-        _ => failed("not-ready"),
+        SourceError::NotFound
+        | SourceError::NotAFolder
+        | SourceError::PermissionDenied
+        | SourceError::Failed
+        | SourceError::Answered
+        | SourceError::NotAnswering
+        | SourceError::Leaving
+        | SourceError::NotMounted => failed("not-ready"),
     }
 }
 
@@ -538,6 +545,11 @@ impl ZoneFiles for PhoneFiles {
             copies_within: can.copies_within(),
             keeps_dates: held.tree(|tree| tree.keeps_dates()),
         })
+    }
+
+    /// What the files sent in this session showed: a look into the tree, the storage not asked.
+    fn keeps_dates(&self) -> Result<Option<bool>, ZoneError> {
+        Ok(self.held(&CancelToken::new())?.tree(|tree| tree.keeps_dates()))
     }
 
     fn look(&self, path: &Path, cancel: &CancelToken) -> Result<Option<ZoneItem>, ZoneError> {

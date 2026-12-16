@@ -57,7 +57,8 @@ Every crate opts in with `[lints] workspace = true`. What the Rust lints enforce
   (`crates/macos/src/trash.rs`), the ACL copy (`crates/macos/src/ffi.rs`), the tests' `FixtureTree::rename` and their
   four calls on a zone (`crates/testing/src/zone_acts.rs`), the files of a phone (`crates/mtp/src/files.rs`, three;
   `crates/mtp/src/files/writing.rs`, two), the writing probe behind its fence (`crates/mtp/src/probe/writing.rs`,
-  three), the store's own data folder
+  three), the raw rename of the disks' writing probe (`crates/operations/src/volume_probe/ground.rs`), the store's own
+  data folder
   (`crates/store/src/settings_file.rs`, `crates/store/src/atomic.rs`) and the home lookup (`app/tauri/src/lib.rs`);
   `npm run check:crate-deps` enforces the allowlist with each file's count of `#[expect]`s (one per banned call),
   refuses an inner `#![...]` naming the lint in any file (it would lift the ban for a whole crate), refuses silencing

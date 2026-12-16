@@ -2,7 +2,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { EntryKind, ZoneKind } from '../../ipc/bindings.generated';
+import type { EntryKind, VolumeKind, ZoneKind } from '../../ipc/bindings.generated';
 
 import { I18nProvider } from '../../i18n';
 import { dictionary } from '../../test/fixtures';
@@ -11,17 +11,21 @@ import { modernKit } from './index';
 
 const names: readonly IconName[] = [
   'alert',
+  'card',
   'check',
   'chevron-down',
   'chevron-left',
   'chevron-right',
   'close',
+  'disk-image',
+  'eject',
   'file',
   'folder',
   'gear',
   'link',
   'lock',
   'minus',
+  'network',
   'parent',
   'phone',
   'search',
@@ -106,7 +110,25 @@ describe('icons', () => {
     });
 
     it('maps every zone kind to an icon', () => {
-      expect(zoneKinds.map(iconForZone)).toEqual(['startup-disk', 'volume', 'phone', 'volume']);
+      expect(zoneKinds.map((kind) => iconForZone({ kind, volume: null }))).toEqual([
+        'startup-disk',
+        'volume',
+        'phone',
+        'volume',
+      ]);
+    });
+
+    it('each kind of volume has its icon', () => {
+      const icons: Record<VolumeKind, IconName> = {
+        'disk-image': 'disk-image',
+        external: 'volume',
+        internal: 'volume',
+        network: 'network',
+        removable: 'card',
+      };
+      for (const [kind, icon] of Object.entries(icons) as [VolumeKind, IconName][]) {
+        expect(iconForZone({ kind: 'volume', volume: { kind, mounted: true, readOnly: false, what: '' } })).toBe(icon);
+      }
     });
 
     it("a row shows its kind's icon before its name", () => {
@@ -141,7 +163,20 @@ describe('icons', () => {
       show(
         <modernKit.ZoneTabs
           freeSpace={null}
-          tabs={[{ current: true, id: 1, kind: 'startup-disk', name: 'Mac', notice: null, open: vi.fn(), parts: null }]}
+          tabs={[
+            {
+              current: true,
+              eject: null,
+              id: 1,
+              kind: 'startup-disk',
+              menu: vi.fn(),
+              name: 'Mac',
+              notice: null,
+              open: vi.fn(),
+              parts: null,
+              volume: null,
+            },
+          ]}
         />,
       );
 

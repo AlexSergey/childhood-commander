@@ -159,6 +159,7 @@ mod helpers {
             bytes_total: None,
             current: None,
             seconds_left: None,
+            written_to: None,
         };
         Arc::new(RecordingOperations::new().with_progress(vec![step]).asking(questions))
     }
@@ -438,6 +439,8 @@ mod negative {
             space: None,
             state: ZoneState::Ready,
             parts: None,
+            epoch: 0,
+            volume: None,
         };
         let stick = FakeFolderSource::new(Path::new("/stick"), &[Node::File("a.txt", 1)]).unwrap();
         setup.zones.add(info, Arc::new(stick));

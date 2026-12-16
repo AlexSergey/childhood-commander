@@ -73,6 +73,8 @@ const english: Dictionary = {
   'core.menu.file': 'File',
   'core.menu.user-commands': 'User commands',
   'core.menu.view': 'View',
+  'core.zone-act.eject': 'Eject',
+  'core.zone-act.unmount': 'Unmount',
   'file-operations.action.make-folder.name': 'New folder',
 };
 
@@ -276,6 +278,33 @@ describe('useNativeMenu', () => {
       expect(popups()).toEqual([]);
     });
 
+    it('names no act for a foreign id', () => {
+      const { api } = mount();
+
+      expect(api().zoneActOf('m:{"act":"eject","zone":4}')).toBeNull();
+      expect(api().zoneActOf('p:{"kind":"open"}')).toBeNull();
+      expect(api().zoneActOf('{"act":"eject","zone":4}')).toBeNull();
+      expect(api().zoneActOf('z:{"kind":"open"}')).toBeNull();
+      expect(api().zoneActOf('z:{not json')).toBeNull();
+      expect(api().zoneActOf('z:"eject"')).toBeNull();
+      expect(api().commandOf('z:{"act":"eject","zone":4}')).toBeNull();
+    });
+
+    it('names no act for an unknown act or a broken number', () => {
+      const { api } = mount();
+
+      for (const id of [
+        'z:{"act":"format","zone":4}',
+        'z:{"act":"eject","zone":-1}',
+        'z:{"act":"eject","zone":1.5}',
+        'z:{"act":"eject","zone":"4"}',
+        'z:{"act":"eject"}',
+        'z:{"zone":4}',
+      ]) {
+        expect(api().zoneActOf(id)).toBeNull();
+      }
+    });
+
     it('commandOf of an unknown id is null', async () => {
       const { api } = mount();
       await waitFor(() => {
@@ -347,6 +376,45 @@ describe('useNativeMenu', () => {
         x: 18,
         y: 28,
       });
+    });
+
+    it('names a zone act by its zone', async () => {
+      const { api } = mount();
+      const item = {
+        act: 'eject',
+        enabled: true,
+        kind: 'zone-act',
+        title: text('core.zone-act.eject'),
+        zone: 4,
+      } as const;
+
+      api().popup([item], { x: 1, y: 2 });
+
+      await waitFor(() => {
+        expect(popups()).toEqual([
+          {
+            menu: {
+              id: 'commands',
+              items: [
+                {
+                  checked: null,
+                  chord: null,
+                  enabled: true,
+                  id: 'z:{"act":"eject","zone":4}',
+                  kind: 'command',
+                  title: 'Eject',
+                },
+              ],
+              title: '',
+            },
+            x: 1,
+            y: 2,
+          },
+        ]);
+      });
+      expect(api().zoneActOf('z:{"act":"eject","zone":4}')).toEqual({ act: 'eject', zone: 4 });
+      expect(api().zoneActOf('z:{"act":"unmount","zone":0}')).toEqual({ act: 'unmount', zone: 0 });
+      expect(api().zoneActOf('z:{"act":"mount","zone":12}')).toEqual({ act: 'mount', zone: 12 });
     });
 
     it('a popup names its items by their commands', async () => {

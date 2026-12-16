@@ -6,13 +6,26 @@ use commander_core::{CancelToken, OperationReport, RunPolicies};
 use commander_testing::{FakeCopier, FakeTrash, FakeVolumes, ScriptedQuestions, ScriptedReply, apfs_volume};
 
 use super::Run;
+use crate::deletion::Renames;
+use crate::same_disk::SameDisk;
 use crate::system::MacSystem;
 use crate::test_sandbox::TestSandbox;
 use crate::{DiskCopier, DiskPorts, Reach};
 
-/// Runs `act` on a run over the sandbox, its volumes `apfs_volume(1)`, answering with `replies`.
+/// Runs `act` on a run over the sandbox, its volumes `apfs_volume(1)` and its writes planned for device 1, answering with
+/// `replies`.
 pub(crate) fn with_run<T>(
     sandbox: &TestSandbox,
+    replies: Vec<ScriptedReply>,
+    act: impl FnOnce(&mut Run<'_>) -> T,
+) -> T {
+    with_run_renaming(sandbox, &Renames::System, replies, act)
+}
+
+/// The same, on a disk that renames as `renames` says.
+pub(crate) fn with_run_renaming<T>(
+    sandbox: &TestSandbox,
+    renames: &Renames,
     replies: Vec<ScriptedReply>,
     act: impl FnOnce(&mut Run<'_>) -> T,
 ) -> T {
@@ -30,14 +43,18 @@ pub(crate) fn with_run<T>(
         reach: &reach,
         ports: &ports,
         system: &MacSystem,
+        renames,
         cancel: &cancel,
         progress: &mut progress,
         questions: &questions,
         report: OperationReport::default(),
         has_changed: false,
+        said_by_the_disk: Vec::new(),
+        sidecars: crate::sidecar::SidecarVolumes::default(),
         policies: RunPolicies::default(),
         items_total: None,
         bytes_total: None,
+        device: Some(SameDisk::on(ports.volumes.as_ref(), 1)),
     };
     act(&mut run)
 }

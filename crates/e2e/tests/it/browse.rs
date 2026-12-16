@@ -1,34 +1,37 @@
 //! Browsing real folders end to end in the core: the engine on the real local folder source and the real local zones
-//! (a temporary volumes folder and a fake probe) over a fixture tree. Folders are opened, left, paged and refused;
-//! the events are compared with golden files, `UPDATE_GOLDEN=1 npm run test:e2e:core` rewrites them and the diff is
-//! read before commit.
+//! (disks in memory and a fake space) over a fixture tree. Folders are opened, left, paged and refused; the events are
+//! compared with golden files, `UPDATE_GOLDEN=1 npm run test:e2e:core` rewrites them and the diff is read before
+//! commit.
 //!
 //! The two start listings run on two threads, so recording starts only once both panels are ready, and an entry is
 //! written by its name, never by its id.
 
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
 use crate::lines::{Names, event_line, remember};
-use crate::probe::Probe;
-use crate::support::{GUARD, assert_golden, settle};
-use commander_core::{CursorMove, EntryId, Event, FunctionKeys, ListingState, NoZoneOperations, PanelId, PanelView};
+use crate::support::{GUARD, NO_LIMIT, assert_golden, settle, settle_with_space, space, spaces, wait_for};
+use commander_core::{
+    ByteSize, CursorMove, EntryId, Event, FunctionKeys, ListingState, NoZoneOperations, PanelId, PanelView, Space,
+    VolumeKind,
+};
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_store::{DataFolder, FileSettingsStore};
 use commander_system::{LocalContent, LocalZones};
 use commander_testing::{
-    FakeClock, FakePrograms, FixedKeyboard, FixtureTree, MemoryRecent, MemorySelectionList, Node, RecordingOperations,
+    FakeClock, FakeDisks, FakePrograms, FakeSpace, FixedKeyboard, FixtureTree, MemoryRecent, MemorySelectionList, Node,
+    RecordingOperations, disk, startup_volume,
 };
 
-/// The engine on `disk` (the startup disk), both panels in `home`, the zones from `volumes`, the real settings file in
-/// `data`; no module.
-fn browse_engine(disk: &Path, home: &Path, volumes: &Path, data: &Path) -> Engine {
-    let probe = Probe::new(volumes.join("USB"));
+/// The engine on the startup disk "Disk" at `root` and the volume "USB" at `usb`, both panels in `home`, the real
+/// settings file in `data`, the volumes' space read through `spaces`; no module.
+fn browse_engine(root: &Path, home: &Path, usb: &Path, data: &Path, spaces: Arc<FakeSpace>) -> Engine {
+    let disks = FakeDisks::new().with(startup_volume(root, "Disk")).with(disk(usb, "USB", VolumeKind::Removable));
     let ports = Ports {
-        zones: Arc::new(LocalZones::new(volumes.to_path_buf(), disk.to_path_buf(), Arc::new(probe))),
+        zones: Arc::new(LocalZones::new(Arc::new(disks), spaces, NO_LIMIT)),
         clock: Arc::new(FakeClock::at(0)),
         operations: Arc::new(RecordingOperations::new()),
         zone_operations: Arc::new(NoZoneOperations),
@@ -50,7 +53,7 @@ fn tree_nodes() -> Vec<String> {
         .map(|path| format!("disk/Users/me/{path}"))
         .collect();
     paths.extend((0..1_000).map(|n| format!("disk/Users/me/big/file-{n:04}.txt")));
-    paths.push("Volumes/USB/readme.txt".to_owned());
+    paths.push("usb/readme.txt".to_owned());
     paths.push("data".to_owned());
     paths
 }
@@ -75,20 +78,24 @@ struct Setup {
 }
 
 fn setup() -> Setup {
+    let mut setup = started_over(Arc::new(spaces()));
+    let snapshot = settle_with_space(&setup.engine, &setup.events);
+    remember(&mut setup.names, &snapshot.left);
+    remember(&mut setup.names, &snapshot.right);
+    setup
+}
+
+/// The engine just started, its volumes' space read through `spaces`; nothing was waited for.
+fn started_over(spaces: Arc<FakeSpace>) -> Setup {
     let paths = tree_nodes();
     let nodes: Vec<Node<'_>> =
         paths.iter().map(|path| if path == "data" { Node::Folder(path) } else { Node::File(path, 0) }).collect();
     let tree = FixtureTree::build(&nodes).unwrap();
     let root = tree.root().to_path_buf();
-    symlink(root.join("disk"), root.join("Volumes/Disk")).unwrap();
-    let (disk, volumes) = (root.join("disk"), root.join("Volumes"));
-    let engine = browse_engine(&disk, &disk.join("Users/me"), &volumes, &root.join("data"));
+    let startup = root.join("disk");
+    let engine = browse_engine(&startup, &startup.join("Users/me"), &root.join("usb"), &root.join("data"), spaces);
     let events = engine.subscribe();
-    let snapshot = settle(&engine, &events);
-    let mut names = Names::new();
-    remember(&mut names, &snapshot.left);
-    remember(&mut names, &snapshot.right);
-    Setup { engine, events, names, log: Vec::new(), root, _tree: tree }
+    Setup { engine, events, names: Names::new(), log: Vec::new(), root, _tree: tree }
 }
 
 impl Setup {
@@ -165,6 +172,23 @@ mod negative {
     use super::*;
 
     #[test]
+    fn the_engine_starts_lists_and_quits_while_every_space_hangs() {
+        // The gate never opens: whoever waited for a space would wait for good.
+        let (held, gate) = spaces().held(Path::new("/"));
+
+        let setup = started_over(Arc::new(held));
+
+        assert!(gate.wait_until_reached());
+        settle(&setup.engine, &setup.events);
+        setup.engine.open_entry(PanelId::Left, setup.id_of("Photos")).unwrap();
+        wait_for(&setup.events, |event| is_ready(event, &["Users", "me", "Photos"]));
+        let zones = setup.engine.snapshot().unwrap().zones;
+        let listed: Vec<_> = zones.iter().map(|zone| (zone.name.as_str(), zone.space)).collect();
+        assert_eq!(listed, [("Disk", None), ("USB", None)]);
+        setup.engine.shutdown();
+    }
+
+    #[test]
     fn an_unreadable_folder_keeps_the_panel_and_says_why() {
         let mut setup = setup();
         let locked = setup.root.join("disk/Users/me/locked");
@@ -222,6 +246,22 @@ mod negative {
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn a_listing_brings_the_new_space_to_the_tabs() {
+        let spaces = Arc::new(spaces());
+        let setup = started_over(Arc::clone(&spaces));
+        settle_with_space(&setup.engine, &setup.events);
+        let fuller = Space { free: ByteSize::new(1), ..space() };
+        spaces.set(Path::new("/"), Some(fuller));
+
+        setup.engine.open_entry(PanelId::Left, setup.id_of("Photos")).unwrap();
+
+        // The disk's alone: nobody listed the volume, so nobody asked for its space.
+        let changed = wait_for(&setup.events, |event| matches!(event, Event::ZonesChanged { .. }));
+        let Event::ZonesChanged { zones } = changed else { unreachable!("only zones are awaited") };
+        assert_eq!(zones.iter().map(|zone| zone.space).collect::<Vec<_>>(), [Some(fuller), Some(space())]);
+    }
 
     #[test]
     fn down_and_up_put_the_cursor_on_the_folder_left() {
@@ -284,6 +324,6 @@ mod positive {
         let zones = setup.engine.snapshot().unwrap().zones;
 
         let listed: Vec<_> = zones.iter().map(|zone| (zone.name.as_str(), zone.space)).collect();
-        assert_eq!(listed, [("Disk", Some(Probe::space())), ("USB", Some(Probe::space()))]);
+        assert_eq!(listed, [("Disk", Some(space())), ("USB", Some(space()))]);
     }
 }

@@ -7,19 +7,19 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use commander_core::{
-    AnswerKey, CoreKey, DestinationLimits, FieldProblem, LineKind, OPERATION_REFUSED_MISSING, QuestionId, ReportLine,
-    VolumeFacts, ZoneError,
+    AnswerKey, CoreKey, FieldProblem, LineKind, OPERATION_REFUSED_MISSING, QuestionId, ReportLine, VolumeFacts,
+    ZoneError,
 };
 use commander_core::{
     CancelToken, CopyOptions, Destination, FieldAnswer, FieldId, FieldValue, FolderSource, Location, Operation,
     OperationError, OperationProgress, OperationReport, ProgressSink, Question, Questions, Text, TextArg, Timestamp,
-    ZoneFiles, ZoneId, ZoneInfo, ZoneKey, ZoneKind, ZoneOperations, ZonePlace, ZonePlaces, ZoneState, Zones,
+    Volumes, ZoneFiles, ZoneId, ZoneInfo, ZoneKey, ZoneKind, ZoneOperations, ZonePlace, ZonePlaces, ZoneState, Zones,
     ZonesWatcher, core_text,
 };
 use commander_operations::{DiskPorts, Reach, ZoneExecutor, ZoneReach, ZoneRule};
 use commander_testing::{
     FakeFolderSource, FakeVolumes, FakeZones, MemoryNode, MemoryZoneFiles, Node, ScriptedReply, TreeSnapshot,
-    apfs_volume,
+    apfs_volume, fat_volume,
 };
 
 use crate::support::{Ran, Sandbox, fakes, sandbox};
@@ -191,17 +191,36 @@ impl Sides {
     }
 
     pub(crate) fn executor_on(&self, reach: Reach) -> ZoneExecutor {
+        self.executor_with(reach, self.ports())
+    }
+
+    /// The executor on this sandbox's reach, the disk's volumes being `volumes`.
+    pub(crate) fn executor_over(&self, volumes: Arc<dyn Volumes>) -> ZoneExecutor {
+        self.executor_with(Reach::Sandbox(self.sandbox.root.clone()), DiskPorts { volumes, ..self.ports() })
+    }
+
+    fn executor_with(&self, reach: Reach, ports: DiskPorts) -> ZoneExecutor {
         let mut zones = FakeZones::new();
         for (id, files) in [(the_phone(), &self.files), (the_server(), &self.server)] {
             let (Some(files), Some(ZonePlace { key, kind, name })) = (files, places().remove(&id)) else { continue };
             let source = FakeFolderSource::new(Path::new("/"), &[]).unwrap();
             zones = zones.with_files(&key, Arc::clone(files));
             let root = PathBuf::from("/");
-            let info = ZoneInfo { key, kind, name, root, space: None, state: ZoneState::Ready, parts: None };
+            let info = ZoneInfo {
+                key,
+                kind,
+                name,
+                root,
+                space: None,
+                state: ZoneState::Ready,
+                parts: None,
+                epoch: 0,
+                volume: None,
+            };
             zones = zones.with(info, Arc::new(source));
         }
         let zones = Asked(zones, Arc::clone(&self.files_asked_for));
-        ZoneExecutor::new(ZoneReach::new(reach, self.rule.clone()), Arc::new(zones), self.ports())
+        ZoneExecutor::new(ZoneReach::new(reach, self.rule.clone()), Arc::new(zones), ports)
     }
 
     /// The disk with its volumes, for either executor.
@@ -338,14 +357,9 @@ pub(crate) fn file(bytes: &[u8]) -> MemoryNode {
     MemoryNode::File { bytes: bytes.to_vec(), modified: Some(Timestamp::from_secs(1_600_000_000)), protected: None }
 }
 
-/// A FAT32 volume on device 2: Windows characters, case insensitive.
+/// A FAT32 volume on device 2, as `fat_volume` measured it.
 pub(crate) fn fat() -> VolumeFacts {
-    VolumeFacts {
-        file_system: "msdos".to_owned(),
-        clones: false,
-        limits: DestinationLimits::of("msdos", Some(255), Some(false), Some(32)),
-        ..apfs_volume(2)
-    }
+    fat_volume(2)
 }
 
 /// The transfer question answered with `destination` typed.

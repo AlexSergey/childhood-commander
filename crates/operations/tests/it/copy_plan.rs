@@ -5,18 +5,40 @@
 
 use std::fs::File;
 use std::os::unix::fs::symlink;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
-use crate::support::{Sandbox, confirm, fakes, run, sandbox};
+use crate::support::{Sandbox, confirm, fakes, run, run_cancelling, sandbox};
 use commander_core::{
     AnswerKey, ByteSize, CopyOptions, Destination, DestinationLimits, DestinationProblem, Field, FieldId, FieldKind,
-    FieldProblem, FieldValue, LimitProblem, LineKind, Operation, OperationError, OperationReport, Phase, Question,
-    QuestionBody, REPORT_FAILED_SPECIAL, RefusedView, ReportLine, Text, TextArg, Transfer, TransferFacts, VolumeFacts,
-    conflicts_note, core_text, space_note, transfer_fields, transfer_question,
+    FieldProblem, FieldValue, LeftOut, LimitProblem, LineKind, Operation, OperationError, OperationReport, Phase,
+    Question, QuestionBody, REPORT_FAILED_SPECIAL, RefusedView, ReportLine, Text, TextArg, Transfer, TransferFacts,
+    VolumeFacts, conflicts_note, core_text, no_room, space_note, transfer_fields, transfer_question,
 };
 use commander_operations::DiskPorts;
-use commander_testing::{FakeVolumes, Node, ScriptedQuestions, ScriptedReply, TreeSnapshot, apfs_volume};
+use commander_testing::{FakeVolumes, Node, ScriptedQuestions, ScriptedReply, TreeSnapshot, apfs_volume, fat_volume};
 use helpers::*;
+
+/// Volumes that note each path whose facts are asked.
+struct Asked {
+    inner: FakeVolumes,
+    facts_of: Mutex<Vec<PathBuf>>,
+}
+
+impl commander_core::Volumes for Asked {
+    fn facts(&self, path: &Path) -> Result<VolumeFacts, commander_core::VolumeError> {
+        self.facts_of.lock().unwrap().push(path.to_path_buf());
+        self.inner.facts(path)
+    }
+
+    fn device(&self, path: &Path) -> Result<u64, commander_core::VolumeError> {
+        self.inner.device(path)
+    }
+
+    fn is_mounted_at(&self, folder: &Path, device: u64, above: u64) -> bool {
+        self.inner.is_mounted_at(folder, device, above)
+    }
+}
 
 #[cfg(test)]
 mod helpers {
@@ -48,14 +70,9 @@ mod helpers {
         DiskPorts { volumes: Arc::new(fake), ..ports }
     }
 
-    /// A FAT32 volume on device 2: Windows characters, 255 UTF-16 units, case insensitive, 32 file size bits.
+    /// A FAT32 volume on device 2, as `fat_volume` measured it.
     pub(crate) fn fat() -> VolumeFacts {
-        VolumeFacts {
-            file_system: "msdos".to_owned(),
-            clones: false,
-            limits: DestinationLimits::of("msdos", Some(255), Some(false), Some(32)),
-            ..apfs_volume(2)
-        }
+        fat_volume(2)
     }
 
     /// What a transfer question says.
@@ -82,13 +99,14 @@ mod helpers {
     }
 
     pub(crate) fn refused(name: &str, problem: &LimitProblem) -> RefusedView {
-        RefusedView { name: name.to_owned(), reason: problem.text(name) }
+        RefusedView { name: name.to_owned(), reason: problem.text(name), left_out: LeftOut::Refused }
     }
 
     pub(crate) fn special(name: &str) -> RefusedView {
         RefusedView {
             name: name.to_owned(),
             reason: core_text(REPORT_FAILED_SPECIAL).with("name", TextArg::Text(name.to_owned())),
+            left_out: LeftOut::Refused,
         }
     }
 
@@ -160,6 +178,60 @@ mod negative {
         let ran = run(&sandbox.executor(fakes(&sandbox).0), &copy(&sandbox, &["a.txt"], ""), &questions);
 
         assert_eq!(refused_key(&ran.result).as_deref(), Some("core.operation.refused.same-folder"));
+        assert_eq!(questions.questions().len(), 0);
+        assert_eq!(before.diff(&snapshot(&sandbox)), "");
+    }
+
+    #[test]
+    fn a_copy_or_move_that_cannot_fit_is_refused_before_anything_is_written() {
+        let small = VolumeFacts { free: Some(ByteSize::new(1)), ..apfs_volume(2) };
+        for moves in [false, true] {
+            let sandbox = sandbox(&[Node::File("a.txt", 3), Node::Folder("dst")]);
+            let before = snapshot(&sandbox);
+            let questions = ScriptedQuestions::new(Vec::new());
+            let operation = if moves { moving(&sandbox, &["a.txt"], "dst") } else { copy(&sandbox, &["a.txt"], "dst") };
+
+            let ran = run(&sandbox.executor(ports_with(&sandbox, &[("dst", small.clone())])), &operation, &questions);
+
+            let Err(OperationError::Refused { reason }) = ran.result else { unreachable!("{:?}", ran.result) };
+            assert_eq!(Some(reason), no_room(ByteSize::new(3), Some(ByteSize::new(1))), "{moves}");
+            assert_eq!(questions.questions().len(), 0, "{moves}");
+            assert_eq!(before.diff(&snapshot(&sandbox)), "", "{moves}");
+        }
+    }
+
+    #[test]
+    fn a_typed_destination_that_cannot_fit_is_said_under_its_field() {
+        let sandbox = sandbox(&[Node::File("a.txt", 3), Node::Folder("dst"), Node::Folder("small")]);
+        let before = snapshot(&sandbox);
+        let small = VolumeFacts { free: Some(ByteSize::new(1)), ..apfs_volume(2) };
+        let questions = ScriptedQuestions::new(vec![confirm(&[("destination", text("small"))]), cancel()]);
+
+        let ran = run(
+            &sandbox.executor(ports_with(&sandbox, &[("small", small)])),
+            &copy(&sandbox, &["a.txt"], "dst"),
+            &questions,
+        );
+
+        assert!(matches!(ran.result, Err(OperationError::Cancelled { .. })), "{:?}", ran.result);
+        let reason = no_room(ByteSize::new(3), Some(ByteSize::new(1))).unwrap();
+        assert_eq!(problems_of(&questions.questions()[1]), [under_destination(reason)]);
+        assert_eq!(before.diff(&snapshot(&sandbox)), "");
+    }
+
+    #[test]
+    fn a_merge_whose_new_items_alone_cannot_fit_is_refused() {
+        // `t/b.txt` is new: 3 bytes in 2 free, whatever is answered for `t/a.txt`.
+        let sandbox = sandbox(&[Node::File("t/a.txt", 3), Node::File("t/b.txt", 3), Node::File("dst/t/a.txt", 3)]);
+        let before = snapshot(&sandbox);
+        let small = VolumeFacts { free: Some(ByteSize::new(2)), ..apfs_volume(2) };
+        let questions = ScriptedQuestions::new(Vec::new());
+
+        let ran =
+            run(&sandbox.executor(ports_with(&sandbox, &[("dst", small)])), &copy(&sandbox, &["t"], "dst"), &questions);
+
+        let Err(OperationError::Refused { reason }) = ran.result else { unreachable!("{:?}", ran.result) };
+        assert_eq!(Some(reason), no_room(ByteSize::new(3), Some(ByteSize::new(2))));
         assert_eq!(questions.questions().len(), 0);
         assert_eq!(before.diff(&snapshot(&sandbox)), "");
     }
@@ -367,6 +439,27 @@ mod positive {
     use super::*;
 
     #[test]
+    fn planning_over_several_source_folders_asks_the_facts_of_the_destination_alone() {
+        let sandbox = sandbox(&[
+            Node::File("a/x.txt", 1),
+            Node::File("b/y.txt", 1),
+            Node::File("c/z.txt", 1),
+            Node::Folder("dst"),
+        ]);
+        let (ports, _, _) = fakes(&sandbox);
+        let inner = FakeVolumes::new().with(sandbox.root.path(), apfs_volume(1));
+        let volumes = Arc::new(Asked { inner, facts_of: Mutex::new(Vec::new()) });
+        let ports = DiskPorts { volumes: Arc::<Asked>::clone(&volumes), ..ports };
+        let questions = ScriptedQuestions::new(vec![cancel()]);
+
+        let ran = run(&sandbox.executor(ports), &copy(&sandbox, &["a/x.txt", "b/y.txt", "c/z.txt"], "dst"), &questions);
+
+        assert!(matches!(ran.result, Err(OperationError::Cancelled { .. })));
+        let asked = volumes.facts_of.lock().unwrap().clone();
+        assert_eq!(asked, vec![sandbox.home("dst")]);
+    }
+
+    #[test]
     fn a_folder_that_differs_from_the_listing_only_in_case_is_merged() {
         let sandbox = sandbox(&[Node::File("Photos/a.jpg", 1), Node::File("dst/photos/b.jpg", 1)]);
         let before = snapshot(&sandbox);
@@ -443,23 +536,75 @@ mod positive {
     }
 
     #[test]
-    fn too_little_space_is_a_note_not_a_refusal() {
+    fn a_copy_that_fits_exactly_is_asked() {
         let sandbox = sandbox(&[Node::File("a.txt", 3), Node::Folder("dst")]);
-        let before = snapshot(&sandbox);
-        let small = VolumeFacts { free: Some(ByteSize::new(1)), ..apfs_volume(2) };
+        let exact = VolumeFacts { free: Some(ByteSize::new(3)), ..apfs_volume(2) };
         let questions = ScriptedQuestions::new(vec![confirm(&[])]);
 
         let ran = run(
-            &sandbox.executor(ports_with(&sandbox, &[("dst", small)])),
+            &sandbox.executor(ports_with(&sandbox, &[("dst", exact)])),
             &copy(&sandbox, &["a.txt"], "dst"),
             &questions,
         );
 
         assert_eq!(ran.result.map(|report| report.items_done), Ok(1));
-        let asked = asked(&questions.questions()[0]);
-        assert_eq!(asked.notes, [space_note(ByteSize::new(3), ByteSize::new(1))]);
-        assert_eq!(asked.notes[0].key().as_str(), "core.question.transfer.space");
-        assert_eq!(before.diff(&snapshot(&sandbox)), "~ sandbox/home/dst\n+ sandbox/home/dst/a.txt");
+        assert_eq!(asked(&questions.questions()[0]).notes, []);
+    }
+
+    #[test]
+    fn a_merge_that_fits_once_its_conflicts_are_skipped_is_asked_with_the_note() {
+        // A Replace writes the new `t/a.txt` before the old one goes: 4 bytes in 2 free; skipped, 1 byte.
+        let sandbox = sandbox(&[Node::File("t/a.txt", 3), Node::File("t/b.txt", 1), Node::File("dst/t/a.txt", 3)]);
+        let before = snapshot(&sandbox);
+        let nearly_full = VolumeFacts { free: Some(ByteSize::new(2)), ..apfs_volume(2) };
+        let questions = ScriptedQuestions::new(vec![cancel()]);
+
+        let ran = run(
+            &sandbox.executor(ports_with(&sandbox, &[("dst", nearly_full)])),
+            &copy(&sandbox, &["t"], "dst"),
+            &questions,
+        );
+
+        assert!(matches!(ran.result, Err(OperationError::Cancelled { .. })), "{:?}", ran.result);
+        let notes = asked(&questions.questions()[0]).notes;
+        assert_eq!(notes, [conflicts_note(1), space_note(ByteSize::new(4), ByteSize::new(2))]);
+        assert_eq!(before.diff(&snapshot(&sandbox)), "");
+    }
+
+    #[test]
+    fn a_folder_over_a_file_of_its_name_counts_nothing_of_it_at_the_least() {
+        // Skipped, `t` writes none of its 3 bytes; `b.txt` is 1 byte in 2 free.
+        let sandbox = sandbox(&[Node::File("t/a.txt", 3), Node::File("b.txt", 1), Node::File("dst/t", 1)]);
+        let before = snapshot(&sandbox);
+        let nearly_full = VolumeFacts { free: Some(ByteSize::new(2)), ..apfs_volume(2) };
+        let questions = ScriptedQuestions::new(vec![cancel()]);
+
+        let ran = run(
+            &sandbox.executor(ports_with(&sandbox, &[("dst", nearly_full)])),
+            &copy(&sandbox, &["t", "b.txt"], "dst"),
+            &questions,
+        );
+
+        assert!(matches!(ran.result, Err(OperationError::Cancelled { .. })), "{:?}", ran.result);
+        let notes = asked(&questions.questions()[0]).notes;
+        assert!(notes.contains(&space_note(ByteSize::new(4), ByteSize::new(2))), "{notes:?}");
+        assert_eq!(before.diff(&snapshot(&sandbox)), "");
+    }
+
+    #[test]
+    fn a_move_within_one_volume_needs_no_room() {
+        let sandbox = sandbox(&[Node::File("a.txt", 3), Node::Folder("dst")]);
+        let full = VolumeFacts { free: Some(ByteSize::new(0)), ..fat() };
+        let questions = ScriptedQuestions::new(vec![cancel()]);
+
+        let ran = run(
+            &sandbox.executor(ports_with(&sandbox, &[("", full.clone()), ("dst", full)])),
+            &moving(&sandbox, &["a.txt"], "dst"),
+            &questions,
+        );
+
+        assert!(matches!(ran.result, Err(OperationError::Cancelled { .. })), "{:?}", ran.result);
+        assert_eq!(asked(&questions.questions()[0]).notes, []);
     }
 
     #[test]
@@ -540,6 +685,31 @@ mod positive {
         let reason = refused("a:b.txt", &LimitProblem::InvalidCharacter { character: ':' }).reason;
         assert_eq!(report.lines, [ReportLine { kind: LineKind::Refused, text: reason }]);
         assert_eq!(questions.questions().len(), 1);
+        assert_eq!(before.diff(&snapshot(&sandbox)), "");
+    }
+
+    #[test]
+    fn the_typed_folder_is_told_before_the_first_act() {
+        let sandbox = sandbox(&[Node::File("a.txt", 3), Node::Folder("dst"), Node::Folder("other")]);
+        let before = snapshot(&sandbox);
+        let shown = sandbox.home("other").to_string_lossy().into_owned();
+        let questions = ScriptedQuestions::new(vec![
+            confirm(&[("destination", text("other"))]),
+            confirm(&[("destination", text(&shown))]),
+        ]);
+
+        // Stopped at the first progress that tells the typed folder: nothing may have been written by then.
+        let operation = copy(&sandbox, &["a.txt"], "dst");
+        let ran = run_cancelling(&sandbox.executor(fakes(&sandbox).0), &operation, &questions, |progress| {
+            progress.written_to.is_some()
+        });
+
+        let told = ran.progress.iter().find(|progress| progress.written_to.is_some()).unwrap();
+        assert_eq!((told.phase, told.written_to.clone()), (Phase::Acting, Some(sandbox.home("other"))));
+        assert!(
+            ran.progress.iter().take_while(|progress| progress.written_to.is_none()).all(|p| p.phase != Phase::Acting)
+        );
+        assert!(matches!(ran.result, Err(OperationError::Cancelled { .. })), "{:?}", ran.result);
         assert_eq!(before.diff(&snapshot(&sandbox)), "");
     }
 

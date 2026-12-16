@@ -10,9 +10,9 @@ use std::time::{Duration, SystemTime};
 use crate::copying::*;
 use crate::support::{Meanwhile, Sandbox, confirm, run, sandbox};
 use commander_core::{
-    AnswerKey, CopyError, LineKind, OPERATION_STOPPED, OperationError, Question, QuestionBody, REPORT_FAILED_EXISTS,
-    REPORT_FAILED_NO_FREE_NAME, REPORT_SKIPPED_ANSWERED, REPORT_SKIPPED_NOT_OLDER, ReportLine, SANDBOX_MARKER, Why,
-    core_text,
+    AnswerKey, CopyError, LineKind, OPERATION_STOPPED, OPERATION_ZONE_GONE, OperationError, Question, QuestionBody,
+    REPORT_FAILED_EXISTS, REPORT_FAILED_NO_FREE_NAME, REPORT_SKIPPED_ANSWERED, REPORT_SKIPPED_NOT_OLDER, ReportLine,
+    SANDBOX_MARKER, Why, core_text,
 };
 use commander_testing::{Node, ScriptedQuestions};
 use helpers::*;
@@ -150,6 +150,20 @@ mod negative {
         let Err(OperationError::Failed { reason, .. }) = ran.result else { unreachable!("{:?}", ran.result) };
         assert_eq!(reason.key(), core_text(OPERATION_STOPPED).key());
         assert_eq!(read(&sandbox.home("dst/a.txt")), "abc");
+    }
+
+    #[test]
+    fn an_append_into_another_disk_ends_the_run_as_one_that_went() {
+        let sandbox = with_files(&[("a.txt", "abcd", "ab")]);
+        let (ports, _) = ports(&sandbox, "dst", disk().failing_at(0, CopyError::Gone), false);
+        let questions = ScriptedQuestions::new(vec![confirm(&[]), key(AnswerKey::Resume)]);
+
+        let ran = run(&sandbox.executor(ports), &copy(&sandbox, &["a.txt"], "dst"), &questions);
+
+        let Err(OperationError::Failed { reason, .. }) = ran.result else { unreachable!("{:?}", ran.result) };
+        assert_eq!(reason, core_text(OPERATION_ZONE_GONE));
+        assert_eq!(read(&sandbox.home("dst/a.txt")), "ab");
+        assert_eq!(questions.questions().len(), 2);
     }
 
     #[test]

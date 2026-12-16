@@ -1,0 +1,576 @@
+# The disks are simulated by the runner; each is a folder of the case, laid out below `home`. Every root is on the
+# Mac's one disk, so a move between two "volumes" is a rename: the copy and the check between two devices are proved
+# by the operations' own tests.
+feature = "volumes"
+
+[[case]]
+name = "nothing is copied to a read-only disk"
+kind = "negative"
+[[case.file]]
+path = "home/n1/b.txt"
+text = "b"
+[[case.file]]
+path = "home/n1/CARD/a.txt"
+text = "abc"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "n1/CARD"
+read-only = true
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n1"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "CARD"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "b.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[case.expect]
+after = [{ path = "home/n1/CARD/b.txt", absent = true }, { path = "home/n1/b.txt", text = "b" }]
+
+[[case]]
+name = "nothing is deleted on a read-only disk"
+kind = "negative"
+[[case.file]]
+path = "home/n2/CARD/a.txt"
+text = "abc"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "n2/CARD"
+read-only = true
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "CARD"
+[[case.step]]
+do = "cursor"
+panel = "right"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "right"
+action = "file-operations.trash"
+[[case.step]]
+do = "run"
+panel = "right"
+action = "file-operations.delete"
+[case.expect]
+after = [{ path = "home/n2/CARD/a.txt", text = "abc" }]
+
+[[case]]
+name = "nothing is moved off a read-only disk"
+kind = "negative"
+[[case.dir]]
+path = "home/n3"
+[[case.file]]
+path = "home/n3/CARD/a.txt"
+text = "abc"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "n3/CARD"
+read-only = true
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "CARD"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "n3"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.move"
+[case.expect]
+after = [{ path = "home/n3/CARD/a.txt", text = "abc" }, { path = "home/n3/a.txt", absent = true }]
+
+[[case]]
+name = "a disk ejected while a copy only asks its question gets nothing"
+kind = "negative"
+[[case.file]]
+path = "home/n4/b.txt"
+text = "b"
+[[case.file]]
+path = "home/n4/CARD/a.txt"
+text = "abc"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "n4/CARD"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n4"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "CARD"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "b.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "zone-act"
+panel = "right"
+zone = "CARD"
+act = "eject"
+[case.expect]
+after = [{ path = "home/n4/CARD/b.txt", absent = true }]
+
+[[case]]
+name = "nor does it when the other volume of its disk is ejected"
+kind = "negative"
+[[case.file]]
+path = "home/n5/b.txt"
+text = "b"
+[[case.file]]
+path = "home/n5/CARD/a.txt"
+text = "abc"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "n5/CARD"
+device = "one"
+[[case.dir]]
+path = "home/n5/SCANS"
+[[case.disk]]
+name = "SCANS"
+kind = "removable"
+root = "n5/SCANS"
+device = "one"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n5"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "CARD"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "b.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "zone-act"
+panel = "right"
+zone = "SCANS"
+act = "eject"
+[case.expect]
+after = [{ path = "home/n5/CARD/b.txt", absent = true }]
+
+[[case]]
+name = "a disk with an open file stays and the reason is told"
+kind = "negative"
+[[case.file]]
+path = "home/n6/CARD/a.txt"
+text = "abc"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "n6/CARD"
+refuses = { eject = "in-use" }
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "CARD"
+[[case.step]]
+do = "zone-act"
+panel = "left"
+zone = "CARD"
+act = "eject"
+[case.expect]
+after = [{ path = "home/n6/CARD/a.txt", text = "abc" }]
+
+[[case]]
+name = "the program that holds a disk is named"
+kind = "negative"
+[[case.file]]
+path = "home/n7/CARD/a.txt"
+text = "abc"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "n7/CARD"
+refuses = { eject = "in-use-by" }
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "CARD"
+[[case.step]]
+do = "zone-act"
+panel = "left"
+zone = "CARD"
+act = "eject"
+[case.expect]
+after = [{ path = "home/n7/CARD/a.txt", text = "abc" }]
+
+[[case]]
+name = "a disk that does not finish is said to"
+kind = "negative"
+[[case.file]]
+path = "home/n8/CARD/a.txt"
+text = "abc"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "n8/CARD"
+refuses = { unmount = "no-answer" }
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "CARD"
+[[case.step]]
+do = "zone-act"
+panel = "left"
+zone = "CARD"
+act = "unmount"
+[case.expect]
+after = [{ path = "home/n8/CARD/a.txt", text = "abc" }]
+
+[[case]]
+name = "a partition of the Mac's own disk is not ejected"
+kind = "negative"
+[[case.file]]
+path = "home/n9/CARD/a.txt"
+text = "abc"
+[[case.disk]]
+name = "CARD"
+kind = "internal"
+root = "n9/CARD"
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "CARD"
+[[case.step]]
+do = "zone-act"
+panel = "left"
+zone = "CARD"
+act = "eject"
+[case.expect]
+after = [{ path = "home/n9/CARD/a.txt", text = "abc" }]
+
+[[case]]
+name = "a disk that is not mounted says how to mount it"
+kind = "negative"
+[[case.dir]]
+path = "home/n10"
+[[case.disk]]
+name = "SCANS"
+kind = "removable"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "SCANS"
+[case.expect]
+
+[[case]]
+name = "a disk pulled out while its question is open gets nothing"
+kind = "negative"
+[[case.file]]
+path = "home/n11/b.txt"
+text = "b"
+[[case.file]]
+path = "home/n11/CARD/a.txt"
+text = "abc"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "n11/CARD"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n11"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "CARD"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "b.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "unplug-disk"
+disk = "CARD"
+[case.expect]
+after = [{ path = "home/n11/b.txt", text = "b" }]
+
+[[case]]
+name = "two disks of one name are told apart"
+kind = "positive"
+[[case.file]]
+path = "home/p1/CARD/a.txt"
+text = "abc"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "p1/CARD"
+[[case.file]]
+path = "home/p1/CARD 1/b.txt"
+text = "b"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "p1/CARD 1"
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "CARD"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "CARD 1"
+[case.expect]
+
+[[case]]
+name = "an eject takes both volumes of a disk"
+kind = "positive"
+[[case.file]]
+path = "home/p2/CARD/a.txt"
+text = "abc"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "p2/CARD"
+device = "one"
+[[case.file]]
+path = "home/p2/SCANS/b.txt"
+text = "b"
+[[case.disk]]
+name = "SCANS"
+kind = "removable"
+root = "p2/SCANS"
+device = "one"
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "CARD"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "SCANS"
+[[case.step]]
+do = "zone-act"
+panel = "left"
+zone = "CARD"
+act = "eject"
+[case.expect]
+after = [{ path = "home/p2/CARD/a.txt", text = "abc" }, { path = "home/p2/SCANS/b.txt", text = "b" }]
+
+[[case]]
+name = "an unmounted volume leaves its disk, and is mounted again"
+kind = "positive"
+[[case.file]]
+path = "home/p3/CARD/a.txt"
+text = "abc"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "p3/CARD"
+device = "one"
+[[case.file]]
+path = "home/p3/SCANS/b.txt"
+text = "b"
+[[case.disk]]
+name = "SCANS"
+kind = "removable"
+root = "p3/SCANS"
+device = "one"
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "CARD"
+[[case.step]]
+do = "zone-act"
+panel = "left"
+zone = "CARD"
+act = "unmount"
+[[case.step]]
+do = "zone-act"
+panel = "left"
+zone = "CARD"
+act = "mount"
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "CARD"
+[case.expect]
+after = [{ path = "home/p3/CARD/a.txt", text = "abc" }]
+
+[[case]]
+name = "a file goes to a disk and back"
+kind = "positive"
+[[case.file]]
+path = "home/p4/b.txt"
+text = "b"
+[[case.file]]
+path = "home/p4/CARD/a.txt"
+text = "abc"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "p4/CARD"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p4"
+[[case.step]]
+do = "open-zone"
+panel = "right"
+zone = "CARD"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "b.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "cursor"
+panel = "right"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "right"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [{ path = "home/p4/CARD/b.txt", text = "b" }, { path = "home/p4/a.txt", text = "abc" }]
+
+[[case]]
+name = "a read-only disk is copied from"
+kind = "positive"
+[[case.dir]]
+path = "home/p5"
+[[case.file]]
+path = "home/p5/CARD/a.txt"
+text = "abc"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "p5/CARD"
+read-only = true
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "CARD"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p5"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [{ path = "home/p5/a.txt", text = "abc" }, { path = "home/p5/CARD/a.txt", text = "abc" }]
+
+[[case]]
+name = "a disk pulled out sends its panel home, and comes back"
+kind = "positive"
+[[case.file]]
+path = "home/p6/CARD/a.txt"
+text = "abc"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "p6/CARD"
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "CARD"
+[[case.step]]
+do = "unplug-disk"
+disk = "CARD"
+[[case.step]]
+do = "plug-disk"
+disk = "CARD"
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "CARD"
+[case.expect]
+after = [{ path = "home/p6/CARD/a.txt", text = "abc" }]
+
+[[case]]
+name = "a disk image is ejected"
+kind = "positive"
+[[case.file]]
+path = "home/p7/CARD/a.txt"
+text = "abc"
+[[case.disk]]
+name = "CARD"
+kind = "disk-image"
+root = "p7/CARD"
+[[case.step]]
+do = "zone-act"
+panel = "left"
+zone = "CARD"
+act = "eject"
+[case.expect]
+after = [{ path = "home/p7/CARD/a.txt", text = "abc" }]
+
+[[case]]
+name = "a network disk is ejected, never only unmounted"
+kind = "positive"
+[[case.file]]
+path = "home/p8/CARD/a.txt"
+text = "abc"
+[[case.disk]]
+name = "CARD"
+kind = "network"
+root = "p8/CARD"
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "CARD"
+[[case.step]]
+do = "zone-act"
+panel = "left"
+zone = "CARD"
+act = "unmount"
+[[case.step]]
+do = "zone-act"
+panel = "left"
+zone = "CARD"
+act = "eject"
+[case.expect]
+after = [{ path = "home/p8/CARD/a.txt", text = "abc" }]

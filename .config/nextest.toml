@@ -5,12 +5,12 @@
 # as long.
 slow-timeout = { period = "10s", terminate-after = 12 }
 
-# The probes of a real phone are run by hand and take what the phone takes; one that writes is never cut. The other
-# tests run by hand count millions of cases.
+# The probes of a real phone are run by hand and take what the phone takes; one that writes is never cut, on a disk
+# neither. The probe of the disks waits for a person. The other tests run by hand count millions of cases.
 [[profile.default.overrides]]
 filter = '''
-test(=probe::reads_the_phone) + test(=probe::writes_in_its_own_folder)
-+ test(ten_million_cases) + test(a_million_cases)
+test(=probe::reads_the_phone) + test(=probe::writes_in_its_own_folder) + test(=disks::probe::reads_the_disks)
++ test(=volume_probe::asks_a_disk) + test(ten_million_cases) + test(a_million_cases)
 '''
 slow-timeout = { period = "60s" }
 

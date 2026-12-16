@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use commander_core::{EntryKind, NameSet, Trash, TrashError, VolumeError, Volumes, free_name};
 
-use crate::deletion::{self, RenameError};
+use crate::deletion::{self, RenameError, Renames};
 use crate::io_kind::io_kind;
 use crate::sandbox_root::names_the_trash;
 use crate::{Admitted, Reach, Role, SandboxRoot};
@@ -50,13 +50,15 @@ impl Trash for SandboxTrash {
         let home = self.root.home();
         let trash = self.root.trash();
         let parent = item.parent().ok_or_else(|| failed("outside-sandbox"))?;
-        match self.volumes.facts(parent) {
+        // The item's volume says whether it has `._` files. The Trash is taken to be on it: a volume mounted inside
+        // `home` makes the rename fail (`EXDEV`), and nothing is moved.
+        let sidecars = match self.volumes.facts(parent) {
             Ok(facts) if !facts.trash => {
                 return Err(TrashError::Unavailable { detail: "the sandbox's volume has no Trash".to_owned() });
             }
-            Ok(_) => {}
+            Ok(facts) => facts.sidecars,
             Err(VolumeError::Unreadable) => return Err(failed("unreadable-volume")),
-        }
+        };
         let first = match item.strip_prefix(&home) {
             Ok(relative) if relative.components().all(|part| matches!(part, Component::Normal(_))) => {
                 relative.components().next()
@@ -73,7 +75,7 @@ impl Trash for SandboxTrash {
         let reach = Reach::Sandbox(self.root.clone());
         let item = admit(&reach, item, Role::Existing)?;
         let target = trash.join(name);
-        if renamed_into(&reach, &item, &target)? {
+        if renamed_into(&reach, &item, &target, sidecars)? {
             return Ok(target);
         }
         let lossy = name.to_string_lossy();
@@ -82,7 +84,7 @@ impl Trash for SandboxTrash {
             let set = NameSet::new(taken.iter().cloned());
             let free = free_name(&lossy, kind, &set).ok_or_else(|| failed("no-free-name"))?;
             let target = trash.join(&free);
-            if renamed_into(&reach, &item, &target)? {
+            if renamed_into(&reach, &item, &target, sidecars)? {
                 return Ok(target);
             }
             taken.push(free);
@@ -96,11 +98,28 @@ fn admit(reach: &Reach, path: &Path, role: Role) -> Result<Admitted, TrashError>
 }
 
 /// `target` admitted, then the item renamed onto it through the deletion point: `Ok(false)` when the name is taken.
-fn renamed_into(reach: &Reach, item: &Admitted, target: &Path) -> Result<bool, TrashError> {
-    match deletion::rename_new(item, &admit(reach, target, Role::New)?) {
+/// `sidecars`: the volume has `._` files.
+fn renamed_into(reach: &Reach, item: &Admitted, target: &Path, sidecars: bool) -> Result<bool, TrashError> {
+    match deletion::rename_new(&Renames::System, item, &admit(reach, target, Role::New)?, sidecars) {
         Ok(()) => Ok(true),
-        Err(RenameError::Exists) => Ok(false),
-        Err(RenameError::Io(error)) => Err(io_failed(&error)),
+        // A `._` file of the user's at the name is not touched: the next free name is tried, as for a taken one.
+        Err(RenameError::Exists | RenameError::Sidecar(_)) => Ok(false),
+        Err(error) => Err(not_renamed(&error)),
+    }
+}
+
+/// Why the item was not renamed into the Trash.
+fn not_renamed(error: &RenameError) -> TrashError {
+    match error {
+        RenameError::Exists => failed("already-exists"),
+        // A `._` file of the user's at the name: it stays as it is.
+        RenameError::Sidecar(_) => failed("sidecar"),
+        RenameError::Io(error) => io_failed(error),
+        RenameError::LeftEmpty { .. } => failed("left-empty"),
+        // Of a Replace alone: nothing is replaced in the Trash.
+        RenameError::LeftAside { .. } => failed("left-aside"),
+        // Of a change of case alone: nothing in the Trash changes case.
+        RenameError::CaseNotTaken { .. } => failed("case-not-taken"),
     }
 }
 
@@ -152,7 +171,7 @@ mod tests {
     use std::sync::Arc;
 
     use commander_core::{Trash, TrashError, VolumeFacts};
-    use commander_testing::{FakeVolumes, apfs_volume};
+    use commander_testing::{FakeVolumes, apfs_volume, fat_volume};
 
     use crate::test_sandbox::TestSandbox;
     use crate::{RefusingTrash, SandboxTrash};
@@ -180,6 +199,16 @@ mod tests {
         use commander_testing::{FixtureTree, Node};
 
         use crate::test_sandbox::test_sandbox;
+
+        #[test]
+        fn an_empty_file_left_in_the_trash_is_named_by_its_kind() {
+            let error = super::super::RenameError::LeftEmpty {
+                path: PathBuf::from("/Trash/a.txt"),
+                error: std::io::ErrorKind::Other.into(),
+            };
+
+            assert_eq!(super::super::not_renamed(&error), failed("left-empty"));
+        }
 
         #[test]
         fn the_refusing_trash_refuses() {
@@ -372,6 +401,20 @@ mod tests {
             assert_eq!(trash_item(&sandbox, "home/.zshrc").unwrap(), sandbox.path("home/.Trash/.zshrc (2)"));
             assert_eq!(trash_item(&sandbox, "home/docs").unwrap(), sandbox.path("home/.Trash/docs (2)"));
             assert!(sandbox.path("home/.Trash/docs (2)/b.txt").exists());
+        }
+
+        #[test]
+        fn a_lone_sidecar_in_the_trash_does_not_keep_its_name_from_an_item() {
+            // As in Finder, macOS deals with it once the name is taken (the user's decision); a temporary folder keeps
+            // it.
+            let sandbox = test_sandbox();
+            fs::write(sandbox.path("home/.Trash/._a.txt"), "mine").unwrap();
+            let volumes = FakeVolumes::new().with(sandbox.root.path(), VolumeFacts { trash: true, ..fat_volume(1) });
+
+            let moved = SandboxTrash::new(sandbox.root.clone(), Arc::new(volumes)).trash(&sandbox.path("home/a.txt"));
+
+            assert_eq!(moved.unwrap(), sandbox.path("home/.Trash/a.txt"));
+            assert!(!sandbox.path("home/a.txt").exists());
         }
 
         #[test]

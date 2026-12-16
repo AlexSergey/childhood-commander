@@ -67,7 +67,7 @@ Built as designed in 7 steps, with one review fix (a pending open follows a zone
   handler, not a field of its own (step 06's notes).
 - **Measured**: one `PanelChanged` of 64 rows is 8 605 bytes of JSON for a folder of 1 001 rows and 8 735 for one of
   100 001; listing 100 000 files takes 306 ms in the core ([the global plan](../readme.md), "Measures").
-- **Left for later**: [a slow volume delaying every listing](../../../known-issues/engine-zones-list-delays-listings.md),
-  [the volumes watcher holding the engine](../../../known-issues/system-watcher-holds-the-engine.md),
-  [the free space without the purgeable space](../../../known-issues/system-free-space-purgeable.md); a watcher that
+- **Left for later**: [a slow volume delaying every listing](../../../known-issues/fixed/engine-zones-list-delays-listings.md),
+  [the volumes watcher holding the engine](../../../known-issues/fixed/system-watcher-holds-the-engine.md),
+  [the free space without the purgeable space](../../../known-issues/fixed/system-free-space-purgeable.md); a watcher that
   does not start is told on stderr until the app has a log ([`../../../hacks/README.md`](../../../hacks/README.md)).

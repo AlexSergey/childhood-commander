@@ -6,9 +6,9 @@ use std::sync::Arc;
 
 use commander_core::{
     AnswerKey, ByteSize, CancelToken, CoreKey, FieldValue, LineKind, OPERATION_ZONE_GONE, OperationError,
-    OperationReport, REPORT_FAILED_CHANGED, REPORT_FAILED_EXISTS, REPORT_FAILED_VERIFY, REPORT_KEPT_RENAMED,
-    REPORT_KEPT_REPLACED, REPORT_LEFT_REPLACING, REPORT_SKIPPED_ANSWERED, REPORT_SKIPPED_ONE_FILE, REPORT_SKIPPED_TWIN,
-    ReportLine, SourceError, Text, TextArg, ZoneError, ZoneFiles, core_text,
+    OperationReport, REPORT_FAILED_BEING_WRITTEN, REPORT_FAILED_CHANGED, REPORT_FAILED_EXISTS, REPORT_FAILED_VERIFY,
+    REPORT_KEPT_RENAMED, REPORT_KEPT_REPLACED, REPORT_LEFT_REPLACING, REPORT_SKIPPED_ANSWERED, REPORT_SKIPPED_ONE_FILE,
+    REPORT_SKIPPED_TWIN, ReportLine, SourceError, Text, TextArg, ZoneError, ZoneFiles, core_text,
 };
 use commander_testing::{
     LeftBehind, LeftoverActs, MemoryNode, MemoryZoneFiles, ScriptedQuestions, ScriptedReply, ZoneCall, ZoneCallKind,
@@ -763,7 +763,7 @@ mod negative {
 
         let (ran, _) = copied(&zone, &["/DCIM/a.jpg"], vec![key(AnswerKey::Replace); 3]);
 
-        assert_eq!(ran.result.unwrap().lines, [line(LineKind::Failed, REPORT_FAILED_EXISTS, "a.jpg")]);
+        assert_eq!(ran.result.unwrap().lines, [line(LineKind::Failed, REPORT_FAILED_BEING_WRITTEN, "a.jpg")]);
         assert_eq!(zone.acts(), [sent(HIDDEN, 3), removed(HIDDEN)]);
         assert_eq!(listed(&zone), ["a.jpg"]);
         zone.assert_kept();

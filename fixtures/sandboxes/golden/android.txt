@@ -58,7 +58,7 @@ case 5 negative: a cancelled delete deletes nothing
 case 6 negative: a program gets no file of a phone
   step 1 save-command Open
     SettingChanged { key: "commands.list", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("placeholder"), "placeholder": Object {"kind": String("cursor-path")}}], "folder": Object {"kind": String("active-folder")}, "group": Null, "id": Number(1), "name": String("Open"), "output": String("hidden"), "program": String("/sandbox/home/n6/run.sh")}])) }
-    keymap-changed bindings=58 actions=11
+    keymap-changed bindings=59 actions=11
   step 2 open-zone right My phone — Internal
     panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
@@ -302,7 +302,7 @@ case 15 negative: after the cable was out nothing is deleted
     question-asked id=1 kind=delete title=core.question.delete.title(count=1) fields=[] answers=[confirm cancel*]
   step 5 unplug My phone
     question-closed id=1
-    operation-finished id=1 outcome=failed display=dialog summary=core.outcome.delete-permanently.failed(count=0, failed=0) lines=[] reason=core.operation.zone-gone()
+    operation-finished id=1 outcome=cancelled display=strip summary=core.outcome.delete-permanently.cancelled(count=0, failed=0) lines=[]
     zones-changed [/sandbox]
     panel-changed panel=Right folder=/home total=0 rows=0..0 [- .. -] cursor=none selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Ready status=core.panel.zone-gone()

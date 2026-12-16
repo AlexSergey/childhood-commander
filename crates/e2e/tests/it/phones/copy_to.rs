@@ -1160,7 +1160,7 @@ mod positive {
         app.answer(&question);
         let report = done(until_over(&mut app, &[]).0);
 
-        let text = Kept::Partly { lost: vec![Metadata::Modified] }.text("a.txt").unwrap();
+        let text = Kept::lost(vec![Metadata::Modified]).text("a.txt").unwrap();
         assert_eq!((report.items_done, report.lines), (1, vec![ReportLine { kind: LineKind::KeptPartly, text }]));
         assert_eq!(content(&phone, "a.txt"), Some(source(&app)));
 

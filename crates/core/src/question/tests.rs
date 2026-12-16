@@ -15,9 +15,10 @@ use crate::size::Timestamp;
 use crate::texts::{
     ANSWER_CANCEL_LABEL, ANSWER_COPY_LABEL, ANSWER_CREATE_LABEL, ANSWER_DELETE_FIRST_KEY, ANSWER_DELETE_FIRST_LABEL,
     ANSWER_DELETE_KEY, ANSWER_QUIT_KEY, ANSWER_QUIT_LABEL, ANSWER_RENAME_LABEL, ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL,
-    FIELD_PROBLEM_DOT_NAME, FIELD_PROBLEM_SLASH, FIELD_PROBLEM_TAKEN, QUESTION_DELETE_DANGER, QUESTION_MORE_NAMES,
-    QUESTION_NO_TRASH_MESSAGE, QUESTION_QUIT_TITLE, QUESTION_SIZE, QUESTION_TRANSFER_CONFLICTS,
-    QUESTION_TRANSFER_MORE_REFUSED, QUESTION_TRANSFER_SPACE, QUESTION_TRASH_TITLE, core_dictionary, core_text,
+    FIELD_PROBLEM_DOT_NAME, FIELD_PROBLEM_SLASH, FIELD_PROBLEM_TAKEN, OPERATION_REFUSED_NO_ROOM,
+    QUESTION_DELETE_DANGER, QUESTION_MORE_NAMES, QUESTION_NO_TRASH_MESSAGE, QUESTION_QUIT_TITLE, QUESTION_SIZE,
+    QUESTION_TRANSFER_CONFLICTS, QUESTION_TRANSFER_MORE_REFUSED, QUESTION_TRANSFER_SPACE, QUESTION_TRASH_TITLE,
+    core_dictionary, core_text,
 };
 
 const PURPOSES: [NamePurpose; 4] =
@@ -106,7 +107,13 @@ fn copy(fields: Vec<Field>, facts: TransferFacts) -> Question {
 }
 
 fn refused(count: usize) -> Vec<RefusedView> {
-    (0..count).map(|number| RefusedView { name: format!("bad-{number}:"), reason: text("demo.form.problem") }).collect()
+    (0..count)
+        .map(|number| RefusedView {
+            name: format!("bad-{number}:"),
+            reason: text("demo.form.problem"),
+            left_out: LeftOut::Refused,
+        })
+        .collect()
 }
 
 fn notes() -> Vec<Text> {
@@ -185,6 +192,23 @@ fn conflict_pair(existing: ItemFacts, incoming: ItemFacts) -> ConflictPair {
 
 mod negative {
     use super::*;
+
+    #[test]
+    fn a_transfer_that_fits_or_whose_room_nobody_knows_is_never_refused() {
+        assert_eq!(no_room(ByteSize::new(4096), Some(ByteSize::new(4096))), None);
+        assert_eq!(no_room(ByteSize::new(4096), Some(ByteSize::new(9000))), None);
+        assert_eq!(no_room(ByteSize::new(4096), None), None);
+        assert_eq!(no_room(ByteSize::new(0), Some(ByteSize::new(0))), None);
+    }
+
+    #[test]
+    fn an_item_left_out_is_said_by_its_kind_never_by_its_words() {
+        let reason = core_text(crate::texts::REPORT_SKIPPED_SIDECAR);
+
+        let view = RefusedView { name: "._a".to_owned(), reason, left_out: LeftOut::Refused };
+
+        assert_eq!(view.left_out.line_kind(), LineKind::Refused);
+    }
 
     #[test]
     fn refuses_a_question_without_answers() {
@@ -468,6 +492,11 @@ mod positive {
     use super::*;
 
     #[test]
+    fn an_item_that_would_be_the_marks_of_another_is_said_skipped() {
+        assert_eq!(LeftOut::Skipped.line_kind(), LineKind::Skipped);
+    }
+
+    #[test]
     fn the_quit_question_offers_quit_and_cancel_with_quit_by_default() {
         let question = quit_question();
         assert_eq!(question.body(), &QuestionBody::Form);
@@ -603,6 +632,18 @@ mod positive {
             .with("needed", TextArg::Size(ByteSize::new(4096)))
             .with("free", TextArg::Size(ByteSize::new(1024)));
         assert_eq!(given[1], space);
+    }
+
+    #[test]
+    fn a_transfer_that_cannot_fit_is_refused_naming_both_sizes() {
+        let refused = no_room(ByteSize::new(4096), Some(ByteSize::new(1024))).unwrap();
+
+        let words = core_text(OPERATION_REFUSED_NO_ROOM)
+            .with("needed", TextArg::Size(ByteSize::new(4096)))
+            .with("free", TextArg::Size(ByteSize::new(1024)));
+        assert_eq!(refused, words);
+        let english = core_dictionary(&crate::locale::Locale::english()).unwrap().unwrap();
+        assert!(english.has(refused.key()));
     }
 
     #[test]

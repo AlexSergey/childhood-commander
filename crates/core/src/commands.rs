@@ -307,6 +307,15 @@ pub fn core_commands() -> Vec<CoreCommand> {
             context: Vec::new(),
         },
         CoreCommand {
+            id: "eject-zone",
+            command: KeyCommand::EjectZone,
+            name: texts::COMMAND_EJECT_ZONE_NAME,
+            description: texts::COMMAND_EJECT_ZONE_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::File, 7, 0)),
+            context: Vec::new(),
+        },
+        CoreCommand {
             id: "sort-by-name",
             command: KeyCommand::SortBy { key: SortKey::Name },
             name: texts::COMMAND_SORT_BY_NAME_NAME,
@@ -465,7 +474,7 @@ mod tests {
         }
 
         #[test]
-        fn the_core_commands_are_the_forty_in_order() {
+        fn the_core_commands_are_in_order() {
             let ids: Vec<&str> = core_commands().iter().map(|command| command.id).collect();
             assert_eq!(
                 ids,
@@ -497,6 +506,7 @@ mod tests {
                     "count-entries",
                     "show-breakdown",
                     "cancel-sizing",
+                    "eject-zone",
                     "sort-by-name",
                     "sort-by-extension",
                     "sort-by-size",
@@ -596,6 +606,22 @@ mod tests {
             assert_eq!(by_id("load-selection").applies, Applies::Entry);
             assert_eq!(by_id("show-breakdown").applies, Applies::Entry);
             assert_eq!(by_id("open").described().menu, by_id("open").menu);
+        }
+
+        #[test]
+        fn eject_is_the_last_of_the_file_menu() {
+            let eject = core_commands().into_iter().find(|command| command.id == "eject-zone").unwrap();
+            assert_eq!(eject.command, KeyCommand::EjectZone);
+            assert_eq!(eject.applies, Applies::Anywhere);
+            assert_eq!(eject.menu, Some(MenuPlace::new(MenuId::File, 7, 0)));
+            assert_eq!(eject.context.len(), 0);
+            let last_group = core_commands()
+                .iter()
+                .filter_map(|command| command.menu)
+                .filter(|place| place.menu == MenuId::File)
+                .map(|place| place.group)
+                .max();
+            assert_eq!(last_group, Some(7));
         }
 
         #[test]

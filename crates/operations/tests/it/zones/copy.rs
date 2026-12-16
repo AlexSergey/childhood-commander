@@ -11,11 +11,11 @@ use commander_core::{
     AnswerKey, ByteSize, CancelToken, FieldValue, Kept, LineKind, Metadata, OPERATION_STOPPED, OPERATION_ZONE_GONE,
     Operation, OperationError, Phase, QuestionBody, REPORT_FAILED_CHANGED, REPORT_FAILED_LEFT_UNLOCKED,
     REPORT_FAILED_VERIFY, REPORT_KEPT_RENAMED, REPORT_KEPT_REPLACED, REPORT_KEPT_TEMPORARY, REPORT_SKIPPED_CHANGED,
-    ReportLine, SANDBOX_MARKER, SourceError, Text, ZoneError, ZoneFiles, core_text,
+    ReportLine, SANDBOX_MARKER, SourceError, Text, Volumes, ZoneError, ZoneFiles, core_text,
 };
 use commander_testing::{
-    LeftBehind, LeftoverActs, MemoryNode, MemoryZoneFiles, Node, ScriptedQuestions, ScriptedReply, ZoneCall,
-    ZoneCallKind, remove_item, rename_item,
+    FakeVolumes, LeftBehind, LeftoverActs, MemoryNode, MemoryZoneFiles, Node, ScriptedQuestions, ScriptedReply,
+    ZoneCall, ZoneCallKind, apfs_volume, remove_item, rename_item,
 };
 
 use super::support::{
@@ -24,7 +24,7 @@ use super::support::{
 };
 use super::to_phone::either;
 use crate::copying::{cancelled, exists, key, line, read, temporary_names};
-use crate::support::{Meanwhile, confirm};
+use crate::support::{Counting, Meanwhile, confirm};
 
 const MIB: usize = 1024 * 1024;
 
@@ -1075,6 +1075,22 @@ mod positive {
     }
 
     #[test]
+    fn a_copy_from_the_phone_reads_the_facts_of_the_disk_once_for_all_its_files() {
+        let facts_read = |items: &[&str]| {
+            let sides = sides(&dst(), pictures());
+            let volumes = Arc::new(Counting::new(FakeVolumes::new().with(sides.sandbox.root.path(), apfs_volume(1))));
+            let executor = sides.executor_over(Arc::<Counting>::clone(&volumes) as Arc<dyn Volumes>);
+
+            let report = sides.run_on(&executor, &sides.copy(items, "dst"), &answers(Vec::new())).unwrap();
+
+            assert_eq!((report.items_done, report.lines), (items.len() as u64, Vec::new()));
+            volumes.read()
+        };
+
+        assert_eq!(facts_read(&["/DCIM/a.jpg", "/DCIM/b.jpg", "/DCIM/big.bin"]), facts_read(&["/DCIM/a.jpg"]));
+    }
+
+    #[test]
     fn copies_a_tree() {
         let phone = pictures()
             .with_node("/DCIM/Camera/2026/c.jpg", file(b"c"))
@@ -1229,7 +1245,7 @@ mod positive {
 
         let report = sides.run(&copy_to_server(&["/DCIM/a.jpg", "/undated"]), &answers(Vec::new())).result.unwrap();
 
-        let text = Kept::Partly { lost: vec![Metadata::Modified] }.text("a.jpg").unwrap();
+        let text = Kept::lost(vec![Metadata::Modified]).text("a.jpg").unwrap();
         assert_eq!(report.lines, [ReportLine { kind: LineKind::KeptPartly, text }]);
         assert_eq!(report.items_done, 2);
         sides.the_phone_is_untouched();

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use crate::support::{
     Setup, assert_no_event_before_the_barrier, engine_denying, engine_on, engine_running, engine_with_settings,
     engine_with_source, events_until, next_event, root, store_with_commands, until_listed_again, wait_both_ready,
+    zones_where,
 };
 use commander_core::{
     AnswerKey, ByteSize, CommandError, CursorMove, EntryId, Event, FOLDERS_FIRST_SETTING, FolderArg, KeyCommand,
@@ -399,11 +400,14 @@ mod positive {
             space: None,
             state: ZoneState::Ready,
             parts: None,
+            epoch: 0,
+            volume: None,
         };
         let key = stick.key.clone();
         let source = FakeFolderSource::new(root, &[Node::File("photo.jpg", 9)]).unwrap();
         setup.zones.add(stick, Arc::new(source));
-        let zone = setup.engine.snapshot().unwrap().zones.iter().find(|zone| zone.kind == ZoneKind::Volume).unwrap().id;
+        let zones = zones_where(&setup.events, |zones| zones.len() == 2);
+        let zone = zones.iter().find(|zone| zone.kind == ZoneKind::Volume).unwrap().id;
         setup.engine.open_zone(PanelId::Left, zone).unwrap();
         next_view(&setup, PanelId::Left, |view| view.zone == zone && view.listing == ListingState::Ready);
         sorted(&setup, PanelId::Left, SortKey::Size, SIZE_DOWN);

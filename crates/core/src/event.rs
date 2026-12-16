@@ -5,7 +5,7 @@ use ts_rs::TS;
 
 use crate::breakdown::BreakdownView;
 use crate::command::{ActionView, ButtonBarView};
-use crate::ids::{ActionId, ModuleId, OperationId, PanelId, QuestionId, ViewId};
+use crate::ids::{ActionId, ModuleId, OperationId, PanelId, QuestionId, ViewId, ZoneId};
 use crate::keymap::KeyBinding;
 use crate::keymaps::FunctionKeys;
 use crate::locale::Locale;
@@ -31,7 +31,8 @@ pub enum Event {
         /// What it shows now.
         view: PanelView,
     },
-    /// A folder could not be opened, or a list not be used: the panel stayed where it was.
+    /// A folder could not be opened, or a list not be used: the panel stayed where it was, or shows the last listing
+    /// of a network volume that does not answer, as the `PanelChanged` before this one says.
     #[serde(rename_all = "camelCase")]
     OpenFailed {
         /// The panel.
@@ -180,6 +181,14 @@ pub enum Event {
         /// The preference now.
         function_keys: FunctionKeys,
     },
+    /// A zone was not ejected, unmounted or mounted.
+    #[serde(rename_all = "camelCase")]
+    ZoneActFailed {
+        /// The zone.
+        zone: ZoneId,
+        /// Why, in the core's words.
+        reason: Text,
+    },
     /// Quit was confirmed; the shell ends the app.
     QuitConfirmed,
     /// Sent by the shell only, never by the engine: a native menu item was chosen; `item` is the UI's id.
@@ -216,6 +225,16 @@ mod tests {
             assert_eq!(json["reason"]["key"], "core.source.permission-denied");
             let json = serde_json::to_string(&Event::ThemeChanged { theme: "classic".to_owned() }).unwrap();
             assert_eq!(json, r#"{"type":"theme-changed","theme":"classic"}"#);
+        }
+
+        #[test]
+        fn a_failed_act_on_a_zone_is_tagged_with_its_zone_and_reason() {
+            let reason = Text::new(crate::text::TextKey::new("core.disk.in-use").unwrap());
+            let json = serde_json::to_value(Event::ZoneActFailed { zone: ZoneId::new(4), reason }).unwrap();
+            assert_eq!(
+                json,
+                serde_json::json!({ "type": "zone-act-failed", "zone": 4, "reason": { "key": "core.disk.in-use", "args": {} } })
+            );
         }
 
         #[test]
@@ -274,6 +293,7 @@ mod tests {
                 bytes_total: None,
                 current: None,
                 seconds_left: None,
+                written_to: None,
             };
             let event = Event::OperationProgress { operation: OperationId::new(7), progress };
             let json = serde_json::to_value(&event).unwrap();

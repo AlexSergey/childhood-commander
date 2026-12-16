@@ -53,6 +53,10 @@ pub(in crate::zones) fn every_error() -> Vec<ZoneError> {
         ZoneError::PermissionDenied,
         ZoneError::Unsupported,
         ZoneError::OnlySaid,
+        ZoneError::LeftEmpty { name: "a.jpg".to_owned() },
+        ZoneError::LeftAside { path: "/.a.jpg.ccold-0-1".into(), placed: true, empty: None },
+        ZoneError::SidecarOf { of: "a.jpg".to_owned() },
+        ZoneError::BesideSidecar { sidecar: "._a.jpg".to_owned() },
         ZoneError::Failed { kind: "io".to_owned() },
     ]
 }

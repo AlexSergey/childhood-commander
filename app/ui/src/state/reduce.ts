@@ -152,6 +152,8 @@ export const reduce = (state: CoreState, action: Action): CoreState => {
       return state.views.some((view) => view.id === action.view)
         ? { ...state, views: state.views.filter((view) => view.id !== action.view) }
         : state;
+    case 'zone-act-failed':
+      return { ...state, notice: action.reason };
     case 'zones-changed':
       return withSnapshot(state, (snapshot) => ({ ...snapshot, zones: action.zones }));
   }

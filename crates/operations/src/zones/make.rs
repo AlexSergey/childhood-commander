@@ -118,12 +118,13 @@ fn made(
             run.stop_if_cancelled()?;
             folder = folder_again(run, side, parent)?;
             run.tell(Phase::Acting, Some(OsStr::new(&answer)));
-            if let Some(made) = make(run, side, kind, (&folder, &answer))? {
-                return Ok(made);
-            }
+            let problem = match make(run, side, kind, (&folder, &answer))? {
+                Ok(made) => return Ok(made),
+                Err(problem) => problem,
+            };
             folder = folder_again(run, side, parent)?;
             taken = names_in(run, side, &folder, None)?;
-            NameProblem::Taken.text(&answer)
+            problem
         };
         let problem = FieldProblem { field: name_field(), text: problem };
         asked = question(&answer, taken.clone()).with_problems(vec![problem]);
@@ -142,13 +143,14 @@ pub(super) fn names_in(
     Ok(NameSet::new(inside.iter().filter(|item| own != Some(&item.path)).map(|item| name_of(&item.path))))
 }
 
-/// The one act. `None` when the name is taken: nothing was sent then, so nothing was done yet.
+/// The one act. The words under the name field when the name is taken, or a `._` file is in its way: nothing was sent
+/// then, so nothing was done yet.
 fn make(
     run: &mut ZoneRun<'_>,
     side: &Side,
     kind: EntryKind,
     (folder, name): (&ZoneItem, &str),
-) -> Result<Option<ZoneItem>, ItemEnd> {
+) -> Result<Result<ZoneItem, Text>, ItemEnd> {
     let path = &folder.path.join(name);
     let admitted = run.reach.admit_new(&side.zone, path).map_err(|error| run.refused(path, &error))?;
     let made = if kind == EntryKind::File {
@@ -161,8 +163,13 @@ fn make(
             .map_err(|error| WriteFailure { left: left_of_a_folder(&error), error })
     };
     let WriteFailure { error, left } = match made {
-        Ok(made) => return Ok(Some(made)),
-        Err(WriteFailure { error: ZoneError::Exists, left: Leftover::Nothing }) => return Ok(None),
+        Ok(made) => return Ok(Ok(made)),
+        Err(WriteFailure { error: ZoneError::Exists, left: Leftover::Nothing }) => {
+            return Ok(Err(NameProblem::Taken.text(name)));
+        }
+        Err(WriteFailure { error: error @ ZoneError::SidecarOf { .. }, .. }) => {
+            return Ok(Err(error.text(name, side.name())));
+        }
         Err(failure) => failure,
     };
     run.acted = true;

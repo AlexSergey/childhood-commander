@@ -4,7 +4,8 @@ allow-unwrap-in-tests = true
 avoid-breaking-exported-api = false
 
 # Nothing removes, replaces or renames an entry but the single deletion point of the file operations,
-# crates/operations/src/deletion.rs (docs/restrictions/deletion-safety.md). The home folder is looked up once, in the
+# crates/operations/src/deletion.rs (docs/restrictions/deletion-safety.md). Nothing unmounts, ejects or mounts a volume
+# but crates/macos/src/ffi/acts.rs, never by force. The home folder is looked up once, in the
 # app's setup. Nothing sleeps: a test or a worker waits on what it needs, never on the clock.
 disallowed-methods = [
   { path = "std::fs::remove_file", reason = "only the single deletion point deletes (docs/restrictions/deletion-safety.md)" },
@@ -46,6 +47,19 @@ disallowed-methods = [
   { path = "commander_mtp::acts::begin_edit", reason = "only files/within.rs writes into an object of a phone, the one it has just made (docs/restrictions/deletion-safety.md)" },
   { path = "commander_mtp::acts::send_part", reason = "only files/within.rs writes into an object of a phone, the one it has just made (docs/restrictions/deletion-safety.md)" },
   { path = "commander_mtp::acts::end_edit", reason = "only files/within.rs writes into an object of a phone, the one it has just made (docs/restrictions/deletion-safety.md)" },
+  { path = "objc2_foundation::NSFileManager::unmountVolumeAtURL_options_completionHandler", reason = "only crates/macos/src/ffi/acts.rs unmounts and mounts, never by force (docs/restrictions/deletion-safety.md)" },
+  { path = "objc2_disk_arbitration::DADisk::mount", reason = "only crates/macos/src/ffi/acts.rs unmounts and mounts, never by force (docs/restrictions/deletion-safety.md)" },
+  { path = "objc2_disk_arbitration::DADisk::mount_with_arguments", reason = "only crates/macos/src/ffi/acts.rs unmounts and mounts, never by force (docs/restrictions/deletion-safety.md)" },
+  { path = "objc2_disk_arbitration::DADisk::unmount", reason = "only crates/macos/src/ffi/acts.rs unmounts and mounts, never by force (docs/restrictions/deletion-safety.md)" },
+  { path = "objc2_disk_arbitration::DADisk::eject", reason = "only crates/macos/src/ffi/acts.rs unmounts and mounts, never by force (docs/restrictions/deletion-safety.md)" },
+  { path = "objc2_disk_arbitration::DADisk::rename", reason = "only crates/macos/src/ffi/acts.rs unmounts and mounts, never by force (docs/restrictions/deletion-safety.md)" },
+  { path = "objc2_disk_arbitration::DADiskMount", reason = "only crates/macos/src/ffi/acts.rs unmounts and mounts, never by force (docs/restrictions/deletion-safety.md)" },
+  { path = "objc2_disk_arbitration::DADiskMountWithArguments", reason = "only crates/macos/src/ffi/acts.rs unmounts and mounts, never by force (docs/restrictions/deletion-safety.md)" },
+  { path = "objc2_disk_arbitration::DADiskUnmount", reason = "only crates/macos/src/ffi/acts.rs unmounts and mounts, never by force (docs/restrictions/deletion-safety.md)" },
+  { path = "objc2_disk_arbitration::DADiskEject", reason = "only crates/macos/src/ffi/acts.rs unmounts and mounts, never by force (docs/restrictions/deletion-safety.md)" },
+  { path = "objc2_disk_arbitration::DADiskRename", reason = "only crates/macos/src/ffi/acts.rs unmounts and mounts, never by force (docs/restrictions/deletion-safety.md)" },
+  { path = "libc::unmount", reason = "only crates/macos/src/ffi/acts.rs unmounts and mounts, never by force (docs/restrictions/deletion-safety.md)" },
+  { path = "libc::mount", reason = "only crates/macos/src/ffi/acts.rs unmounts and mounts, never by force (docs/restrictions/deletion-safety.md)" },
   { path = "std::env::home_dir", reason = "the home folder is looked up once, in the app's setup; everything else gets its roots injected" },
   { path = "tauri::path::PathResolver::home_dir", reason = "the home folder is looked up once, in the app's setup; everything else gets its roots injected" },
   { path = "std::thread::sleep", reason = "nothing waits on the clock: wait on a channel, a barrier or an event (docs/testing.md, deterministic tests)" },

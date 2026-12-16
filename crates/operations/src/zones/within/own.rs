@@ -26,11 +26,13 @@ pub(super) struct Own {
     pub(super) touched: bool,
     /// As it was found, with the other entries that may be its file: no later answer says them.
     pub(super) shown: ZoneItem,
+    /// The item the user answered Replace about last; none after any other answer.
+    pub(super) replaced: Option<ZoneItem>,
 }
 
 impl Own {
     pub(super) fn new(item: ZoneItem) -> Own {
-        Own { shown: item.clone(), item, proof: None, numbered_from: None, touched: false }
+        Own { shown: item.clone(), item, proof: None, numbered_from: None, touched: false, replaced: None }
     }
 }
 

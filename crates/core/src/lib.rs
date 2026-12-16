@@ -20,6 +20,7 @@ mod content;
 mod destination;
 mod dictionary;
 mod disk;
+mod disks;
 mod entry;
 mod error;
 mod event;
@@ -56,6 +57,7 @@ mod sandbox_marker;
 mod secret;
 mod selection;
 mod settings;
+mod sidecar_names;
 mod size;
 mod size_view;
 mod source;
@@ -96,7 +98,10 @@ pub use conflict::{
 pub use content::{ContentError, ContentSource, Head};
 pub use destination::{Destination, DestinationAnswer, DestinationProblem, destination_answer};
 pub use dictionary::{Dictionary, DictionaryError, PLURAL_FORMS};
-pub use disk::{Acl, Copier, CopyError, Kept, Metadata, MetadataFacts, Trash, TrashError};
+pub use disk::{Acl, Copier, CopyError, DataTarget, Kept, Metadata, MetadataFacts, Trash, TrashError};
+pub use disks::{
+    DiskDescription, DiskError, DiskId, DiskInfo, DiskJudge, Disks, DisksWatcher, SpaceProbe, VolumeKind, ZoneAct,
+};
 pub use entry::{Entry, EntryKind, extension_of, sort_for_panel};
 pub use error::{CommandError, Refusal};
 pub use event::Event;
@@ -121,7 +126,7 @@ pub use location::{Location, PathStart, PathView};
 pub use mask_question::{MASK_FIELD, MASK_FOLDERS_FIELD, MaskMode, mask_proposal, mask_question};
 pub use menu::{
     Availability, ContextPlace, Menu, MenuBar, MenuId, MenuItem, MenuPlace, NativeItem, NativeMenu, NativeMenuBar,
-    SystemItem, context_menu, menu_bar,
+    SystemItem, context_menu, menu_bar, zone_menu,
 };
 pub use module::{
     ActionDescriptor, Applies, DescriptorError, Locales, Module, ModuleContext, ModuleDescriptor, ModuleError,
@@ -140,10 +145,10 @@ pub use panel::{CursorAt, CursorMove, EntryView, ListingState, PanelView, RowWin
 pub use program_question::{asked_field, asked_question, program_question};
 pub use programs::{OUTPUT_LIMIT, ProgramEnd, ProgramError, Programs, SelectionList, listable};
 pub use question::{
-    CancelShown, FIRST_NAMES, Question, QuestionBody, QuestionError, QuestionParts, QuestionView, RefusedView,
+    CancelShown, FIRST_NAMES, LeftOut, Question, QuestionBody, QuestionError, QuestionParts, QuestionView, RefusedView,
     Transfer, TransferFacts, conflicts_note, delete_question, first_notes, first_one_file_note,
-    keep_both_no_dates_note, no_dates_note, no_trash_question, one_file_note, only_content_note, quit_question,
-    space_note, transfer_fields, transfer_question, zone_note,
+    keep_both_no_dates_note, no_dates_note, no_room, no_trash_question, one_file_note, only_content_note,
+    quit_question, space_note, transfer_fields, transfer_question, zone_note,
 };
 pub use questions::{Questions, Unanswered};
 pub use recent::{RECENT_MASKS, RecentLists, RecentStore};
@@ -164,6 +169,9 @@ pub use settings::{
     SettingSection, SettingValue, SettingsSchema, SettingsStore, Shape, StoreError, StoredSettings, Structured,
     THEME_SETTING, THEMES, core_settings, sort_setting,
 };
+pub use sidecar_names::{
+    SIDECAR_MARKS, file_holds_marks, is_beside_its_file, is_sidecar_name, sidecar_name_of, sidecar_owner,
+};
 pub use size::{ByteSize, Timestamp};
 pub use size_view::SizeView;
 pub use source::{Capabilities, Capability, FolderSource, ListingSink, SourceError};
@@ -180,9 +188,11 @@ pub use user_command::{
 };
 pub use view::{ListItem, ModuleView, Outcome, Outcomes, ProgressView, Tone, ViewBody};
 pub use volume::{
-    CaseRule, CharacterRule, DestinationLimits, LimitProblem, NameUnits, VolumeError, VolumeFacts, Volumes,
+    CaseRule, CharacterRule, DestinationLimits, LimitProblem, NameUnits, VolumeError, VolumeFacts, VolumeKeeps, Volumes,
 };
-pub use zone::{Space, ZoneInfo, ZoneKey, ZoneKind, ZoneParts, ZoneState, ZoneView, Zones, ZonesWatcher};
+pub use zone::{
+    Space, VolumeInfo, VolumeView, ZoneInfo, ZoneKey, ZoneKind, ZoneParts, ZoneState, ZoneView, Zones, ZonesWatcher,
+};
 pub use zone_files::{
     FIRST_BYTES, ItemId, Leftover, NOT_AS_SENT, NewFile, PUT_ELSEWHERE, Placing, WriteFailure, ZoneError, ZoneFacts,
     ZoneFiles, ZoneItem, zone_head,

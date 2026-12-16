@@ -261,7 +261,7 @@ locked zone.
 - `docs/restrictions/privacy.md`, "Phones": what is read at a plug (the name, the abilities, the storages' names and
   sizes), what is kept (a fingerprint in the zone's key, never the serial number), that nothing else is read unasked.
 - `docs/testing.md`: the app's tests and the cases run on a simulated bus; nothing a hook runs opens a USB device.
-- `docs/known-issues/system-watcher-holds-the-engine.md`: the phones' thread is a second one the note is about.
+- `docs/known-issues/fixed/system-watcher-holds-the-engine.md`: the phones' thread is a second one the note is about.
 
 ## Commit
 

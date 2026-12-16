@@ -195,7 +195,7 @@ function PanelSlot({
 }): null | ReactElement {
   const kit = useKit();
   const panel = usePanel(id, popup, paused);
-  const tabs = useZoneTabs(id);
+  const tabs = useZoneTabs(id, popup);
 
   if (panel === null) {
     return null;

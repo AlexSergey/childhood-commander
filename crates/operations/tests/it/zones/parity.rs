@@ -420,24 +420,6 @@ mod negative {
             ),
             differs(
                 Row {
-                    told: |sandbox, told| {
-                        if told.phase == Phase::Acting && !sandbox.home("src/new.txt").exists() {
-                            fs::write(sandbox.home("src/new.txt"), "new").unwrap();
-                            date(&sandbox.home("src/new.txt"), 1_600_000_000);
-                        }
-                        false
-                    },
-                    ..moving(
-                        "a folder that gains something while it moves",
-                        &[("src/a.txt", "a")],
-                        &["src"],
-                        "done, 0 items, 1 bytes",
-                    )
-                },
-                &["+ end: Skipped report.kept.new-items src"],
-            ),
-            differs(
-                Row {
                     before: |sandbox| mode(sandbox, "src", 0o555),
                     // At the end it is as it was, so that the tree can be taken away.
                     told: |sandbox, told| {
@@ -1037,6 +1019,21 @@ mod positive {
                     &[("a.txt", ""), ("0.txt", "0")],
                     &["0.txt", "a.txt"],
                     "cancelled, 1 items, 1 bytes, whole ~/0.txt",
+                )
+            },
+            Row {
+                told: |sandbox, told| {
+                    if told.phase == Phase::Acting && !sandbox.home("src/new.txt").exists() {
+                        fs::write(sandbox.home("src/new.txt"), "new").unwrap();
+                        date(&sandbox.home("src/new.txt"), 1_600_000_000);
+                    }
+                    false
+                },
+                ..moving(
+                    "a folder that gains something while it moves",
+                    &[("src/a.txt", "a")],
+                    &["src"],
+                    "done, 0 items, 1 bytes, Skipped report.kept.new-items src",
                 )
             },
         ]

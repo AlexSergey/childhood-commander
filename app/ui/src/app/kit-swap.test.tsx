@@ -13,11 +13,13 @@ import {
   dictionary,
   events,
   FILE_ENTRIES,
+  notMountedZone,
   PHONE_STORAGES,
   readOnlySettingsView,
   settingsView,
   snapshot,
   text,
+  volumeZone,
   ZONE_LOCKED,
 } from '../test/fixtures';
 import { withLayout } from '../test/layout';
@@ -318,6 +320,111 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
       expect(await screen.findByRole('status')).toHaveTextContent('The demo failed');
     });
 
+    it('both kits say that a panel is not current', async () => {
+      await show(kit, { hello: () => ({ ...withKeys, left: { ...withKeys.left, stale: true } }) });
+
+      const mark = within(screen.getByRole('region', { name: 'Left panel' })).getByText('Not current');
+      expect(mark.textContent).toBe('Not current');
+      expect(screen.getByRole('region', { name: 'Left panel' })).toHaveTextContent(/Not current 4 files/);
+      expect(within(screen.getByRole('region', { name: 'Right panel' })).queryByText('Not current')).toBeNull();
+    });
+
+    it('both kits say the kind and read only', async () => {
+      const card = volumeZone(9, 'CARD', 'removable', true);
+      await show(kit, { hello: () => ({ ...withKeys, zones: [...snapshot.zones, card] }) });
+      const tabs = within(screen.getByRole('region', { name: 'Left panel' }));
+
+      expect(tabs.getByRole('tab', { name: 'CARD' })).toHaveAccessibleDescription('Removable disk Read only');
+      expect(tabs.getByRole('tab', { name: 'Backup' })).toHaveAccessibleDescription('External disk');
+    });
+
+    it('both kits send the same for the eject button', async () => {
+      const card = volumeZone(9, 'CARD', 'removable');
+      await show(kit, { actOnZone: () => undefined, hello: () => ({ ...withKeys, zones: [...snapshot.zones, card] }) });
+
+      fireEvent.click(within(screen.getByRole('region', { name: 'Left panel' })).getByTitle('Eject CARD'));
+
+      await waitFor(() => {
+        expect(sent()).toContainEqual({ args: { act: 'eject', zone: 9 }, command: 'act_on_zone' });
+      });
+      expect(sent().some((call) => call.command === 'open_zone')).toBe(false);
+    });
+
+    it("both kits pop up the tab's menu for a right-click and for the key", async () => {
+      const card = volumeZone(9, 'CARD', 'removable');
+      const eject = { act: 'eject', enabled: true, kind: 'zone-act', title: text('core.zone-act.eject'), zone: 9 };
+      await show(kit, {
+        hello: () => ({
+          ...withKeys,
+          keymap: [
+            ...withKeys.keymap,
+            { chord: { key: 'F10', modifiers: ['shift'] }, command: { kind: 'context-menu' } },
+          ],
+          zones: [...snapshot.zones, card],
+        }),
+        popupMenu: () => undefined,
+        zoneMenu: () => [eject],
+      });
+      const tab = within(screen.getByRole('region', { name: 'Left panel' })).getByRole('tab', { name: 'CARD' });
+
+      fireEvent.contextMenu(tab, { clientX: 30, clientY: 40 });
+
+      await waitFor(() => {
+        expect(sent().filter((call) => call.command === 'popup_menu')).toHaveLength(1);
+      });
+      fireEvent.keyDown(tab, { key: 'F10', shiftKey: true });
+      await waitFor(() => {
+        expect(sent().filter((call) => call.command === 'popup_menu')).toHaveLength(2);
+      });
+      expect(sent().filter((call) => call.command === 'zone_menu')).toEqual([
+        { args: { zone: 9 }, command: 'zone_menu' },
+        { args: { zone: 9 }, command: 'zone_menu' },
+      ]);
+      expect(sent().some((call) => call.command === 'context_menu' || call.command === 'open_zone')).toBe(false);
+    });
+
+    it('both kits open the menu of a tab that is not mounted alike', async () => {
+      const card = notMountedZone(9, 'CARD', 'removable');
+      const mount = { act: 'mount', enabled: true, kind: 'zone-act', title: text('core.zone-act.mount'), zone: 9 };
+      await show(kit, {
+        hello: () => ({ ...withKeys, zones: [...snapshot.zones, card] }),
+        popupMenu: () => undefined,
+        zoneMenu: () => [mount],
+      });
+      const tab = within(screen.getByRole('region', { name: 'Left panel' })).getByRole('tab', { name: 'CARD' });
+
+      fireEvent.contextMenu(tab, { clientX: 30, clientY: 40 });
+
+      await waitFor(() => {
+        expect(sent().filter((call) => call.command === 'popup_menu')).toHaveLength(1);
+      });
+      expect(sent().filter((call) => call.command === 'zone_menu')).toEqual([
+        { args: { zone: 9 }, command: 'zone_menu' },
+      ]);
+      expect(tab).toHaveAccessibleDescription(`Removable disk ${dictionary['core.source.not-mounted']}`);
+      expect(tab).not.toHaveTextContent('!');
+      expect(within(screen.getByRole('region', { name: 'Left panel' })).queryByTitle('Eject CARD')).toBeNull();
+    });
+
+    it('both kits eject the active zone for the key', async () => {
+      await show(kit, {
+        actOnZone: () => undefined,
+        hello: () => ({
+          ...withKeys,
+          keymap: [
+            ...withKeys.keymap,
+            { chord: { key: 'e', modifiers: ['command'] }, command: { kind: 'eject-zone' } },
+          ],
+        }),
+      });
+
+      fireEvent.keyDown(window, { key: 'e', metaKey: true });
+
+      await waitFor(() => {
+        expect(sent()).toContainEqual({ args: { act: 'eject', zone: 1 }, command: 'act_on_zone' });
+      });
+    });
+
     it('draws the rows of the window', async () => {
       const left = { ...snapshot.left, cursor: null, rows: { entries: [...FILE_ENTRIES], first: 20 }, total: 50 };
       await show(kit, { hello: () => ({ ...snapshot, left }) });
@@ -523,6 +630,19 @@ describe('the kits together', () => {
 
       expect(modern?.map((call) => call.command)).toEqual(['open_ancestor', 'activate_panel']);
       expect(modern?.[0]?.args).toEqual({ depth: 1, panel: 'left' });
+      expect(plain).toEqual(modern);
+    });
+
+    it('the last part of the path of a stale panel lists it again in both kits', async () => {
+      const stale = { hello: (): Snapshot => ({ ...withKeys, left: { ...withKeys.left, stale: true } }) };
+      const [modern, plain] = await sentByEachKit(async () => {
+        fireEvent.click(within(screen.getByRole('region', { name: 'Left panel' })).getByRole('button', { name: 'me' }));
+        await waitFor(() => {
+          expect(sent()).toHaveLength(2);
+        });
+      }, stale);
+
+      expect(modern?.[0]).toMatchObject({ args: { depth: 2, panel: 'left' }, command: 'open_ancestor' });
       expect(plain).toEqual(modern);
     });
 

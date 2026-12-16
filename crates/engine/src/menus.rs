@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use commander_core::{
     Availability, ButtonBarView, CommandError, CursorMove, EntryId, Event, FOLDERS_FIRST_SETTING, KeyCommand, MenuBar,
-    MenuItem, PanelId, context_menu, menu_bar, user_menu,
+    MenuItem, PanelId, ZoneId, context_menu, menu_bar, user_menu, zone_menu,
 };
 
 use crate::buttons::{button_bar_shown, buttons_view};
@@ -100,6 +100,18 @@ pub(crate) fn context_menu_of(
     drop(state);
     inner.send_events();
     Ok(items)
+}
+
+/// The menu of `zone`'s tab: the acts it offers, enabled unless something is being done to it (an operation on it
+/// leaves them enabled: the refusal names the operation). Nothing changes; after shutdown it is empty.
+pub(crate) fn zone_menu_of(inner: &Arc<Inner>, zone: ZoneId) -> Result<Vec<MenuItem>, CommandError> {
+    let state = inner.state.lock()?;
+    if state.shut_down {
+        return Ok(Vec::new());
+    }
+    let info = state.zones.info(zone).ok_or(CommandError::UnknownZone { zone })?;
+    let acts = info.volume.as_ref().map(|volume| volume.acts.as_slice()).unwrap_or_default();
+    Ok(zone_menu(zone, acts, state.zones.running_act(zone).is_none()))
 }
 
 #[cfg(test)]

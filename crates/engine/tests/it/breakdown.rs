@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use crate::support::{
-    Setup, assert_no_event_before_the_barrier, engine_with_source, next_event, root, wait_both_ready,
+    Setup, assert_no_event_before_the_barrier, engine_with_source, next_event, root, wait_both_ready, zones_where,
 };
 use commander_core::{
     BREAKDOWN_TITLE, BreakdownRequest, BreakdownView, ByteSize, CommandError, CursorMove, EntryKind, Event, PanelId,
@@ -197,6 +197,7 @@ mod negative {
         settled_breakdown(&setup);
 
         setup.zones.remove(&startup_disk(&root(), "Disk").key);
+        zones_where(&setup.events, <[_]>::is_empty);
         setup.engine.breakdown(BreakdownRequest::Back).unwrap();
         let back = settled_breakdown(&setup);
         assert_eq!(back.segments, ["docs"]);
@@ -241,6 +242,26 @@ mod negative {
             setup.engine.shutdown();
             assert_eq!(setup.source.listings(), before, "{state:?}");
         }
+    }
+
+    #[test]
+    fn it_never_goes_on_to_a_disk_mounted_anew_at_the_same_path() {
+        let (setup, _gate) = walking();
+        let before = setup.source.listings();
+        let disk = startup_disk(&root(), "Disk");
+
+        setup.zones.add(ZoneInfo { epoch: disk.epoch + 1, ..disk }, Arc::clone(&setup.source) as _);
+
+        let ended = settled_breakdown(&setup);
+        assert!(ended.lines.iter().all(|line| line.size == counted(0, true)), "{ended:?}");
+        // The panels that went home are listed by now, so the shutdown cuts none of them short.
+        wait_both_ready(&setup);
+        setup.engine.breakdown(BreakdownRequest::Into { line: ended.lines[0].line }).unwrap();
+        let inside = settled_breakdown(&setup);
+        assert_eq!((inside.lines.len(), inside.total), (0, counted(0, true)));
+        setup.engine.shutdown();
+        let breakdowns = setup.source.listings() - before;
+        assert_eq!(breakdowns, 2, "the two panels that went home, and nothing of the breakdown");
     }
 
     #[test]

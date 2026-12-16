@@ -92,6 +92,19 @@ impl Operation {
         }
     }
 
+    /// The places it changes: the destination; of a move, a move to a new folder and a delete, the items too.
+    pub fn written(&self) -> Vec<&Location> {
+        match self {
+            Self::Copy { to, .. } => vec![to.folder()],
+            Self::MakeFolder { .. }
+            | Self::MakeFile { .. }
+            | Self::Move { .. }
+            | Self::Delete { .. }
+            | Self::WriteText { .. }
+            | Self::MoveToNewFolder { .. } => self.locations(),
+        }
+    }
+
     /// What the operation is, a rename or a copy under a new name by its destination, a delete by its mode.
     pub fn kind(&self) -> OperationKind {
         match self {
@@ -201,6 +214,10 @@ pub struct OperationProgress {
     /// Filled by the engine from its clock and the bytes per second so far; `None` until a second has passed.
     #[ts(type = "number | null")]
     pub seconds_left: Option<u64>,
+    /// The folder the user typed in the question, once it is answered; never sent.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub written_to: Option<PathBuf>,
 }
 
 /// What a running operation is doing.
@@ -434,6 +451,7 @@ mod tests {
                 bytes_total: None,
                 current: None,
                 seconds_left: None,
+                written_to: None,
             });
             self.0.clone()
         }
@@ -449,6 +467,16 @@ mod tests {
 
     mod negative {
         use super::*;
+
+        #[test]
+        fn a_copy_does_not_write_where_it_reads() {
+            let folder = at("/to");
+            for to in [Destination::Into(folder.clone()), Destination::As { folder: folder.clone(), name: "n".into() }]
+            {
+                let copy = Operation::Copy { items: vec![at("/a"), at("/b")], to, options: CopyOptions::default() };
+                assert_eq!(copy.written(), vec![&folder]);
+            }
+        }
 
         #[test]
         fn a_report_never_sends_land_on() {
@@ -549,6 +577,41 @@ mod tests {
         fn a_delete_mode_serializes_kebab_case() {
             assert_eq!(serde_json::to_string(&DeleteMode::Trash).unwrap(), "\"trash\"");
             assert_eq!(serde_json::to_string(&DeleteMode::Permanent).unwrap(), "\"permanent\"");
+        }
+
+        /// The places each variant writes, its items `/from/a` and its folder `/to`. No wildcard: a new variant does not
+        /// compile until it says what it writes.
+        fn written_by(operation: &Operation) -> Vec<Location> {
+            let (item, folder) = (at("/from/a"), at("/to"));
+            match operation {
+                Operation::MakeFolder { .. }
+                | Operation::MakeFile { .. }
+                | Operation::WriteText { .. }
+                | Operation::Copy { .. } => vec![folder],
+                Operation::Move { .. } | Operation::MoveToNewFolder { .. } => vec![item, folder],
+                Operation::Delete { .. } => vec![item],
+            }
+        }
+
+        #[test]
+        fn a_move_and_a_delete_write_where_their_items_are() {
+            let (items, folder, name) = (vec![at("/from/a")], at("/to"), "n".to_owned());
+            let renamed = Destination::As { folder: folder.clone(), name: "n".into() };
+            let operations = [
+                move_into(items.clone(), "/to"),
+                Operation::Move { items: items.clone(), to: renamed, options: CopyOptions::default() },
+                Operation::MoveToNewFolder { items: items.clone(), parent: folder.clone(), name: name.clone() },
+                Operation::Delete { items: items.clone(), mode: DeleteMode::Trash },
+                Operation::Delete { items: items.clone(), mode: DeleteMode::Permanent },
+                copy_into(items, "/to"),
+                Operation::MakeFolder { parent: folder.clone(), name: name.clone() },
+                Operation::MakeFile { parent: folder.clone(), name: name.clone() },
+                Operation::WriteText { parent: folder, name, lines: Vec::new() },
+            ];
+            for operation in operations {
+                let written: Vec<Location> = operation.written().into_iter().cloned().collect();
+                assert_eq!(written, written_by(&operation), "{operation:?}");
+            }
         }
 
         #[test]
@@ -716,6 +779,7 @@ mod tests {
                 bytes_total: Some(ByteSize::new(9)),
                 current: Some("a.txt".to_owned()),
                 seconds_left: Some(4),
+                written_to: None,
             };
             let json = serde_json::to_value(progress).unwrap();
             assert_eq!(
@@ -731,6 +795,23 @@ mod tests {
                 })
             );
             assert_eq!(serde_json::to_string(&Phase::Planning).unwrap(), "\"planning\"");
+        }
+
+        #[test]
+        fn a_typed_folder_is_never_sent() {
+            let progress = OperationProgress {
+                phase: Phase::Acting,
+                items_done: 0,
+                items_total: Some(1),
+                bytes_done: ByteSize::new(0),
+                bytes_total: None,
+                current: None,
+                seconds_left: None,
+                written_to: Some(PathBuf::from("/Volumes/CARD/typed")),
+            };
+            let json = serde_json::to_value(progress).unwrap();
+            assert_eq!(json.get("writtenTo"), None);
+            assert!(!json.to_string().contains("typed"));
         }
 
         #[test]

@@ -7,10 +7,12 @@ use commander_core::{
     Location, Operation, OperationError, OperationProgress, OperationReport, Question, Questions, Reply,
     SANDBOX_MARKER, SandboxMarker, Snapshot, Timestamp, Unanswered, ZoneId, ZoneKey, name_field,
 };
-use commander_operations::{SandboxRoot, ZoneRule};
-use commander_testing::{FakeUsbBus, FixtureTree, Node, ScriptedQuestions, ScriptedReply, tree_report};
+use commander_operations::{DiskRule, SandboxRoot, ZoneRule};
+use commander_testing::{FakeDisks, FakeUsbBus, FixtureTree, Node, ScriptedQuestions, ScriptedReply, tree_report};
 
-use super::{Composition, Mode, Places, Usb, compose_choice, test_host, zone_rule};
+use super::{
+    Composition, Host, HostDisks, Mode, Places, Usb, compose_choice, disk_rule, disk_rule_of, test_host, zone_rule,
+};
 use crate::mode::Choice;
 use crate::test_support::GUARD;
 
@@ -41,21 +43,18 @@ impl Fixture {
         self.root.join(relative)
     }
 
-    /// The places of a start over the tree, so no test reads `/Volumes` or `/`. There is no volumes folder, so none is
-    /// watched: the system registers one watch after another, and many tests at once waited up to 27 s for it. The watch
-    /// has its tests in `commander-system`.
+    /// The places of a start over the tree.
     fn places(&self, dev_runs: Option<PathBuf>) -> Places {
-        Places {
-            data_folder: self.path("data"),
-            home: self.path("disk"),
-            volumes: self.path("no-volumes"),
-            startup_root: self.root.clone(),
-            dev_runs,
-        }
+        Places { data_folder: self.path("data"), home: self.path("disk"), dev_runs }
+    }
+
+    /// The host whose startup disk is the tree, so no test reads `/` or lists the Mac's disks.
+    fn host(&self) -> Host {
+        test_host(&self.root)
     }
 
     fn compose(&self, choice: Choice, dev_runs: Option<PathBuf>) -> Composition {
-        compose_choice(choice, self.places(dev_runs), test_host()).unwrap()
+        compose_choice(choice, self.places(dev_runs), self.host()).unwrap()
     }
 
     fn sandbox(&self) -> Composition {
@@ -155,6 +154,7 @@ fn ready_snapshot(composition: &Composition) -> Snapshot {
 }
 
 mod negative {
+    use commander_engine::EngineError;
     use commander_operations::SandboxError;
 
     use super::*;
@@ -164,7 +164,7 @@ mod negative {
     fn a_folder_without_a_marker_is_not_composed_as_a_sandbox() {
         let fixture = fixture();
 
-        let result = compose_choice(Choice::Sandbox(fixture.path("disk")), fixture.places(None), test_host());
+        let result = compose_choice(Choice::Sandbox(fixture.path("disk")), fixture.places(None), fixture.host());
 
         assert!(matches!(result, Err(ComposeError::Sandbox(SandboxError::NoMarker { .. }))));
         assert!(!fixture.path("data").exists());
@@ -175,7 +175,7 @@ mod negative {
     fn a_release_choice_is_refused_by_a_debug_build() {
         let fixture = fixture();
 
-        let result = compose_choice(Choice::Release, fixture.places(None), test_host());
+        let result = compose_choice(Choice::Release, fixture.places(None), fixture.host());
 
         assert!(matches!(result, Err(ComposeError::ReleaseInDebug)));
     }
@@ -195,6 +195,17 @@ mod negative {
         }
     }
 
+    /// A development build ejects, unmounts and mounts none of the Mac's disks but its disk images.
+    #[test]
+    fn a_debug_build_never_acts_on_a_real_stick() {
+        let fixture = fixture();
+        let sandbox = Mode::Sandbox { root: SandboxRoot::open(&fixture.path("sandbox")).unwrap() };
+        let dry_run = Mode::DryRun { log: None };
+
+        assert_eq!(disk_rule_of(&sandbox, true), DiskRule::ImagesOnly);
+        assert_eq!(disk_rule_of(&dry_run, true), DiskRule::Nothing);
+    }
+
     #[test]
     fn a_key_that_is_no_phones_is_never_changed() {
         let fixture = fixture();
@@ -204,6 +215,17 @@ mod negative {
         for key in ["", "/", "/Volumes/phone:1", "phone", "Phone:1", "server:phone:1"] {
             assert!(!may_change(&rule, key), "{key}");
         }
+    }
+
+    #[test]
+    fn without_a_startup_disk_the_app_does_not_start() {
+        let fixture = fixture();
+        let disks = HostDisks::Simulated(Arc::new(FakeDisks::new()));
+        let host = Host { disks, ..fixture.host() };
+
+        let result = compose_choice(Choice::DryRun, fixture.places(None), host);
+
+        assert!(matches!(result, Err(ComposeError::Engine(EngineError::NoStartupDisk))), "{result:?}");
     }
 
     #[test]
@@ -354,6 +376,22 @@ mod positive {
     use super::*;
 
     #[test]
+    fn the_rule_of_the_disks_follows_the_mode() {
+        let fixture = fixture();
+        let sandbox = Mode::Sandbox { root: SandboxRoot::open(&fixture.path("sandbox")).unwrap() };
+        let dry_run = Mode::DryRun { log: None };
+        let simulated = HostDisks::Simulated(Arc::new(FakeDisks::new()));
+
+        assert_eq!(disk_rule(&sandbox, &simulated), DiskRule::Simulated);
+        assert_eq!(disk_rule(&dry_run, &simulated), DiskRule::Nothing);
+        #[cfg(not(debug_assertions))]
+        {
+            assert_eq!(disk_rule_of(&Mode::Release, true), DiskRule::All);
+            assert_eq!(disk_rule_of(&Mode::Release, false), DiskRule::Simulated);
+        }
+    }
+
+    #[test]
     fn the_systems_quit_is_an_end_though_it_tells_exit_alone() {
         use tauri::RunEvent;
 
@@ -375,6 +413,44 @@ mod positive {
     }
 
     #[test]
+    fn a_simulated_volume_is_a_zone() {
+        use commander_core::{VolumeKind, ZoneKind};
+        use commander_testing::{disk, startup_volume};
+
+        let fixture = fixture();
+        let disks = FakeDisks::new()
+            .with(disk(&fixture.path("outside"), "USB", VolumeKind::Removable))
+            .with(startup_volume(&fixture.root, "Disk"));
+        let host = Host { disks: HostDisks::Simulated(Arc::new(disks)), ..fixture.host() };
+        let composition = compose_choice(Choice::DryRun, fixture.places(None), host).unwrap();
+
+        let zones = ready_snapshot(&composition).zones;
+
+        let listed: Vec<_> = zones.iter().map(|zone| (zone.kind, zone.name.as_str())).collect();
+        assert_eq!(listed, [(ZoneKind::StartupDisk, "Disk"), (ZoneKind::Volume, "USB")]);
+    }
+
+    #[test]
+    fn the_simulated_disks_have_nothing_to_close() {
+        let fixture = fixture();
+
+        assert_eq!(format!("{:?}", fixture.host().disks), "Simulated");
+        assert!(fixture.sandbox().disks.is_none());
+    }
+
+    #[test]
+    fn disks_that_are_not_heard_are_one_line() {
+        use crate::compose::{disks_unheard, write_warning};
+
+        let mut out = Vec::new();
+
+        write_warning(&mut out, &disks_unheard(&std::io::Error::other("no session")));
+
+        let line = "the disks are not heard: no session; one plugged in or taken out shows up after the next start\n";
+        assert_eq!(String::from_utf8(out).unwrap(), line);
+    }
+
+    #[test]
     fn a_simulated_phone_is_a_zone_after_the_disks() {
         use commander_core::ZoneKind;
         use commander_testing::{FakePhone, FakeUsbBus, PhoneOperation};
@@ -385,7 +461,7 @@ mod positive {
         let phone = FakePhone::new("My phone").with_storage("Internal", 1, 2, &[]);
         let bus = FakeUsbBus::new();
         let choice = Choice::Sandbox(fixture.path("sandbox"));
-        let composition = compose_choice(choice, fixture.places(None), host_with(&bus)).unwrap();
+        let composition = compose_choice(choice, fixture.places(None), host_with(&fixture.root, &bus)).unwrap();
         ready_snapshot(&composition);
         let events = composition.engine.subscribe();
 
@@ -406,8 +482,8 @@ mod positive {
         let goodbyes = || phone.calls().iter().filter(|call| call.operation == PhoneOperation::CloseSession).count();
         assert_eq!(goodbyes(), 0);
         // A quit asked of the run loop is told twice, the system's Quit once.
-        shut_down(&composition.engine, &composition.phones);
-        shut_down(&composition.engine, &composition.phones);
+        shut_down(&composition.engine, &composition.phones, composition.disks.as_deref());
+        shut_down(&composition.engine, &composition.phones, composition.disks.as_deref());
         assert_eq!(goodbyes(), 1, "a quit says goodbye, once");
         drop(composition);
         phone.assert_kept();
@@ -444,7 +520,7 @@ mod positive {
             .with_content("Internal/photo.jpg", b"photo");
         let bus = FakeUsbBus::new().with(&phone);
         let choice = Choice::Sandbox(fixture.path("sandbox"));
-        let composition = compose_choice(choice, fixture.places(None), host_with(&bus)).unwrap();
+        let composition = compose_choice(choice, fixture.places(None), host_with(&fixture.root, &bus)).unwrap();
         let events = composition.engine.subscribe();
         let engine = &composition.engine;
         ready_snapshot(&composition);

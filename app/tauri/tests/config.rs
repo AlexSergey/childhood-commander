@@ -22,6 +22,14 @@ mod support {
         between(&config(file), "\"identifier\": \"", "\"").to_owned()
     }
 
+    /// The text of `key` in the app's `Info.plist`; `None` when it is not there.
+    pub(crate) fn plist_text(key: &str) -> Option<String> {
+        let plist = read("Info.plist");
+        let (_, after) = plist.split_once(&format!("<key>{key}</key>"))?;
+        let (text, _) = after.trim_start().strip_prefix("<string>")?.split_once("</string>")?;
+        Some(text.to_owned())
+    }
+
     /// The part of `text` after the first `start` and before the first `end` that follows it.
     fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
         let (_, rest) = text.split_once(start).expect("the start marker is present");
@@ -219,7 +227,7 @@ mod negative {
     use std::collections::{BTreeMap, BTreeSet};
 
     use crate::support::{
-        argument_differences, arguments_of, config, granted, handler, manifest, parameters_of, permissions,
+        argument_differences, arguments_of, config, granted, handler, manifest, parameters_of, permissions, plist_text,
         ui_commands, ui_themes,
     };
 
@@ -309,7 +317,16 @@ mod negative {
         ];
 
         assert_eq!(differences(&places), Vec::<String>::new());
-        assert_eq!(handler().len(), 38);
+        assert_eq!(handler().len(), 40);
+    }
+
+    #[test]
+    fn the_reasons_for_the_access_to_disks_are_not_empty() {
+        for key in ["NSRemovableVolumesUsageDescription", "NSNetworkVolumesUsageDescription"] {
+            let reason = plist_text(key);
+
+            assert_eq!(reason.as_deref(), Some("To show and copy the files on this disk when you open it."), "{key}");
+        }
     }
 
     #[test]

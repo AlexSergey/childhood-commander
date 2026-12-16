@@ -3,13 +3,17 @@
 
 use crate::support::{
     Setup, assert_no_event_before_the_barrier, engine_on, events_until, menu_module, next_event, wait_both_ready,
+    zones_where,
 };
 use commander_core::{
     ActionId, CommandError, CursorMove, EntryId, EntryKind, Event, KeyChord, KeyCommand, ListingState, MaskMode,
-    MenuItem, PanelId, PanelView, SelectHow, SelectRequest,
+    MenuItem, PanelId, PanelView, SelectHow, SelectRequest, VolumeInfo, VolumeKind, ZoneAct, ZoneId, ZoneInfo, ZoneKey,
+    ZoneKind, ZoneState,
 };
-use commander_testing::Node;
+use commander_testing::{FakeFolderSource, Node};
 use helpers::*;
+use std::path::Path;
+use std::sync::Arc;
 
 #[cfg(test)]
 mod helpers {
@@ -78,6 +82,38 @@ mod helpers {
                 _ => None,
             })
             .unwrap()
+    }
+
+    /// Plugs in a removable volume `CARD` that offers eject and unmount; its zone once the engine has it.
+    pub(crate) fn plug_card(setup: &Setup) -> ZoneId {
+        let root = Path::new("/Volumes/CARD");
+        let acts = VolumeKind::Removable.acts().to_vec();
+        let volume = VolumeInfo { kind: VolumeKind::Removable, read_only: false, device: "disk4".to_owned(), acts };
+        let info = ZoneInfo {
+            key: ZoneKey::new(root.to_string_lossy()),
+            kind: ZoneKind::Volume,
+            name: "CARD".to_owned(),
+            root: root.to_path_buf(),
+            space: None,
+            state: ZoneState::Ready,
+            parts: None,
+            epoch: 1,
+            volume: Some(volume),
+        };
+        setup.zones.add(info, Arc::new(FakeFolderSource::new(root, &[]).unwrap()));
+        let zones = zones_where(&setup.events, |zones| zones.iter().any(|zone| zone.name == "CARD"));
+        zones.iter().find(|zone| zone.name == "CARD").unwrap().id
+    }
+
+    /// The acts and the enabled flags of a zone's menu.
+    pub(crate) fn acts_of(items: &[MenuItem]) -> Vec<(ZoneAct, bool)> {
+        items
+            .iter()
+            .map(|item| match item {
+                MenuItem::ZoneAct { act, enabled, .. } => (*act, *enabled),
+                other => unreachable!("not in a zone's menu: {other:?}"),
+            })
+            .collect()
     }
 
     pub(crate) fn selection_menu() -> Vec<Option<KeyCommand>> {
@@ -153,6 +189,51 @@ mod negative {
     }
 
     #[test]
+    fn the_menu_of_an_unknown_zone_is_refused() {
+        let setup = listed();
+        let zone = ZoneId::new(9_999);
+        assert_eq!(setup.engine.zone_menu(zone), Err(CommandError::UnknownZone { zone }));
+    }
+
+    #[test]
+    fn the_menu_of_the_startup_disk_is_empty() {
+        let setup = listed();
+        let zones = setup.engine.snapshot().unwrap().zones;
+        let startup = zones.iter().find(|zone| zone.kind == ZoneKind::StartupDisk).unwrap().id;
+        assert_eq!(setup.engine.zone_menu(startup), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn a_zone_being_ejected_has_its_items_disabled() {
+        let setup = listed();
+        let acts = setup.zones.hold_acts();
+        let card = plug_card(&setup);
+        setup.engine.act_on_zone(card, ZoneAct::Eject).unwrap();
+        assert!(acts.wait_until_reached());
+        let items = setup.engine.zone_menu(card).unwrap();
+        assert_eq!(acts_of(&items), [(ZoneAct::Eject, false), (ZoneAct::Unmount, false)]);
+        acts.open();
+    }
+
+    #[test]
+    fn a_zones_menu_moves_no_cursor_and_no_focus() {
+        let setup = listed();
+        let card = plug_card(&setup);
+        setup.engine.zone_menu(card).unwrap();
+        assert_eq!(setup.engine.snapshot().unwrap().active, PanelId::Left);
+        // The barrier's own event is the next one: no panel changed, no panel became the active one.
+        assert_no_event_before_the_barrier(&setup);
+    }
+
+    #[test]
+    fn after_shutdown_a_zones_menu_is_empty() {
+        let setup = listed();
+        let card = plug_card(&setup);
+        setup.engine.shutdown();
+        assert_eq!(setup.engine.zone_menu(card), Ok(Vec::new()));
+    }
+
+    #[test]
     fn after_shutdown_the_menu_is_empty() {
         let setup = listed();
         setup.engine.shutdown();
@@ -162,6 +243,15 @@ mod negative {
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn a_card_offers_eject_and_unmount() {
+        let setup = listed();
+        let card = plug_card(&setup);
+        let items = setup.engine.zone_menu(card).unwrap();
+        assert_eq!(acts_of(&items), [(ZoneAct::Eject, true), (ZoneAct::Unmount, true)]);
+        assert!(items.iter().all(|item| matches!(item, MenuItem::ZoneAct { zone, .. } if *zone == card)));
+    }
 
     #[test]
     fn the_menu_of_an_entry_lists_its_place_in_menu_order() {

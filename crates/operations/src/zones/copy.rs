@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use commander_core::{
     CancelToken, EntryKind, ErrorDecision, Leftover, LineKind, NameSet, Phase, Placing, REPORT_FAILED_CHANGED,
     REPORT_FAILED_EXISTS, REPORT_FAILED_LEFT_UNLOCKED, REPORT_KEPT_RENAMED, REPORT_KEPT_SOURCE_STOPPED,
-    REPORT_SKIPPED_CHANGED, REPORT_SKIPPED_KIND_DIFFERS, Text, TextArg, ZoneError, ZoneFacts, ZoneItem,
+    REPORT_REFUSED_MOUNT_POINT, REPORT_SKIPPED_CHANGED, REPORT_SKIPPED_KIND_DIFFERS, Text, TextArg, ZoneError,
+    ZoneFacts, ZoneItem,
 };
 
 use super::check::answered_about;
@@ -90,6 +91,26 @@ impl<'a> Acting<'a> {
             names.taken.insert(&name_of(&placed.path));
         }
         self.placed.push(placed);
+    }
+
+    /// After an act that nobody can tell the end of: what is at either of `paths` may be the user's item it was about, so
+    /// no later item of this run takes its place.
+    pub(super) fn remember_there(&mut self, paths: [&Path; 2]) {
+        for path in paths {
+            if let Ok(Some(there)) = self.to.files().look(path, &CancelToken::new()) {
+                self.remember(there);
+            }
+        }
+    }
+
+    /// After `error` of a try to take the name `path`: an empty file of ours that stays there is this run's, so no
+    /// later item of it is asked about it or takes its place.
+    pub(super) fn remember_left(&mut self, error: &ZoneError, path: &Path) {
+        if matches!(error, ZoneError::LeftEmpty { .. })
+            && let Ok(Some(left)) = self.to.files().look(path, &CancelToken::new())
+        {
+            self.remember(left);
+        }
     }
 }
 
@@ -234,6 +255,9 @@ pub(super) fn act_all(
         }
         if planned.top {
             count(run, underway.top.replace(Top { source: source.path.clone(), whole: true }));
+            if let Some(moving) = moving.as_mut() {
+                moving.top_met(&source.path);
+            }
         }
         if left_out.iter().any(|folder| source.path.starts_with(folder)) {
             continue;
@@ -363,7 +387,7 @@ fn again(run: &mut ZoneRun<'_>, item: &Incoming<'_>, error: &ZoneError, zone: &s
                 Err(_) => Err(ItemEnd::Cancelled),
             }
         }
-        _ => Err(ItemEnd::Fail(text)),
+        _ => Err(ItemEnd::left_for(error, text)),
     }
 }
 
@@ -391,7 +415,7 @@ pub(super) fn without_a_question(source: &ZoneItem, stop: Stop) -> ItemEnd {
     match stop {
         Stop::End(end) => end,
         Stop::Zone { error, zone } => {
-            ItemEnd::of_run(&error).unwrap_or_else(|| ItemEnd::Fail(words(&error, &source.path, &zone)))
+            ItemEnd::of_run(&error).unwrap_or_else(|| ItemEnd::left_for(&error, words(&error, &source.path, &zone)))
         }
     }
 }
@@ -404,7 +428,8 @@ pub(super) fn ended_by(run: &mut ZoneRun<'_>, source: &ZoneItem, stop: Stop, end
         Stop::End(ItemEnd::Skip(text)) => (LineKind::Skipped, text),
         Stop::End(ItemEnd::Fail(text)) => (LineKind::Failed, text),
         Stop::Zone { error, zone } if ItemEnd::of_run(&error).is_none() => {
-            (LineKind::Failed, words(&error, &source.path, &zone))
+            let kind = if ItemEnd::is_left_out(&error) { LineKind::Skipped } else { LineKind::Failed };
+            (kind, words(&error, &source.path, &zone))
         }
         // The zone is lost, so no name is asked again.
         Stop::End(ItemEnd::Taken(_)) => return end.into(),
@@ -436,6 +461,9 @@ fn one_folder(
             break;
         }
         if let Some(there) = look(run, to, &target)? {
+            if to.is_mounted_at(&there) {
+                return Err(ItemEnd::Skip(said(REPORT_REFUSED_MOUNT_POINT, &there.path)).into());
+            }
             match resolve(run, acting, item, &target, &there, run.cancel)? {
                 // On in the path the zone lists, so that one folder has one path in the run: what is below is listed so.
                 Resolution::Merge => return Ok(there.path),
@@ -525,10 +553,14 @@ pub(super) fn make_room(
             Ok(Room::Made)
         }
         Acted::Refused(ZoneError::Exists | ZoneError::Changed | ZoneError::NotFound) => Ok(Room::Taken),
-        Acted::Refused(error) => Err(Stop::of(to, error)),
+        Acted::Refused(error) => {
+            acting.remember_left(&error, &path);
+            Err(Stop::of(to, error))
+        }
         Acted::OnlySaid => {
+            acting.remember_there([target, &path]);
             may_be_at(run, to, target, (target, &path));
-            Err(Stop::of(to, ZoneError::OnlySaid))
+            Err(ItemEnd::Fail(ZoneError::Unconfirmed.text(&name_of(&source.path), to.name())).into())
         }
         Acted::Unknown(error) => {
             may_be_at(run, to, target, (target, &path));

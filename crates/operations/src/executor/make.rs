@@ -5,12 +5,13 @@
 use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, ErrorKind};
+use std::os::fd::AsFd;
 use std::path::{Path, PathBuf};
 
 use commander_core::{
-    CopyOptions, EntryKind, FieldProblem, LineKind, Location, NameProblem, NamePurpose, NameSet,
-    OPERATION_REFUSED_READ_ONLY, OperationError, OperationReport, Phase, Question, Text, Transfer, core_text,
-    into_new_folder_question, name_field, name_question,
+    CopyOptions, EntryKind, FieldProblem, Location, NameProblem, NamePurpose, NameSet, OPERATION_REFUSED_READ_ONLY,
+    OperationError, OperationReport, Phase, Question, Text, Transfer, core_text, into_new_folder_question, name_field,
+    name_question,
 };
 use rustix::fs::{Mode, OFlags, mkdirat, open, openat};
 use rustix::io::Errno;
@@ -18,6 +19,7 @@ use rustix::io::Errno;
 use super::plan::TransferPlan;
 use super::{Run, name_of, plan, transfer};
 use crate::disk_copier::errno_error;
+use crate::sidecar::{Clash, clash_where, is_at};
 use crate::{Admitted, ReachError, Role};
 
 /// Asks the name, then makes the folder or the empty file `purpose` says inside `parent`; lands on the new name.
@@ -61,7 +63,7 @@ pub(crate) fn run_into_new_folder(
         }
     };
     for view in &plan.refused {
-        run.line(LineKind::Refused, view.reason.clone());
+        run.line(view.left_out.line_kind(), view.reason.clone());
     }
     if plan.acts.is_empty() {
         return Ok(run.report.clone());
@@ -97,10 +99,11 @@ fn made(
     run.admit(&parent.path.join(name), Role::New)?;
     let folder = parent.path.as_path();
     a_folder_not_a_link(folder)?;
-    let facts = run.ports.volumes.facts(folder).map_err(|_| unreadable(folder, ErrorKind::Other))?;
+    let (facts, disk) = run.facts_and_disk(folder).map_err(|_| unreadable(folder, ErrorKind::Other))?;
     if facts.read_only {
         return Err(OperationError::Refused { reason: core_text(OPERATION_REFUSED_READ_ONLY) });
     }
+    run.device = Some(disk);
     let mut taken = taken_names(folder)?;
     let mut asked = question(name, taken.clone());
     loop {
@@ -114,8 +117,13 @@ fn made(
         run.stop_if_cancelled()?;
         run.tell(Phase::Acting, Some(OsStr::new(&answer)));
         let target = run.admit(&folder.join(&answer), Role::New)?;
-        match create(&target, &answer, purpose) {
-            Ok(()) => return Ok(answer),
+        run.still_on_the_disk(folder)?;
+        match create(&target, &answer, purpose, facts.sidecars) {
+            Ok(Some(clash)) => {
+                taken = taken_names(folder)?;
+                asked = question(&answer, taken.clone()).with_problems(under_the_field(clash.text(&answer)));
+            }
+            Ok(None) => return Ok(answer),
             Err(Errno::EXIST) => {
                 taken = taken_names(folder)?;
                 asked =
@@ -139,16 +147,23 @@ pub(super) fn asked_again(purpose: NamePurpose, answer: &str, kind: EntryKind, t
     name_question(purpose, answer, kind, taken).with_problems(under_the_field(text))
 }
 
-/// The admitted path's folder opened without following a link, then `mkdirat` (mode `0o777` under the umask) or an
-/// exclusive `openat` (mode `0o666` under the umask), closed at once.
-fn create(target: &Admitted, name: &str, purpose: NamePurpose) -> Result<(), Errno> {
+/// The admitted path's folder opened without following a link, then, on a volume with `._` files (`sidecars`), what
+/// the name meets there, then `mkdirat` (mode `0o777` under the umask) or an exclusive `openat` (mode `0o666` under the
+/// umask), closed at once. A clash: nothing was made.
+fn create(target: &Admitted, name: &str, purpose: NamePurpose, sidecars: bool) -> Result<Option<Clash>, Errno> {
     let folder = target.path().parent().ok_or(Errno::INVAL)?;
     let folder = open(folder, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())?;
+    // Something at the name is `EEXIST`, as without `._` files.
+    if let Some(clash) = clash_where(sidecars, folder.as_fd(), OsStr::new(name))?
+        && !is_at(folder.as_fd(), OsStr::new(name))?
+    {
+        return Ok(Some(clash));
+    }
     if purpose == NamePurpose::NewFile {
         let flags = OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-        openat(&folder, name, flags, Mode::from_raw_mode(0o666)).map(drop)
+        openat(&folder, name, flags, Mode::from_raw_mode(0o666)).map(|_| None)
     } else {
-        mkdirat(&folder, name, Mode::from_raw_mode(0o777))
+        mkdirat(&folder, name, Mode::from_raw_mode(0o777)).map(|()| None)
     }
 }
 

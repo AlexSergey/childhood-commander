@@ -10,7 +10,7 @@ import type {
   Text,
 } from '../../src/ipc/bindings.generated';
 
-import { bytes, PHONE_STORAGES, ZONE_LOCKED } from '../../src/test/fixtures';
+import { bytes, PHONE_STORAGES, volumeZone, ZONE_LOCKED, ZONE_STARTUP, ZONES } from '../../src/test/fixtures';
 import { browseSnapshot, DOCUMENTS, entry, HOME, NOTES, panelView, PHOTOS, README, text } from './browse';
 import { HUGE, hugeRow } from './huge-folder';
 
@@ -49,6 +49,39 @@ export const phoneNotReady = (): Snapshot => {
   return { ...snapshot, zones: [...snapshot.zones, ZONE_LOCKED] };
 };
 
+/** A volume of each kind after the startup disk, the card read only. */
+export const volumeKinds = (): Snapshot => ({
+  ...browseSnapshot(),
+  zones: [
+    ZONE_STARTUP,
+    volumeZone(2, 'Data', 'internal'),
+    volumeZone(3, 'Work', 'external'),
+    volumeZone(4, 'CARD', 'removable', true),
+    volumeZone(5, 'Share', 'network'),
+    volumeZone(6, 'Image', 'disk-image'),
+  ],
+});
+
+/**
+ * A share that does not answer in the active left panel, its rows not current: a selected file, a hidden one, the cursor
+ * on a folder. The right panel is at home.
+ */
+export const silentShare = (): Snapshot => {
+  const entries = [DOCUMENTS, PHOTOS, entry(60, 'file', '.index', { hidden: true, size: bytes(64) })];
+  const chosen = [...entries, { ...NOTES, selected: true }, README];
+  const status = text('core.panel.summary', {
+    count: { kind: 'count', value: chosen.length },
+    selected: { kind: 'count', value: 1 },
+  });
+  const notice = text('core.source.not-answering');
+  const left = panelView({ cursor: DOCUMENTS.id, entries: chosen, segments: [], stale: true, status, zone: 5 });
+
+  return {
+    ...browseSnapshot({ left: { ...left, space: null } }),
+    zones: [...ZONES, { ...volumeZone(5, 'Share', 'network'), notice }],
+  };
+};
+
 /** One phone with a long name and two storages, after the disk and the volume. */
 export const phoneStorages = (): Snapshot => {
   const snapshot = browseSnapshot();
@@ -85,8 +118,11 @@ export const hugeView = (at: number): PanelView => {
 
 export const hugeFolder = (at: number): Snapshot => browseSnapshot({ left: hugeView(at) });
 
-/** Two folders and a file selected in the active left panel; the cursor on a folder, and one in the inactive right panel. */
-export const selection = (): Snapshot => {
+/**
+ * A folder and a file selected in the active left panel, its cursor on `cursor` (a folder that is not selected by
+ * default), and a cursor in the inactive right panel.
+ */
+export const selection = (cursor: number = DOCUMENTS.id): Snapshot => {
   const chosen = [DOCUMENTS, { ...PHOTOS, selected: true }, { ...NOTES, selected: true }, README];
   const status = text('core.panel.summary', {
     count: { kind: 'count', value: chosen.length },
@@ -94,10 +130,13 @@ export const selection = (): Snapshot => {
   });
 
   return browseSnapshot({
-    left: panelView({ cursor: DOCUMENTS.id, entries: chosen, status }),
+    left: panelView({ cursor, entries: chosen, status }),
     right: panelView({ cursor: NOTES.id, entries: [DOCUMENTS, PHOTOS, NOTES, README], zone: 2 }),
   });
 };
+
+/** As `selection`, the left cursor on the selected `notes`. */
+export const selectionUnderCursor = (): Snapshot => selection(NOTES.id);
 
 /**
  * The left panel while sizing: `Documents` counting, `Photos` counted but partial and selected, the status at least.

@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ZoneTabModel } from '../../logic/models';
+import type { VolumeModel, ZoneTabModel } from '../../logic/models';
 
 import { I18nProvider } from '../../i18n';
 import { dictionary } from '../../test/fixtures';
@@ -10,12 +10,15 @@ import { ZoneTabs } from './zone-tabs';
 
 const tab = (id: number, name: string, over: Partial<ZoneTabModel> = {}): ZoneTabModel => ({
   current: false,
+  eject: null,
   id,
   kind: 'volume',
+  menu: vi.fn(),
   name,
   notice: null,
   open: vi.fn(),
   parts: null,
+  volume: null,
   ...over,
 });
 
@@ -62,16 +65,119 @@ const cut = (element: Element): void => {
   Object.defineProperty(element, 'clientWidth', { value: 40 });
 };
 
+// The startup disk and a card that can be ejected; `run` is what the button's press does.
+const showEjectable = (run = vi.fn(), open = vi.fn()): void => {
+  render(
+    <I18nProvider core={dictionary} locale="en">
+      <ZoneTabs
+        freeSpace={null}
+        tabs={[
+          tab(1, 'Macintosh HD', { kind: 'startup-disk' }),
+          tab(6, 'CARD', { current: true, eject: { label: 'Eject CARD', run }, open }),
+          tab(7, 'Photos'),
+        ]}
+      />
+    </I18nProvider>,
+  );
+};
+
+const CARD: VolumeModel = { kind: 'removable', mounted: true, readOnly: true, what: 'Removable disk' };
+
+const NOT_MOUNTED = 'This disk is not mounted. Choose Mount in the menu of its tab.';
+
+const UNMOUNTED: VolumeModel = { ...CARD, mounted: false, readOnly: false };
+
+// The startup disk and a volume.
+const showVolume = (volume: VolumeModel, notice: null | string = null): HTMLElement => {
+  render(
+    <I18nProvider core={dictionary} locale="en">
+      <ZoneTabs
+        freeSpace={null}
+        tabs={[tab(1, 'Macintosh HD', { kind: 'startup-disk' }), tab(6, 'CARD', { notice, volume })]}
+      />
+    </I18nProvider>,
+  );
+
+  return screen.getByRole('tab', { name: 'CARD' });
+};
+
+// The paragraphs of the bubble.
+const said = (): readonly (null | string)[] =>
+  Array.from(screen.getByRole('tooltip').children).map((line) => line.textContent);
+
 const phoneTab = (): HTMLElement => screen.getByRole('tab', { name: 'My phone' });
 
 const tabs = (): readonly HTMLElement[] => screen.getAllByRole('tab');
 
 describe('ZoneTabs', () => {
   describe('negative cases', () => {
+    it('shows no button for a place that cannot be ejected', () => {
+      show();
+
+      expect(screen.queryByRole('button', { hidden: true })).toBeNull();
+    });
+
+    it('the button is not in the tab order', () => {
+      showEjectable();
+
+      expect(screen.getByTitle('Eject CARD')).toHaveAttribute('tabindex', '-1');
+    });
+
+    it('the button is hidden from assistive technology', () => {
+      showEjectable();
+
+      expect(screen.getByTitle('Eject CARD')).toHaveAttribute('aria-hidden', 'true');
+      expect(screen.queryByRole('button', { name: 'Eject CARD' })).toBeNull();
+      expect(screen.queryByRole('button')).toBeNull();
+    });
+
+    it('a tab does not say it is current twice', () => {
+      showEjectable();
+
+      expect(screen.getByRole('tab', { name: 'CARD' })).not.toHaveAttribute('aria-current');
+    });
+
+    it("a right-click on a tab does not ask for the panel's menu", () => {
+      const menu = vi.fn();
+      const panelMenu = vi.fn();
+      render(
+        <I18nProvider core={dictionary} locale="en">
+          <div onContextMenu={panelMenu}>
+            <ZoneTabs freeSpace={null} tabs={[tab(1, 'Macintosh HD', { menu })]} />
+          </div>
+        </I18nProvider>,
+      );
+
+      const notPrevented = fireEvent.contextMenu(screen.getByRole('tab'));
+
+      expect(notPrevented).toBe(false);
+      expect(panelMenu).not.toHaveBeenCalled();
+      expect(menu).toHaveBeenCalledTimes(1);
+    });
+
+    it('the button does not open the place', () => {
+      const open = vi.fn();
+      const run = vi.fn();
+      showEjectable(run, open);
+
+      fireEvent.click(screen.getByTitle('Eject CARD'));
+
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('a press of the button does not take the focus', () => {
+      showEjectable();
+
+      const notPrevented = fireEvent.mouseDown(screen.getByTitle('Eject CARD'));
+
+      expect(notPrevented).toBe(false);
+    });
+
     it('only the current tab is raised', () => {
       show();
 
-      const raised = tabs().filter((one) => one.classList.contains('mk-track-segment'));
+      const raised = tabs().filter((one) => one.parentElement?.classList.contains('mk-track-segment') === true);
 
       expect(raised).toEqual([tabs()[1]]);
       expect(raised[0]).toHaveAttribute('aria-selected', 'true');
@@ -112,6 +218,19 @@ describe('ZoneTabs', () => {
       expect(onWindowKey).toHaveBeenCalledTimes(1);
     });
 
+    it('Space never presses a tab: it goes on to the window for the keymap', () => {
+      const onWindowKey = vi.fn<(event: KeyboardEvent) => void>();
+      show(null, onWindowKey);
+      tabs()[2]?.focus();
+
+      const pressedDown = fireEvent.keyDown(tabs()[2] as HTMLElement, { key: ' ' });
+      const pressedUp = fireEvent.keyUp(tabs()[2] as HTMLElement, { key: ' ' });
+
+      expect([pressedDown, pressedUp]).toEqual([false, false]);
+      expect(onWindowKey).toHaveBeenCalledTimes(1);
+      expect(TABS[2]?.open).not.toHaveBeenCalled();
+    });
+
     it('a tab with a notice is described by it and is not drawn by colour alone', () => {
       showPhone();
 
@@ -136,6 +255,44 @@ describe('ZoneTabs', () => {
       expect(ready.querySelector('.mk-zone-mark')).toBeNull();
       expect(ready).not.toHaveAttribute('aria-describedby');
       expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+
+    it('a writable volume has no lock', () => {
+      const card = showVolume({ ...CARD, readOnly: false });
+
+      expect(card.querySelector('.mk-zone-lock')).toBeNull();
+      expect(card).toHaveAccessibleDescription('Removable disk');
+    });
+
+    it('the startup disk has nothing to say', () => {
+      showVolume(CARD);
+      const disk = screen.getByRole('tab', { name: 'Macintosh HD' });
+
+      fireEvent.mouseEnter(disk);
+
+      expect(disk).not.toHaveAttribute('aria-describedby');
+      expect(disk.querySelector('.mk-zone-lock')).toBeNull();
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+
+    it('a kind is no warning', () => {
+      const card = showVolume(CARD);
+
+      fireEvent.mouseEnter(card);
+
+      expect(screen.getByRole('tooltip')).not.toHaveAttribute('data-tone');
+      expect(card.querySelector('.mk-zone-mark')).toBeNull();
+    });
+
+    it('has no exclamation mark and no button when it is not mounted', () => {
+      const card = showVolume(UNMOUNTED, NOT_MOUNTED);
+
+      fireEvent.mouseEnter(card);
+
+      expect(card.querySelector('.mk-zone-mark')).toBeNull();
+      expect(document.querySelector('.mk-zone-eject')).toBeNull();
+      expect(screen.getByRole('tooltip')).not.toHaveAttribute('data-tone');
+      expect(card).toBeEnabled();
     });
 
     it('a name that fits is not said again', () => {
@@ -192,6 +349,51 @@ describe('ZoneTabs', () => {
   });
 
   describe('positive cases', () => {
+    it('a read-only volume has a lock and is described by it', () => {
+      const card = showVolume(CARD);
+
+      expect(card.querySelector('.mk-zone-name')?.nextElementSibling).toHaveClass('mk-zone-lock');
+      expect(card.querySelector('.mk-zone-lock svg.mk-icon')).not.toBeNull();
+      expect(card).toHaveAccessibleDescription('Removable disk Read only');
+    });
+
+    it('the kind shows on hover though the name fits', () => {
+      const card = showVolume({ ...CARD, readOnly: false });
+
+      fireEvent.mouseEnter(card);
+      expect(said()).toEqual(['Removable disk']);
+      fireEvent.mouseLeave(card);
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+      act(() => {
+        card.focus();
+      });
+      expect(said()).toEqual(['Removable disk']);
+    });
+
+    it('the kind, read only and the notice are said together', () => {
+      const card = showVolume(CARD, LOCKED);
+      cut(within(card).getByText('CARD'));
+
+      fireEvent.mouseEnter(card);
+
+      expect(said()).toEqual(['CARD', 'Removable disk', 'Read only', LOCKED]);
+      expect(screen.getByRole('tooltip')).toHaveAttribute('data-tone', 'warning');
+      expect(card).toHaveAccessibleDescription(`Removable disk Read only ${LOCKED}`);
+    });
+
+    it('is drawn muted and describes itself by its notice', () => {
+      const card = showVolume(UNMOUNTED, NOT_MOUNTED);
+
+      fireEvent.mouseEnter(card);
+
+      expect(card).toHaveClass('mk-zone-unmounted');
+      expect(card.querySelector('svg.mk-icon')).not.toBeNull();
+      expect(card).toHaveAccessibleDescription(`Removable disk ${NOT_MOUNTED}`);
+      expect(said()).toEqual(['Removable disk', NOT_MOUNTED]);
+      expect(screen.getByRole('tab', { name: 'Macintosh HD' })).not.toHaveClass('mk-zone-unmounted');
+    });
+
     it('a click on it opens it', () => {
       const phone = showPhone();
 
@@ -289,6 +491,49 @@ describe('ZoneTabs', () => {
       expect(tabs()[2]).toHaveFocus();
     });
 
+    it("a right-click asks for the tab's menu at the pointer", () => {
+      const menu = vi.fn();
+      render(
+        <I18nProvider core={dictionary} locale="en">
+          <ZoneTabs freeSpace={null} tabs={[tab(1, 'Macintosh HD', { menu }), tab(6, 'CARD', { menu: vi.fn() })]} />
+        </I18nProvider>,
+      );
+
+      fireEvent.contextMenu(screen.getByRole('tab', { name: 'Macintosh HD' }), { clientX: 30, clientY: 40 });
+
+      expect(menu).toHaveBeenCalledExactlyOnceWith({ x: 30, y: 40 });
+    });
+
+    it('each tab is marked with its zone', () => {
+      show();
+
+      expect(tabs().map((one) => one.getAttribute('data-zone'))).toEqual(['1', '2', '3']);
+    });
+
+    it('the button names its place', () => {
+      showEjectable();
+
+      const button = screen.getByTitle('Eject CARD');
+
+      expect(button).toHaveAttribute('title', 'Eject CARD');
+      expect(button).toHaveAttribute('type', 'button');
+      expect(button.closest('tab')).toBeNull();
+      expect(button.parentElement).toBe(screen.getByRole('tab', { name: 'CARD' }).parentElement);
+      expect(button.querySelector('svg.mk-icon')).not.toBeNull();
+    });
+
+    it('the arrows go from tab to tab over the buttons', () => {
+      showEjectable();
+      const [first, card, photos] = screen.getAllByRole('tab');
+      card?.focus();
+
+      fireEvent.keyDown(card as HTMLElement, { key: 'ArrowRight' });
+      expect(photos).toHaveFocus();
+
+      fireEvent.keyDown(card as HTMLElement, { key: 'ArrowLeft' });
+      expect(first).toHaveFocus();
+    });
+
     it('Home and End focus the first and the last tab', () => {
       show();
       tabs()[1]?.focus();
@@ -306,6 +551,15 @@ describe('ZoneTabs', () => {
       for (const one of tabs()) {
         expect(one.querySelector('svg.mk-icon')).not.toBeNull();
       }
+    });
+
+    it('Enter on a tab is left to it, which opens it', () => {
+      const onWindowKey = vi.fn();
+      show(null, onWindowKey);
+
+      const notPrevented = fireEvent.keyDown(tabs()[2] as HTMLElement, { key: 'Enter' });
+
+      expect(notPrevented).toBe(true);
     });
 
     it('a click opens the tab', () => {

@@ -13,7 +13,8 @@ use crate::copying::*;
 use crate::support::{Meanwhile, confirm, run, run_cancelling, sandbox};
 use commander_core::{
     AnswerKey, CopyError, DestinationLimits, FieldValue, Kept, LineKind, Metadata, OPERATION_REFUSED_THROUGH_LINK,
-    OperationError, Phase, QuestionBody, REPORT_FAILED_VERIFY, REPORT_SKIPPED_CHANGED, ReportLine, VolumeFacts,
+    OperationError, Phase, QuestionBody, REPORT_FAILED_VERIFY, REPORT_KEPT_ANOTHER, REPORT_SKIPPED_CHANGED, ReportLine,
+    VolumeFacts, core_text,
 };
 use commander_operations::DiskPorts;
 use commander_testing::{CopierCall, FakeVolumes, Node, ScriptedQuestions, ScriptedReply, apfs_volume};
@@ -179,6 +180,27 @@ mod negative {
     }
 
     #[test]
+    fn a_cancel_inside_a_file_never_removes_another_file_at_the_temporary_name() {
+        let sandbox = sandbox(&[Node::File("big.bin", 3 << 20), Node::File("his", 5), Node::Folder("dst")]);
+        let (ports, _) = ports(&sandbox, "dst", disk(), false);
+        let questions = ScriptedQuestions::new(vec![confirm(&[])]);
+        let tree = &sandbox.tree;
+
+        let ran = run_cancelling(&sandbox.executor(ports), &copy(&sandbox, &["big.bin"], "dst"), &questions, |told| {
+            let is_inside = told.phase == Phase::Acting && told.bytes_done.get() > 0;
+            if is_inside {
+                tree.rename("sandbox/home/his", "sandbox/home/dst/.big.bin.ccpart-1-1").unwrap();
+            }
+            is_inside
+        });
+
+        let Err(OperationError::Cancelled { report }) = ran.result else { unreachable!("{:?}", ran.result) };
+        let [line] = report.lines.as_slice() else { unreachable!("{:?}", report.lines) };
+        assert_eq!(line.text.key(), core_text(REPORT_KEPT_ANOTHER).key());
+        assert_eq!(fs::metadata(sandbox.home("dst/.big.bin.ccpart-1-1")).unwrap().len(), 5);
+    }
+
+    #[test]
     fn a_failed_source_open_never_removes_an_item_at_the_temporary_name() {
         let sandbox = sandbox(&[Node::Folder("dst")]);
         fs::write(sandbox.home("a.txt"), "new").unwrap();
@@ -255,8 +277,8 @@ mod negative {
         let ran = run(&sandbox.executor(ports), &copy(&sandbox, &["a.txt", "b.txt"], "dst"), &questions);
 
         let report = ran.result.unwrap();
-        let tags = Kept::Partly { lost: vec![Metadata::Tags] }.text("a.txt").unwrap();
-        let quarantine = Kept::Partly { lost: vec![Metadata::Quarantine] }.text("b.txt").unwrap();
+        let tags = Kept::lost(vec![Metadata::Tags]).text("a.txt").unwrap();
+        let quarantine = Kept::lost(vec![Metadata::Quarantine]).text("b.txt").unwrap();
         assert_eq!(
             report.lines,
             [

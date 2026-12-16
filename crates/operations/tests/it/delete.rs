@@ -7,7 +7,7 @@ use std::os::unix::fs::{FileTypeExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::support::{Meanwhile, Sandbox, confirm, fakes, run, run_cancelling, sandbox};
+use crate::support::{Counting, Meanwhile, Sandbox, confirm, fakes, run, run_cancelling, sandbox};
 use commander_core::{
     AnswerKey, ByteSize, CoreKey, DeleteMode, LineKind, Operation, OperationError, OperationReport, Phase, Question,
     Questions, REPORT_DELETED_PERMANENTLY, REPORT_FAILED_LOCKED, REPORT_FAILED_SPECIAL, REPORT_KEPT_NEW_ITEMS,
@@ -123,6 +123,23 @@ mod helpers {
 
 mod negative {
     use super::*;
+
+    #[test]
+    fn a_volume_that_cannot_be_read_is_taken_for_one_with_sidecars() {
+        let sandbox = sandbox(&[Node::File("a.txt", 1)]);
+        fs::write(sandbox.home("._a.txt"), "mine").unwrap();
+        let (mut ports, _, _) = fakes(&sandbox);
+        ports.volumes = Arc::new(FakeVolumes::new());
+        let questions = ScriptedQuestions::new(vec![confirm(&[])]);
+
+        let ran = run(&sandbox.executor(ports), &delete(&sandbox, &["a.txt"], DeleteMode::Permanent), &questions);
+
+        let report = ran.result.unwrap();
+        assert_eq!(report.items_done, 0);
+        assert_eq!(report.lines.len(), 1, "{:?}", report.lines);
+        assert_eq!(report.lines[0].text.key().as_str(), "core.report.failed.beside-sidecar");
+        assert!(exists(&sandbox.home("a.txt")) && exists(&sandbox.home("._a.txt")));
+    }
 
     #[test]
     fn an_item_after_the_no_trash_cancel_is_not_done() {
@@ -404,6 +421,25 @@ mod negative {
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn a_permanent_delete_reads_the_facts_of_a_folder_once_for_all_its_items() {
+        let facts_read = |items: &[&str]| {
+            let sandbox = sandbox(&[Node::File("a.txt", 1), Node::File("b.txt", 1), Node::File("c.txt", 1)]);
+            let (mut ports, _, _) = fakes(&sandbox);
+            let volumes = Arc::new(Counting::new(FakeVolumes::new().with(sandbox.root.path(), apfs_volume(1))));
+            ports.volumes = Arc::<Counting>::clone(&volumes);
+            let questions = ScriptedQuestions::new(vec![confirm(&[])]);
+
+            let ran = run(&sandbox.executor(ports), &delete(&sandbox, items, DeleteMode::Permanent), &questions);
+
+            assert_eq!(ran.result.unwrap().items_done, items.len() as u64);
+            volumes.read()
+        };
+
+        // How an item is held is read once per folder, and whether its volume has `._` files once per volume.
+        assert_eq!(facts_read(&["a.txt", "b.txt", "c.txt"]), facts_read(&["a.txt"]));
+    }
 
     #[test]
     fn the_trash_names_each_item_it_took() {

@@ -7,7 +7,7 @@ import type { NativeMenuApi } from './use-native-menu';
 import { calls, mockCore, refuse } from '../ipc/mock';
 import { type CoreStore, createCoreStore } from '../state/store';
 import { coreWrapper, storeWith } from '../test/core-wrapper';
-import { breakdownView, FOLDER_ENTRY, leftPanel, openView, snapshot } from '../test/fixtures';
+import { breakdownView, FOLDER_ENTRY, leftPanel, openView, snapshot, text } from '../test/fixtures';
 import { matches, useKeymap } from './use-keymap';
 
 const keymap: readonly KeyBinding[] = [
@@ -41,6 +41,8 @@ const keymap: readonly KeyBinding[] = [
   { chord: { key: '6', modifiers: ['control', 'option', 'command'] }, command: { key: 'size', kind: 'sort-by' } },
   { chord: { key: '6', modifiers: [] }, command: { kind: 'open-parent' } },
   { chord: { key: 'F10', modifiers: ['shift'] }, command: { kind: 'context-menu' } },
+  { chord: { key: 'e', modifiers: ['command'] }, command: { kind: 'eject-zone' } },
+  { chord: { key: 'Enter', modifiers: ['control'] }, command: { kind: 'context-menu' } },
 ];
 
 const userCommandKey: KeyBinding = {
@@ -81,10 +83,12 @@ const menu: NativeMenuApi = {
   commandOf: (id) => ({ m1: peek, m2: selectAll })[id] ?? null,
   popup,
   showBar,
+  zoneActOf: (id) => (id === 'z1' ? { act: 'eject', zone: 2 } : null),
 };
 
 const answers = {
   activatePanel: (): null => null,
+  actOnZone: (): null => null,
   askQuit: (): null => null,
   breakdown: (): null => null,
   cancelSizing: (): null => null,
@@ -102,6 +106,7 @@ const answers = {
   sizeFolders: (): null => null,
   sortBy: (): null => null,
   toggleFoldersFirst: (): null => null,
+  zoneMenu: (): never[] => [],
 };
 
 const setup = (overrides: Partial<typeof snapshot> = {}): CoreStore => {
@@ -137,6 +142,17 @@ afterEach(() => {
 });
 
 const lastCall = (): unknown => calls().at(-1);
+
+// A tab of a place as the kit draws it: a button marked with its zone.
+const attachTab = (zone: number): HTMLElement => {
+  const tab = document.createElement('button');
+
+  tab.setAttribute('role', 'tab');
+  tab.dataset.zone = String(zone);
+  attach(tab);
+
+  return tab;
+};
 
 // The hook on a store with the keymap, paused or not; its `runCommand` and the store.
 const mount = (
@@ -216,6 +232,17 @@ describe('useKeymap', () => {
 
       attach(field);
       fireEvent.keyDown(field, { key: 'F2' });
+
+      expect(calls()).toEqual([]);
+    });
+
+    it('Command+E in a text field sends nothing', () => {
+      mockCore(answers);
+      setup();
+      const field = document.createElement('input');
+
+      attach(field);
+      fireEvent.keyDown(field, { key: 'e', metaKey: true });
 
       expect(calls()).toEqual([]);
     });
@@ -431,6 +458,48 @@ describe('useKeymap', () => {
       await waitFor(() => {
         expect(calls()).toEqual([{ args: { panel: 'left' }, command: 'open_parent' }]);
       });
+    });
+
+    it('runs no eject while paused', () => {
+      mockCore(answers);
+      const { run } = mount(true);
+
+      run({ kind: 'eject-zone' });
+
+      expect(calls()).toEqual([]);
+    });
+
+    it('runs no zone act while paused', () => {
+      mockCore(answers);
+      const { store } = mount(true);
+
+      act(() => {
+        store.dispatch({ item: 'z1', type: 'menu-activated' });
+      });
+
+      expect(calls()).toEqual([]);
+    });
+
+    it('leaves Enter on a tab to the tab', () => {
+      mockCore(answers);
+      setup();
+      const tab = attachTab(2);
+
+      const notPrevented = fireEvent.keyDown(tab, { key: 'Enter' });
+
+      expect(notPrevented).toBe(true);
+      expect(calls()).toEqual([]);
+      expect(popup).not.toHaveBeenCalled();
+    });
+
+    it('asks to eject once while the key is held', () => {
+      mockCore(answers);
+      setup();
+
+      const notPrevented = fireEvent.keyDown(window, { key: 'e', metaKey: true, repeat: true });
+
+      expect(notPrevented).toBe(false);
+      expect(calls()).toEqual([]);
     });
 
     it('sends nothing for a repeated ⌃⌥⌘6 but still takes the key', () => {
@@ -880,6 +949,27 @@ describe('useKeymap', () => {
       });
     });
 
+    it("Space on a focused button that refused its own press is the keymap's select", async () => {
+      mockCore(answers);
+      setup();
+      const button = document.createElement('button');
+      button.addEventListener('keydown', (event) => {
+        event.preventDefault();
+      });
+
+      attach(button);
+      fireEvent.keyDown(button, { key: ' ' });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([
+          {
+            args: { panel: 'left', request: { entry: FOLDER_ENTRY.id, kind: 'toggle-by-key' } },
+            command: 'select',
+          },
+        ]);
+      });
+    });
+
     it('Space sends select toggle-by-key with the cursor', async () => {
       mockCore(answers);
       setup();
@@ -1052,6 +1142,49 @@ describe('useKeymap', () => {
 
       await waitFor(() => {
         expect(calls()).toEqual([{ args: {}, command: 'toggle_folders_first' }]);
+      });
+    });
+
+    it.each([
+      ['⇧F10', { key: 'F10', shiftKey: true }],
+      ['⌃Enter', { ctrlKey: true, key: 'Enter' }],
+    ])("pops up the tab's menu for the context menu's key %s", async (_name, press) => {
+      const eject = text('core.zone-act.eject');
+      const items: MenuItem[] = [{ act: 'eject', enabled: true, kind: 'zone-act', title: eject, zone: 2 }];
+      mockCore({ ...answers, zoneMenu: () => items });
+      setup();
+      const tab = attachTab(2);
+
+      const notPrevented = fireEvent.keyDown(tab, press);
+
+      expect(notPrevented).toBe(false);
+      await waitFor(() => {
+        expect(popup).toHaveBeenCalledWith(items, { x: 0, y: 0 });
+      });
+      expect(calls()).toEqual([{ args: { zone: 2 }, command: 'zone_menu' }]);
+    });
+
+    it('runs a chosen zone act', async () => {
+      mockCore(answers);
+      const { store } = mount(false);
+
+      act(() => {
+        store.dispatch({ item: 'z1', type: 'menu-activated' });
+      });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { act: 'eject', zone: 2 }, command: 'act_on_zone' }]);
+      });
+    });
+
+    it("sends act_on_zone for eject-zone with the active panel's zone", async () => {
+      mockCore(answers);
+      setup({ active: 'right' });
+
+      fireEvent.keyDown(window, { key: 'e', metaKey: true });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { act: 'eject', zone: 2 }, command: 'act_on_zone' }]);
       });
     });
 

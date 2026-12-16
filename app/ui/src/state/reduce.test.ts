@@ -329,6 +329,10 @@ describe('reduce', () => {
       expect(reduce(loaded, events.openFailed).notice).toBe(events.openFailed.reason);
     });
 
+    it('zone-act-failed sets the notice to its reason', () => {
+      expect(reduce(loaded, events.zoneActFailed).notice).toBe(events.zoneActFailed.reason);
+    });
+
     it('a successful command clears the notice', () => {
       const noticed = reduce(loaded, events.actionFailed);
 

@@ -54,7 +54,8 @@ rest — with search, hotkeys, fast moving around the file and syntax highlighti
   `MakeFile { parent: Location, name }`. `Fingerprint` is the size, the modification time and the file id.
 - **`commander-macos`**: the `Launcher` port (open a file with its default app or a chosen one, by Launch Services);
   plan [019](../019-clipboard-and-macos-integration/readme.md) shares it, whichever is built first adds it.
-  **`commander-system`**: a watcher on the open files (FSEvents), to say that one changed on disk.
+  **`commander-system`**: a watcher on the open files (FSEvents), to say that one changed on disk. It brings its own
+  dependency: plan 022 removed the crate of the folder watch, and nothing in the app watches a folder now.
 - **`app/ui`**: the editor component, CodeMirror 6 (MIT) with its language packages (MIT), inside the kit; every
   theme styles it through the kit's tokens.
 

@@ -3,7 +3,8 @@
 use std::ffi::OsStr;
 use std::fs::{self, FileType, Metadata};
 use std::io;
-use std::os::macos::fs::MetadataExt;
+use std::os::macos::fs::MetadataExt as _;
+use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -11,24 +12,60 @@ use commander_core::{
     CancelToken, Capabilities, Capability, Entry, EntryKind, FolderSource, ListingSink, SourceError, Timestamp,
 };
 
-const PAGE_SIZE: usize = 256;
+use crate::sidecars::Sidecars;
+
+/// The pages of a disk on a cable.
+const DISK_PAGES: Pages = Pages { size: 256, strict: false };
 
 /// The BSD file flag macOS sets on a hidden file (`chflags hidden`).
 const UF_HIDDEN: u32 = 0x8000;
 
 /// The local disk, read only. Lists with `read_dir` and `symlink_metadata`: a link is `EntryKind::Link` with size 0,
-/// never followed; entries go to the sink in pages of 256, the cancel checked between pages. Capabilities: rename,
-/// partial writes, keeps dates, Trash.
+/// never followed; entries go to the sink in pages of 256, the cancel checked after each entry read and each page. An
+/// entry that cannot be read is left out. A folder whose own read breaks off, or that went away meanwhile, is an error,
+/// never a part shown as the whole. On a volume with `._` files, a `._x` that holds the marks of its `x` beside it is
+/// left out (`Sidecars`). Capabilities: rename, partial writes, keeps dates, Trash.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct LocalFolderSource;
 
 impl FolderSource for LocalFolderSource {
+    fn capabilities(&self) -> Capabilities {
+        DISK_PAGES.capabilities()
+    }
+
+    fn list(&self, folder: &Path, cancel: &CancelToken, sink: &mut dyn ListingSink) -> Result<(), SourceError> {
+        DISK_PAGES.list(folder, cancel, sink)
+    }
+}
+
+/// `LocalFolderSource` with the folder's entries in pages of `size`; `strict`: an entry that fails by anything but
+/// "gone" or "not allowed" ends the listing.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Pages {
+    pub(crate) size: usize,
+    pub(crate) strict: bool,
+}
+
+impl FolderSource for Pages {
     fn capabilities(&self) -> Capabilities {
         Capabilities::new(&[Capability::Rename, Capability::PartialWrites, Capability::KeepsDates, Capability::Trash])
     }
 
     /// The listed folder itself is resolved (a link passed as the folder is followed); its entries are not.
     fn list(&self, folder: &Path, cancel: &CancelToken, sink: &mut dyn ListingSink) -> Result<(), SourceError> {
+        self.list_with(folder, Sidecars::of, cancel, sink)
+    }
+}
+
+impl Pages {
+    /// `list`, the files `._x` of the folder taken by what `sidecars` gives for it, once it is known to be a folder.
+    pub(crate) fn list_with(
+        self,
+        folder: &Path,
+        sidecars: impl FnOnce(&Path) -> Option<Sidecars>,
+        cancel: &CancelToken,
+        sink: &mut dyn ListingSink,
+    ) -> Result<(), SourceError> {
         if cancel.is_cancelled() {
             return Err(SourceError::Cancelled);
         }
@@ -37,34 +74,86 @@ impl FolderSource for LocalFolderSource {
             return Err(SourceError::NotAFolder);
         }
         let entries = fs::read_dir(folder).map_err(|error| source_error(&error))?;
-        let mut page = Vec::with_capacity(PAGE_SIZE);
-        for next in entries {
-            // An entry that cannot be read (removed meanwhile, say) is left out; only the folder itself can fail.
-            let Some(entry) = next.ok().and_then(|entry| entry_of(&entry.file_name(), entry.metadata())) else {
-                continue;
-            };
-            page.push(entry);
-            if page.len() == PAGE_SIZE {
-                sink.page(std::mem::replace(&mut page, Vec::with_capacity(PAGE_SIZE)));
-                if cancel.is_cancelled() {
-                    return Err(SourceError::Cancelled);
-                }
+        let entries = entries.map(|next| next.map(|entry| entry_of(&entry.file_name(), entry.metadata())));
+        if self.send(entries, sidecars(folder), cancel, sink)? {
+            // A folder that is removed loses its entries first: what came may be a part of one that is no more.
+            let now = fs::metadata(folder).map_err(|error| source_error(&error))?;
+            if (now.dev(), now.ino()) != (metadata.dev(), metadata.ino()) {
+                return Err(SourceError::Failed);
             }
+        }
+        Ok(())
+    }
+
+    /// Hands `entries` on in pages: an outer error is of the folder's own read, an inner one of one entry. Whether
+    /// one was left out as gone. A cancel is heard at once: a thread nobody waits for any more tells of no other
+    /// entry, so it does not say again and again that its disk answers. The files `._x` that `sidecars` holds back come
+    /// last.
+    pub(crate) fn send(
+        self,
+        entries: impl Iterator<Item = io::Result<io::Result<Entry>>>,
+        mut sidecars: Option<Sidecars>,
+        cancel: &CancelToken,
+        sink: &mut dyn ListingSink,
+    ) -> Result<bool, SourceError> {
+        let mut is_one_gone = false;
+        let mut page = Vec::with_capacity(self.size);
+        for next in entries {
+            let entry = match next.map_err(|error| source_error(&error))? {
+                Ok(entry) => Some(entry),
+                // The disk answered: the entry is gone meanwhile, or the user may not look at it.
+                Err(error) if is_answered(&error) => {
+                    is_one_gone |= error.kind() == io::ErrorKind::NotFound;
+                    None
+                }
+                Err(error) if self.strict => return Err(source_error(&error)),
+                Err(_) => continue,
+            };
+            sink.entry_read();
+            if cancel.is_cancelled() {
+                return Err(SourceError::Cancelled);
+            }
+            let entry = match sidecars.as_mut() {
+                Some(sidecars) => entry.and_then(|entry| sidecars.pass(entry)),
+                None => entry,
+            };
+            page.extend(entry);
+            self.send_full(&mut page, cancel, sink)?;
+        }
+        for entry in sidecars.map(Sidecars::left).unwrap_or_default() {
+            page.push(entry);
+            self.send_full(&mut page, cancel, sink)?;
         }
         if !page.is_empty() {
             sink.page(page);
+        }
+        Ok(is_one_gone)
+    }
+
+    /// Hands `page` on once it is full; the cancel is heard right after.
+    fn send_full(
+        self,
+        page: &mut Vec<Entry>,
+        cancel: &CancelToken,
+        sink: &mut dyn ListingSink,
+    ) -> Result<(), SourceError> {
+        if page.len() == self.size {
+            sink.page(std::mem::replace(page, Vec::with_capacity(self.size)));
+            if cancel.is_cancelled() {
+                return Err(SourceError::Cancelled);
+            }
         }
         Ok(())
     }
 }
 
-/// The entry named `name`, or `None` when its metadata could not be read. `DirEntry::metadata` does not follow links.
-fn entry_of(name: &OsStr, metadata: io::Result<Metadata>) -> Option<Entry> {
-    let metadata = metadata.ok()?;
+/// The entry named `name`, or why its metadata could not be read. `DirEntry::metadata` does not follow links.
+fn entry_of(name: &OsStr, metadata: io::Result<Metadata>) -> io::Result<Entry> {
+    let metadata = metadata?;
     let kind = kind_of(metadata.file_type());
     let size = if kind == EntryKind::File { metadata.len() } else { 0 };
     let entry = Entry::from_os(name, kind, size).with_hidden(hidden_by_flags(metadata.st_flags()));
-    Some(match modified_of(metadata.modified()) {
+    Ok(match modified_of(metadata.modified()) {
         Some(at) => entry.with_modified(at),
         None => entry,
     })
@@ -90,6 +179,10 @@ fn kind_of(file_type: FileType) -> EntryKind {
     }
 }
 
+fn is_answered(error: &io::Error) -> bool {
+    matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied)
+}
+
 fn source_error(error: &io::Error) -> SourceError {
     match error.kind() {
         io::ErrorKind::NotFound => SourceError::NotFound,
@@ -103,13 +196,14 @@ fn source_error(error: &io::Error) -> SourceError {
 mod tests {
     mod negative {
         use std::fs;
+        use std::io::{self, ErrorKind};
         use std::os::unix::fs::{PermissionsExt, symlink};
         use std::time::{Duration, UNIX_EPOCH};
 
         use commander_core::{CancelToken, Entry, EntryKind, FolderSource, ListingSink, SourceError};
         use commander_testing::{FixtureTree, Node};
 
-        use super::super::LocalFolderSource;
+        use super::super::{LocalFolderSource, Pages};
 
         struct CancelsOnFirstPage<'a> {
             cancel: &'a CancelToken,
@@ -147,7 +241,7 @@ mod tests {
 
         #[test]
         fn an_unknown_date_is_none() {
-            let unknown = Err(std::io::Error::from(std::io::ErrorKind::Unsupported));
+            let unknown = Err(io::Error::from(ErrorKind::Unsupported));
             assert_eq!(super::super::modified_of(unknown), None);
         }
 
@@ -157,10 +251,180 @@ mod tests {
             assert!(!super::super::hidden_by_flags(0x7fff));
         }
 
+        #[expect(clippy::unnecessary_wraps, reason = "it stands in a row of made-up results")]
+        fn file(name: &str) -> io::Result<io::Result<Entry>> {
+            Ok(Ok(Entry::new(name, EntryKind::File, 1)))
+        }
+
+        /// What pages of two make of `read`, and the names that came.
+        fn sent(strict: bool, read: Vec<io::Result<io::Result<Entry>>>) -> (Result<(), SourceError>, Vec<String>) {
+            let mut listed: Vec<Entry> = Vec::new();
+            let result = Pages { size: 2, strict }.send(read.into_iter(), None, &CancelToken::new(), &mut listed);
+            (result.map(|_| ()), listed.into_iter().map(|entry| entry.name).collect())
+        }
+
         #[test]
         fn an_entry_that_cannot_be_read_is_left_out() {
-            let error = || Err(std::io::Error::from(std::io::ErrorKind::NotFound));
-            assert_eq!(super::super::entry_of(std::ffi::OsStr::new("gone"), error()), None);
+            for kind in [ErrorKind::NotFound, ErrorKind::PermissionDenied, ErrorKind::TimedOut] {
+                let read = vec![file("a"), Ok(Err(kind.into())), file("b")];
+
+                assert_eq!(sent(false, read), (Ok(()), vec!["a".to_owned(), "b".to_owned()]), "{kind}");
+            }
+        }
+
+        #[test]
+        fn a_strict_listing_ends_at_an_entry_the_disk_could_not_read() {
+            for kind in [ErrorKind::TimedOut, ErrorKind::StaleNetworkFileHandle, ErrorKind::Other] {
+                let read = vec![file("a"), file("b"), file("c"), Ok(Err(kind.into())), file("d")];
+
+                assert_eq!(
+                    sent(true, read),
+                    (Err(SourceError::Failed), vec!["a".to_owned(), "b".to_owned()]),
+                    "{kind}"
+                );
+            }
+        }
+
+        #[test]
+        fn a_strict_listing_leaves_out_an_entry_that_is_gone() {
+            for kind in [ErrorKind::NotFound, ErrorKind::PermissionDenied] {
+                let read = vec![file("a"), Ok(Err(kind.into())), file("b")];
+
+                assert_eq!(sent(true, read), (Ok(()), vec!["a".to_owned(), "b".to_owned()]), "{kind}");
+            }
+        }
+
+        /// Does `act` at the first page.
+        struct ActsOnFirstPage<'a> {
+            act: Option<Box<dyn FnOnce() + 'a>>,
+            listed: usize,
+        }
+
+        impl ListingSink for ActsOnFirstPage<'_> {
+            fn page(&mut self, entries: Vec<Entry>) {
+                self.listed += entries.len();
+                if let Some(act) = self.act.take() {
+                    act();
+                }
+            }
+        }
+
+        /// Lists a folder of 20 files in pages of two, `act` done to its tree at the first.
+        fn changed_meanwhile(strict: bool, act: fn(&FixtureTree)) -> (Result<(), SourceError>, usize) {
+            let names: Vec<String> = (0..20).map(|n| format!("folder/f{n}")).collect();
+            let mut nodes: Vec<Node<'_>> = names.iter().map(|name| Node::File(name, 1)).collect();
+            nodes.push(Node::Folder("other"));
+            let tree = FixtureTree::build(&nodes).unwrap();
+            let mut sink = ActsOnFirstPage { act: Some(Box::new(|| act(&tree))), listed: 0 };
+            let result = Pages { size: 2, strict }.list(&tree.root().join("folder"), &CancelToken::new(), &mut sink);
+            (result, sink.listed)
+        }
+
+        fn take_the_files_out(tree: &FixtureTree) {
+            for n in 0..20 {
+                tree.rename(&format!("folder/f{n}"), &format!("other/f{n}")).unwrap();
+            }
+        }
+
+        #[test]
+        fn a_folder_that_went_away_while_it_was_read_is_not_shown_as_whole() {
+            for strict in [false, true] {
+                let (result, listed) = changed_meanwhile(strict, |tree| {
+                    take_the_files_out(tree);
+                    tree.rename("folder", "gone").unwrap();
+                });
+
+                assert_eq!((result, listed), (Err(SourceError::NotFound), 2), "{strict}");
+            }
+        }
+
+        #[test]
+        fn a_folder_put_in_place_of_the_one_read_fails_the_listing() {
+            for strict in [false, true] {
+                let (result, listed) = changed_meanwhile(strict, |tree| {
+                    take_the_files_out(tree);
+                    tree.rename("folder", "gone").unwrap();
+                    tree.rename("other", "folder").unwrap();
+                });
+
+                assert_eq!((result, listed), (Err(SourceError::Failed), 2), "{strict}");
+            }
+        }
+
+        #[test]
+        fn entries_that_went_away_from_a_folder_that_stays_fail_nothing() {
+            for strict in [false, true] {
+                assert_eq!(changed_meanwhile(strict, take_the_files_out), (Ok(()), 2), "{strict}");
+            }
+        }
+
+        #[test]
+        fn every_entry_the_disk_answered_for_is_told_as_read() {
+            struct Read(usize);
+            impl ListingSink for Read {
+                fn page(&mut self, _: Vec<Entry>) {}
+                fn entry_read(&mut self) {
+                    self.0 += 1;
+                }
+            }
+            let gone = |kind: ErrorKind| Ok(Err(kind.into()));
+            let read = vec![
+                file("a"),
+                gone(ErrorKind::NotFound),
+                gone(ErrorKind::PermissionDenied),
+                gone(ErrorKind::TimedOut),
+            ];
+            let mut sink = Read(0);
+
+            let result = Pages { size: 32, strict: true }.send(read.into_iter(), None, &CancelToken::new(), &mut sink);
+
+            assert!(result.is_err());
+            assert_eq!(sink.0, 3, "not the one that timed out");
+        }
+
+        /// Cancels at the first entry it is told of, as the waiter of a listing it gave up.
+        struct CancelsOnFirstEntry<'a> {
+            cancel: &'a CancelToken,
+            told: usize,
+            pages: usize,
+        }
+
+        impl ListingSink for CancelsOnFirstEntry<'_> {
+            fn page(&mut self, _: Vec<Entry>) {
+                self.pages += 1;
+            }
+            fn entry_read(&mut self) {
+                self.told += 1;
+                self.cancel.cancel();
+            }
+        }
+
+        #[test]
+        fn a_cancelled_listing_reads_no_other_entry() {
+            for first in [file("a"), Ok(Err(ErrorKind::NotFound.into()))] {
+                let cancel = CancelToken::new();
+                let mut sink = CancelsOnFirstEntry { cancel: &cancel, told: 0, pages: 0 };
+                let mut read = vec![first, file("b"), file("c")].into_iter();
+
+                let result = Pages { size: 32, strict: true }.send(&mut read, None, &cancel, &mut sink);
+
+                assert_eq!((result, sink.told, sink.pages), (Err(SourceError::Cancelled), 1, 0));
+                assert_eq!(read.len(), 2, "the entries left unread");
+            }
+        }
+
+        #[test]
+        fn an_error_of_the_folders_own_read_ends_the_listing() {
+            let errors = [
+                (ErrorKind::Other, SourceError::Failed),
+                (ErrorKind::NotFound, SourceError::NotFound),
+                (ErrorKind::PermissionDenied, SourceError::PermissionDenied),
+            ];
+            for (strict, (kind, error)) in [false, true].into_iter().flat_map(|strict| errors.map(|e| (strict, e))) {
+                let read = vec![file("a"), Err(kind.into()), file("b")];
+
+                assert_eq!(sent(strict, read), (Err(error), Vec::new()), "{strict} {kind}");
+            }
         }
 
         #[test]
@@ -175,7 +439,7 @@ mod tests {
 
         #[test]
         fn a_not_a_directory_error_is_not_a_folder() {
-            let error = std::io::Error::from(std::io::ErrorKind::NotADirectory);
+            let error = io::Error::from(ErrorKind::NotADirectory);
             assert_eq!(super::super::source_error(&error), SourceError::NotAFolder);
         }
 

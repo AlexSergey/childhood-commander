@@ -32,6 +32,12 @@ copy leaves the developer's Mac.
    entitlements are not asked for. The one for USB devices is needed only by an app in the App Sandbox, and this app is
    in none. The one that takes a device away from its driver is for something the app never does: a phone that another
    program holds is shown as busy.
+6. A look at the bundle's `Info.plist` in the first signed build: the build merges `app/tauri/Info.plist` into it, and
+   the two reasons for the access to removable and network volumes (`NSRemovableVolumesUsageDescription`,
+   `NSNetworkVolumesUsageDescription`) have to be there, and the signed bundle must keep them; macOS shows them when it
+   asks (plan [022](../plans/022-volumes/00-design.md), "Privacy and access"). With that build, a look that macOS asks
+   with them before the first folder of a stick and of a share is read, and that an eject, an unmount and a mount work
+   without an entitlement (macOS's own calls ask for none; read in the system's documents, not tried signed).
 
 How the reference project solved it, in general terms: an ad hoc signature for local builds, the Developer ID and
 notarization for releases, and one check script run by the build itself, so CI fails on a bundle that would not pass.

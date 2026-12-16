@@ -199,6 +199,8 @@ pub enum KeyCommand {
     ShowMenu,
     /// The UI asks for the context menu of the cursor's entry and pops it up.
     ContextMenu,
+    /// The UI ejects the active panel's zone (`act_on_zone`); the engine never receives it.
+    EjectZone,
     /// The UI opens the command palette.
     OpenPalette,
     /// The UI opens the settings at the keys' section.
@@ -430,6 +432,7 @@ mod tests {
                 KeyCommand::UserMenu,
                 KeyCommand::ShowMenu,
                 KeyCommand::ContextMenu,
+                KeyCommand::EjectZone,
                 KeyCommand::OpenPalette,
                 KeyCommand::ShowKeys,
                 KeyCommand::ToggleButtonBar,
@@ -460,6 +463,7 @@ mod tests {
                 r#"{"kind":"size-folders","which":"all"}"#
             );
             assert_eq!(json(KeyCommand::CancelSizing), r#"{"kind":"cancel-sizing"}"#);
+            assert_eq!(json(KeyCommand::EjectZone), r#"{"kind":"eject-zone"}"#);
         }
 
         #[test]

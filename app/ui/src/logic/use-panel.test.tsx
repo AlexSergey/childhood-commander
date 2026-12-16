@@ -82,6 +82,14 @@ describe('usePanel', () => {
       expect(result.current?.freeSpace).toBeNull();
     });
 
+    it('a panel whose zone answers is current', () => {
+      const { result } = renderHook(() => usePanel('left', popup, false), {
+        wrapper: coreWrapper(storeWith(snapshot)),
+      });
+
+      expect(result.current?.stale).toBe(false);
+    });
+
     it('a ready or loading listing is not marked failed', () => {
       const loading = { ...leftPanel, listing: 'loading' } as const;
       const { result } = renderHook(() => usePanel('left', popup, false), {
@@ -197,6 +205,16 @@ describe('usePanel', () => {
   });
 
   describe('positive cases', () => {
+    it('a panel the core calls stale is stale, its rows and its status as they were', () => {
+      const { result } = renderHook(() => usePanel('left', popup, false), {
+        wrapper: coreWrapper(storeWith({ ...snapshot, left: { ...leftPanel, stale: true } })),
+      });
+
+      expect(result.current?.stale).toBe(true);
+      expect(result.current?.status).toBe('4 files');
+      expect(rowNamed(result.current, 'Documents')).toBeDefined();
+    });
+
     it('the columns come in the order shown with the sorted one marked', () => {
       const left = { ...leftPanel, sort: { direction: 'descending', key: 'modified' } } as const;
       const { result } = renderHook(() => usePanel('left', popup, false), {

@@ -10,7 +10,7 @@ use commander_core::{
     CancelToken, CommandError, ContentError, EntryId, EntryKind, Event, Head, LIST_LIMIT, ListForm, Location,
     Operation, PANEL_LIST_LOADED, PANEL_LIST_LOADED_ALL, PANEL_LIST_NOT_A_FILE, PANEL_LIST_NOT_APPLIED,
     PANEL_LIST_NOT_TEXT, PANEL_LIST_TOO_LARGE, PANEL_LIST_UNREADABLE, PANEL_SAVE_UNLISTABLE, PanelId, QuestionId,
-    Reply, Text, TextArg, ZoneKey, core_text, match_list, save_question, saved_list, zone_head,
+    Reply, Text, TextArg, ZoneId, ZoneKey, core_text, match_list, save_question, saved_list, zone_head,
 };
 
 use crate::engine::Inner;
@@ -30,13 +30,14 @@ enum ListPlace {
     Zone(ZoneKey),
 }
 
-/// What a load reads: the panel, the folder it showed, the file, and its zone.
+/// What a load reads: the panel, the folder it showed, the file, and its zone, whose key it reads it as.
 #[derive(Debug)]
 pub(crate) struct ListRead {
     panel: PanelId,
     folder: Location,
     path: PathBuf,
     place: ListPlace,
+    key: ZoneKey,
     cancel: CancelToken,
 }
 
@@ -47,8 +48,8 @@ pub(crate) struct ListResult {
     head: Result<Head, ContentError>,
 }
 
-/// Under the lock: refuses a stale entry; a row that is not a file says `not-a-file`, a panel whose zone is gone says
-/// `unreadable` (its path is never tried on the disk), and the panel is queued. Else cancels the panel's running read,
+/// Under the lock: refuses a stale entry; a row that is not a file says `not-a-file`, a panel whose zone is gone or
+/// leaving says `unreadable` (its path is never tried on the disk), and the panel is queued. Else cancels the panel's running read,
 /// drops a result that waits, registers this one and returns it, to start once the lock is released; off the disk the
 /// panel says meanwhile that it reads.
 pub(crate) fn load_list(state: &mut State, panel: PanelId, entry: EntryId) -> Result<Option<ListRead>, CommandError> {
@@ -61,14 +62,15 @@ pub(crate) fn load_list(state: &mut State, panel: PanelId, entry: EntryId) -> Re
         return Ok(None);
     }
     let (folder, path) = (shown.location().clone(), path.clone());
-    let Some(info) = state.zones.info(folder.zone) else {
+    let Some(info) = state.zones.info(folder.zone).filter(|_| state.zones.closed(folder.zone).is_none()) else {
         shown.say(core_text(PANEL_LIST_UNREADABLE));
         state.queue_panel(panel);
         return Ok(None);
     };
-    let place = if info.kind.is_on_disk() { ListPlace::Disk } else { ListPlace::Zone(info.key.clone()) };
+    let key = info.key.clone();
+    let place = if info.kind.is_on_disk() { ListPlace::Disk } else { ListPlace::Zone(key.clone()) };
     let cancel = CancelToken::new();
-    if let Some(running) = state.list_reads.insert(panel, cancel.clone()) {
+    if let Some((_, running)) = state.list_reads.insert(panel, (folder.zone, cancel.clone())) {
         running.cancel();
     }
     state.list_results.remove(&panel);
@@ -77,7 +79,26 @@ pub(crate) fn load_list(state: &mut State, panel: PanelId, entry: EntryId) -> Re
         state.panels.get_mut(panel).set_reading(true);
         state.queue_panel(panel);
     }
-    Ok(Some(ListRead { panel, folder, path, place, cancel }))
+    Ok(Some(ListRead { panel, folder, path, place, key, cancel }))
+}
+
+/// Under the lock, as the zones are leaving: each read in one of them is cancelled and dropped, with a result that waits
+/// for it, and its panel says that the list was not read. The panels are queued.
+pub(crate) fn let_go_reads(state: &mut State, zones: &[ZoneId]) {
+    let reads: Vec<PanelId> =
+        state.list_reads.iter().filter(|(_, (zone, _))| zones.contains(zone)).map(|(panel, _)| *panel).collect();
+    let waiting = state.list_results.iter().filter(|(_, result)| zones.contains(&result.read.folder.zone));
+    let waiting: Vec<PanelId> = waiting.map(|(panel, _)| *panel).collect();
+    for panel in reads.iter().chain(&waiting) {
+        if let Some((_, running)) = state.list_reads.remove(panel) {
+            running.cancel();
+        }
+        state.list_results.remove(panel);
+        let shown = state.panels.get_mut(*panel);
+        shown.set_reading(false);
+        shown.say(core_text(PANEL_LIST_UNREADABLE));
+        state.queue_panel(*panel);
+    }
 }
 
 /// Starts the read on a worker; a worker that cannot start, and a read that panics, say `unreadable`: the read this one
@@ -104,9 +125,14 @@ fn drop_entry(inner: &Inner, read: &ListRead) {
     }
 }
 
-/// The start of the list, from its own zone.
+/// The start of the list, from its own zone; nothing once the read is cancelled, which is looked at once its zone counts
+/// it as a reader.
 fn head_of(inner: &Inner, read: &ListRead) -> Result<Head, ContentError> {
     let limit = LIST_LIMIT + 1;
+    let _reading = inner.readers.enter(&read.key);
+    if read.cancel.is_cancelled() {
+        return Err(ContentError::Failed);
+    }
     match &read.place {
         ListPlace::Disk => inner.ports.content.read_head(&read.path, limit),
         ListPlace::Zone(key) => match inner.ports.zones.files(key) {
@@ -357,7 +383,7 @@ mod tests {
             assert!(older.cancel.is_cancelled());
 
             drop_entry(setup.engine.inner(), &older);
-            assert!(state().list_reads.get(&PanelId::Left).is_some_and(|running| !running.is_cancelled()));
+            assert!(state().list_reads.get(&PanelId::Left).is_some_and(|(_, running)| !running.is_cancelled()));
 
             spawn_read(setup.engine.inner(), newer);
             gate.open();

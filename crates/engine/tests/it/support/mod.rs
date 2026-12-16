@@ -12,7 +12,7 @@ use commander_core::{
     ModuleDescriptor, ModuleError, ModuleId, ModuleView, NoZoneOperations, Operation, Outcomes, PanelId, Preset,
     Question, Reply, SettingDescriptor, SettingKey, SettingKind, SettingValue, Shape, StoredSettings, Structured,
     Target, Text, TextArg, TextKey, UserCommand, UserCommands, ViewBody, ZoneId, ZoneInfo, ZoneKey, ZoneKind,
-    ZoneOperations, ZoneState, Zones, encode_commands, encode_trusted,
+    ZoneOperations, ZoneState, ZoneView, Zones, encode_commands, encode_trusted,
 };
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_testing::{
@@ -188,6 +188,20 @@ fn engine_over(
     engine_with_programs(source, modules, store, (operations, keyboard), (runs, FakeContent::new()))
 }
 
+/// `engine_with_settings` whose operations on the disk run on `on_disk` and those that touch another zone on `on_zones`.
+pub(crate) fn engine_with_both(
+    tree: &[Node<'_>],
+    modules: Vec<Box<dyn Module>>,
+    store: MemorySettingsStore,
+    on_disk: Arc<RecordingOperations>,
+    on_zones: Arc<RecordingOperations>,
+) -> Setup {
+    let source = FakeFolderSource::new(&root(), tree).expect("a fake tree");
+    let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
+    let runs = (Arc::new(FakePrograms::new()), Arc::new(MemorySelectionList::new()), Arc::new(MemoryRecent::new()));
+    engine_with_both_ports(source, modules, store, ((on_disk, on_zones as _), keyboard), (runs, FakeContent::new()))
+}
+
 /// The programs, the list file and the remembered lists an engine runs on.
 type Runs = (Arc<FakePrograms>, Arc<MemorySelectionList>, Arc<MemoryRecent>);
 
@@ -293,10 +307,19 @@ pub(crate) fn connect_phone(setup: &Setup, tree: &[Node<'_>]) -> (ZoneId, Arc<Fa
         space: None,
         state: ZoneState::Ready,
         parts: None,
+        epoch: 0,
+        volume: None,
     };
     setup.zones.add(info, Arc::clone(&source) as _);
-    let zones = setup.engine.snapshot().expect("a snapshot").zones;
+    let zones = zones_where(&setup.events, |zones| zones.iter().any(|zone| zone.kind == ZoneKind::Phone));
     (zones.iter().find(|zone| zone.kind == ZoneKind::Phone).expect("the phone's zone").id, source)
+}
+
+/// The zones once they are as `wanted`: the engine reads them on a worker, several changes perhaps at once.
+pub(crate) fn zones_where(events: &Receiver<Event>, wanted: impl Fn(&[ZoneView]) -> bool) -> Vec<ZoneView> {
+    let event = next_event(events, |event| matches!(event, Event::ZonesChanged { zones } if wanted(zones)));
+    let Event::ZonesChanged { zones } = event else { unreachable!("only zones are awaited") };
+    zones
 }
 
 /// Waits for the first event that `wanted` accepts, skipping the others; fails the test after `GUARD`.
@@ -462,7 +485,7 @@ impl Module for Asking {
 /// A module whose action `request.go` requests one operation: what it was built with makes of its target.
 pub(crate) struct Requesting {
     descriptor: ModuleDescriptor,
-    build: fn(&Target) -> Operation,
+    build: Box<dyn Fn(&Target) -> Operation + Send + Sync>,
 }
 
 impl Requesting {
@@ -475,7 +498,7 @@ impl Requesting {
     }
 
     /// The operation `build` makes.
-    pub(crate) fn building(build: fn(&Target) -> Operation) -> Self {
+    pub(crate) fn building(build: impl Fn(&Target) -> Operation + Send + Sync + 'static) -> Self {
         let module = ModuleId::new("request").expect("a module id");
         let go = ActionDescriptor {
             id: ActionId::new(&module, "go").expect("an action id"),
@@ -487,7 +510,7 @@ impl Requesting {
         let english = r#"{"request.action.go.name": "Go", "request.action.go.description": "Go"}"#;
         let descriptor = ModuleDescriptor::new(module, vec![go], vec![], &[], Locales::new(english))
             .expect("the requesting module's descriptor");
-        Self { descriptor, build }
+        Self { descriptor, build: Box::new(build) }
     }
 
     /// The action that requests it.

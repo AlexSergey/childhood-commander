@@ -824,7 +824,7 @@ mod positive {
             let items = ["/DCIM/a.jpg", "/DCIM/b.jpg", "/DCIM/none"];
             let report = sides.run(&copy_to_server(&items), &answers(Vec::new())).result.unwrap();
 
-            let lost = Kept::Partly { lost: vec![Metadata::Modified] };
+            let lost = Kept::lost(vec![Metadata::Modified]);
             let said = |name: &str| ReportLine { kind: LineKind::KeptPartly, text: lost.text(name).unwrap() };
             // Seen at the first file already: its own report says it.
             assert_eq!((report.items_done, report.lines), (3, vec![said("a.jpg"), said("b.jpg")]));

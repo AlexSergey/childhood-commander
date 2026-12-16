@@ -578,6 +578,7 @@ mod tests {
                 sort: Sort::default(),
                 listing: ListingState::Ready,
                 status: Text::new(crate::TextKey::new("core.status.empty").unwrap()),
+                stale: false,
             };
             let snapshot = Snapshot {
                 left: panel(),

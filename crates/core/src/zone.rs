@@ -6,6 +6,8 @@ use std::sync::Arc;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::cancel::CancelToken;
+use crate::disks::{DiskError, VolumeKind, ZoneAct};
 use crate::ids::ZoneId;
 use crate::size::ByteSize;
 use crate::source::{FolderSource, SourceError};
@@ -69,6 +71,24 @@ pub struct ZoneView {
     pub space: Option<Space>,
     /// Why the zone cannot be used now, in the core's words; `None` when it can.
     pub notice: Option<Text>,
+    /// What the volume is; `None` for the startup disk, a phone, a server.
+    pub volume: Option<VolumeView>,
+}
+
+/// What a volume is, as its tab shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct VolumeView {
+    /// What it is on: the icon of its tab.
+    pub kind: VolumeKind,
+    /// Whether it refuses writes.
+    pub read_only: bool,
+    /// Whether its disk can be ejected.
+    pub can_eject: bool,
+    /// Its kind, worded.
+    pub what: Text,
+    /// Whether it is mounted: one that is not is drawn muted.
+    pub mounted: bool,
 }
 
 /// The port's stable name of a zone (a mount point, a device id); the engine maps it to a session `ZoneId`.
@@ -102,6 +122,10 @@ pub enum ZoneState {
     Busy,
     /// It stopped answering.
     Silent,
+    /// A network volume that did not answer. It can be opened all the same: the next answer makes it `Ready`.
+    NotAnswering,
+    /// A volume of a connected disk that is not mounted.
+    NotMounted,
 }
 
 impl ZoneState {
@@ -113,6 +137,8 @@ impl ZoneState {
             Self::Charging => Some(SourceError::Charging),
             Self::Busy => Some(SourceError::Busy),
             Self::Silent => Some(SourceError::Silent),
+            Self::NotAnswering => Some(SourceError::NotAnswering),
+            Self::NotMounted => Some(SourceError::NotMounted),
         }
     }
 }
@@ -126,14 +152,32 @@ pub struct ZoneInfo {
     pub kind: ZoneKind,
     /// The system's name of the place.
     pub name: String,
-    /// The zone's root folder.
+    /// The zone's root folder; empty for a volume that is not mounted, under which no path is ever looked for.
     pub root: PathBuf,
     /// Free and total space, when the zone knows them.
     pub space: Option<Space>,
-    /// Whether it can be used now; a place on the disk always is `Ready`.
+    /// Whether it can be used now; a place on the disk is `Ready`, but a network volume that does not answer.
     pub state: ZoneState,
     /// The halves of `name`, when the zone is one storage of a device.
     pub parts: Option<ZoneParts>,
+    /// Another number at each mount of a volume: the same key with another epoch is another place. 0 for a phone's
+    /// storage.
+    pub epoch: u64,
+    /// What the volume is; `None` for the startup disk, a phone, a server.
+    pub volume: Option<VolumeInfo>,
+}
+
+/// What a volume is, for its tab; `None` for the startup disk, a phone, a server.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VolumeInfo {
+    /// What it is on.
+    pub kind: VolumeKind,
+    /// Whether it refuses writes.
+    pub read_only: bool,
+    /// The same for the volumes of one physical disk.
+    pub device: String,
+    /// What can be done to it as a whole.
+    pub acts: Vec<ZoneAct>,
 }
 
 /// Called by a `Zones` adapter when its list may have changed; the engine reads `list()` again.
@@ -143,12 +187,27 @@ pub type ZonesWatcher = Box<dyn Fn() + Send + Sync>;
 pub trait Zones: Send + Sync {
     /// The zones that are connected now.
     fn list(&self) -> Vec<ZoneInfo>;
+    /// Whether a zone has the key now. Asked from any thread, so an adapter that keeps state by `list()` answers it
+    /// without that call.
+    fn has(&self, zone: &ZoneKey) -> bool {
+        self.list().iter().any(|listed| listed.key == *zone)
+    }
     /// The source that reads `zone`, or `None` when it is gone.
     fn source(&self, zone: &ZoneKey) -> Option<Arc<dyn FolderSource>>;
     /// The files of `zone` for the operations; `None` for a zone on the disk and for one that is gone.
     fn files(&self, zone: &ZoneKey) -> Option<Arc<dyn ZoneFiles>> {
         let _ = zone;
         None
+    }
+    /// Asks for the space of `zone` anew and comes back at once; the watcher is called when it changed.
+    fn look_again(&self, zone: &ZoneKey) {
+        let _ = zone;
+    }
+    /// Ejects, unmounts or mounts `zone` while it is the mount of `epoch`, the one the act was accepted on; waits for
+    /// the system's answer, hears `cancel`, never forces. Another mount at its key is `Gone`: it is never acted on.
+    fn act(&self, zone: &ZoneKey, epoch: u64, act: ZoneAct, cancel: &CancelToken) -> Result<(), DiskError> {
+        let _ = (zone, epoch, act, cancel);
+        Err(DiskError::Unsupported)
     }
     /// Sets the watcher; replaces an earlier one.
     fn watch(&self, watcher: ZonesWatcher);
@@ -159,7 +218,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::{CancelToken, Capabilities, ListingSink, SourceError};
+    use crate::{CancelToken, Capabilities, DiskError, ListingSink, SourceError};
 
     struct NoSource;
 
@@ -185,6 +244,8 @@ mod tests {
                 space: None,
                 state: ZoneState::Ready,
                 parts: None,
+                epoch: 0,
+                volume: None,
             }]
         }
 
@@ -209,6 +270,14 @@ mod tests {
         #[test]
         fn zones_have_no_files_unless_told() {
             assert!(OneZone.files(&ZoneKey::new("/")).is_none());
+        }
+
+        #[test]
+        fn zones_offer_no_act_unless_told() {
+            let acts = [ZoneAct::Eject, ZoneAct::Unmount, ZoneAct::Mount];
+            for act in acts {
+                assert_eq!(OneZone.act(&ZoneKey::new("/"), 1, act, &CancelToken::new()), Err(DiskError::Unsupported));
+            }
         }
 
         #[test]
@@ -245,6 +314,8 @@ mod tests {
                 (ZoneState::Charging, SourceError::Charging),
                 (ZoneState::Busy, SourceError::Busy),
                 (ZoneState::Silent, SourceError::Silent),
+                (ZoneState::NotAnswering, SourceError::NotAnswering),
+                (ZoneState::NotMounted, SourceError::NotMounted),
             ];
             for (state, refusal) in refusals {
                 assert_eq!(state.refusal(), Some(refusal));
@@ -260,10 +331,11 @@ mod tests {
                 parts: None,
                 space: Some(Space { free: ByteSize::new(2), total: ByteSize::new(5) }),
                 notice: None,
+                volume: None,
             };
             assert_eq!(
                 serde_json::to_string(&view).unwrap(),
-                r#"{"id":1,"kind":"startup-disk","name":"Disk","parts":null,"space":{"free":2,"total":5},"notice":null}"#
+                r#"{"id":1,"kind":"startup-disk","name":"Disk","parts":null,"space":{"free":2,"total":5},"notice":null,"volume":null}"#
             );
             let phone = ZoneView {
                 id: ZoneId::new(3),
@@ -272,10 +344,77 @@ mod tests {
                 parts: None,
                 space: None,
                 notice: Some(Text::new(SourceError::Locked.text())),
+                volume: None,
             };
             assert_eq!(
                 serde_json::to_string(&phone).unwrap(),
-                r#"{"id":3,"kind":"phone","name":"My phone","parts":null,"space":null,"notice":{"key":"core.source.locked","args":{}}}"#
+                r#"{"id":3,"kind":"phone","name":"My phone","parts":null,"space":null,"notice":{"key":"core.source.locked","args":{}},"volume":null}"#
+            );
+            let card = ZoneView {
+                id: ZoneId::new(4),
+                kind: ZoneKind::Volume,
+                name: "CARD".to_owned(),
+                parts: None,
+                space: Some(Space { free: ByteSize::new(1), total: ByteSize::new(2) }),
+                notice: None,
+                volume: Some(VolumeView {
+                    kind: VolumeKind::Removable,
+                    read_only: false,
+                    can_eject: true,
+                    what: VolumeKind::Removable.text(),
+                    mounted: true,
+                }),
+            };
+            assert_eq!(
+                serde_json::to_value(&card).unwrap(),
+                serde_json::json!({
+                    "id": 4,
+                    "kind": "volume",
+                    "name": "CARD",
+                    "parts": null,
+                    "space": { "free": 1, "total": 2 },
+                    "notice": null,
+                    "volume": {
+                        "kind": "removable",
+                        "readOnly": false,
+                        "canEject": true,
+                        "what": { "key": "core.volume.removable", "args": {} },
+                        "mounted": true,
+                    },
+                })
+            );
+            let not_mounted = ZoneView {
+                id: ZoneId::new(5),
+                kind: ZoneKind::Volume,
+                name: "CARD".to_owned(),
+                parts: None,
+                space: None,
+                notice: Some(Text::new(SourceError::NotMounted.text())),
+                volume: Some(VolumeView {
+                    kind: VolumeKind::Removable,
+                    read_only: false,
+                    can_eject: false,
+                    what: VolumeKind::Removable.text(),
+                    mounted: false,
+                }),
+            };
+            assert_eq!(
+                serde_json::to_value(&not_mounted).unwrap(),
+                serde_json::json!({
+                    "id": 5,
+                    "kind": "volume",
+                    "name": "CARD",
+                    "parts": null,
+                    "space": null,
+                    "notice": { "key": "core.source.not-mounted", "args": {} },
+                    "volume": {
+                        "kind": "removable",
+                        "readOnly": false,
+                        "canEject": false,
+                        "what": { "key": "core.volume.removable", "args": {} },
+                        "mounted": false,
+                    },
+                })
             );
             let parts = ZoneParts { device: "My phone".to_owned(), storage: "Card".to_owned() };
             assert_eq!(serde_json::to_string(&parts).unwrap(), r#"{"device":"My phone","storage":"Card"}"#);

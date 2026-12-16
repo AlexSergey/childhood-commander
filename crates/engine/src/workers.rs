@@ -6,10 +6,11 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 /// The threads the engine started; `wait` lets shutdown join them within a deadline.
-#[derive(Debug, Default)]
+/// A clone is the same threads.
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Workers {
     count: Arc<Count>,
-    handles: Mutex<Vec<JoinHandle<()>>>,
+    handles: Arc<Mutex<Vec<JoinHandle<()>>>>,
 }
 
 /// How many threads run, whether new ones may start, and a signal each time one stops.
@@ -25,8 +26,8 @@ struct Tally {
     closed: bool,
 }
 
-/// Counts its thread as running until it is dropped, whether the work returns or panics.
-struct Running(Arc<Count>);
+/// Counts as a running thread until it is dropped, whether the work returns or panics.
+pub(crate) struct Running(Arc<Count>);
 
 impl Drop for Running {
     fn drop(&mut self) {
@@ -40,35 +41,32 @@ impl Drop for Running {
 impl Workers {
     /// Starts `work` on a thread named `name`; refused once the workers are closed.
     pub(crate) fn spawn(&self, name: &str, work: impl FnOnce() + Send + 'static) -> io::Result<()> {
+        let running = self.hold().ok_or_else(|| io::Error::other("the engine is shut down"))?;
+        // A thread that cannot start drops its work, and `running` with it.
+        let handle = thread::Builder::new().name(name.to_owned()).spawn(move || {
+            let _running = running;
+            work();
+        })?;
+        let mut handles = locked(&self.handles);
+        let (finished, live): (Vec<_>, Vec<_>) = handles.drain(..).partition(JoinHandle::is_finished);
+        *handles = live;
+        handles.push(handle);
+        drop(handles);
+        for handle in finished {
+            // A finished thread joins at once; a panic in it was already counted as its end.
+            let _ = handle.join();
+        }
+        Ok(())
+    }
+
+    /// Counts as a running thread until it is dropped, for `wait`; `None` once the workers are closed.
+    pub(crate) fn hold(&self) -> Option<Running> {
         let mut tally = locked(&self.count.running);
         if tally.closed {
-            return Err(io::Error::other("the engine is shut down"));
+            return None;
         }
         tally.running += 1;
-        drop(tally);
-        let count = Arc::clone(&self.count);
-        let spawned = thread::Builder::new().name(name.to_owned()).spawn(move || {
-            let _running = Running(count);
-            work();
-        });
-        match spawned {
-            Ok(handle) => {
-                let mut handles = locked(&self.handles);
-                let (finished, live): (Vec<_>, Vec<_>) = handles.drain(..).partition(JoinHandle::is_finished);
-                *handles = live;
-                handles.push(handle);
-                drop(handles);
-                for handle in finished {
-                    // A finished thread joins at once; a panic in it was already counted as its end.
-                    let _ = handle.join();
-                }
-                Ok(())
-            }
-            Err(error) => {
-                drop(Running(Arc::clone(&self.count)));
-                Err(error)
-            }
-        }
+        Some(Running(Arc::clone(&self.count)))
     }
 
     /// How many threads are running.

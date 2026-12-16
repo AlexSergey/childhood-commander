@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-use commander_app::{Composition, Host, Mode, Paths, Usb, compose};
+use commander_app::{Composition, Host, HostDisks, Mode, Paths, Usb, compose};
 use commander_core::{
     ActionId, AnswerKey, CursorMove, EntryId, Event, FunctionKeys, ListingState, LocalTime, ModuleId, OperationOutcome,
     PanelId, PanelView, QuestionView, SANDBOX_MARKER, SandboxMarker, Snapshot, Text, Timestamp, ZoneKind, ZoneView,
@@ -16,11 +16,11 @@ use commander_operations::SandboxRoot;
 use commander_store::DataFolder;
 use commander_system::LocalVolumes;
 use commander_testing::{
-    FakeClock, FakePhone, FakePrograms, FakeUsbBus, FixedKeyboard, FixtureTree, Node, PhoneCall, PhoneOperation,
+    FakeClock, FakeDisks, FakePhone, FakePrograms, FakeUsbBus, FixedKeyboard, FixtureTree, Node, PhoneCall,
+    PhoneOperation, startup_volume,
 };
 
-use crate::probe::Probe;
-use crate::support::{GUARD, settle, view_of};
+use crate::support::{GUARD, NO_LIMIT, settle_with_space, spaces, view_of};
 
 /// The bus `bus` as the app's host has it. No test here ever reaches the Mac's own.
 pub(crate) fn simulated(bus: &FakeUsbBus) -> Usb {
@@ -77,19 +77,16 @@ impl App {
         std::fs::write(folder.join(SANDBOX_MARKER), marker).unwrap();
         let root = SandboxRoot::open(&folder).unwrap();
         let home = root.home();
-        let volumes = tree.root().join("no-volumes");
-        let paths = Paths {
-            data_folder: DataFolder::open(root.data_folder()).unwrap(),
-            home: home.clone(),
-            volumes: volumes.clone(),
-            startup_root: root.path().to_path_buf(),
-        };
+        let paths = Paths { data_folder: DataFolder::open(root.data_folder()).unwrap(), home: home.clone() };
         let bus = FakeUsbBus::new();
         let programs = Arc::new(FakePrograms::new());
+        let disks = FakeDisks::new().with(startup_volume(root.path(), "Disk"));
         let host = Host {
-            probe: Arc::new(Probe::new(volumes)),
+            disks: HostDisks::Simulated(Arc::new(disks)),
+            space: Arc::new(spaces()),
+            slow: NO_LIMIT,
             clock: Arc::new(FakeClock::at(1)),
-            volumes: Arc::new(LocalVolumes),
+            volumes: Arc::new(LocalVolumes::default()),
             keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
             programs: Arc::<FakePrograms>::clone(&programs),
             usb: usb(&bus),
@@ -97,7 +94,7 @@ impl App {
         };
         let composition = compose(paths, host, Mode::Sandbox { root }).unwrap();
         let events = composition.engine.subscribe();
-        let start = settle(&composition.engine, &events);
+        let start = settle_with_space(&composition.engine, &events);
         Self { bus, composition, events, seen: Vec::new(), start, programs, home, tree }
     }
 

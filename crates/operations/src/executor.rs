@@ -1,22 +1,30 @@
 //! The executor: runs every operation on the disk the reach admits, in the phases told in the progress, each act's
 //! paths admitted again right before it.
 
+pub(crate) mod became;
 mod conflict;
 mod copy;
 mod delete;
 mod make;
+#[cfg(test)]
+mod other_disks;
+mod ours;
 mod plan;
+mod read_only;
 pub(crate) mod temp_name;
+#[cfg(test)]
+mod test_disk;
 #[cfg(test)]
 mod test_run;
 mod transfer;
 pub(crate) mod verify;
 pub(crate) mod walk;
 mod write;
-pub(crate) use conflict::{clear_lock, protection_of, restore_flags};
+pub(crate) use conflict::{Unlocked, clear_lock_of, lock_again, protection_of, restore_flags, unlocked};
 pub(crate) use plan::without_dots;
 pub(crate) use transfer::case_of;
 
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fmt;
 use std::path::Path;
@@ -24,11 +32,16 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use commander_core::{
-    ByteSize, CancelToken, Copier, CopyOptions, CoreKey, Destination, LineKind, Location, NamePurpose,
-    OPERATION_STOPPED, Operation, OperationError, OperationProgress, OperationReport, Operations, Phase, ProgressSink,
-    Question, Questions, Reply, ReportLine, RunPolicies, Text, TextArg, Trash, Volumes, core_text,
+    ByteSize, CancelToken, Copier, CopyError, CopyOptions, CoreKey, Destination, LineKind, Location, NamePurpose,
+    OPERATION_STOPPED, OPERATION_ZONE_GONE, Operation, OperationError, OperationProgress, OperationReport, Operations,
+    Phase, ProgressSink, Question, Questions, REPORT_LEFT_EMPTY, Reply, ReportLine, RunPolicies, Text, TextArg, Trash,
+    VolumeError, VolumeFacts, Volumes, core_text,
 };
 
+use crate::deletion::{RenameError, Renames};
+use crate::disk_copier::io_error;
+use crate::same_disk::SameDisk;
+use crate::sidecar::SidecarVolumes;
 use crate::system::{MacSystem, System};
 use crate::{Admitted, Reach, ReachError, Role};
 
@@ -53,6 +66,7 @@ pub struct Executor {
     reach: Reach,
     ports: DiskPorts,
     system: Arc<dyn System>,
+    renames: Renames,
     /// The next run's number, from 1: the temporary names' `<run>`.
     runs: AtomicU64,
 }
@@ -60,13 +74,19 @@ pub struct Executor {
 impl Executor {
     /// The executor on `reach`, acting through `ports`.
     pub fn new(reach: Reach, ports: DiskPorts) -> Executor {
-        Executor { reach, ports, system: Arc::new(MacSystem), runs: AtomicU64::new(1) }
+        Executor { reach, ports, system: Arc::new(MacSystem), renames: Renames::System, runs: AtomicU64::new(1) }
     }
 
     /// The same executor over a system that a test sees or makes fail.
     #[cfg(test)]
     fn over(self, system: Arc<dyn System>) -> Executor {
         Executor { system, ..self }
+    }
+
+    /// The same executor on a disk that renames as `renames` says.
+    #[cfg(test)]
+    fn renaming(self, renames: Renames) -> Executor {
+        Executor { renames, ..self }
     }
 }
 
@@ -89,14 +109,18 @@ impl Operations for Executor {
             reach: &self.reach,
             ports: &self.ports,
             system: self.system.as_ref(),
+            renames: &self.renames,
             cancel,
             progress,
             questions,
             report: OperationReport::default(),
             has_changed: false,
+            said_by_the_disk: Vec::new(),
             policies: RunPolicies::default(),
             items_total: None,
             bytes_total: None,
+            sidecars: SidecarVolumes::default(),
+            device: None,
         };
         match operation {
             Operation::MakeFolder { parent, name } => make::run(&mut run, NamePurpose::NewFolder, parent, name),
@@ -141,21 +165,52 @@ struct Run<'a> {
     reach: &'a Reach,
     ports: &'a DiskPorts,
     system: &'a dyn System,
+    renames: &'a Renames,
     cancel: &'a CancelToken,
     progress: &'a mut dyn ProgressSink,
     questions: &'a dyn Questions,
     report: OperationReport,
     /// The run changed something on the disk that is no item it placed: it may not end `Refused` any more.
     has_changed: bool,
+    /// What the lines of the run said the destination disk keeps of no file.
+    said_by_the_disk: Vec<Text>,
     policies: RunPolicies,
     items_total: Option<u64>,
     bytes_total: Option<ByteSize>,
+    /// Whether the volumes met have `._` files, asked once per device.
+    sidecars: SidecarVolumes,
+    /// The disk of the folder the run writes into, taken when it is planned.
+    device: Option<SameDisk>,
 }
 
 impl Run<'_> {
     /// `path` admitted for one act; a refusal refuses the run with the reach's words.
     fn admit(&self, path: &Path, role: Role) -> Result<Admitted, OperationError> {
         self.reach.admit(path, role).map_err(|error| OperationError::Refused { reason: error.text() })
+    }
+
+    /// Whether the volume of the folder `folder` keeps marks in `._` files (`VolumeFacts::sidecars`), asked once per
+    /// device in the run; one that cannot be read is taken as one that does.
+    fn sidecars_in(&self, folder: &Path) -> bool {
+        self.sidecars.of(self.ports.volumes.as_ref(), folder)
+    }
+
+    /// The facts of the folder `folder`'s volume, read once: what they say of its `._` files is kept for the run.
+    fn facts(&self, folder: &Path) -> Result<VolumeFacts, VolumeError> {
+        self.facts_and_disk(folder).map(|(facts, _)| facts)
+    }
+
+    /// The facts as `facts`, and the disk the run takes to write on, with the epoch read before them: taken before any
+    /// question.
+    fn facts_and_disk(&self, folder: &Path) -> Result<(VolumeFacts, SameDisk), VolumeError> {
+        let (facts, disk) = SameDisk::read(self.ports.volumes.as_ref(), folder)?;
+        self.sidecars.know(disk, &facts);
+        Ok((facts, disk))
+    }
+
+    /// As `sidecars_in`, of the folder of `item`.
+    fn sidecars_of(&self, item: &Path) -> bool {
+        self.sidecars_in(folder_of(item))
     }
 
     /// Tells the progress so far in `phase`, handling `current`; the engine fills the time left.
@@ -168,6 +223,7 @@ impl Run<'_> {
             bytes_total: self.bytes_total,
             current: current.map(|name| name.to_string_lossy().into_owned()),
             seconds_left: None,
+            written_to: self.report.written_to.clone(),
         });
     }
 
@@ -198,9 +254,71 @@ impl Run<'_> {
         OperationError::Failed { reason, report: Box::new(self.report.clone()) }
     }
 
+    /// An empty file of ours stays at `path`: its line, and the run changed something.
+    fn left_empty(&mut self, path: &Path) {
+        self.has_changed = true;
+        self.line(LineKind::Failed, said(REPORT_LEFT_EMPTY, path));
+    }
+
+    /// Why an item was not renamed; an empty file of ours that stays has its line.
+    fn not_renamed(&mut self, error: RenameError) -> CopyError {
+        let why = why_not_renamed(&error);
+        match error {
+            RenameError::Exists | RenameError::Io(_) | RenameError::Sidecar(_) | RenameError::CaseNotTaken { .. } => {}
+            RenameError::LeftEmpty { path, .. } => self.left_empty(&path),
+            RenameError::LeftAside { empty, .. } => {
+                self.has_changed = true;
+                if let Some(path) = empty {
+                    self.left_empty(&path);
+                }
+            }
+        }
+        why
+    }
+
     fn cancelled(&self) -> OperationError {
         OperationError::Cancelled { report: self.report.clone() }
     }
+
+    /// `folder` is on the disk that was planned for; else the run ends `core.operation.zone-gone`. Its device is looked
+    /// at by its path, never through a link, right before a name is made in it, and the epoch the disks' table gives
+    /// that device: one that cannot be read is gone too, and so is another disk given the same device number.
+    fn still_on_the_disk(&self, folder: &Path) -> Result<(), OperationError> {
+        match self.device {
+            Some(planned) if planned.holds(self.ports.volumes.as_ref(), folder) => Ok(()),
+            _ => Err(self.gone()),
+        }
+    }
+
+    /// Whether one of `items` lies in a folder whose volume says it is read only: nothing of it is taken away. Only the
+    /// flag is read, once per device (`read_only::on_a_read_only_volume`).
+    fn on_a_read_only_volume(&self, items: &[Location]) -> bool {
+        let folders: BTreeSet<&Path> = items.iter().map(|item| folder_of(&item.path)).collect();
+        read_only::on_a_read_only_volume(self.ports.volumes.as_ref(), folders)
+    }
+
+    /// The end of a run whose disk went, or that another disk took the place of, with the report so far.
+    fn gone(&self) -> OperationError {
+        OperationError::Failed { reason: core_text(OPERATION_ZONE_GONE), report: Box::new(self.report.clone()) }
+    }
+}
+
+/// The words of a rename that failed, without a word about what it left.
+fn why_not_renamed(error: &RenameError) -> CopyError {
+    match error {
+        // Its callers say a `._` file in the way by its own words (`ItemFailure::of_clash`).
+        RenameError::Exists | RenameError::Sidecar(_) => CopyError::Exists,
+        RenameError::Io(error) | RenameError::LeftEmpty { error, .. } | RenameError::LeftAside { error, .. } => {
+            io_error(error)
+        }
+        // Only a change of case meets it, and its callers say it by its own words.
+        RenameError::CaseNotTaken { .. } => CopyError::Failed { kind: "case-not-taken".to_owned() },
+    }
+}
+
+/// The folder of `item`; the path itself when it has none.
+fn folder_of(item: &Path) -> &Path {
+    item.parent().unwrap_or(item)
 }
 
 /// The last component's name, `to_string_lossy`; the path itself when it has none.

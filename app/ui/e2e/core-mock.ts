@@ -48,7 +48,8 @@ type Windowed = {
 
 /**
  * A command the core answers with the rows asked for by `panel`: `show_rows` pushes a `panel-changed` whose window is built from
- * `first` and `count`, clamped to the view's `total` and to 256, as the engine does. A row is `file-NNNNNN.txt` with
+ * `first` and `count`, clamped to the view's `total` and to 256, as the engine does; the view is the last one pushed for
+ * the panel, `view` until there is one. A row is `file-NNNNNN.txt` with
  * the size `index × 1 024` and a fixed date: the rule of `hugeRow` in fixtures/huge-folder.ts, which cannot be imported
  * into the page.
  */
@@ -85,7 +86,15 @@ export const mockCore = async (page: Page, answers: Answers): Promise<void> => {
       const turns = new Map<string, number>();
       const recorded: { args: unknown; command: string }[] = [];
 
+      // The last view of each panel the core sent.
+      const views = new Map<string, { total: number }>();
+
       const deliver = (event: unknown): void => {
+        const sent = event as { panel: string; type: string; view: { total: number } };
+
+        if (sent.type === 'panel-changed') {
+          views.set(sent.panel, sent.view);
+        }
         const callback = channelId === undefined ? undefined : callbacks.get(channelId);
 
         callback?.({ index: index++, message: event });
@@ -141,8 +150,9 @@ export const mockCore = async (page: Page, answers: Answers): Promise<void> => {
                 return Promise.resolve(null);
               }
 
-              const start = Math.min(first, answer.view.total);
-              const length = Math.min(count, 256, answer.view.total - start);
+              const view = views.get(panel) ?? answer.view;
+              const start = Math.min(first, view.total);
+              const length = Math.min(count, 256, view.total - start);
               const entries = Array.from({ length }, (_, offset): EntryView => {
                 const row = start + offset;
 
@@ -162,7 +172,7 @@ export const mockCore = async (page: Page, answers: Answers): Promise<void> => {
                 deliver({
                   panel: answer.panel,
                   type: 'panel-changed',
-                  view: { ...answer.view, rows: { entries, first: start } },
+                  view: { ...view, rows: { entries, first: start } },
                 });
               }, 0);
 

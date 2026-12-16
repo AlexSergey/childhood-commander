@@ -70,7 +70,9 @@ catalog! {
     OPERATION_REFUSED_NOT_A_FILE = "core.operation.refused.not-a-file";
     /// The destination is on a read-only volume; nothing was done.
     OPERATION_REFUSED_READ_ONLY = "core.operation.refused.read-only";
-    /// A zone off the disk takes no change; argument `zone`.
+    /// A transfer that cannot fit, refused before anything is written; arguments `needed` and `free` (sizes).
+    OPERATION_REFUSED_NO_ROOM = "core.operation.refused.no-room";
+    /// A zone takes no change, a phone or a read-only volume; argument `zone`.
     OPERATION_REFUSED_READ_ONLY_ZONE = "core.operation.refused.read-only-zone";
     /// A delete to the Trash on a zone that has none; argument `zone`.
     OPERATION_REFUSED_NO_TRASH = "core.operation.refused.no-trash";
@@ -241,6 +243,10 @@ catalog! {
     COMMAND_CANCEL_SIZING_NAME = "core.command.cancel-sizing.name";
     /// The description of the core command `cancel-sizing`.
     COMMAND_CANCEL_SIZING_DESCRIPTION = "core.command.cancel-sizing.description";
+    /// The name of the core command `eject-zone`.
+    COMMAND_EJECT_ZONE_NAME = "core.command.eject-zone.name";
+    /// The description of the core command `eject-zone`.
+    COMMAND_EJECT_ZONE_DESCRIPTION = "core.command.eject-zone.description";
     /// The name of the core command `sort-by-name`.
     COMMAND_SORT_BY_NAME_NAME = "core.command.sort-by-name.name";
     /// The description of the core command `sort-by-name`.
@@ -345,6 +351,12 @@ catalog! {
     SOURCE_SILENT = "core.source.silent";
     /// `SourceError::Answered`.
     SOURCE_ANSWERED = "core.source.answered";
+    /// `SourceError::NotAnswering`.
+    SOURCE_NOT_ANSWERING = "core.source.not-answering";
+    /// `SourceError::Leaving`.
+    SOURCE_LEAVING = "core.source.leaving";
+    /// `SourceError::NotMounted`.
+    SOURCE_NOT_MOUNTED = "core.source.not-mounted";
     /// `SettingProblem::UnknownKey`.
     SETTING_PROBLEM_UNKNOWN_KEY = "core.setting.problem.unknown-key";
     /// `SettingProblem::WrongType`.
@@ -383,6 +395,46 @@ catalog! {
     ZONE_KIND_PHONE = "core.zone.kind.phone";
     /// The name of `ZoneKind::Remote`.
     ZONE_KIND_REMOTE = "core.zone.kind.remote";
+    /// `VolumeKind::Internal` in words.
+    VOLUME_INTERNAL = "core.volume.internal";
+    /// `VolumeKind::External` in words.
+    VOLUME_EXTERNAL = "core.volume.external";
+    /// `VolumeKind::Removable` in words.
+    VOLUME_REMOVABLE = "core.volume.removable";
+    /// `VolumeKind::Network` in words.
+    VOLUME_NETWORK = "core.volume.network";
+    /// `VolumeKind::DiskImage` in words.
+    VOLUME_DISK_IMAGE = "core.volume.disk-image";
+    /// The title of the menu item that ejects a zone.
+    ZONE_ACT_EJECT = "core.zone-act.eject";
+    /// The title of the menu item that unmounts a zone.
+    ZONE_ACT_UNMOUNT = "core.zone-act.unmount";
+    /// The title of the menu item that mounts a zone.
+    ZONE_ACT_MOUNT = "core.zone-act.mount";
+    /// `DiskError::InUse` of an eject, the program not named; argument `zone`.
+    DISK_IN_USE = "core.disk.in-use";
+    /// `DiskError::InUse` of an eject; arguments `zone` and `program`.
+    DISK_IN_USE_BY = "core.disk.in-use-by";
+    /// `DiskError::InUse` of an unmount, the program not named; argument `zone`.
+    DISK_NOT_UNMOUNTED = "core.disk.not-unmounted";
+    /// `DiskError::InUse` of an unmount; arguments `zone` and `program`.
+    DISK_NOT_UNMOUNTED_BY = "core.disk.not-unmounted-by";
+    /// `DiskError::InUse` of a mount; argument `zone`.
+    DISK_BUSY = "core.disk.busy";
+    /// `DiskError::Refused`; arguments `zone` and `detail`.
+    DISK_REFUSED = "core.disk.refused";
+    /// `DiskError::NoAnswer` and `DiskError::Cancelled`; argument `zone`.
+    DISK_NO_ANSWER = "core.disk.no-answer";
+    /// `DiskError::Gone`; argument `zone`.
+    DISK_GONE = "core.disk.gone";
+    /// `DiskError::Development`; argument `zone`.
+    DISK_DEVELOPMENT = "core.disk.development";
+    /// `DiskError::Unsupported`, an act not offered for the zone; argument `zone`.
+    ERROR_ZONE_ACT_NOT_OFFERED = "core.error.zone-act-not-offered";
+    /// `CommandError::ZoneInUse`; arguments `zone` and `operation`, a list of the running operation's title.
+    ERROR_ZONE_IN_USE = "core.error.zone-in-use";
+    /// `CommandError::DiskBusy`; argument `zone`, the zone something is being done to.
+    ERROR_DISK_BUSY = "core.error.disk-busy";
     /// The label of Cancel.
     ANSWER_CANCEL_LABEL = "core.answer.cancel.label";
     /// The label of the Trash delete's confirm.
@@ -530,6 +582,8 @@ catalog! {
     REPORT_REFUSED_CASE_CLASH = "core.report.refused.case-clash";
     /// A link refused: the destination's zone gets no links; arguments `name` and `zone`.
     REPORT_REFUSED_LINK = "core.report.refused.link";
+    /// A folder at which another disk is mounted, left alone; argument `name`.
+    REPORT_REFUSED_MOUNT_POINT = "core.report.refused.mount-point";
     /// An item refused: it is larger than the disk takes; arguments `name` and `max` (a size).
     REPORT_REFUSED_TOO_LARGE = "core.report.refused.too-large";
     /// An item whose act failed; arguments `name` and `kind`.
@@ -538,6 +592,8 @@ catalog! {
     REPORT_FAILED_CANCELLED = "core.report.failed.cancelled";
     /// An item not written because an item of its name appeared; argument `name`.
     REPORT_FAILED_EXISTS = "core.report.failed.exists";
+    /// An item a Replace did not replace, as it changed again after every answer; argument `name`, its own.
+    REPORT_FAILED_BEING_WRITTEN = "core.report.failed.being-written";
     /// An item not written because the old one is listed on after it was deleted; arguments `name` and `zone`.
     REPORT_FAILED_STILL_LISTED = "core.report.failed.still-listed";
     /// An old file that had to go first, and the new one was not written; argument `name`, the old one's.
@@ -560,6 +616,28 @@ catalog! {
     REPORT_UNKNOWN = "core.report.unknown";
     /// A copy that lost some of its metadata; arguments `name` and `lost` (a list of `core.metadata.*` texts).
     REPORT_KEPT_PARTLY = "core.report.kept-partly";
+    /// What the destination disk keeps of no file and a copy lost, each said once a run; argument `lost` (a list of
+    /// `core.disk-keeps.*` texts).
+    REPORT_KEPT_PARTLY_DISK = "core.report.kept-partly-disk";
+    /// `Metadata::Permissions` as the disk keeps it of no file, a part of `core.report.kept-partly-disk`.
+    DISK_KEEPS_PERMISSIONS = "core.disk-keeps.permissions";
+    /// `Metadata::Owner`, as the disk keeps it of no file.
+    DISK_KEEPS_OWNERS = "core.disk-keeps.owners";
+    /// `Metadata::Acl`, as the disk keeps it of no file.
+    DISK_KEEPS_ACL = "core.disk-keeps.acl";
+    /// The locked flag (`MetadataFacts::LOCKED`), as the disk keeps it of no file.
+    DISK_KEEPS_LOCKED = "core.disk-keeps.locked";
+    /// The hidden flag (`MetadataFacts::HIDDEN`), as the disk keeps it of no file.
+    DISK_KEEPS_HIDDEN = "core.disk-keeps.hidden";
+    /// The user flags but those two, as the disk keeps them of no file.
+    DISK_KEEPS_OTHER_FLAGS = "core.disk-keeps.other-flags";
+    /// `Metadata::Flags` where nobody knows which, as the disk keeps them of no file.
+    DISK_KEEPS_FLAGS = "core.disk-keeps.flags";
+    /// An item `._x` not written beside its `x`, whose marks it would turn into; arguments `name` and `of`.
+    REPORT_SKIPPED_SIDECAR = "core.report.skipped.sidecar";
+    /// An item not removed or replaced, as macOS would remove the file `._x` of its own beside it; arguments `name`
+    /// and `sidecar`.
+    REPORT_FAILED_BESIDE_SIDECAR = "core.report.failed.beside-sidecar";
     /// A locked item a delete left alone, never unlocking it; argument `name`.
     REPORT_FAILED_LOCKED = "core.report.failed.locked";
     /// A locked item a Replace did not replace, whose lock was taken off for it and could not be set back; argument
@@ -574,6 +652,8 @@ catalog! {
     REPORT_KEPT_RENAMED = "core.report.kept.renamed";
     /// A folder a permanent delete kept because it was not empty when its turn came; argument `name`.
     REPORT_KEPT_NEW_ITEMS = "core.report.kept.new-items";
+    /// A `._x` with marks a delete took as a part of its `x`, which stays, and so does it; arguments `name` and `of`.
+    REPORT_KEPT_MARKS = "core.report.kept.marks";
     /// An emptied folder a move kept, as its delete could take what another entry lists; arguments `name`, `other` and
     /// `zone`.
     REPORT_KEPT_ONE_FOLDER = "core.report.kept.one-folder";
@@ -597,11 +677,22 @@ catalog! {
     /// A Rename the existing refused: the existing item's name is not UTF-8, so numbering it would change it; argument
     /// `name`.
     REPORT_FAILED_NOT_RENAMED = "core.report.failed.not-renamed";
+    /// A change of case the disk answered as done and did not take, nor by a hidden name; argument `name`.
+    REPORT_FAILED_CASE_NOT_TAKEN = "core.report.failed.case-not-taken";
     /// The item a Replace swapped out, which could not be removed and stays at `kept` (a path); argument `name`.
     REPORT_KEPT_REPLACED = "core.report.kept.replaced";
+    /// The item a Replace swapped out, not removed, which is no longer where it was put and is not found; argument
+    /// `name`.
+    REPORT_KEPT_REPLACED_UNKNOWN = "core.report.kept.replaced-unknown";
+    /// As `REPORT_KEPT_REPLACED_UNKNOWN`, for an item whose lock was taken off for the Replace: it could not be set
+    /// back; argument `name`.
+    REPORT_KEPT_REPLACED_UNKNOWN_UNLOCKED = "core.report.kept.replaced-unknown-unlocked";
     /// A moved item whose source changed after its copy began: the copy is at the destination, the source kept;
     /// argument `name`.
     REPORT_KEPT_SOURCE_CHANGED = "core.report.kept.source-changed";
+    /// A moved item whose copy is whole and whose source's disk went before the source was to go, so it stays on that
+    /// disk; argument `name`.
+    REPORT_KEPT_SOURCE_DISK_GONE = "core.report.kept.source-disk-gone";
     /// A moved item whose copy is whole and whose source could not be removed; arguments `name` and `why` (a list of
     /// one `core.report.why.*` text).
     REPORT_KEPT_SOURCE_NOT_REMOVED = "core.report.kept.source-not-removed";
@@ -623,6 +714,19 @@ catalog! {
     REPORT_KEPT_SOURCE_STOPPED = "core.report.kept.source-stopped";
     /// A copy's unfinished part that could not be removed and stays hidden at `kept` (a path); argument `name`.
     REPORT_KEPT_TEMPORARY = "core.report.kept.temporary";
+    /// Another program's file that came to the hidden name of a copy's unfinished part, left at `kept` (a path);
+    /// argument `name`.
+    REPORT_KEPT_ANOTHER = "core.report.kept.another";
+    /// An item whose new case the disk did not take, which could not get its first name back and stays at `kept` (a
+    /// path); argument `name`, its first one.
+    REPORT_KEPT_CASE_NOT_TAKEN = "core.report.kept.case-not-taken";
+    /// An empty file of ours that held a name on a disk and could not be removed; argument `name`, its own.
+    REPORT_LEFT_EMPTY = "core.report.left-empty";
+    /// Where the old item of a Replace that stopped is; arguments `name` and `old` (a path).
+    REPORT_LEFT_ASIDE = "core.report.left-aside";
+    /// The old item of a Replace, or an existing one that was to make room, after an act that nobody can tell the end of:
+    /// it is at one of two paths; arguments `name`, `one` and `other` (paths).
+    REPORT_LEFT_EITHER = "core.report.left-either";
     /// What a stopped write may have left; arguments `name`, `zone` and `left`.
     REPORT_LEFT_UNFINISHED = "core.report.left-unfinished";
     /// Where both files of a replacement that was not finished are; arguments `name`, `zone`, `old` and `new`.
@@ -646,8 +750,14 @@ catalog! {
     METADATA_TAGS = "core.metadata.tags";
     /// `Metadata::Quarantine`.
     METADATA_QUARANTINE = "core.metadata.quarantine";
-    /// `Metadata::Flags`.
+    /// `Metadata::Flags`, where nobody knows which.
     METADATA_FLAGS = "core.metadata.flags";
+    /// The locked flag (`MetadataFacts::LOCKED`) of `Metadata::Flags`.
+    METADATA_LOCKED = "core.metadata.locked";
+    /// The hidden flag (`MetadataFacts::HIDDEN`) of `Metadata::Flags`.
+    METADATA_HIDDEN = "core.metadata.hidden";
+    /// The user flags of `Metadata::Flags` but those two.
+    METADATA_OTHER_FLAGS = "core.metadata.other-flags";
     /// The settings screen's row for the permanent delete: its label.
     CONFIRM_ALWAYS_PERMANENT_DELETE_LABEL = "core.confirm.always.permanent-delete.label";
     /// Why a permanent delete is always asked.

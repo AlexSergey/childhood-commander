@@ -59,6 +59,7 @@ const EXPECTED: &[(&str, Option<&str>)] = &[
     ("⇧⌘C", Some("Shift+Cmd+C")),
     ("⇧F5", Some("Shift+F5")),
     ("⌘D", Some("Cmd+D")),
+    ("⌘E", Some("Cmd+E")),
     ("F6", Some("F6")),
     ("⇧⌘M", Some("Shift+Cmd+M")),
     ("⇧F6", Some("Shift+F6")),

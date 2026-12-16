@@ -2,10 +2,11 @@
 
 use std::io::{self, ErrorKind, Read};
 
-use commander_core::{CancelToken, CopyError, EntryKind, ZoneError, ZoneItem};
+use commander_core::{CancelToken, CopyError, EntryKind, ZoneError, ZoneFiles, ZoneItem};
 
 use super::side::Side;
 use crate::executor::verify::hash;
+use crate::executor::walk::is_renamed;
 
 /// The same kind, size and date. A folder's date is not compared: it changes with its content.
 pub(crate) fn same_facts(was: &ZoneItem, now: &ZoneItem) -> bool {
@@ -27,6 +28,13 @@ pub(crate) fn answered_about(answered: &ZoneItem, now: &ZoneItem) -> bool {
 /// kind, size and date.
 pub(crate) fn same_item(side: &Side, was: &ZoneItem, now: &ZoneItem) -> bool {
     side.files().same_place(was, now) && same_facts(was, now)
+}
+
+/// As `is_renamed`, of two looks at an item of `files`. `is_special`: `now` is a FIFO, a socket or a device, which a
+/// zone lists as a file without bytes; it is no empty file.
+pub(crate) fn is_renamed_item(files: &dyn ZoneFiles, was: &ZoneItem, now: &ZoneItem, is_special: bool) -> bool {
+    let is_empty_file = now.kind == EntryKind::File && now.size.get() == 0 && !is_special;
+    is_renamed(same_facts(was, now), files.same_place(was, now), is_empty_file)
 }
 
 /// `item` as it is now at its path: `NotFound` or `Changed` when it is not the same item any more.

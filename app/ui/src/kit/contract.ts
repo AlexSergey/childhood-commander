@@ -97,7 +97,9 @@ export type PaletteProps = { readonly model: PaletteModel };
 
 /**
  * The panel's root element carries `data-panel` (the panel's id, `left` or `right`): the logic finds where a menu pops
- * up through it, never through a kit's class name.
+ * up through it, never through a kit's class name. The last part of a stale panel's path is a button too: it lists the
+ * folder again (`ui.panel.list-again`). Each zone tab carries `data-zone` (the zone's id): the keymap's context menu key
+ * on a tab pops up that tab's menu, found through it.
  */
 export type PanelProps = { readonly panel: PanelModel; readonly zoneTabs: ReactNode };
 
@@ -120,7 +122,11 @@ export type SettingsScreenProps = {
   readonly model: SettingsScreenModel;
 };
 
-export type StatusBarProps = { readonly text: string };
+/**
+ * `stale`: `ui.panel.not-current` is written before the text, in an element of its own, a polite live region that is
+ * there before the words are.
+ */
+export type StatusBarProps = { readonly stale: boolean; readonly text: string };
 
 /**
  * Every component a theme provides. A kit is complete in itself: its `Panel` draws rows with its own `EntryRow`,

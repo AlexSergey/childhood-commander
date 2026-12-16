@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::commands::Described;
+use crate::disks::ZoneAct;
+use crate::ids::ZoneId;
 use crate::keymap::{KeyBinding, KeyChord, KeyCommand};
 use crate::module::Applies;
 use crate::text::Text;
@@ -85,7 +87,7 @@ impl MenuPlace {
     }
 }
 
-/// Where a right-click lands. A column header (plan 018) and a zone tab (plan 022) are added by their plans.
+/// Where a right-click lands. A column header (plan 018) is added by its plan; the menu of a zone's tab is `zone_menu`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
 pub enum ContextPlace {
@@ -165,6 +167,17 @@ pub enum MenuItem {
     System {
         /// Which.
         item: SystemItem,
+    },
+    /// An act on a zone, in the menu of its tab: a command of the keymap cannot name a zone of this session.
+    ZoneAct {
+        /// The act.
+        act: ZoneAct,
+        /// The zone it is done to.
+        zone: ZoneId,
+        /// Its title.
+        title: Text,
+        /// Whether it can be asked now.
+        enabled: bool,
     },
 }
 
@@ -314,6 +327,11 @@ pub fn context_menu(
     join(parts)
 }
 
+/// Pure: the menu of a zone's tab, its acts in the order the zone offers them.
+pub fn zone_menu(zone: ZoneId, acts: &[ZoneAct], enabled: bool) -> Vec<MenuItem> {
+    acts.iter().map(|&act| MenuItem::ZoneAct { act, zone, title: act.title(), enabled }).collect()
+}
+
 /// The commands placed in `id`, one part per group.
 fn command_groups(
     commands: &[Described],
@@ -446,12 +464,18 @@ mod tests {
                 MenuItem::Submenu { title, .. } => format!(">{}", title.key().as_str()),
                 MenuItem::Separator => "-".to_owned(),
                 MenuItem::System { item } => format!("sys:{}", serde_json::to_value(item).unwrap().as_str().unwrap()),
+                MenuItem::ZoneAct { title, .. } => title.key().as_str().to_owned(),
             })
             .collect()
     }
 
     mod negative {
         use super::*;
+
+        #[test]
+        fn a_zone_without_acts_has_an_empty_menu() {
+            assert_eq!(zone_menu(ZoneId::new(4), &[], true), Vec::new());
+        }
 
         #[test]
         fn a_menu_without_commands_or_system_items_is_left_out() {
@@ -525,6 +549,30 @@ mod tests {
 
     mod positive {
         use super::*;
+
+        #[test]
+        fn the_menu_of_a_zone_names_it_in_each_item() {
+            let zone = ZoneId::new(4);
+            let items = zone_menu(zone, &[ZoneAct::Eject, ZoneAct::Unmount], false);
+            let expected = |act: ZoneAct| MenuItem::ZoneAct { act, zone, title: act.title(), enabled: false };
+            assert_eq!(items, vec![expected(ZoneAct::Eject), expected(ZoneAct::Unmount)]);
+            assert_eq!(script(&items), ["core.zone-act.eject", "core.zone-act.unmount"]);
+        }
+
+        #[test]
+        fn a_zone_act_serializes_with_its_zone() {
+            let item = zone_menu(ZoneId::new(4), &[ZoneAct::Eject], true).remove(0);
+            assert_eq!(
+                serde_json::to_value(item).unwrap(),
+                serde_json::json!({
+                    "kind": "zone-act",
+                    "act": "eject",
+                    "zone": 4,
+                    "title": { "key": "core.zone-act.eject", "args": {} },
+                    "enabled": true
+                })
+            );
+        }
 
         #[test]
         fn the_menus_follow_the_order_of_menu_id() {

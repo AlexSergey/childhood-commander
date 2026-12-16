@@ -124,6 +124,7 @@ fn table() -> Result<Vec<Row>, DescriptorError> {
         row(KeyCommand::ShowMenu, &[("F9", &[])], &[]),
         row(KeyCommand::Quit, &[("F10", &[])], &[]),
         row(KeyCommand::ContextMenu, &[("F10", SHIFT)], &[("Enter", CONTROL)]),
+        row(KeyCommand::EjectZone, &[("e", COMMAND)], &[("e", COMMAND)]),
         row(KeyCommand::OpenPalette, &[("p", SHIFT_COMMAND)], &[("p", SHIFT_COMMAND)]),
     ])
 }
@@ -289,6 +290,7 @@ mod tests {
                 pair("F9", &KeyCommand::ShowMenu),
                 pair("F10", &KeyCommand::Quit),
                 pair("⇧F10", &KeyCommand::ContextMenu),
+                pair("⌘E", &KeyCommand::EjectZone),
                 pair("⇧⌘P", &KeyCommand::OpenPalette),
             ];
             assert_eq!(pairs(&classic().unwrap()), expected);
@@ -341,6 +343,7 @@ mod tests {
                 pair("⌘Backspace", &run("trash")),
                 pair("⌥⌘Backspace", &run("delete")),
                 pair("⌃Enter", &KeyCommand::ContextMenu),
+                pair("⌘E", &KeyCommand::EjectZone),
                 pair("⇧⌘P", &KeyCommand::OpenPalette),
             ];
             assert_eq!(pairs(&mac().unwrap()), expected);

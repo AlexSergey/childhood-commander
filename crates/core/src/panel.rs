@@ -193,6 +193,8 @@ pub struct PanelView {
     pub listing: ListingState,
     /// The status line: the counts, "Loading…", or why a listing failed.
     pub status: Text,
+    /// The rows may be out of date: the zone does not answer.
+    pub stale: bool,
 }
 
 /// Where the cursor goes.
@@ -355,6 +357,7 @@ mod tests {
                 sort: Sort::default(),
                 listing: ListingState::Ready,
                 status: Text::new(TextKey::new("core.panel.status").unwrap()),
+                stale: true,
             };
             let json = serde_json::to_value(&view).unwrap();
             assert_eq!(json["zone"], 1);
@@ -371,6 +374,7 @@ mod tests {
             assert_eq!(json["sort"]["direction"], "ascending");
             assert_eq!(json["listing"], "ready");
             assert_eq!(json["status"]["key"], "core.panel.status");
+            assert_eq!(json["stale"], true);
         }
     }
 }

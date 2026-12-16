@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use commander_core::{
@@ -12,7 +13,7 @@ use commander_core::{
     EntryId, Event, FieldAnswer, KeyEditorView, KeyboardSettings, KeymapEdit, Locale, Location, MaskMode, MenuItem,
     OperationId, Operations, PaletteEntry, PanelId, Programs, QuestionId, RecentStore, SelectRequest, SelectionList,
     SettingUpdate, SettingValue, SettingsSchema, SettingsStore, SettingsView, SizeScope, Snapshot, SortKey,
-    SourceError, Structured, UserCommandId, UserCommandsEdit, UserCommandsView, ViewId, ZoneId, ZoneKey,
+    SourceError, Structured, UserCommandId, UserCommandsEdit, UserCommandsView, ViewId, ZoneAct, ZoneId,
     ZoneOperations, Zones, core_dictionary, shipped_locales,
 };
 
@@ -25,16 +26,19 @@ use crate::dictionary::merged;
 use crate::error::EngineError;
 use crate::ids::IdCounter;
 use crate::keys::{self, Keys};
-use crate::listing::{Arrival, prepare_listing, spawn_listing, start_listing};
+use crate::listing::{
+    Arrival, Prepared, list_stale_again, prepare, prepare_answered, spawn_listing, spawn_prepared, start_listing,
+};
 use crate::lists::{apply_save, apply_waiting, ask_save, load_list, spawn_read};
 use crate::masks::{apply_mask, ask_mask};
-use crate::menus::{availability, check_availability, context_menu_of, menu_bar_of};
+use crate::menus::{availability, check_availability, context_menu_of, menu_bar_of, zone_menu_of};
 use crate::operations;
 use crate::palette;
 use crate::panels::{Panel, Panels};
 use crate::programs::{edit_user_commands, start_user_command, user_commands_view};
 use crate::questions::Asker;
 use crate::quit::{apply_quit, ask_quit};
+use crate::readers::Readers;
 use crate::registry::Registry;
 use crate::selection;
 use crate::settings::{self, SettingsState};
@@ -42,15 +46,27 @@ use crate::sizes;
 use crate::sorting;
 use crate::state::{SharedState, State};
 use crate::workers::Workers;
+use crate::zone_acts;
+use crate::zone_worker::{self, ZoneWakes};
 use crate::zones::ZoneTable;
 
-/// How long `shutdown` waits for the engine's threads before leaving them to the app's exit.
-pub(crate) const SHUTDOWN_LIMIT: Duration = Duration::from_secs(5);
+/// How long the engine waits: 5 s for its threads at shutdown, 2 s for its readers of a disk before an act on it.
+pub(crate) const LIMITS: Limits = Limits { shutdown: Duration::from_secs(5), readers: Duration::from_secs(2) };
+
+/// How long the engine waits for its own threads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Limits {
+    /// For every thread at shutdown, before they are left to the app's exit.
+    pub(crate) shutdown: Duration,
+    /// For the readers of a disk before an act on it; then the system is asked whatever they do.
+    pub(crate) readers: Duration,
+}
 
 /// The most rows a panel sends at once.
 pub const MAX_WINDOW: u32 = 256;
 
-const PANELS: [PanelId; 2] = [PanelId::Left, PanelId::Right];
+/// Both panels, left first.
+pub(crate) const PANELS: [PanelId; 2] = [PanelId::Left, PanelId::Right];
 
 /// The adapters the engine runs on, injected by the app (or the tests).
 pub struct Ports {
@@ -101,9 +117,11 @@ pub(crate) struct Inner {
     /// Held by an update of a setting from the check to the publication: updates run and save one at a time.
     pub(crate) settings_updates: Mutex<()>,
     pub(crate) workers: Workers,
-    /// Held by the zones' watcher from `list()` to the table's refresh: calls one at a time, the newest list last.
-    watching: Mutex<()>,
-    shutdown_limit: Duration,
+    /// Asks `commander-zones` for a look at the zones.
+    pub(crate) zone_wakes: ZoneWakes,
+    /// The threads that read a zone now.
+    pub(crate) readers: Readers,
+    pub(crate) limits: Limits,
 }
 
 impl Inner {
@@ -126,6 +144,8 @@ impl Inner {
 /// The engine: every command returns at once; long work reports through the events. Dropping it shuts it down.
 pub struct Engine {
     inner: Arc<Inner>,
+    /// `commander-zones`, until `shutdown` joined it. Not in `Inner`, which the worker may be the last to drop.
+    zones_worker: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl fmt::Debug for Engine {
@@ -137,26 +157,21 @@ impl fmt::Debug for Engine {
 impl Engine {
     /// Reads the zones, watches them, starts both panels' listings at the home folder of the startup disk.
     pub fn new(registry: Registry, ports: Ports, config: EngineConfig) -> Result<Self, EngineError> {
-        Self::start(registry, ports, config, SHUTDOWN_LIMIT)
+        Self::start(registry, ports, config, LIMITS)
     }
 
-    /// `new` with another limit on how long `shutdown` waits.
+    /// `new` with other limits on how long the engine waits for its threads.
     #[cfg(test)]
-    pub(crate) fn with_shutdown_limit(
+    pub(crate) fn with_limits(
         registry: Registry,
         ports: Ports,
         config: EngineConfig,
-        shutdown_limit: Duration,
+        limits: Limits,
     ) -> Result<Self, EngineError> {
-        Self::start(registry, ports, config, shutdown_limit)
+        Self::start(registry, ports, config, limits)
     }
 
-    fn start(
-        registry: Registry,
-        ports: Ports,
-        config: EngineConfig,
-        shutdown_limit: Duration,
-    ) -> Result<Self, EngineError> {
+    fn start(registry: Registry, ports: Ports, config: EngineConfig, limits: Limits) -> Result<Self, EngineError> {
         let schema = SettingsSchema::new(&registry.settings()).map_err(EngineError::Settings)?;
         let loaded = SettingsState::load(&schema, &*ports.settings);
         let mut zones = ZoneTable::default();
@@ -176,6 +191,8 @@ impl Engine {
         let tokens: BTreeMap<PanelId, CancelToken> = PANELS.map(|panel| (panel, CancelToken::new())).into();
         state.listings.clone_from(&tokens);
 
+        let workers = Workers::default();
+        let zone_wakes = ZoneWakes::new(&workers);
         let inner = Arc::new(Inner {
             registry,
             ports,
@@ -184,13 +201,24 @@ impl Engine {
             bus: EventBus::new(),
             schema,
             settings_updates: Mutex::new(()),
-            workers: Workers::default(),
-            watching: Mutex::new(()),
-            shutdown_limit,
+            workers,
+            zone_wakes: zone_wakes.clone(),
+            readers: Readers::default(),
+            limits,
         });
         let watched = Arc::downgrade(&inner);
-        inner.ports.zones.watch(Box::new(move || zones_changed(&watched)));
-        let engine = Self { inner };
+        let look = move || {
+            if let Some(inner) = watched.upgrade() {
+                look_at_zones(&inner);
+            }
+        };
+        let worker = zone_worker::start(zone_wakes.clone(), look)
+            .map_err(|error| EngineError::Spawn { message: error.to_string() })?;
+        let engine = Self { inner, zones_worker: Mutex::new(Some(worker)) };
+        let wakes = zone_wakes.clone();
+        engine.inner.ports.zones.watch(Box::new(move || wakes.wake()));
+        // What changed between the first list and the watch was told to nobody.
+        zone_wakes.wake();
         for (panel, cancel) in tokens {
             spawn_listing(&engine.inner, panel, home.path.clone(), &key, &cancel)
                 .map_err(|error| EngineError::Spawn { message: error.to_string() })?;
@@ -330,12 +358,13 @@ impl Engine {
     }
 
     /// Lists the folder of `panel`'s path `depth` segments below the zone's root (0: the root itself) and puts the
-    /// cursor on the folder that was left; a depth at or below the current one does nothing.
+    /// cursor on the folder that was left. The current depth lists a panel that is not current again, its cursor and its
+    /// selection kept; on any other panel it does nothing, as a depth below it.
     pub fn open_ancestor(&self, panel: PanelId, depth: u32) -> Result<(), CommandError> {
         let ancestor = self.inner.state.lock()?.panels.get(panel).ancestor(depth);
         match ancestor {
             Some((location, left)) => start_listing(&self.inner, panel, location, Arrival::Up { left }),
-            None => Ok(()),
+            None => list_stale_again(&self.inner, panel, depth),
         }
     }
 
@@ -405,6 +434,12 @@ impl Engine {
     #[expect(clippy::needless_pass_by_value, reason = "the public API takes the request the IPC deserialised")]
     pub fn breakdown(&self, request: BreakdownRequest) -> Result<(), CommandError> {
         breakdown::request(&self.inner, &request)
+    }
+
+    /// Ejects, unmounts or mounts `zone`: refused at once, or accepted; what the system refuses comes as `ZoneActFailed`,
+    /// a success as the change of the zones. An operation on the disk refuses it and goes on. Nothing after shutdown.
+    pub fn act_on_zone(&self, zone: ZoneId, act: ZoneAct) -> Result<(), CommandError> {
+        zone_acts::act_on_zone(&self.inner, zone, act)
     }
 
     /// Gives the focus to `panel` and publishes `ActivePanelChanged`.
@@ -522,6 +557,12 @@ impl Engine {
         context_menu_of(&self.inner, panel, entry)
     }
 
+    /// The menu of `zone`'s tab: what can be done to it, nothing for a zone that offers no act. `UnknownZone`. It changes
+    /// nothing: neither the active panel nor a cursor.
+    pub fn zone_menu(&self, zone: ZoneId) -> Result<Vec<MenuItem>, CommandError> {
+        zone_menu_of(&self.inner, zone)
+    }
+
     /// Asks whether to quit; returns once asked. Quit, through `answer_question`, publishes `QuitConfirmed`.
     pub fn ask_quit(&self) -> Result<(), CommandError> {
         let mut state = self.inner.state.lock()?;
@@ -626,7 +667,8 @@ impl Engine {
             for running in std::mem::take(&mut state.listings).into_values() {
                 running.cancel();
             }
-            for running in std::mem::take(&mut state.list_reads).into_values() {
+            state.last_listings.clear();
+            for (_, running) in std::mem::take(&mut state.list_reads).into_values() {
                 running.cancel();
             }
             for running in std::mem::take(&mut state.sizings).into_values().flatten() {
@@ -640,9 +682,20 @@ impl Engine {
             if let Some(running) = state.action.take() {
                 running.cancel();
             }
+            // An act that waits for the system ends without a word: macOS may still do it.
+            for running in std::mem::take(&mut state.zone_acts) {
+                running.cancel();
+            }
         }
+        self.inner.zone_wakes.close();
         self.inner.workers.close();
-        self.inner.workers.wait(self.inner.shutdown_limit);
+        // A look that hangs is left to the process's end, and its thread with it.
+        if self.inner.workers.wait(self.inner.limits.shutdown) {
+            let worker = self.zones_worker.lock().unwrap_or_else(PoisonError::into_inner).take();
+            if let Some(worker) = worker {
+                let _ = worker.join();
+            }
+        }
     }
 
     fn change_panel(
@@ -699,63 +752,56 @@ fn snapshot_of(registry: &Registry, state: &mut State) -> Snapshot {
     }
 }
 
-/// The zones' watcher: refreshes the zones while the engine lives.
-fn zones_changed(watched: &Weak<Inner>) {
-    if let Some(inner) = watched.upgrade() {
-        refresh_zones(&inner);
-    }
-}
-
-/// Reads `Zones::list`, refreshes the table, moves the panels that show a gone zone home. One that only waits for an
+/// Reads `Zones::list`, refreshes the table, drops the last listings of the gone zones, moves the panels that show a
+/// gone zone home and lists those again whose zone answers again (`prepare_answered`). One that only waits for an
 /// open of a gone zone keeps its folder: the open runs on and ends in words of its own (`end_listing`). Queues
-/// `ZonesChanged` and `PanelChanged` for the panels on a zone whose space changed only when a `ZoneView` differs.
-/// Then sends every queued event, so a caller's queued events go out in the same batch, before the zones.
-pub(crate) fn refresh_zones(inner: &Arc<Inner>) {
-    let listings = refresh_table(inner);
+/// `ZonesChanged` only when a `ZoneView` differs, and `PanelChanged` for the panels on a zone whose space changed or
+/// that does not answer any more. Called by `commander-zones` alone, with no lock held, so the newest list is the
+/// last one taken.
+fn look_at_zones(inner: &Arc<Inner>) {
+    let Some(listings) = refresh_table(inner) else {
+        return;
+    };
     inner.send_events();
-    for (panel, key, cancel) in listings {
-        // No one is there to refuse to; a listing that cannot start shows the panel failed.
-        let _ = spawn_listing(inner, panel, inner.home.clone(), &key, &cancel);
+    for prepared in listings {
+        spawn_prepared(inner, prepared);
     }
 }
 
-/// `refresh_zones` under the state lock; returns the listings to start once the lock is released.
-fn refresh_table(inner: &Inner) -> Vec<(PanelId, ZoneKey, CancelToken)> {
-    // Held from `list()` to the table's refresh: refreshes run one at a time, the newest list last.
-    let watching = inner.watching.lock().unwrap_or_else(PoisonError::into_inner);
+/// Takes the list into the table under the state lock; returns the listings to start once the lock is released;
+/// `None` when the list was not taken, as after shutdown.
+fn refresh_table(inner: &Inner) -> Option<Vec<Prepared>> {
     let listed = inner.ports.zones.list();
-    let Ok(mut guard) = inner.state.lock() else {
-        return Vec::new();
-    };
+    let mut guard = inner.state.lock().ok()?;
     let state = &mut *guard;
     if state.shut_down {
-        return Vec::new();
+        return None;
     }
     let spaces = PANELS.map(|panel| state.panel_space(panel));
-    let Ok(refreshed) = state.zones.refresh(listed, &mut state.zone_ids) else {
-        return Vec::new();
-    };
-    drop(watching);
-    if !refreshed.changed {
-        return Vec::new();
-    }
+    let refreshed = state.zones.refresh(listed, &mut state.zone_ids).ok()?;
     let gone = refreshed.gone;
-    operations::zones_gone(state, &gone);
-    state.queue(Event::ZonesChanged { zones: state.zones.views() });
-    breakdown::zones_changed(state);
+    state.last_listings.retain(|zone, _| !gone.contains(zone));
+    if refreshed.changed {
+        operations::zones_gone(state, &gone);
+        state.queue(Event::ZonesChanged { zones: state.zones.views() });
+        breakdown::zones_changed(state);
+    }
     let startup = state.zones.startup_disk();
     let mut listings = Vec::new();
     for (panel, space) in PANELS.into_iter().zip(spaces) {
         let shown = state.panels.get(panel);
         if !gone.contains(&shown.location().zone) {
-            if state.panel_space(panel) != space {
+            let was_stale = shown.is_stale();
+            if let Some(again) = prepare_answered(state, panel) {
+                listings.push(again);
+            } else if state.panel_space(panel) != space || state.panels.get(panel).is_stale() != was_stale {
                 state.queue_panel(panel);
             }
             continue;
         }
         let home = startup.map(|zone| Location { zone, path: inner.home.clone() });
-        if let Some(Ok((key, cancel))) = home.map(|home| prepare_listing(state, panel, &home, Arrival::ZoneGone)) {
-            listings.push((panel, key, cancel));
+        if let Some(going_home) = home.and_then(|home| prepare(state, panel, home, Arrival::ZoneGone)) {
+            listings.push(going_home);
         } else {
             // No startup disk is left to go home to: the panel says its zone is gone.
             if let Some(running) = state.listings.remove(&panel) {
@@ -766,23 +812,27 @@ fn refresh_table(inner: &Inner) -> Vec<(PanelId, ZoneKey, CancelToken)> {
             apply_waiting(state, panel);
         }
     }
-    listings
+    Some(listings)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
     use std::path::Path;
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc::{Sender, channel};
 
     use commander_core::{
-        ByteSize, Capabilities, FolderSource, ListingSink, ListingState, Space, ZoneInfo, ZoneKey, ZoneKind, ZoneState,
-        ZoneView,
+        ByteSize, Capabilities, FolderSource, ListingSink, ListingState, Space, ZoneFiles, ZoneInfo, ZoneKey, ZoneKind,
+        ZoneState, ZoneView, ZonesWatcher,
     };
-    use commander_testing::{FakeFolderSource, Gate, Node};
+    use commander_testing::{FakeFolderSource, FakeZones, Gate, Node, startup_disk};
 
     use super::*;
-    use crate::testing::{Setup, TestModule, descriptor, engine_on, engine_with_shutdown_limit, next_event, root};
+    use crate::testing::{
+        Setup, TestModule, descriptor, engine_on, engine_over_zones, engine_with_shutdown_limit, next_event, root,
+    };
 
     const GUARD: Duration = Duration::from_secs(10);
 
@@ -795,6 +845,8 @@ mod tests {
             space: None,
             state: ZoneState::Ready,
             parts: None,
+            epoch: 0,
+            volume: None,
         }
     }
 
@@ -805,6 +857,7 @@ mod tests {
         else {
             unreachable!("only zones are awaited")
         };
+        assert!(setup.engine.wait_idle(GUARD));
         zones.into_iter().find(|zone: &ZoneView| zone.kind == ZoneKind::Volume).unwrap().id
     }
 
@@ -836,8 +889,251 @@ mod tests {
         }
     }
 
+    type Act = Box<dyn FnOnce() + Send>;
+
+    /// `FakeZones` whose `list` reads the zones and only then does what the test put in `acts`, one a call, before it
+    /// answers what it read.
+    #[derive(Default)]
+    struct ActingZones {
+        zones: FakeZones,
+        acts: Mutex<VecDeque<Act>>,
+        lists: AtomicUsize,
+    }
+
+    impl ActingZones {
+        fn next_list(&self, act: impl FnOnce() + Send + 'static) {
+            self.acts.lock().unwrap().push_back(Box::new(act));
+        }
+
+        /// The next `list` answers only once the returned gate opens, whatever is cancelled.
+        fn hold_next_list(&self) -> Arc<Gate> {
+            let gate = Arc::new(Gate::new());
+            let held = Arc::clone(&gate);
+            self.next_list(move || {
+                held.wait_or_cancel(&CancelToken::new());
+            });
+            gate
+        }
+
+        fn lists(&self) -> usize {
+            self.lists.load(Ordering::SeqCst)
+        }
+    }
+
+    impl Zones for ActingZones {
+        fn list(&self) -> Vec<ZoneInfo> {
+            let listed = self.zones.list();
+            self.lists.fetch_add(1, Ordering::SeqCst);
+            let act = self.acts.lock().unwrap().pop_front();
+            if let Some(act) = act {
+                act();
+            }
+            listed
+        }
+
+        fn source(&self, zone: &ZoneKey) -> Option<Arc<dyn FolderSource>> {
+            self.zones.source(zone)
+        }
+
+        fn files(&self, zone: &ZoneKey) -> Option<Arc<dyn ZoneFiles>> {
+            self.zones.files(zone)
+        }
+
+        fn look_again(&self, zone: &ZoneKey) {
+            self.zones.look_again(zone);
+        }
+
+        fn watch(&self, watcher: ZonesWatcher) {
+            self.zones.watch(watcher);
+        }
+    }
+
+    /// The startup disk alone, read through `source`.
+    fn acting_zones(source: FakeFolderSource) -> Arc<ActingZones> {
+        let zones = FakeZones::new().with(startup_disk(&root(), "Disk"), Arc::new(source));
+        Arc::new(ActingZones { zones, ..ActingZones::default() })
+    }
+
+    /// An engine over a startup disk with `home/docs`, nothing left to do, its events from here on, and its zones.
+    fn idle_over_zones(limit: Duration) -> (Engine, Receiver<Event>, Arc<ActingZones>) {
+        let zones = acting_zones(FakeFolderSource::new(&root(), &[Node::Folder("home/docs")]).unwrap());
+        let (engine, events) = engine_over_zones(Arc::clone(&zones) as _, limit);
+        assert!(engine.wait_idle(GUARD));
+        while events.try_recv().is_ok() {}
+        (engine, events, zones)
+    }
+
+    fn named(name: &str) -> ZoneInfo {
+        let root = Path::new("/Volumes").join(name);
+        ZoneInfo { key: ZoneKey::new(root.to_string_lossy()), name: name.to_owned(), root, ..volume() }
+    }
+
+    /// Plugs a volume in, which calls the watcher on this thread.
+    fn plug(zones: &ActingZones, name: &str) {
+        let info = named(name);
+        let source = FakeFolderSource::new(&info.root, &[Node::File("photo.jpg", 9)]).unwrap();
+        zones.zones.add(info, Arc::new(source));
+    }
+
+    fn zone_names(engine: &Engine) -> Vec<String> {
+        engine.snapshot().unwrap().zones.into_iter().map(|zone| zone.name).collect()
+    }
+
+    fn is_ready(event: &Event) -> bool {
+        matches!(event, Event::PanelChanged { view, .. } if view.listing == ListingState::Ready)
+    }
+
+    fn open_docs(engine: &Engine) {
+        let left = engine.snapshot().unwrap().left;
+        let docs = left.rows.entries.iter().find(|entry| entry.name == "docs").unwrap().id;
+        engine.open_entry(PanelId::Left, docs).unwrap();
+    }
+
     mod negative {
         use super::*;
+
+        #[test]
+        fn shutdown_ends_a_worker_that_waits() {
+            let (engine, _events, _zones) = idle_over_zones(GUARD);
+            // The worker's `Weak` is the only one: it goes with its thread.
+            assert_eq!(Arc::weak_count(engine.inner()), 1);
+
+            engine.shutdown();
+
+            assert_eq!(Arc::weak_count(engine.inner()), 0);
+        }
+
+        #[test]
+        fn a_wake_after_shutdown_does_nothing() {
+            let (engine, events, zones) = idle_over_zones(GUARD);
+            engine.shutdown();
+            let lists = zones.lists();
+
+            plug(&zones, "Stick");
+
+            assert_eq!((engine.inner().workers.running(), zones.lists()), (0, lists));
+            assert_eq!(zone_names(&engine), ["Disk"]);
+            assert_eq!(events.try_iter().collect::<Vec<_>>(), []);
+        }
+
+        #[test]
+        fn shutdown_gives_up_on_a_look_that_hangs() {
+            let (engine, events, zones) = idle_over_zones(Duration::from_millis(10));
+            let gate = zones.hold_next_list();
+            plug(&zones, "Stick");
+            assert!(gate.wait_until_reached());
+
+            engine.shutdown();
+            assert_eq!(engine.inner().workers.running(), 1);
+
+            gate.open();
+            assert!(engine.wait_idle(GUARD));
+            assert_eq!(zone_names(&engine), ["Disk"], "the late look changes nothing");
+            assert_eq!(events.try_iter().collect::<Vec<_>>(), []);
+        }
+
+        #[test]
+        fn a_list_that_panics_does_not_end_the_worker() {
+            let (engine, events, zones) = idle_over_zones(GUARD);
+            zones.next_list(|| std::panic::resume_unwind(Box::new("an adapter that breaks")));
+            plug(&zones, "One");
+            assert!(engine.wait_idle(GUARD));
+            assert_eq!(zone_names(&engine), ["Disk"]);
+
+            plug(&zones, "Two");
+
+            next_event(&events, |event| matches!(event, Event::ZonesChanged { zones } if zones.len() == 3));
+        }
+
+        #[test]
+        fn a_watcher_called_under_the_state_lock_returns() {
+            let (engine, events, zones) = idle_over_zones(GUARD);
+            let state = engine.inner().state.lock_lenient();
+
+            plug(&zones, "Stick");
+
+            drop(state);
+            next_event(&events, |event| matches!(event, Event::ZonesChanged { zones } if zones.len() == 2));
+        }
+
+        #[test]
+        fn the_watcher_does_not_keep_the_engine_alive() {
+            let (engine, _events, zones) = idle_over_zones(GUARD);
+            let inner = Arc::downgrade(engine.inner());
+
+            drop(engine);
+
+            assert!(inner.upgrade().is_none());
+            // The adapter outlives the engine and still has its watcher.
+            let lists = zones.lists();
+            plug(&zones, "Stick");
+            assert_eq!(zones.lists(), lists);
+        }
+
+        #[test]
+        fn a_look_at_the_zones_asks_for_no_space() {
+            let (engine, events, zones) = idle_over_zones(GUARD);
+            let looks = zones.zones.looks();
+
+            let space = Space { free: ByteSize::new(3), total: ByteSize::new(8) };
+            zones.zones.set_space(&ZoneKey::new(root().to_string_lossy()), Some(space));
+            plug(&zones, "Stick");
+
+            next_event(
+                &events,
+                |event| matches!(event, Event::ZonesChanged { zones } if zones[0].space == Some(space)),
+            );
+            assert!(engine.wait_idle(GUARD));
+            assert_eq!(zones.zones.looks(), looks, "else a changed space would ask for the next one without an end");
+        }
+
+        #[test]
+        fn a_listing_with_unchanged_zones_sends_no_zones_changed() {
+            let (engine, events, zones) = idle_over_zones(GUARD);
+            let lists = zones.lists();
+
+            open_docs(&engine);
+
+            assert!(engine.wait_idle(GUARD));
+            assert_eq!(zones.lists(), lists + 1);
+            // The barrier sends what the look may have queued without sending it.
+            engine.activate_panel(PanelId::Right).unwrap();
+            next_event(
+                &events,
+                |event| matches!(event, Event::PanelChanged { panel: PanelId::Left, view } if view.listing == ListingState::Ready),
+            );
+            let rest: Vec<_> = events.try_iter().filter(|event| !matches!(event, Event::MenuChanged { .. })).collect();
+            assert_eq!(rest, [Event::ActivePanelChanged { panel: PanelId::Right }]);
+        }
+
+        #[test]
+        fn a_listing_that_ends_after_its_volume_was_pulled_is_shown_and_then_goes_home() {
+            let (engine, events, zones) = idle_over_zones(GUARD);
+            let disk = engine.snapshot().unwrap().left.zone;
+            let info = named("Stick");
+            let (held, listing) = FakeFolderSource::new(&info.root, &[Node::File("photo.jpg", 9)]).unwrap().held();
+            zones.zones.add(info.clone(), Arc::new(held));
+            assert!(engine.wait_idle(GUARD));
+            let stick = engine.snapshot().unwrap().zones.iter().find(|zone| zone.name == "Stick").unwrap().id;
+            engine.open_zone(PanelId::Left, stick).unwrap();
+            assert!(listing.wait_until_reached());
+
+            let look = zones.hold_next_list();
+            zones.zones.remove(&info.key);
+            assert!(look.wait_until_reached());
+            listing.open();
+            let Event::PanelChanged { view, .. } = next_event(&events, is_ready) else {
+                unreachable!("only panels are awaited")
+            };
+            assert_eq!(view.zone, stick);
+
+            look.open();
+            let Event::PanelChanged { panel, view } = next_event(&events, is_ready) else {
+                unreachable!("only panels are awaited")
+            };
+            assert_eq!((panel, view.zone, view.status.key().as_str()), (PanelId::Left, disk, "core.panel.zone-gone"));
+            assert_eq!(zone_names(&engine), ["Disk"]);
+        }
 
         #[test]
         fn shutdown_gives_up_on_a_listing_that_does_not_stop() {
@@ -915,6 +1211,56 @@ mod tests {
             assert_eq!(setup.engine.inner.workers.running(), 0);
             assert_eq!(setup.engine.open_zone(PanelId::Right, zone), Ok(()));
             assert_eq!(setup.engine.inner.workers.running(), 0);
+        }
+
+        #[test]
+        fn a_ready_panel_is_sent_while_the_zones_are_still_read() {
+            let (engine, events, zones) = idle_over_zones(GUARD);
+            let gate = zones.hold_next_list();
+
+            open_docs(&engine);
+
+            let Event::PanelChanged { panel, view } = next_event(&events, is_ready) else {
+                unreachable!("only panels are awaited")
+            };
+            assert_eq!((panel, view.folder.segments), (PanelId::Left, vec!["home".to_owned(), "docs".to_owned()]));
+            assert!(gate.wait_until_reached(), "and the zones are read after it");
+            gate.open();
+        }
+
+        #[test]
+        fn a_change_during_a_look_is_seen_by_the_next() {
+            let (engine, _events, zones) = idle_over_zones(GUARD);
+            let lists = zones.lists();
+            let gate = zones.hold_next_list();
+            plug(&zones, "One");
+            assert!(gate.wait_until_reached());
+
+            // The look under way has read the list already: it does not know the second.
+            plug(&zones, "Two");
+            gate.open();
+
+            assert!(engine.wait_idle(GUARD));
+            assert_eq!(zone_names(&engine), ["Disk", "One", "Two"]);
+            assert_eq!(zones.lists(), lists + 2);
+        }
+
+        #[test]
+        fn a_zone_that_came_before_the_watch_is_seen() {
+            // No listing ends, so none asks for the look.
+            let (held, _listings) = FakeFolderSource::new(&root(), &[Node::Folder("home")]).unwrap().held();
+            let zones = acting_zones(held);
+            let late = Arc::downgrade(&zones);
+            // After the engine's first list was read and before it watches.
+            zones.next_list(move || plug(&late.upgrade().unwrap(), "Stick"));
+            let look = zones.hold_next_list();
+
+            let (engine, events) = engine_over_zones(Arc::clone(&zones) as _, GUARD);
+
+            assert!(look.wait_until_reached());
+            look.open();
+            next_event(&events, |event| matches!(event, Event::ZonesChanged { zones } if zones.len() == 2));
+            assert_eq!(zone_names(&engine), ["Disk", "Stick"]);
         }
     }
 }

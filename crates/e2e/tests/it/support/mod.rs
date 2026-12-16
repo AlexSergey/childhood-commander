@@ -6,18 +6,33 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-use commander_core::{Event, FunctionKeys, ListingState, NoZoneOperations, PanelId, PanelView, Snapshot};
+use commander_core::{
+    ByteSize, Event, FunctionKeys, ListingState, NoZoneOperations, PanelId, PanelView, Snapshot, Space, ZoneView,
+};
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_module_demo::DemoModule;
 use commander_store::{DataFolder, FileSettingsStore};
-use commander_system::{LocalContent, LocalFolderSource};
+use commander_system::{LocalContent, LocalFolderSource, SlowLimits};
 use commander_testing::{
-    FakeClock, FakePrograms, FakeZones, FixedKeyboard, MemoryRecent, MemorySelectionList, RecordingOperations,
-    startup_disk,
+    FakeClock, FakePrograms, FakeSpace, FakeZones, FixedKeyboard, MemoryRecent, MemorySelectionList,
+    RecordingOperations, startup_disk,
 };
 
 /// How long a wait for an event may take before the test fails: a guard, never a timing assumption.
 pub(crate) const GUARD: Duration = Duration::from_secs(10);
+
+/// The space every path has.
+pub(crate) fn space() -> Space {
+    Space { free: ByteSize::new(59_870_000_000), total: ByteSize::new(494_380_000_000) }
+}
+
+/// A probe that never asks the system: `space` for every path.
+pub(crate) fn spaces() -> FakeSpace {
+    FakeSpace::new().with(Path::new("/"), space())
+}
+
+/// No limit on a slow volume: every one here answers, and a limit of zero might call it silent.
+pub(crate) const NO_LIMIT: SlowLimits = SlowLimits { listing: Duration::MAX };
 
 /// An engine with the demo module, a startup disk read from `home` by the real local source, and the real settings
 /// file in `data`; both panels start in `home`.
@@ -59,6 +74,19 @@ pub(crate) fn settle(engine: &Engine, events: &Receiver<Event>) -> Snapshot {
     engine.activate_panel(PanelId::Left).expect("the left panel activates");
     wait_for(events, |event| matches!(event, Event::ActivePanelChanged { .. }));
     engine.snapshot().expect("a snapshot")
+}
+
+/// `settle`, once every mounted zone on the disk has its space too: `LocalZones` reads it beside the list, and the
+/// probe is `spaces`, which answers for every path. A volume that is not mounted never has one. The space is the same
+/// from then on, so no later reading of it sends an event.
+pub(crate) fn settle_with_space(engine: &Engine, events: &Receiver<Event>) -> Snapshot {
+    let is_mounted = |zone: &ZoneView| zone.volume.as_ref().is_none_or(|volume| volume.mounted);
+    let mut snapshot = settle(engine, events);
+    while snapshot.zones.iter().any(|zone| zone.kind.is_on_disk() && is_mounted(zone) && zone.space.is_none()) {
+        events.recv_timeout(GUARD).expect("the space of every volume within the guard");
+        snapshot = engine.snapshot().expect("a snapshot");
+    }
+    settle(engine, events)
 }
 
 /// What `panel` shows in `snapshot`.

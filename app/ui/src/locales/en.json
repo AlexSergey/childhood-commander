@@ -93,6 +93,8 @@
   "ui.palette.none": "No command matches",
   "ui.palette.placeholder": "Find a command",
   "ui.panel.free-space": "{free} free of {total}",
+  "ui.panel.list-again": "List this folder again",
+  "ui.panel.not-current": "Not current",
   "ui.question.arguments": "Arguments",
   "ui.question.date-unknown": "Date unknown",
   "ui.question.empty-argument": "(empty)",
@@ -116,5 +118,7 @@
   "ui.settings.sections": "Settings sections",
   "ui.settings.title": "Settings",
   "ui.size.at-least": "≥ {size}",
-  "ui.size.counting": "Counting…"
+  "ui.size.counting": "Counting…",
+  "ui.zone.eject": "Eject {name}",
+  "ui.zone.read-only": "Read only"
 }

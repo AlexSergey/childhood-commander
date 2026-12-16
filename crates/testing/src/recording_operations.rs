@@ -171,6 +171,7 @@ mod tests {
             bytes_total: None,
             current: None,
             seconds_left: None,
+            written_to: None,
         }
     }
 

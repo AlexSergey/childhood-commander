@@ -12,6 +12,7 @@ import type {
   Snapshot,
   Text,
   TextArg,
+  VolumeKind,
   ZoneView,
 } from '../ipc/bindings.generated';
 import type { OpenView, RunningOperation } from '../state/core-state';
@@ -29,6 +30,7 @@ export const ZONE_STARTUP: ZoneView = {
   notice: null,
   parts: null,
   space: { free: 400_000, total: 1_000_000 },
+  volume: null,
 };
 
 /** A phone that shows no storage yet. */
@@ -39,6 +41,7 @@ export const ZONE_LOCKED: ZoneView = {
   notice: text('core.source.locked'),
   parts: null,
   space: null,
+  volume: null,
 };
 
 /** The breakdown of `docs`: two lines, a folder counted and a file. */
@@ -63,12 +66,32 @@ export const PHONE_STORAGES: readonly ZoneView[] = ['Internal shared storage', '
   notice: null,
   parts: { device: 'Pocket Phone 12 Ultra Plus', storage },
   space: null,
+  volume: null,
 }));
 
-export const ZONES: readonly ZoneView[] = [
-  ZONE_STARTUP,
-  { id: 2, kind: 'volume', name: 'Backup', notice: null, parts: null, space: null },
-];
+/** A mounted volume of `kind`, writable unless said otherwise. */
+export const volumeZone = (id: number, name: string, kind: VolumeKind, readOnly = false): ZoneView => ({
+  id,
+  kind: 'volume',
+  name,
+  notice: null,
+  parts: null,
+  space: null,
+  volume: { canEject: kind !== 'internal', kind, mounted: true, readOnly, what: text(`core.volume.${kind}`) },
+});
+
+/** A volume of `kind` that is not mounted: muted, Mount in its menu. */
+export const notMountedZone = (id: number, name: string, kind: VolumeKind): ZoneView => ({
+  id,
+  kind: 'volume',
+  name,
+  notice: text('core.source.not-mounted'),
+  parts: null,
+  space: null,
+  volume: { canEject: false, kind, mounted: false, readOnly: false, what: text(`core.volume.${kind}`) },
+});
+
+export const ZONES: readonly ZoneView[] = [ZONE_STARTUP, volumeZone(2, 'Backup', 'external')];
 
 export const bytes = (value: number): SizeView => ({ bytes: value, kind: 'bytes' });
 
@@ -100,6 +123,7 @@ export const leftPanel: PanelView = {
   selected: 0,
   sort: { direction: 'ascending', key: 'name' },
   space: ZONE_STARTUP.space,
+  stale: false,
   status: { args: { count: { kind: 'count', value: 4 } }, key: 'core.files.count' },
   total: 4,
   zone: 1,
@@ -180,6 +204,7 @@ export const dictionary: Dictionary = {
   'core.setting.section.general.title': 'General',
   'core.source.locked':
     'Unlock the phone and allow access to its files, or choose File transfer in its USB notification.',
+  'core.source.not-mounted': 'This disk is not mounted. Choose Mount in the menu of its tab.',
   'core.ui.divider.description': 'Where the line between the panels sits; drag it to move it.',
   'core.ui.divider.label': 'Divider position',
   'core.ui.locale.description': "The language of the app's texts. “Same as the system” follows your Mac.",
@@ -189,6 +214,11 @@ export const dictionary: Dictionary = {
   'core.ui.theme.description': 'The look of the whole window.',
   'core.ui.theme.label': 'Theme',
   'core.ui.theme.option.modern': 'Modern',
+  'core.volume.disk-image': 'Disk image',
+  'core.volume.external': 'External disk',
+  'core.volume.internal': 'Disk in this Mac',
+  'core.volume.network': 'Network disk',
+  'core.volume.removable': 'Removable disk',
   'demo.flag.description': 'A setting only the tests have.',
   'demo.flag.label': 'Demo flag',
   'demo.module.description': 'What the demo module does.',
@@ -421,6 +451,7 @@ export const events = {
   quitConfirmed: { type: 'quit-confirmed' },
   themeChanged: { theme: 'dark', type: 'theme-changed' },
   viewClosed: { type: 'view-closed', view: 7 },
+  zoneActFailed: { reason: text('core.disk.in-use'), type: 'zone-act-failed', zone: 4 },
   zonesChanged: { type: 'zones-changed', zones: [ZONE_STARTUP] },
 } as const satisfies Record<string, Event>;
 

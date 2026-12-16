@@ -1,15 +1,29 @@
 //! The zone table: the port's zones under the engine's session ids.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
-use commander_core::{CommandError, Text, ZoneId, ZoneInfo, ZoneKey, ZoneKind, ZonePlace, ZoneView};
+use commander_core::{
+    CommandError, SourceError, Text, VolumeInfo, VolumeKind, VolumeView, ZoneAct, ZoneId, ZoneInfo, ZoneKey, ZoneKind,
+    ZonePlace, ZoneState, ZoneView,
+};
 
 use crate::ids::IdCounter;
 
-/// The zones that are connected now, each with the `ZoneId` it was given.
+/// The zones that are connected now, each with the `ZoneId` it was given, and what is being done to them.
 #[derive(Debug, Default)]
 pub(crate) struct ZoneTable {
     zones: BTreeMap<ZoneKey, (ZoneId, ZoneInfo)>,
+    doing: BTreeMap<ZoneId, Doing>,
+}
+
+/// What is being done to a zone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Doing {
+    /// The system was asked or will be.
+    Now(ZoneAct),
+    /// It said yes; the next look at the zones shows it.
+    Done(ZoneAct),
 }
 
 /// What a refresh of the table changed.
@@ -17,25 +31,30 @@ pub(crate) struct ZoneTable {
 pub(crate) struct Refreshed {
     /// The ids of the zones that are gone.
     pub(crate) gone: Vec<ZoneId>,
-    /// Whether the zones as the UI draws them differ: one came, went, or changed its name, space or notice.
+    /// Whether the zones as the UI draws them differ: one came, went, or changed its name, space, notice or volume.
     pub(crate) changed: bool,
 }
 
 impl ZoneTable {
-    /// Gives each key a `ZoneId` the first time it is seen, keeps it while the zone stays, never reuses one.
-    /// Returns the zones that are gone and whether a view changed. On an error the table stays as it was.
+    /// Gives each key a `ZoneId` the first time it is seen, keeps it while the zone stays with the same epoch, never
+    /// reuses one: a key with another epoch is a gone zone and a new one. Returns the zones that are gone and whether a
+    /// view changed. On an error the table stays as it was.
     pub(crate) fn refresh(&mut self, zones: Vec<ZoneInfo>, ids: &mut IdCounter) -> Result<Refreshed, CommandError> {
         let before = self.views();
         let mut next = BTreeMap::new();
         for info in zones {
             let id = match self.zones.get(&info.key) {
-                Some((id, _)) => *id,
-                None => ZoneId::new(ids.next()?),
+                Some((id, before)) if before.epoch == info.epoch => *id,
+                _ => ZoneId::new(ids.next()?),
             };
             next.insert(info.key.clone(), (id, info));
         }
-        let gone = self.zones.iter().filter(|(key, _)| !next.contains_key(*key)).map(|(_, (id, _))| *id).collect();
+        let stays = |key: &ZoneKey, id: ZoneId| next.get(key).is_some_and(|(kept, _)| *kept == id);
+        let gone: Vec<ZoneId> =
+            self.zones.iter().filter(|(key, (id, _))| !stays(key, *id)).map(|(_, (id, _))| *id).collect();
         self.zones = next;
+        // After a success the zone keeps its notice until this look, which shows it gone.
+        self.doing.retain(|zone, doing| !gone.contains(zone) && matches!(doing, Doing::Now(_)));
         Ok(Refreshed { gone, changed: self.views() != before })
     }
 
@@ -53,7 +72,8 @@ impl ZoneTable {
                 name: info.name.clone(),
                 parts: info.parts.clone(),
                 space: info.space,
-                notice: info.state.refusal().map(|refusal| Text::new(refusal.text())),
+                notice: self.closed(*id).or(info.state.refusal()).map(|refusal| Text::new(refusal.text())),
+                volume: info.volume.as_ref().map(|volume| volume_view(volume, info.state)),
             })
             .collect()
     }
@@ -68,14 +88,87 @@ impl ZoneTable {
         self.info(zone).map(|info| ZonePlace { key: info.key.clone(), kind: info.kind, name: info.name.clone() })
     }
 
-    /// Whether the zone of `key` is listed and can be used now.
-    pub(crate) fn is_ready(&self, key: &ZoneKey) -> bool {
-        self.zones.get(key).is_some_and(|(_, info)| info.state.refusal().is_none())
+    /// Whether the zone is listed and can be used now.
+    pub(crate) fn is_ready(&self, zone: ZoneId) -> bool {
+        self.closed(zone).is_none() && self.info(zone).is_some_and(|info| info.state.refusal().is_none())
+    }
+
+    /// The zones `act` on `zone` takes: an eject every zone of its `device`, the others `zone` alone.
+    pub(crate) fn taken_by(&self, zone: ZoneId, act: ZoneAct) -> Vec<ZoneId> {
+        let device = self.info(zone).and_then(|info| info.volume.as_ref()).map(|volume| volume.device.as_str());
+        match (act, device) {
+            (ZoneAct::Eject, Some(device)) => {
+                let of_the_device =
+                    |info: &ZoneInfo| info.volume.as_ref().is_some_and(|volume| volume.device == device);
+                let mut taken: Vec<ZoneId> =
+                    self.zones.values().filter(|(_, info)| of_the_device(info)).map(|(id, _)| *id).collect();
+                taken.sort_unstable();
+                taken
+            }
+            _ => vec![zone],
+        }
+    }
+
+    /// The system will be asked for `act` on `zones`.
+    pub(crate) fn begin_act(&mut self, zones: &[ZoneId], act: ZoneAct) {
+        for zone in zones {
+            self.doing.insert(*zone, Doing::Now(act));
+        }
+    }
+
+    /// The system refused, or did not answer: the zones are as before the act.
+    pub(crate) fn act_failed(&mut self, zones: &[ZoneId]) {
+        for zone in zones {
+            self.doing.remove(zone);
+        }
+    }
+
+    /// The system said yes; the mark stays until the next look at the zones.
+    pub(crate) fn act_done(&mut self, zones: &[ZoneId]) {
+        for zone in zones {
+            if let Some(Doing::Now(act)) = self.doing.get(zone).copied() {
+                self.doing.insert(*zone, Doing::Done(act));
+            }
+        }
+    }
+
+    /// What is being done to the zone, asked or already said yes to.
+    pub(crate) fn running_act(&self, zone: ZoneId) -> Option<ZoneAct> {
+        self.doing.get(&zone).map(|(Doing::Now(act) | Doing::Done(act))| *act)
+    }
+
+    /// Why nothing of the zone may be opened or read, whatever its source would say: `Leaving` from an eject's or an
+    /// unmount's start until the zone is gone or the act failed; `NotMounted` for a volume that is not mounted, whose
+    /// empty root joined with a name would be a path beside the app's own folder.
+    pub(crate) fn closed(&self, zone: ZoneId) -> Option<SourceError> {
+        let leaving = match self.doing.get(&zone) {
+            Some(Doing::Now(ZoneAct::Eject | ZoneAct::Unmount) | Doing::Done(ZoneAct::Eject | ZoneAct::Unmount)) => {
+                Some(SourceError::Leaving)
+            }
+            Some(Doing::Now(ZoneAct::Mount) | Doing::Done(ZoneAct::Mount)) | None => None,
+        };
+        let not_mounted = || self.info(zone).filter(|info| info.state == ZoneState::NotMounted);
+        leaving.or_else(|| not_mounted().map(|_| SourceError::NotMounted))
+    }
+
+    /// The mounted zone of the disk whose root is the longest above `path`. A zone without a root is never it.
+    pub(crate) fn zone_at(&self, path: &Path) -> Option<ZoneId> {
+        // `Path::starts_with("")` is true of every path: an empty root is left out by name.
+        let holds = |info: &ZoneInfo| {
+            info.kind.is_on_disk() && !info.root.as_os_str().is_empty() && path.starts_with(&info.root)
+        };
+        let holding = self.zones.values().filter(|(_, info)| holds(info));
+        holding.max_by_key(|(_, info)| info.root.components().count()).map(|(id, _)| *id)
     }
 
     /// Whether the zone is listed and on the disk.
     pub(crate) fn is_on_disk(&self, zone: ZoneId) -> bool {
         self.info(zone).is_some_and(|info| info.kind.is_on_disk())
+    }
+
+    /// Whether the zone is listed and a network volume.
+    pub(crate) fn is_network(&self, zone: ZoneId) -> bool {
+        self.info(zone).and_then(|info| info.volume.as_ref()).is_some_and(|volume| volume.kind == VolumeKind::Network)
     }
 
     /// The startup disk, when it is listed.
@@ -84,11 +177,21 @@ impl ZoneTable {
     }
 }
 
+fn volume_view(volume: &VolumeInfo, state: ZoneState) -> VolumeView {
+    VolumeView {
+        kind: volume.kind,
+        read_only: volume.read_only,
+        can_eject: volume.acts.contains(&ZoneAct::Eject),
+        what: volume.kind.text(),
+        mounted: state != ZoneState::NotMounted,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
-    use commander_core::{ByteSize, Space, ZoneParts, ZoneState};
+    use commander_core::{ByteSize, SourceError, Space, TextKey, ZoneParts, ZoneState};
 
     use super::*;
 
@@ -101,7 +204,45 @@ mod tests {
             space: None,
             state: ZoneState::Ready,
             parts: None,
+            epoch: 0,
+            volume: None,
         }
+    }
+
+    fn volume(kind: VolumeKind, read_only: bool, acts: &[ZoneAct]) -> ZoneInfo {
+        let info = VolumeInfo { kind, read_only, device: "disk4".to_owned(), acts: acts.to_vec() };
+        ZoneInfo { volume: Some(info), ..zone("/Volumes/A", ZoneKind::Volume, "A") }
+    }
+
+    /// A removable volume of the disk `device`, mounted at `root`.
+    fn on(device: &str, root: &str) -> ZoneInfo {
+        let acts = VolumeKind::Removable.acts().to_vec();
+        let info = VolumeInfo { kind: VolumeKind::Removable, read_only: false, device: device.to_owned(), acts };
+        ZoneInfo { volume: Some(info), ..zone(root, ZoneKind::Volume, root) }
+    }
+
+    /// The table of `zones` and the id of each, in the order given.
+    fn table_of(zones: Vec<ZoneInfo>) -> (ZoneTable, Vec<ZoneId>) {
+        let keys: Vec<ZoneKey> = zones.iter().map(|info| info.key.clone()).collect();
+        let mut table = ZoneTable::default();
+        table.refresh(zones, &mut IdCounter::new()).unwrap();
+        let ids = keys.iter().map(|key| table.zones[key].0).collect();
+        (table, ids)
+    }
+
+    /// The disk with a startup disk at `/`, two volumes of `disk4` and one of `disk5`.
+    fn two_disks() -> Vec<ZoneInfo> {
+        vec![
+            zone("/", ZoneKind::StartupDisk, "Disk"),
+            on("disk4", "/Volumes/A"),
+            on("disk4", "/Volumes/B"),
+            on("disk5", "/Volumes/C"),
+        ]
+    }
+
+    fn notice(table: &ZoneTable, zone: ZoneId) -> Option<String> {
+        let view = table.views().into_iter().find(|view| view.id == zone).unwrap();
+        view.notice.map(|notice| notice.key().as_str().to_owned())
     }
 
     mod negative {
@@ -148,6 +289,85 @@ mod tests {
         }
 
         #[test]
+        fn a_key_with_another_epoch_is_a_gone_zone_and_a_new_one() {
+            let mut table = ZoneTable::default();
+            let mut ids = IdCounter::new();
+            let stick = |epoch| ZoneInfo { epoch, ..zone("/Volumes/A", ZoneKind::Volume, "A") };
+            table.refresh(vec![stick(1)], &mut ids).unwrap();
+            let first = table.views()[0].id;
+
+            let refreshed = table.refresh(vec![stick(2)], &mut ids).unwrap();
+
+            assert_eq!(refreshed, Refreshed { gone: vec![first], changed: true });
+            assert_eq!(table.views().len(), 1);
+            assert_ne!(table.views()[0].id, first);
+            assert!(table.info(first).is_none());
+        }
+
+        #[test]
+        fn a_refresh_that_runs_out_of_ids_at_a_new_epoch_leaves_the_table_as_it_was() {
+            let mut table = ZoneTable::default();
+            let stick = |epoch| ZoneInfo { epoch, ..zone("/Volumes/A", ZoneKind::Volume, "A") };
+            table.refresh(vec![stick(1)], &mut IdCounter::new()).unwrap();
+            let before = table.views();
+
+            let mut spent = IdCounter::starting_at(u32::MAX);
+
+            assert_eq!(table.refresh(vec![stick(2)], &mut spent), Err(CommandError::Internal));
+            assert_eq!(table.views(), before);
+            assert_eq!(table.info(before[0].id).map(|info| info.epoch), Some(1));
+        }
+
+        #[test]
+        fn a_zone_without_a_root_holds_no_path() {
+            let (table, _) = table_of(vec![zone("", ZoneKind::Volume, "Rootless")]);
+
+            assert_eq!(table.zone_at(Path::new("/Volumes/A/x")), None);
+            assert_eq!(table.zone_at(Path::new("x")), None);
+        }
+
+        #[test]
+        fn a_phones_root_holds_no_path_of_the_mac() {
+            let (table, _) = table_of(vec![zone("/", ZoneKind::Phone, "My phone")]);
+
+            assert_eq!(table.zone_at(Path::new("/Volumes/A/x")), None);
+        }
+
+        #[test]
+        fn an_unmount_takes_no_other_zone_of_the_disk() {
+            let (table, ids) = table_of(two_disks());
+
+            assert_eq!(table.taken_by(ids[1], ZoneAct::Unmount), [ids[1]]);
+            assert_eq!(table.taken_by(ids[1], ZoneAct::Mount), [ids[1]]);
+        }
+
+        #[test]
+        fn a_failed_act_opens_the_zone_again() {
+            let (mut table, ids) = table_of(two_disks());
+            let taken = table.taken_by(ids[1], ZoneAct::Eject);
+            table.begin_act(&taken, ZoneAct::Eject);
+
+            table.act_failed(&taken);
+
+            for zone in taken {
+                assert_eq!(table.running_act(zone), None);
+                assert_eq!(table.closed(zone), None);
+                assert!(table.is_ready(zone));
+                assert_eq!(notice(&table, zone), None);
+            }
+        }
+
+        #[test]
+        fn a_mount_closes_nothing() {
+            let (mut table, ids) = table_of(two_disks());
+
+            table.begin_act(&[ids[1]], ZoneAct::Mount);
+
+            assert_eq!(table.running_act(ids[1]), Some(ZoneAct::Mount));
+            assert_eq!((table.closed(ids[1]), table.is_ready(ids[1])), (None, true));
+        }
+
+        #[test]
         fn a_refresh_that_runs_out_of_ids_leaves_the_table_as_it_was() {
             let mut table = ZoneTable::default();
             let mut ids = IdCounter::new();
@@ -165,6 +385,79 @@ mod tests {
         use super::*;
 
         #[test]
+        fn an_eject_takes_every_zone_of_the_device() {
+            let (table, ids) = table_of(two_disks());
+
+            assert_eq!(table.taken_by(ids[2], ZoneAct::Eject), [ids[1], ids[2]]);
+            assert_eq!(table.taken_by(ids[3], ZoneAct::Eject), [ids[3]]);
+        }
+
+        #[test]
+        fn the_longest_root_wins() {
+            let mut zones = two_disks();
+            zones.push(on("disk6", "/Volumes/A/inner"));
+            let (table, ids) = table_of(zones);
+
+            assert_eq!(table.zone_at(Path::new("/Volumes/A/inner/x")), Some(ids[4]));
+            assert_eq!(table.zone_at(Path::new("/Volumes/A/innerer")), Some(ids[1]));
+            assert_eq!(table.zone_at(Path::new("/Volumes/B")), Some(ids[2]));
+            assert_eq!(table.zone_at(Path::new("/Users/me")), Some(ids[0]));
+        }
+
+        #[test]
+        fn a_closed_zone_says_it_is_leaving() {
+            let mut infos = two_disks();
+            infos[1].state = ZoneState::NotAnswering;
+            let (mut table, ids) = table_of(infos);
+            let taken = table.taken_by(ids[1], ZoneAct::Eject);
+
+            table.begin_act(&taken, ZoneAct::Eject);
+
+            for zone in [ids[1], ids[2]] {
+                assert_eq!(table.closed(zone), Some(SourceError::Leaving));
+                assert!(!table.is_ready(zone));
+                assert_eq!(notice(&table, zone).as_deref(), Some("core.source.leaving"));
+            }
+            assert_eq!((table.closed(ids[3]), notice(&table, ids[3])), (None, None));
+        }
+
+        #[test]
+        fn a_volume_not_mounted_is_closed_and_drawn_so() {
+            let unmounted = ZoneInfo {
+                root: PathBuf::new(),
+                state: ZoneState::NotMounted,
+                ..volume(VolumeKind::Removable, false, &[ZoneAct::Mount])
+            };
+            let (mut table, ids) = table_of(vec![unmounted]);
+            table.begin_act(&[ids[0]], ZoneAct::Mount);
+
+            assert_eq!(table.closed(ids[0]), Some(SourceError::NotMounted));
+            assert!(!table.is_ready(ids[0]));
+            let view = table.views().remove(0);
+            assert_eq!(
+                view.notice.map(|notice| notice.key().as_str().to_owned()).as_deref(),
+                Some("core.source.not-mounted")
+            );
+            assert_eq!(view.volume.map(|volume| (volume.mounted, volume.can_eject)), Some((false, false)));
+        }
+
+        #[test]
+        fn a_done_act_is_forgotten_at_the_next_look() {
+            let infos = two_disks();
+            let (mut table, ids) = table_of(infos.clone());
+            let taken = table.taken_by(ids[3], ZoneAct::Unmount);
+            table.begin_act(&taken, ZoneAct::Unmount);
+            table.act_done(&taken);
+            assert_eq!(notice(&table, ids[3]).as_deref(), Some("core.source.leaving"), "until the zones are read");
+
+            let mut ids_left = IdCounter::starting_at(100);
+            table.refresh(infos, &mut ids_left).unwrap();
+
+            assert_eq!(table.running_act(ids[3]), None);
+            assert_eq!((table.closed(ids[3]), notice(&table, ids[3])), (None, None));
+        }
+
+        #[test]
         fn a_kept_zone_keeps_its_id() {
             let mut table = ZoneTable::default();
             let mut ids = IdCounter::new();
@@ -180,6 +473,20 @@ mod tests {
         }
 
         #[test]
+        fn the_same_epoch_keeps_the_id() {
+            let mut table = ZoneTable::default();
+            let mut ids = IdCounter::new();
+            let stick = |name| ZoneInfo { epoch: 7, ..zone("/Volumes/A", ZoneKind::Volume, name) };
+            table.refresh(vec![stick("A")], &mut ids).unwrap();
+            let id = table.views()[0].id;
+
+            let refreshed = table.refresh(vec![stick("B")], &mut ids).unwrap();
+
+            assert_eq!(refreshed, Refreshed { gone: Vec::new(), changed: true });
+            assert_eq!(table.views()[0].id, id);
+        }
+
+        #[test]
         fn a_changed_space_is_a_change() {
             let mut table = ZoneTable::default();
             let mut ids = IdCounter::new();
@@ -189,6 +496,40 @@ mod tests {
             let refreshed = table.refresh(vec![fuller], &mut ids).unwrap();
             assert_eq!(refreshed, Refreshed { gone: Vec::new(), changed: true });
             assert_eq!(table.views()[0].space, Some(space));
+        }
+
+        #[test]
+        fn a_volume_that_became_read_only_is_a_change_and_keeps_its_id() {
+            let mut table = ZoneTable::default();
+            let mut ids = IdCounter::new();
+            let card = |read_only| vec![volume(VolumeKind::Removable, read_only, &[])];
+            table.refresh(card(false), &mut ids).unwrap();
+            let id = table.views()[0].id;
+
+            for read_only in [true, false] {
+                let refreshed = table.refresh(card(read_only), &mut ids).unwrap();
+
+                assert_eq!(refreshed, Refreshed { gone: Vec::new(), changed: true });
+                let view = table.views().remove(0);
+                assert_eq!((view.id, view.volume.map(|volume| volume.read_only)), (id, Some(read_only)));
+            }
+        }
+
+        #[test]
+        fn a_volumes_view_has_its_kind_in_words() {
+            let rows: [(VolumeKind, &[ZoneAct], &str, bool); 3] = [
+                (VolumeKind::Removable, &[ZoneAct::Eject, ZoneAct::Unmount], "core.volume.removable", true),
+                (VolumeKind::External, &[ZoneAct::Unmount], "core.volume.external", false),
+                (VolumeKind::Internal, &[], "core.volume.internal", false),
+            ];
+            for (kind, acts, key, can_eject) in rows {
+                let mut table = ZoneTable::default();
+                table.refresh(vec![volume(kind, true, acts)], &mut IdCounter::new()).unwrap();
+
+                let what = Text::new(TextKey::new(key).unwrap());
+                let view = VolumeView { kind, read_only: true, can_eject, what, mounted: true };
+                assert_eq!(table.views()[0].volume, Some(view));
+            }
         }
 
         #[test]

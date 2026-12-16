@@ -56,12 +56,12 @@ pub(crate) struct Sizing {
 }
 
 /// Under the lock: marks `folders` `Counting` (`Panel::set_size`), registers a token in `state.sizings[panel]` and
-/// returns the sizing; `None` when `folders` is empty or the panel's zone is unknown. Queues nothing.
+/// returns the sizing; `None` when `folders` is empty or the panel's zone is unknown or leaving. Queues nothing.
 pub(crate) fn prepare_sizing(state: &mut State, panel: PanelId, folders: Vec<(EntryId, PathBuf)>) -> Option<Sizing> {
-    if folders.is_empty() {
+    let zone = state.panels.get(panel).location().zone;
+    if folders.is_empty() || state.zones.closed(zone).is_some() {
         return None;
     }
-    let zone = state.panels.get(panel).location().zone;
     let key = state.zones.info(zone)?.key.clone();
     let shown = state.panels.get_mut(panel);
     for (entry, _) in &folders {
@@ -97,7 +97,8 @@ fn size_each(inner: &Arc<Inner>, sizing: &Sizing, done: &mut usize) {
     let mut throttle = Throttle::new(inner.ports.clock.millis());
     for (entry, path) in &sizing.folders {
         let mut tally = Tally::default();
-        if walk(source.as_ref(), path, &sizing.cancel, &mut tally, &mut |_| {}).is_err() {
+        let reader = (&inner.readers, &sizing.key);
+        if walk(source.as_ref(), reader, path, &sizing.cancel, &mut tally, &mut |_| {}).is_err() {
             return;
         }
         let mut state = inner.state.lock_lenient();
@@ -197,17 +198,21 @@ pub(crate) fn size_folders(inner: &Arc<Inner>, panel: PanelId, which: SizeScope)
 /// `Engine::cancel_sizing`: the folders already sized then take their places in a panel sorted by size.
 pub(crate) fn cancel_sizing(inner: &Arc<Inner>, panel: PanelId) -> Result<(), CommandError> {
     let mut state = inner.state.lock()?;
-    let mut sort = None;
-    if cancel_sizings(&mut state, panel) {
-        state.queue_panel(panel);
-        if !state.shut_down {
-            sort = sort_by_size(&mut state, panel);
-        }
-    }
+    let sort = end_sizings(&mut state, panel);
     drop(state);
     inner.send_events();
     spawn_sorts(inner, sort.into_iter().collect());
     Ok(())
+}
+
+/// Under the lock: ends every sizing and counting of `panel` as `cancel_sizing` does, the panel queued when one was
+/// cancelled; the sort that puts its folders already sized in their places, to run once the lock is released.
+pub(crate) fn end_sizings(state: &mut State, panel: PanelId) -> Option<SortJob> {
+    if !cancel_sizings(state, panel) {
+        return None;
+    }
+    state.queue_panel(panel);
+    if state.shut_down { None } else { sort_by_size(state, panel) }
 }
 
 /// One count: the panel, its zone's source key, the top folders (row id and path) in order, the tally of the top
@@ -239,9 +244,10 @@ pub(crate) fn count_entries(inner: &Arc<Inner>, panel: PanelId) -> Result<(), Co
         }
     }
     let zone = state.panels.get(panel).location().zone;
-    let key = state.zones.info(zone).map(|info| info.key.clone());
+    let key = state.zones.info(zone).filter(|_| state.zones.closed(zone).is_none()).map(|info| info.key.clone());
     let has_folders = !folders.is_empty();
-    // A zone that is not known leaves the status as it is, as `size_folders` does: no tally is said as if final.
+    // A zone that is not known or is leaving leaves the status as it is, as `size_folders` does: no tally is said as if
+    // final.
     let counting = match key {
         Some(key) if has_folders => {
             let cancel = CancelToken::new();
@@ -301,7 +307,7 @@ fn count_each(inner: &Arc<Inner>, job: &Counting) -> Option<Tally> {
                 inner.send_events();
             }
         };
-        let walked = walk(source.as_ref(), path, &job.cancel, &mut running, &mut progress);
+        let walked = walk(source.as_ref(), (&inner.readers, &job.key), path, &job.cancel, &mut running, &mut progress);
         if walked == Err(Stopped::Cancelled) {
             return None;
         }

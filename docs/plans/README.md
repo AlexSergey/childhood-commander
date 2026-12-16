@@ -61,7 +61,7 @@ the draft 029 (an agent drives the running app) next after 022.
 | 005 | [The first operations: new folder, copy, move, delete](./005-first-operations/readme.md) | ✔️ done        | 0.1.0   | operations, core, engine, system, modules, testing, sandbox, app, ui, docs |
 | 007 | [Sorting by the column tabs](./007-sorting-tabs/readme.md)                               | 🔨 in progress | 0.1.0   | core, engine, modules, testing, sandbox, e2e, app, ui, docs                |
 | 023 | [Android phones as folders](./023-android-devices/readme.md) | 🔨 in progress | 0.1.0 | core, engine, mtp, operations, macos, testing, sandbox, e2e, app, ui, deny, scripts, docs |
-| 022 | [Volumes: disks, memory cards and disk images](./022-volumes/readme.md) | 📝 draft | 0.1.0 | core, engine, system, macos, modules, operations, testing, sandbox, e2e, app, ui, scripts, docs |
+| 022 | [Volumes: disks, memory cards and disk images](./022-volumes/readme.md) | 🔨 in progress | 0.1.0 | core, engine, system, macos, modules, operations, testing, sandbox, e2e, app, ui, scripts, docs |
 | 009 | [Selection and folder sizes](./009-selection-and-folder-sizes/readme.md) | 🔨 in progress | 0.1.0 | core, engine, store, operations, system, testing, sandbox, e2e, app, ui, docs |
 | 010 | [Navigation: favourites, history, go to folder, quick filter](./010-navigation/readme.md) | 📝 draft | 0.1.0 | core, engine, store, system, app, ui, testing, sandbox, docs |
 | 011 | [Folder tabs in the panels](./011-folder-tabs/readme.md) | 📝 draft | 0.1.0 | core, engine, store, app, ui, testing, sandbox, docs |

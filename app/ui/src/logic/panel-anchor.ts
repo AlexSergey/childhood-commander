@@ -1,4 +1,4 @@
-import type { PanelId } from '../ipc/bindings.generated';
+import type { PanelId, ZoneId } from '../ipc/bindings.generated';
 import type { MenuPoint } from './use-native-menu';
 
 // How far inside the corner a menu opens, in logical pixels.
@@ -29,4 +29,22 @@ export const cursorAnchor = (panel: PanelId): MenuPoint => {
   const box = row.getBoundingClientRect();
 
   return { x: box.left, y: box.bottom };
+};
+
+/**
+ * The tab of a place that `target` is in: its zone, and the point under it (its bottom-left corner) where its menu
+ * opens; `null` elsewhere. A kit marks each tab with `data-zone`.
+ */
+export const zoneTabAt = (target: EventTarget | null): null | { readonly point: MenuPoint; readonly zone: ZoneId } => {
+  const tab = target instanceof Element ? target.closest('[data-zone]') : null;
+  const id = tab?.getAttribute('data-zone') ?? '';
+  const zone = Number(id);
+
+  if (tab === null || id === '' || !Number.isInteger(zone) || zone < 0) {
+    return null;
+  }
+
+  const box = tab.getBoundingClientRect();
+
+  return { point: { x: box.left, y: box.bottom }, zone };
 };

@@ -478,12 +478,15 @@ describe('modern kit', () => {
     it('the zone tabs mark the current zone', () => {
       const tab = (id: number, current: boolean): ZoneTabModel => ({
         current,
+        eject: null,
         id,
         kind: 'volume',
+        menu: vi.fn(),
         name: `Zone ${id}`,
         notice: null,
         open: vi.fn(),
         parts: null,
+        volume: null,
       });
       show(<ZoneTabs freeSpace="1 GB free" tabs={[tab(1, true), tab(2, false)]} />);
       const tabs = within(screen.getByRole('tablist', { name: 'Places' })).getAllByRole('tab');

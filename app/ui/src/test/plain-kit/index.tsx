@@ -430,8 +430,13 @@ export const plainKit = {
         {zoneTabs}
         <p aria-label={t('ui.kit.path')}>
           {panel.path.map((segment, index) => (
-            // eslint-disable-next-line @eslint-react/no-array-index-key -- a path may repeat a name
-            <button key={`${index}-${segment.name}`} onClick={segment.open} type="button">
+            <button
+              // eslint-disable-next-line @eslint-react/no-array-index-key -- a path may repeat a name
+              key={`${index}-${segment.name}`}
+              onClick={segment.open}
+              title={panel.stale && index === panel.path.length - 1 ? t('ui.panel.list-again') : undefined}
+              type="button"
+            >
               {segment.name}
             </button>
           ))}
@@ -483,7 +488,7 @@ export const plainKit = {
         ) : (
           <plainKit.Breakdown model={panel.breakdown} />
         )}
-        <plainKit.StatusBar text={panel.status} />
+        <plainKit.StatusBar stale={panel.stale} text={panel.status} />
       </section>
     );
   },
@@ -565,7 +570,15 @@ export const plainKit = {
       </section>
     );
   },
-  StatusBar: ({ text }): ReactElement => <p>{text}</p>,
+  StatusBar: ({ stale, text }): ReactElement => {
+    const { t } = useI18n();
+
+    return (
+      <p>
+        <span aria-live="polite">{stale ? <strong>{t('ui.panel.not-current')}</strong> : null}</span> {text}
+      </p>
+    );
+  },
   ZoneTabs: ({ freeSpace, tabs }): ReactElement => {
     const { t } = useI18n();
 
@@ -987,15 +1000,26 @@ function PlainRow({ row }: { readonly row: SettingRowModel }): ReactElement {
 }
 
 function PlainTab({ tab }: { readonly tab: ZoneTabModel }): ReactElement {
+  const { t } = useI18n();
   const noticeId = useId();
+  const { notice, volume } = tab;
+  const said = [volume?.what ?? null, volume?.readOnly === true ? t('ui.zone.read-only') : null, notice]
+    .filter((line) => line !== null)
+    .join(' ');
 
   return (
     <>
       <button
-        aria-describedby={tab.notice === null ? undefined : noticeId}
+        aria-describedby={said === '' ? undefined : noticeId}
         aria-label={tab.parts === null ? undefined : tab.name}
         aria-selected={tab.current}
+        data-zone={tab.id}
         onClick={tab.open}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          tab.menu({ x: event.clientX, y: event.clientY });
+        }}
         role="tab"
         type="button"
       >
@@ -1006,9 +1030,14 @@ function PlainTab({ tab }: { readonly tab: ZoneTabModel }): ReactElement {
             <span>{tab.parts.device}</span> <span>{tab.parts.storage}</span>
           </>
         )}
-        {tab.notice === null ? null : <span aria-hidden="true">!</span>}
+        {notice === null || volume?.mounted === false ? null : <span aria-hidden="true">!</span>}
       </button>
-      {tab.notice === null ? null : <span id={noticeId}>{tab.notice}</span>}
+      {tab.eject === null ? null : (
+        <button aria-hidden="true" onClick={tab.eject.run} tabIndex={-1} title={tab.eject.label} type="button">
+          {tab.eject.label}
+        </button>
+      )}
+      {said === '' ? null : <span id={noticeId}>{said}</span>}
     </>
   );
 }

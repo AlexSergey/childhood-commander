@@ -38,6 +38,11 @@ impl ZonePlaces {
     pub fn get(&self, zone: ZoneId) -> Option<&ZonePlace> {
         self.0.get(&zone)
     }
+
+    /// Every zone, by its id.
+    pub fn values(&self) -> impl Iterator<Item = &ZonePlace> {
+        self.0.values()
+    }
 }
 
 /// Runs the operations that touch a zone that is not on the disk.

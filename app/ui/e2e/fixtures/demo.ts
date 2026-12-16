@@ -66,6 +66,7 @@ const panel = (zone: number, entries: EntryView[], cursor: null | number, segmen
     selected: 0,
     sort,
     space: ZONE_STARTUP.space,
+    stale: false,
     status: text('core.panel.summary', {
       count: { kind: 'count', value: entries.length },
       selected: { kind: 'count', value: 0 },

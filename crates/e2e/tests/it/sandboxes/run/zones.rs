@@ -3,9 +3,11 @@
 use std::collections::BTreeMap;
 
 use commander_core::{Event, ListingState, PanelId, PanelView, Snapshot, ZoneId, ZoneKind, ZoneView};
+use commander_sandbox::{DiskAct, Step};
 
 use super::{End, Player, UiEntry, UiListing};
 use crate::lines::{ZoneNames, event_line_in};
+use crate::sandboxes::disks::zone_act;
 use crate::sandboxes::phones::in_order;
 
 /// What the zones and the panels were by the events so far.
@@ -15,7 +17,7 @@ pub(super) struct Seen {
     names: ZoneNames,
     /// The zones as the last event had them.
     zones: Vec<ZoneView>,
-    /// The zones at the start as the JSON has them; none for a case without phones.
+    /// The zones at the start as the JSON has them; none for a case without phones or disks.
     pub(super) at_start: Vec<ZoneView>,
     /// The zones in the order they were told: the place of one, from 1, stands in the JSON for the session's number.
     places: Vec<ZoneId>,
@@ -31,12 +33,12 @@ struct StepStart {
     zones: BTreeMap<PanelId, ZoneId>,
     /// How many lines there were.
     lines: usize,
-    /// A phone went, came or failed since.
-    phones_changed: bool,
+    /// A phone or a disk went, came or failed since.
+    places_changed: bool,
 }
 
 impl Seen {
-    pub(super) fn of(start: &Snapshot, has_phones: bool) -> Self {
+    pub(super) fn of(start: &Snapshot, has_places: bool) -> Self {
         let mut seen = Self {
             startup: start.zones.iter().find(|zone| zone.kind == ZoneKind::StartupDisk).map(|zone| zone.id),
             names: ZoneNames::new(),
@@ -47,7 +49,7 @@ impl Seen {
             step: StepStart::default(),
         };
         seen.take_zones(&start.zones);
-        if has_phones {
+        if has_places {
             seen.at_start = seen.placed(&start.zones);
         }
         seen
@@ -110,20 +112,27 @@ impl Seen {
     }
 }
 
+/// Whether the end of a step waits for no operation and no question.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Idle {
+    Needed,
+    NotNeeded,
+}
+
 impl Player<'_> {
     pub(super) fn begin_step(&mut self) {
         self.step_events.clear();
         self.refusal = None;
         self.listed.clear();
         let zones = self.seen.panels.iter().map(|(panel, view)| (*panel, view.zone)).collect();
-        self.seen.step = StepStart { zones, lines: self.lines.len(), phones_changed: false };
+        self.seen.step = StepStart { zones, lines: self.lines.len(), places_changed: false };
     }
 
-    /// The events of the step for the JSON, all but `panel-changed`. When a phone went, came or failed in it, its lines
-    /// are written anew in the one order of `in_order`.
+    /// The events of the step for the JSON, all but `panel-changed`. When a phone or a disk went, came or failed in it,
+    /// its lines are written anew in the one order of `in_order`.
     pub(super) fn end_step(&mut self) -> Vec<Event> {
         let mut events = std::mem::take(&mut self.step_events);
-        if self.seen.step.phones_changed {
+        if self.seen.step.places_changed {
             let seen = &self.seen;
             let at_home =
                 |event: &Event| matches!(event, Event::PanelChanged { view, .. } if Some(view.zone) == seen.startup);
@@ -153,18 +162,55 @@ impl Player<'_> {
         self.finish(result, &End::Entered { panel, zone })
     }
 
-    /// The end of a step in which a phone went, came or failed: the zones say so, no operation and no question is left,
-    /// and each panel is `Ready`, where it was or at home. Then the barrier.
-    pub(super) fn phones_settle(&mut self) -> Result<(), String> {
-        self.seen.step.phones_changed = true;
+    /// A step about a cable: a phone's or a disk's. Then the places settle.
+    pub(super) fn cable(&mut self, step: &Step) -> Result<(), String> {
+        match step {
+            Step::UnplugDisk { .. } | Step::PlugDisk { .. } => self.disks.play(step)?,
+            _ => self.phones.play(step)?,
+        }
+        self.places_settle()
+    }
+
+    /// Eject, unmount or mount the zone `zone`. Refused at once, it is a line. Accepted, it ends in the first of its
+    /// `zone-act-failed` and the disk's change in the list; then the places settle.
+    /// An act the engine accepts and does nothing for (the same act already under way, an unmount while an eject runs)
+    /// ends neither way: the step ends at the guard. No case does it.
+    pub(super) fn zone_act(&mut self, zone: &str, act: DiskAct) -> Result<(), String> {
+        let zones = self.engine.snapshot().map_err(|error| error.to_string())?.zones;
+        let id = zones.iter().find(|shown| shown.name == zone).map(|shown| shown.id);
+        let id = id.ok_or_else(|| format!("there is no zone `{zone}`"))?;
+        let before = self.disks.listed();
+        let result = self.engine.act_on_zone(id, zone_act(act));
+        if result.is_err() {
+            return self.finish(result, &End::Nothing);
+        }
+        let is_failed = |events: &[Event]| events.iter().any(|event| matches!(event, Event::ZoneActFailed { .. }));
+        while !is_failed(&self.step_events) && self.disks.listed() == before {
+            self.next()?;
+        }
+        if !is_failed(&self.step_events) {
+            self.disks.acted(zone, act);
+        }
+        // An earlier step may have left an operation or a question open: an accepted act does not end it.
+        self.settle_places(Idle::NotNeeded)
+    }
+
+    /// The end of a step in which a phone or a disk went, came or failed: the zones say so, no operation and no
+    /// question is left, and each panel is `Ready`, where it was or at home. Then the barrier.
+    pub(super) fn places_settle(&mut self) -> Result<(), String> {
+        self.settle_places(Idle::Needed)
+    }
+
+    fn settle_places(&mut self, idle: Idle) -> Result<(), String> {
+        self.seen.step.places_changed = true;
         loop {
             let now = self.engine.snapshot().map_err(|error| error.to_string())?;
             let is_listed = [&now.left, &now.right].iter().all(|view| view.listing == ListingState::Ready);
-            let is_idle = now.operation.is_none() && now.question.is_none();
-            if is_listed && is_idle && self.phones.are_told_by(&now.zones) {
+            let is_idle = idle == Idle::NotNeeded || (now.operation.is_none() && now.question.is_none());
+            if is_listed && is_idle && self.phones.are_told_by(&now.zones) && self.disks.are_told_by(&now.zones) {
                 break;
             }
-            self.record()?;
+            self.next()?;
         }
         self.barrier()?;
         let ended = self.ended.take().unwrap_or_default();

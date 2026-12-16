@@ -614,12 +614,12 @@ describe('findDeletionPointViolations', () => {
       );
     });
 
-    it('refuses a ninth expect in the deletion point', () => {
+    it('refuses a tenth expect in the deletion point', () => {
       const text = '#[expect(clippy::disallowed_methods, reason = "x")]\nlet r = f();\n';
       const path = 'crates/operations/src/deletion.rs';
 
-      assert.deepEqual(findDeletionPointViolations([{ path, text: text.repeat(8) }]), []);
-      assert.deepEqual(findDeletionPointViolations([{ path, text: text.repeat(9) }]), [silencing(path)]);
+      assert.deepEqual(findDeletionPointViolations([{ path, text: text.repeat(9) }]), []);
+      assert.deepEqual(findDeletionPointViolations([{ path, text: text.repeat(10) }]), [silencing(path)]);
     });
 
     it('refuses one more expect than the files of a phone hold', () => {
@@ -633,6 +633,26 @@ describe('findDeletionPointViolations', () => {
         assert.deepEqual(findDeletionPointViolations([{ path, text: text.repeat(count) }]), []);
         assert.deepEqual(findDeletionPointViolations([{ path, text: text.repeat(count + 1) }]), [silencing(path)]);
       }
+    });
+
+    it('refuses a second expect in the system calls and a third in the calls that unmount and mount', () => {
+      const text = '#[expect(clippy::disallowed_methods, reason = "x")]\nlet r = f();\n';
+
+      for (const [path, count] of [
+        ['crates/macos/src/ffi.rs', 1],
+        ['crates/macos/src/ffi/acts.rs', 2],
+      ] as const) {
+        assert.deepEqual(findDeletionPointViolations([{ path, text: text.repeat(count) }]), []);
+        assert.deepEqual(findDeletionPointViolations([{ path, text: text.repeat(count + 1) }]), [silencing(path)]);
+      }
+    });
+
+    it('refuses a second expect in the ground of the disks probe', () => {
+      const text = '#[expect(clippy::disallowed_methods, reason = "x")]\nlet r = f();\n';
+      const path = 'crates/operations/src/volume_probe/ground.rs';
+
+      assert.deepEqual(findDeletionPointViolations([{ path, text }]), []);
+      assert.deepEqual(findDeletionPointViolations([{ path, text: text.repeat(2) }]), [silencing(path)]);
     });
 
     it('fails on the lint named after a reason that holds a bracket', () => {
@@ -658,9 +678,9 @@ describe('findDeletionPointViolations', () => {
       assert.deepEqual(findDeletionPointViolations(files), []);
     });
 
-    it('passes the deletion point with its eight expects', () => {
+    it('passes the deletion point with its nine expects', () => {
       const text = '#[expect(clippy::disallowed_methods, reason = "the single deletion point")]\nlet r = f();\n'.repeat(
-        8,
+        9,
       );
 
       assert.deepEqual(findDeletionPointViolations([{ path: 'crates/operations/src/deletion.rs', text }]), []);

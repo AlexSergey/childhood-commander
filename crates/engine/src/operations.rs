@@ -3,14 +3,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use commander_core::{
-    ActionId, ByteSize, CancelToken, CommandError, Destination, Event, LineKind, Location, OPERATION_ZONE_GONE,
-    Operation, OperationError, OperationId, OperationKind, OperationOutcome, OperationProgress, OperationReport,
-    OperationView, PanelId, Phase, ProgressSink, Questions, Text, Timestamp, ZoneId, ZonePlaces, check_listed,
-    core_text, operation_title,
+    ActionId, ByteSize, CancelToken, CommandError, Destination, Event, LineKind, Location,
+    OPERATION_REFUSED_READ_ONLY_ZONE, OPERATION_ZONE_GONE, Operation, OperationError, OperationId, OperationKind,
+    OperationOutcome, OperationProgress, OperationReport, OperationView, PanelId, Phase, ProgressSink, Questions,
+    SourceError, Text, TextArg, Timestamp, ZoneId, ZoneKey, ZonePlaces, ZoneState, check_listed, core_text,
+    operation_title,
 };
 
 use crate::engine::{Inner, Ports};
@@ -36,6 +37,10 @@ pub(crate) struct RunningOperation {
     zones: BTreeSet<ZoneId>,
     /// One of `zones` went away during the run.
     zone_gone: bool,
+    /// It told the acting phase: from then on it may have written.
+    acted: bool,
+    /// It was cancelled while it only asked, as a zone of it went (`let_go_of`).
+    let_go: bool,
     /// The panel that asked for it: the one whose items it acts on.
     panel: PanelId,
 }
@@ -67,9 +72,10 @@ pub(crate) enum Requester {
 
 /// Under the state lock: accepts `operation`, requested by `by` for `panel`, and queues its start, or queues the
 /// refusal. It is checked now, against what `panel` lists now, not against what it listed when the request began; an
-/// operation that names a zone the table does not hold is refused, and the kinds of its zones are read here, under the
-/// same lock: a `ZoneId` is never used again, so no zone changes its ground between the choice of the port and the run.
-/// With no operation id left, an action's request is `ActionFailed` and the engine's is said in `panel`'s status.
+/// operation that names a zone the table does not hold is refused, as is one that names a volume that does not answer
+/// or writes to a read-only one (`refused_by_zones`), and the kinds of its zones are read here, under the same lock: a
+/// `ZoneId` is never used again, so no zone changes its ground between the choice of the port and the run. With no
+/// operation id left, an action's request is `ActionFailed` and the engine's is said in `panel`'s status.
 pub(crate) fn request(state: &mut State, by: &Requester, panel: PanelId, operation: Operation) -> Option<Launch> {
     let Ok(number) = state.operation_ids.next() else {
         match by {
@@ -90,8 +96,9 @@ pub(crate) fn request(state: &mut State, by: &Requester, panel: PanelId, operati
         Some(running) => Err(CommandError::Busy { running: running.id }.text()),
         None => check_listed(&operation, &target, other).map_err(|error| error.text()),
     };
-    let resolved =
-        checked.and_then(|()| places_of(&state.zones, &operation).ok_or_else(|| core_text(OPERATION_ZONE_GONE)));
+    let resolved = checked
+        .and_then(|()| places_of(&state.zones, &operation).ok_or_else(|| core_text(OPERATION_ZONE_GONE)))
+        .and_then(|places| refused_by_zones(&state.zones, &operation).map_or(Ok(places), Err));
     let places = match resolved {
         Ok(places) => places,
         Err(reason) => {
@@ -113,6 +120,8 @@ pub(crate) fn request(state: &mut State, by: &Requester, panel: PanelId, operati
         cancel: cancel.clone(),
         zones,
         zone_gone: false,
+        acted: false,
+        let_go: false,
         panel,
     });
     Some(Launch { id, operation, places, cancel })
@@ -123,6 +132,23 @@ fn places_of(zones: &ZoneTable, operation: &Operation) -> Option<ZonePlaces> {
     let places: Option<BTreeMap<_, _>> =
         operation.locations().into_iter().map(|at| Some((at.zone, zones.place(at.zone)?))).collect();
     places.map(ZonePlaces::new)
+}
+
+/// Why `operation` is refused before it is planned, by the zones it names: first a volume that is leaving, then one that
+/// does not answer, also one it only reads, then a read-only one it writes to. The states of a phone are its executor's
+/// to word.
+fn refused_by_zones(zones: &ZoneTable, operation: &Operation) -> Option<Text> {
+    if let Some(closed) = operation.locations().iter().find_map(|at| zones.closed(at.zone)) {
+        return Some(Text::new(closed.text()));
+    }
+    let is_silent = |at: &&Location| zones.info(at.zone).is_some_and(|info| info.state == ZoneState::NotAnswering);
+    if operation.locations().iter().any(is_silent) {
+        return Some(Text::new(SourceError::NotAnswering.text()));
+    }
+    let read_only =
+        |at: &Location| zones.info(at.zone).filter(|info| info.volume.as_ref().is_some_and(|volume| volume.read_only));
+    let zone = operation.written().into_iter().find_map(read_only)?;
+    Some(core_text(OPERATION_REFUSED_READ_ONLY_ZONE).with("zone", TextArg::Text(zone.name.clone())))
 }
 
 /// Runs `operation` on the port of its zones, the one place that chooses: the disk's only when every zone it names is
@@ -154,7 +180,7 @@ pub(crate) fn launch(inner: &Arc<Inner>, launch: Launch) {
     let (worker, job) = (Arc::clone(inner), Arc::clone(&launch));
     let spawned = inner.workers.spawn(THREAD_NAME, move || run(&worker, &job));
     if spawned.is_err() {
-        end(inner, &launch, None, false, Err(failed(0)));
+        end(inner, &launch, Ended { unsent: None, acted: false, typed: None }, Err(failed(0)));
     }
 }
 
@@ -181,20 +207,69 @@ pub(crate) fn cancel_asker(state: &State, id: OperationId) {
 }
 
 /// Under the state lock: cancels the running operation when it touches a zone that is gone and closes its question;
-/// it ends failed. The events are queued; the caller sends them.
+/// it ends failed, or cancelled without a word when it `only_asks`. The events are queued; the caller sends them.
 pub(crate) fn zones_gone(state: &mut State, gone: &[ZoneId]) {
-    let Some(running) = &mut state.operation else { return };
-    if !gone.iter().any(|zone| running.zones.contains(zone)) {
+    if let Some(id) = let_go_of(state, gone) {
+        close_question(state, id);
         return;
     }
+    let Some(running) = &state.operation else { return };
+    if gone.iter().any(|zone| running.zones.contains(zone)) {
+        let id = running.id;
+        end_as_gone(state, id);
+    }
+}
+
+/// Under the state lock, as `zones` go or are ejected: the running operation that touches one of them but `only_asks`
+/// is cancelled, its id returned for its question to be closed; it ends cancelled, as when the user cancels it, with
+/// no line of a gone place. Nothing else.
+pub(crate) fn let_go_of(state: &mut State, zones: &[ZoneId]) -> Option<OperationId> {
+    let asking = state.operation.as_ref().is_some_and(|running| only_asks(state, running));
+    let running = state.operation.as_mut().filter(|_| asking)?;
+    if !zones.iter().any(|zone| running.zones.contains(zone)) {
+        return None;
+    }
+    running.let_go = true;
+    running.cancel.cancel();
+    Some(running.id)
+}
+
+/// Whether `running` only asks its question: it waits for an answer and has not told the acting phase, so it has
+/// written nothing; or it was let go of so.
+fn only_asks(state: &State, running: &RunningOperation) -> bool {
+    !running.acted && (running.let_go || state.questions.holds(&Asker::Operation(running.id)))
+}
+
+/// Under the state lock: the running operation `id` ends as one whose zone is gone, its question closed.
+fn end_as_gone(state: &mut State, id: OperationId) {
+    let Some(running) = state.operation.as_mut().filter(|running| running.id == id) else { return };
     running.zone_gone = true;
     running.cancel.cancel();
-    let id = running.id;
     close_question(state, id);
 }
 
+/// The title of the running operation when it reads or changes one of `zones`; one that `only_asks` uses none.
+pub(crate) fn using(state: &State, zones: &[ZoneId]) -> Option<Text> {
+    let running = state.operation.as_ref().filter(|running| !only_asks(state, running))?;
+    zones.iter().any(|zone| running.zones.contains(zone)).then(|| running.title.clone())
+}
+
+/// Under the state lock, once a run of `id` tells the folder typed in its question: the mounted zone of the disk that
+/// holds it joins the zones of the run, so an act on it is refused and its going ends the run; its key, for its space.
+/// When that zone is leaving, the run ends as for a zone that is gone, before it writes there. No zone holds it: nothing.
+fn join_typed(state: &mut State, id: OperationId, typed: &Path) -> Option<ZoneKey> {
+    let zone = state.zones.zone_at(typed)?;
+    if state.zones.closed(zone).is_some() {
+        end_as_gone(state, id);
+        return None;
+    }
+    let key = state.zones.info(zone)?.key.clone();
+    state.operation.as_mut().filter(|running| running.id == id)?.zones.insert(zone);
+    Some(key)
+}
+
 /// Under the state lock: wakes the operation `id`'s question `Cancelled` and queues what the window must show.
-fn close_question(state: &mut State, id: OperationId) {
+pub(crate) fn close_question(state: &mut State, id: OperationId) {
     for event in state.questions.purge(&Asker::Operation(id)) {
         state.queue(event);
     }
@@ -220,13 +295,32 @@ fn failed(items_done: u64) -> OperationError {
 fn run(inner: &Arc<Inner>, launch: &Launch) {
     let Launch { id, operation, places, cancel } = launch;
     let id = *id;
-    let mut throttle = Throttle { inner, id, last_sent: None, first_acting: None, unsent: None, items_done: 0 };
+    let destination = destination_zone(operation).and_then(|zone| places.get(zone));
+    // A folder typed for a phone is the phone's path: it joins no volume.
+    let typed = if destination.is_some_and(|place| place.kind.is_on_disk()) { Typed::Awaited } else { Typed::Never };
+    let destination = destination.map(|place| &place.key);
+    let mut throttle =
+        Throttle { inner, id, destination, typed, last_sent: None, first_acting: None, unsent: None, items_done: 0 };
     let questions = EngineQuestions::new(Arc::downgrade(inner), Asker::Operation(id), cancel.clone());
     let ran =
         catch_unwind(AssertUnwindSafe(|| run_on(&inner.ports, operation, places, cancel, &mut throttle, &questions)));
     let result = ran.unwrap_or_else(|_| Err(failed(throttle.items_done)));
     let acted = throttle.first_acting.is_some();
-    end(inner, launch, throttle.unsent, acted, result);
+    let typed = match throttle.typed {
+        Typed::Joined(key) => Some(key),
+        Typed::Awaited | Typed::Never | Typed::Told => None,
+    };
+    end(inner, launch, Ended { unsent: throttle.unsent, acted, typed }, result);
+}
+
+/// What the run told the engine by the end, besides its result.
+struct Ended {
+    /// The last progress, not sent yet.
+    unsent: Option<OperationProgress>,
+    /// Whether it told the acting phase.
+    acted: bool,
+    /// The zone that the folder typed in its question joined to it.
+    typed: Option<ZoneKey>,
 }
 
 /// Frees the slot and turns the end into events with the summary; the panels showing a folder the operation touched
@@ -234,15 +328,11 @@ fn run(inner: &Arc<Inner>, launch: &Launch) {
 /// folder with its cursor on `land_on`; a run that completed with no skipped, failed or refused line clears the
 /// selection of the panel that asked for it, any other panel or run keeps the selected names still listed but the
 /// report's `done` items; a written text keeps the whole selection. A refused run, or one cancelled before it `acted`
-/// (it never told the acting phase), changed nothing: no panel is listed again. `written_to` and `done` are paths of the
-/// operation's zones: a panel takes them for its own only where `share_paths` says so.
-fn end(
-    inner: &Arc<Inner>,
-    launch: &Launch,
-    unsent: Option<OperationProgress>,
-    acted: bool,
-    result: Result<OperationReport, OperationError>,
-) {
+/// (it never told the acting phase), changed nothing: no panel is listed again and no space asked for; after any other
+/// the space of every zone it names is, and of the zone its typed folder joined. `written_to` and `done` are paths of
+/// the operation's zones: a panel takes them for its own only where `share_paths` says so.
+fn end(inner: &Arc<Inner>, launch: &Launch, ended: Ended, result: Result<OperationReport, OperationError>) {
+    let Ended { unsent, acted, typed } = ended;
     let Launch { id, operation, places, .. } = launch;
     let id = *id;
     let mut guard = inner.state.lock_lenient();
@@ -317,6 +407,13 @@ fn end(
     }
     drop(guard);
     inner.send_events();
+    // No panel may show them, and then no listing asks for their space.
+    for place in places.values() {
+        inner.ports.zones.look_again(&place.key);
+    }
+    if let Some(key) = typed.filter(|key| !places.values().any(|place| place.key == *key)) {
+        inner.ports.zones.look_again(&key);
+    }
     for listing in listings {
         spawn_prepared(inner, listing);
     }
@@ -409,10 +506,16 @@ fn seconds_left(first: (Timestamp, ByteSize), now: Timestamp, progress: &Operati
 }
 
 /// Sends the first progress and each change of phase at once, else at most one per clock second; the last one is kept
-/// for the end. It fills each progress's `seconds_left` from the clock.
+/// for the end. It fills each progress's `seconds_left` from the clock, and with each acting one it sends it asks for
+/// the space of the destination's zone and of the zone its typed folder joined. The typed folder is joined before
+/// anything is throttled.
 struct Throttle<'a> {
     inner: &'a Inner,
     id: OperationId,
+    /// The zone that fills up while the operation acts.
+    destination: Option<&'a ZoneKey>,
+    /// The folder typed in the question, as far as it is known.
+    typed: Typed,
     /// The phase and the clock second of the last progress sent.
     last_sent: Option<(Phase, Timestamp)>,
     /// The clock second and the bytes done of the first acting progress.
@@ -422,8 +525,34 @@ struct Throttle<'a> {
     items_done: u64,
 }
 
+/// What became of the folder typed in the question of a run.
+#[derive(Debug, PartialEq, Eq)]
+enum Typed {
+    /// None is told yet.
+    Awaited,
+    /// The destination is not on the disk: a typed folder is its zone's path.
+    Never,
+    /// It was told and joined no zone, or ended the run.
+    Told,
+    /// It was told; this zone joined the run.
+    Joined(ZoneKey),
+}
+
+impl Throttle<'_> {
+    /// The first folder typed that a progress tells joins the run, under the lock; once a run.
+    fn join(&mut self, progress: &OperationProgress) {
+        let Some(path) = progress.written_to.as_deref().filter(|_| self.typed == Typed::Awaited) else { return };
+        let mut state = self.inner.state.lock_lenient();
+        let joined = if state.shut_down { None } else { join_typed(&mut state, self.id, path) };
+        drop(state);
+        self.inner.send_events();
+        self.typed = joined.map_or(Typed::Told, Typed::Joined);
+    }
+}
+
 impl ProgressSink for Throttle<'_> {
     fn progress(&mut self, mut progress: OperationProgress) {
+        self.join(&progress);
         self.items_done = progress.items_done;
         let now = self.inner.ports.clock.now();
         if progress.phase == Phase::Acting && self.first_acting.is_none() {
@@ -441,11 +570,22 @@ impl ProgressSink for Throttle<'_> {
             return;
         }
         if let Some(running) = state.operation.as_mut().filter(|running| running.id == self.id) {
+            running.acted |= matches!(progress.phase, Phase::Acting | Phase::Verifying);
             running.progress = Some(progress.clone());
         }
+        let is_acting = progress.phase == Phase::Acting;
         state.queue(Event::OperationProgress { operation: self.id, progress });
         drop(state);
         self.inner.send_events();
+        if is_acting {
+            let typed = match &self.typed {
+                Typed::Joined(key) => Some(key).filter(|key| self.destination != Some(*key)),
+                Typed::Awaited | Typed::Never | Typed::Told => None,
+            };
+            for zone in self.destination.into_iter().chain(typed) {
+                self.inner.ports.zones.look_again(zone);
+            }
+        }
     }
 }
 
@@ -459,8 +599,8 @@ mod tests {
     use commander_core::{
         AnswerKey, ByteSize, Clock, CopyOptions, CursorMove, DeleteMode, Destination, ERROR_INTERNAL, EntryRef,
         ListingState, Module, OperationKind, OperationView, Operations, OutcomeDisplay, Phase, Question, QuestionId,
-        QuestionView, Questions, SelectRequest, Target, Text, TextKey, ZoneInfo, ZoneKey, ZoneKind, ZoneState,
-        delete_question, form_question, operation_title,
+        QuestionView, Questions, SelectRequest, Target, Text, TextKey, VolumeInfo, VolumeKind, ZoneInfo, ZoneKind,
+        ZoneState, delete_question, form_question, operation_title,
     };
     use commander_core::{REPORT_SKIPPED_ANSWERED, ReportLine};
     use commander_testing::{FakeClock, FakeFolderSource, Gate, Node, RecordingOperations, ScriptedQuestions};
@@ -488,6 +628,7 @@ mod tests {
             bytes_total: None,
             current: None,
             seconds_left: None,
+            written_to: None,
         }
     }
 
@@ -775,22 +916,35 @@ mod tests {
         }
     }
 
+    fn stick_source() -> Arc<FakeFolderSource> {
+        let root = Path::new("/Volumes/Stick");
+        Arc::new(FakeFolderSource::new(root, &[Node::File("a.txt", 1)]).unwrap())
+    }
+
     /// Runs `operations` on a volume shown in the left panel, removes the volume while it runs, and returns how the
     /// operation ended.
     fn vanish_during(operations: Arc<impl Operations + 'static>) -> (OperationId, OperationOutcome) {
+        lose_during(operations, |setup, stick| setup.zones.remove(&stick.key))
+    }
+
+    /// `vanish_during`, the volume taken away by `lose`.
+    fn lose_during(
+        operations: Arc<impl Operations + 'static>,
+        lose: impl FnOnce(&Setup, ZoneInfo),
+    ) -> (OperationId, OperationOutcome) {
         let setup = ready(delete_cursor(), operations);
-        let key = ZoneKey::new("/Volumes/Stick");
         let info = ZoneInfo {
-            key: key.clone(),
+            key: ZoneKey::new("/Volumes/Stick"),
             kind: ZoneKind::Volume,
             name: "Stick".to_owned(),
             root: "/Volumes/Stick".into(),
             space: None,
             state: ZoneState::Ready,
             parts: None,
+            epoch: 0,
+            volume: None,
         };
-        let stick = FakeFolderSource::new(std::path::Path::new("/Volumes/Stick"), &[Node::File("a.txt", 1)]).unwrap();
-        setup.zones.add(info, Arc::new(stick));
+        setup.zones.add(info.clone(), stick_source());
         let Event::ZonesChanged { zones } = next_event(&setup.events, |e| matches!(e, Event::ZonesChanged { .. }))
         else {
             unreachable!("only zones are awaited")
@@ -801,7 +955,7 @@ mod tests {
         setup.engine.run_action(&go(), PanelId::Left).unwrap();
         next_progress(&setup.events);
 
-        setup.zones.remove(&key);
+        lose(&setup, info);
         let ended = next_finished(&setup.events);
         assert_eq!(setup.engine.cancel_operation(ended.0), Err(CommandError::NotRunning { operation: ended.0 }));
         ended
@@ -891,26 +1045,148 @@ mod tests {
 
     /// Connects a zone of `kind` with its root at `root` and `TREE` in it; returns its id and its source.
     fn connect(setup: &Setup, key: &str, kind: ZoneKind, root: PathBuf) -> (ZoneId, Arc<FakeFolderSource>) {
-        let source = Arc::new(FakeFolderSource::new(&root, TREE).unwrap());
-        setup.zones.add(zone_info(key, kind, root), Arc::clone(&source) as _);
+        connect_zone(setup, zone_info(key, kind, root))
+    }
+
+    fn connect_zone(setup: &Setup, zone: ZoneInfo) -> (ZoneId, Arc<FakeFolderSource>) {
+        let (name, source) = (zone.name.clone(), Arc::new(FakeFolderSource::new(&zone.root, TREE).unwrap()));
+        setup.zones.add(zone, Arc::clone(&source) as _);
+        assert!(setup.engine.wait_idle(GUARD));
         let zones = setup.engine.snapshot().unwrap().zones;
-        (zones.iter().find(|zone| zone.name == key).unwrap().id, source)
+        (zones.iter().find(|zone| zone.name == name).unwrap().id, source)
     }
 
     /// Opens `home` of `zone` in the right panel and waits until it is listed.
     fn open_home_on_the_right(setup: &Setup, zone: ZoneId) {
-        setup.engine.open_zone(PanelId::Right, zone).unwrap();
+        open_home(setup, PanelId::Right, zone);
+    }
+
+    /// Opens `home` of `zone` in `panel` and waits until it is listed.
+    fn open_home(setup: &Setup, panel: PanelId, zone: ZoneId) {
+        let shown = || {
+            let snapshot = setup.engine.snapshot().unwrap();
+            if panel == PanelId::Left { snapshot.left } else { snapshot.right }
+        };
+        setup.engine.open_zone(panel, zone).unwrap();
         assert!(setup.engine.wait_idle(GUARD));
-        let home = setup.engine.snapshot().unwrap().right.rows.entries.remove(0);
+        let home = shown().rows.entries.remove(0);
         assert_eq!(home.name, "home");
-        setup.engine.open_entry(PanelId::Right, home.id).unwrap();
+        setup.engine.open_entry(panel, home.id).unwrap();
         assert!(setup.engine.wait_idle(GUARD));
-        assert_eq!(setup.engine.snapshot().unwrap().right.zone, zone);
+        assert_eq!(shown().zone, zone);
+    }
+
+    /// The card, its files at the very paths of the startup disk's, so only its zone tells them apart.
+    fn card(read_only: bool) -> ZoneInfo {
+        let volume =
+            VolumeInfo { kind: VolumeKind::Removable, read_only, device: "disk4".to_owned(), acts: Vec::new() };
+        ZoneInfo { volume: Some(volume), ..zone_info("CARD", ZoneKind::Volume, crate::testing::root()) }
+    }
+
+    /// Both ports, and the setup with `home` of each zone in its panel (`None`: the startup disk), the left cursor on
+    /// `docs`.
+    struct OverZones {
+        setup: Setup,
+        on_disk: Arc<RecordingOperations>,
+        on_zones: Arc<RecordingOperations>,
+    }
+
+    impl OverZones {
+        fn new(left: Option<ZoneInfo>, right: Option<ZoneInfo>) -> Self {
+            let (on_disk, on_zones) = (Arc::new(RecordingOperations::new()), Arc::new(RecordingOperations::new()));
+            let setup = engine_with_both_ports(TREE, Vec::new(), Arc::clone(&on_disk) as _, Arc::clone(&on_zones) as _);
+            assert!(setup.engine.wait_idle(GUARD));
+            for (panel, zone) in [(PanelId::Left, left), (PanelId::Right, right)] {
+                if let Some(zone) = zone {
+                    let (id, _) = connect_zone(&setup, zone);
+                    open_home(&setup, panel, id);
+                }
+            }
+            off_the_parent_row(&setup);
+            setup.engine.inner().state.lock_lenient().next_outbox();
+            Self { setup, on_disk, on_zones }
+        }
+
+        /// The left panel's cursor entry, its folder and the right panel's.
+        fn shown(&self) -> (Location, Location, Location) {
+            let state = self.setup.engine.inner().state.lock_lenient();
+            let other = state.panels.get(PanelId::Right).location().clone();
+            let target = state.panels.get(PanelId::Left).target(PanelId::Left, &other);
+            (target.cursor.unwrap().location, target.folder, other)
+        }
+
+        /// Requests `operation` for the left panel: whether it was accepted, and the events it queued.
+        fn request(&self, by: &Requester, operation: Operation) -> (Option<Launch>, Vec<Event>) {
+            let mut state = self.setup.engine.inner().state.lock_lenient();
+            let launch = request(&mut state, by, PanelId::Left, operation);
+            (launch, state.next_outbox().unwrap_or_default())
+        }
+
+        /// `operation` is refused as a write to the card, whoever asks for it, and nothing else happens.
+        fn assert_read_only(&self, operation: &Operation) {
+            let reason = core_text(OPERATION_REFUSED_READ_ONLY_ZONE).with("zone", TextArg::Text("CARD".to_owned()));
+            let refused = OperationOutcome::Refused { reason };
+            for by in [Requester::Action(go()), Requester::Engine] {
+                let (launch, events) = self.request(&by, operation.clone());
+                assert!(launch.is_none(), "{operation:?}");
+                assert!(
+                    matches!(events.as_slice(), [Event::OperationFinished { outcome, .. }] if *outcome == refused),
+                    "{operation:?}: {events:?}"
+                );
+                let state = self.setup.engine.inner().state.lock_lenient();
+                assert!(state.operation.is_none());
+            }
+            assert_eq!((self.on_disk.recorded(), self.on_zones.recorded()), (Vec::new(), Vec::new()));
+        }
+    }
+
+    /// `home` of a phone.
+    fn phone() -> ZoneInfo {
+        zone_info("phone:1:1", ZoneKind::Phone, crate::testing::root())
+    }
+
+    /// Into `folder`, and in it under a new name.
+    fn both_ways(folder: &Location) -> [Destination; 2] {
+        [Destination::Into(folder.clone()), Destination::As { folder: folder.clone(), name: "new".into() }]
+    }
+
+    fn copies(item: &Location, folder: &Location) -> Vec<Operation> {
+        let copy = |to| Operation::Copy { items: vec![item.clone()], to, options: CopyOptions::default() };
+        both_ways(folder).map(copy).into()
+    }
+
+    fn moves(item: &Location, folder: &Location) -> Vec<Operation> {
+        let relocate = |to| Operation::Move { items: vec![item.clone()], to, options: CopyOptions::default() };
+        both_ways(folder).map(relocate).into()
+    }
+
+    /// What makes something new in `folder`: a folder, a file, a saved list.
+    fn makes(folder: &Location) -> Vec<Operation> {
+        let (parent, name) = (folder.clone(), "new".to_owned());
+        vec![
+            Operation::MakeFolder { parent: parent.clone(), name: name.clone() },
+            Operation::MakeFile { parent: parent.clone(), name: name.clone() },
+            Operation::WriteText { parent, name, lines: vec!["docs".to_owned()] },
+        ]
     }
 
     fn right_selection(setup: &Setup) -> Vec<String> {
         let rows = setup.engine.snapshot().unwrap().right.rows.entries;
         rows.into_iter().filter(|entry| entry.selected).map(|entry| entry.name).collect()
+    }
+
+    /// `home` of the startup disk on the left, the cursor on `docs`, and of the volume `STICK` on the right, over
+    /// `operations`, whose run is a copy from the left to the right. With the keys of the two zones.
+    fn copying_to_a_stick(clock: Arc<dyn Clock>, operations: Arc<dyn Operations>) -> (Setup, ZoneKey, ZoneKey) {
+        let copy = requesting(|target| Operation::Copy {
+            items: target.cursor.iter().map(|entry| entry.location.clone()).collect(),
+            to: Destination::Into(target.other_folder.clone()),
+            options: CopyOptions::default(),
+        });
+        let setup = ready_on(copy, clock, operations);
+        let (stick, _) = connect(&setup, "STICK", ZoneKind::Volume, "/Volumes/STICK".into());
+        open_home_on_the_right(&setup, stick);
+        (setup, ZoneKey::new(crate::testing::root().to_string_lossy()), ZoneKey::new("STICK"))
     }
 
     mod negative {
@@ -976,6 +1252,64 @@ mod tests {
             assert_eq!((on_disk.recorded(), on_zones.recorded()), (Vec::new(), Vec::new()));
         }
 
+        #[test]
+        fn a_write_to_a_read_only_volume_is_refused_and_reaches_no_port() {
+            let mut tried = Vec::new();
+            // Its own items: made, copied beside themselves, renamed, deleted, moved into a new folder and away.
+            for right in [None, Some(phone())] {
+                let from_card = OverZones::new(Some(card(true)), right);
+                let (item, folder, other) = from_card.shown();
+                let mut writes = [makes(&folder), moves(&item, &folder), moves(&item, &other)].concat();
+                writes.extend(copies(&item, &folder));
+                writes.extend(
+                    [DeleteMode::Trash, DeleteMode::Permanent]
+                        .map(|mode| Operation::Delete { items: vec![item.clone()], mode }),
+                );
+                writes.push(Operation::MoveToNewFolder { items: vec![item], parent: folder, name: "new".to_owned() });
+                for write in &writes {
+                    from_card.assert_read_only(write);
+                }
+                tried.extend(writes);
+            }
+            // As the destination, of the Mac's items and of a phone's.
+            for left in [None, Some(phone())] {
+                let to_card = OverZones::new(left, Some(card(true)));
+                let (item, _, other) = to_card.shown();
+                let writes = [copies(&item, &other), moves(&item, &other), makes(&other)].concat();
+                for write in &writes {
+                    to_card.assert_read_only(write);
+                }
+            }
+            for variant in every_variant() {
+                let has_row = |row: &Operation| std::mem::discriminant(row) == std::mem::discriminant(&variant);
+                assert!(tried.iter().any(has_row), "{variant:?} has no row");
+            }
+        }
+
+        #[test]
+        fn a_volume_that_became_read_only_after_it_was_shown_is_refused() {
+            let over = OverZones::new(Some(card(false)), None);
+            let (item, _, _) = over.shown();
+
+            connect_zone(&over.setup, card(true));
+
+            assert_eq!(over.shown().0, item, "the panel stays in the volume");
+            over.setup.engine.inner().state.lock_lenient().next_outbox();
+            over.assert_read_only(&delete(vec![item]));
+        }
+
+        #[test]
+        fn a_refused_write_keeps_no_names_for_restore() {
+            let over = OverZones::new(Some(card(true)), None);
+            select_left(&over.setup, SelectRequest::All);
+            let (item, _, _) = over.shown();
+            over.setup.engine.inner().state.lock_lenient().next_outbox();
+
+            over.assert_read_only(&delete(vec![item]));
+
+            assert!(over.setup.engine.inner().state.lock_lenient().kept.is_empty());
+        }
+
         /// A folder is made in the phone's `home`, which the right panel shows, while that panel opens `docs`, held by
         /// the gate and then refused when `is_denied`; the report names `written_to`. Returns once the run ended.
         fn opening_while_a_run_ends(
@@ -994,6 +1328,7 @@ mod tests {
             let (source, gate) = FakeFolderSource::new(&root, TREE).unwrap().with_held("home/docs");
             let source = Arc::new(if is_denied { source.with_denied(&["home/docs"]) } else { source });
             setup.zones.add(zone_info("phone:1:1", ZoneKind::Phone, root), Arc::clone(&source) as _);
+            assert!(setup.engine.wait_idle(GUARD));
             let zones = setup.engine.snapshot().unwrap().zones;
             let phone = zones.iter().find(|zone| zone.name == "phone:1:1").unwrap().id;
             open_home_on_the_right(&setup, phone);
@@ -1237,6 +1572,35 @@ mod tests {
         }
 
         #[test]
+        fn a_planning_run_asks_for_no_space() {
+            let (held, gate) = RecordingOperations::new().with_progress(vec![planning()]).held();
+            let (setup, ..) = copying_to_a_stick(Arc::new(FakeClock::at(0)), Arc::new(held));
+            let before = setup.zones.looks();
+
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            let (running, _) = next_progress(&setup.events);
+            assert!(gate.wait_until_reached());
+            assert_eq!(setup.zones.looks(), before);
+
+            // Nor does its end: it changed nothing.
+            setup.engine.cancel_operation(running).unwrap();
+            assert!(setup.engine.wait_idle(GUARD));
+            assert_eq!(setup.zones.looks(), before);
+        }
+
+        #[test]
+        fn progress_within_a_second_asks_once() {
+            let (held, gate) = RecordingOperations::new().with_progress(vec![step(1), step(2), step(3)]).held();
+            let (setup, _, stick) = copying_to_a_stick(Arc::new(FakeClock::at(0)), Arc::new(held));
+            let before = setup.zones.looks().len();
+
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+
+            assert!(gate.wait_until_reached());
+            assert_eq!(setup.zones.looks()[before..], [stick]);
+        }
+
+        #[test]
         fn a_phase_change_is_sent_at_once() {
             let operations = RecordingOperations::new().with_progress(vec![planning(), step(1), step(2)]);
             let setup = ready(delete_cursor(), Arc::new(operations));
@@ -1347,6 +1711,15 @@ mod tests {
         fn a_vanished_zone_fails_its_operation() {
             let (held, _gate) = RecordingOperations::new().with_progress(vec![step(2)]).held();
             let (_, outcome) = vanish_during(Arc::new(held));
+            assert_eq!(outcome, OperationOutcome::Failed { reason: core_text(OPERATION_ZONE_GONE), report: report(2) });
+        }
+
+        #[test]
+        fn a_stick_mounted_anew_ends_its_operation() {
+            let (held, _gate) = RecordingOperations::new().with_progress(vec![step(2)]).held();
+            let (_, outcome) = lose_during(Arc::new(held), |setup, stick| {
+                setup.zones.add(ZoneInfo { epoch: stick.epoch + 1, ..stick }, stick_source());
+            });
             assert_eq!(outcome, OperationOutcome::Failed { reason: core_text(OPERATION_ZONE_GONE), report: report(2) });
         }
 
@@ -1468,6 +1841,31 @@ mod tests {
 
     mod positive {
         use super::*;
+
+        #[test]
+        fn a_copy_from_a_read_only_volume_runs() {
+            for (right, is_on_disk) in [(None, true), (Some(phone()), false)] {
+                let over = OverZones::new(Some(card(true)), right);
+                let (item, _, other) = over.shown();
+                let copy = copies(&item, &other).remove(0);
+
+                let (accepted, _) = over.request(&Requester::Action(go()), copy.clone());
+                launch(over.setup.engine.inner(), accepted.unwrap());
+                assert!(over.setup.engine.wait_idle(GUARD));
+
+                let (ran, idle) =
+                    if is_on_disk { (&over.on_disk, &over.on_zones) } else { (&over.on_zones, &over.on_disk) };
+                assert_eq!((ran.recorded(), idle.recorded()), (vec![copy], Vec::new()));
+            }
+        }
+
+        #[test]
+        fn a_phone_is_not_refused_by_the_volumes_rule() {
+            let table = mixed_table();
+            for operation in table_of(&[(PHONE, DISK), (DISK, PHONE), (PHONE, PHONE), (VOLUME, PHONE)]) {
+                assert_eq!(refused_by_zones(&table, &operation), None, "{operation:?}");
+            }
+        }
 
         #[test]
         fn a_listing_again_keeps_the_cursor_on_its_name() {
@@ -1782,6 +2180,61 @@ mod tests {
 
             // Second 0: 1 at once, 2 held back; second 1: 3 sent, 4 held back and sent as the last.
             assert_eq!(progress_before_finish(&setup.events), [1, 3, 4]);
+        }
+
+        #[test]
+        fn a_copy_asks_for_the_space_of_its_destination() {
+            let clock = Arc::new(FakeClock::at(0));
+            let steps = vec![(planning(), 0), (step(1), 1), (step(2), 0), (step(3), 1), (step(4), 0)];
+            let ticking = Ticking { clock: Arc::clone(&clock), steps };
+            let (setup, disk, stick) = copying_to_a_stick(clock, Arc::new(ticking));
+            let before = setup.zones.looks().len();
+
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            next_finished(&setup.events);
+            assert!(setup.engine.wait_idle(GUARD));
+
+            let looks = setup.zones.looks().split_off(before);
+            // One in each of the three seconds, then the end's, then those of the panels listed again.
+            assert_eq!(looks[..5], [&stick, &stick, &stick, &disk, &stick].map(Clone::clone));
+            assert_eq!(looks.len(), 7);
+        }
+
+        #[test]
+        fn the_end_of_a_run_asks_for_every_zone_it_named() {
+            let (held, gate) = RecordingOperations::new().with_progress(vec![step(1)]).held();
+            let (setup, disk, stick) = copying_to_a_stick(Arc::new(FakeClock::at(0)), Arc::new(held));
+            setup.engine.run_action(&go(), PanelId::Left).unwrap();
+            assert!(gate.wait_until_reached());
+            let before = setup.zones.looks().len();
+            // No panel shows a zone of the run when it ends, so no listing asks for one.
+            let card = zone_info("CARD", ZoneKind::Volume, "/Volumes/CARD".into());
+            let source = FakeFolderSource::new(&card.root, TREE).unwrap();
+            setup.zones.add(card.clone(), Arc::new(source));
+            let zones = loop {
+                let Event::ZonesChanged { zones } =
+                    next_event(&setup.events, |event| matches!(event, Event::ZonesChanged { .. }))
+                else {
+                    unreachable!("only zones are awaited")
+                };
+                if zones.len() == 3 {
+                    break zones;
+                }
+            };
+            let id = zones.iter().find(|zone| zone.name == "CARD").unwrap().id;
+            for panel in [PanelId::Left, PanelId::Right] {
+                setup.engine.open_zone(panel, id).unwrap();
+                next_event(&setup.events, |event| {
+                    matches!(event, Event::PanelChanged { panel: changed, view }
+                        if *changed == panel && view.zone == id && view.listing == ListingState::Ready)
+                });
+            }
+
+            gate.open();
+            assert!(setup.engine.wait_idle(GUARD));
+
+            let looks = setup.zones.looks().split_off(before);
+            assert_eq!(looks.into_iter().filter(|zone| *zone != card.key).collect::<Vec<_>>(), [disk, stick]);
         }
 
         #[test]

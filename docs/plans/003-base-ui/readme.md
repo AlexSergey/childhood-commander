@@ -157,7 +157,7 @@ The user should run the app (`npm run dev`) on real folders and look at every mo
    defect, not the app's); after a mouse click on the settings button, Safari gave no focus to the button, so closing
    the sheet could not give it back (the button now takes the focus on click).
 6. The free space under the startup disk's tab against the "available" space the system's windows show
-   ([`../../known-issues/system-free-space-purgeable.md`](../../known-issues/system-free-space-purgeable.md)).
+   ([`../../known-issues/system-free-space-purgeable.md`](../../known-issues/fixed/system-free-space-purgeable.md)).
 
 A change the user asks for is made as a fix in the plan it belongs to; the mockups are then taken again.
 
@@ -170,9 +170,9 @@ A change the user asks for is made as a fix in the plan it belongs to; the mocku
 
 ### Left for later
 
-- Known issues written by this plan: [the free space without the purgeable space](../../known-issues/system-free-space-purgeable.md),
-  [a slow volume delaying every listing](../../known-issues/engine-zones-list-delays-listings.md),
-  [the volumes watcher holding the engine](../../known-issues/system-watcher-holds-the-engine.md).
+- Known issues written by this plan: [the free space without the purgeable space](../../known-issues/fixed/system-free-space-purgeable.md),
+  [a slow volume delaying every listing](../../known-issues/fixed/engine-zones-list-delays-listings.md),
+  [the volumes watcher holding the engine](../../known-issues/fixed/system-watcher-holds-the-engine.md).
 - Shortcuts recorded in [`../../hacks/README.md`](../../hacks/README.md): the stderr line of a watcher that does not
   start, the divider's per-mille grid tracks, the huge folder's row rule written twice in the UI e2e.
 - Deferred work: no row of [`../../deferred/README.md`](../../deferred/README.md) was touched or became due; the

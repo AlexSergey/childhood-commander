@@ -8,6 +8,7 @@ use rustix::fs::fsync;
 use rustix::io::Errno;
 
 use crate::executor;
+use crate::executor::walk::Itself;
 
 #[cfg(test)]
 pub(crate) mod watched;
@@ -18,8 +19,9 @@ pub(crate) trait System: Send + Sync {
     fn full_sync(&self, file: &File) -> io::Result<()>;
     /// All of `file` handed to the disk.
     fn plain_sync(&self, file: &File) -> io::Result<()>;
-    /// Takes the lock off; the flags there were.
-    fn clear_lock(&self, path: &Path) -> io::Result<u32>;
+    /// Takes the lock off the item `was` at `path`; the flags there were. `None` when another one is there: it keeps its
+    /// own.
+    fn clear_lock(&self, path: &Path, was: &Itself) -> io::Result<Option<u32>>;
     /// Sets the flags back.
     fn restore_flags(&self, path: &Path, flags: u32) -> io::Result<()>;
 }
@@ -36,8 +38,8 @@ impl System for MacSystem {
         fsync(file).map_err(io::Error::from)
     }
 
-    fn clear_lock(&self, path: &Path) -> io::Result<u32> {
-        executor::clear_lock(path)
+    fn clear_lock(&self, path: &Path, was: &Itself) -> io::Result<Option<u32>> {
+        executor::clear_lock_of(path, was)
     }
 
     fn restore_flags(&self, path: &Path, flags: u32) -> io::Result<()> {

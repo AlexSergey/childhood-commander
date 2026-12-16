@@ -1,10 +1,35 @@
-import { type KeyboardEvent, type ReactElement, useEffect, useId, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactElement,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import type { ZoneTabsProps } from '../../kit';
+import type { ZoneTabModel } from '../../logic/models';
 
 import { useI18n } from '../../i18n';
 import { Icon, iconForZone } from './icons';
 import { ZoneNotice, type ZoneNoticeProps } from './zone-notice';
+
+// The press of the button leaves the focus where it was: the keyboard's place is the tab.
+const keepFocus = (event: MouseEvent): void => {
+  event.preventDefault();
+};
+
+// A button is pressed by Space when the key goes up: a tab never is. Whether the key was Space.
+const refuseSpace = (event: KeyboardEvent): boolean => {
+  if (event.key !== ' ') {
+    return false;
+  }
+  event.preventDefault();
+
+  return true;
+};
 
 // The tab to focus for a key, from the focused one; `null` for a key the tabs do not handle.
 const targetOf = (key: string, from: number, count: number): null | number => {
@@ -39,20 +64,48 @@ const pointed = (id: number, button: HTMLElement): Pointed => ({
 // The same tab after the window changed its width.
 const pointedAgain = (at: null | Pointed): null | Pointed => (at === null ? null : pointed(at.id, at.button));
 
+// What a tab cannot show in words: the kind of a volume, that it is read only, why the place cannot be used now.
+const linesOf = ({ notice, volume }: ZoneTabModel, readOnly: string): readonly string[] =>
+  [volume?.what ?? null, volume?.readOnly === true ? readOnly : null, notice].filter((line) => line !== null);
+
+// A volume that is not mounted: drawn muted, its notice no warning.
+const isUnmounted = ({ volume }: ZoneTabModel): boolean => volume?.mounted === false;
+
 // What there is to say of it; `null` for nothing, also when its tab went away.
-const saidOf = (tabs: ZoneTabsProps['tabs'], at: null | Pointed): null | ZoneNoticeProps => {
+const saidOf = (tabs: ZoneTabsProps['tabs'], at: null | Pointed, readOnly: string): null | ZoneNoticeProps => {
   const tab = tabs.find((one) => one.id === at?.id);
-  if (tab === undefined || (tab.notice === null && at?.cut !== true)) {
+  if (tab === undefined) {
     return null;
   }
+  const lines = linesOf(tab, readOnly);
+  const name = at?.cut === true ? tab.name : null;
 
-  return { name: at?.cut === true ? tab.name : null, notice: tab.notice };
+  return name === null && lines.length === 0
+    ? null
+    : { lines, name, warning: tab.notice !== null && !isUnmounted(tab) };
+};
+
+// Puts the bubble under the tab `at`, moved in to stay whole inside the row. The inset it keeps from the row's edges
+// is the stylesheet's `inset-inline-start`, read with the bubble's own place cleared; one that is no length leaves it
+// where the stylesheet puts it.
+const placeUnder = (bubble: HTMLElement, at: HTMLElement): void => {
+  const row = bubble.offsetParent;
+  bubble.style.insetInlineStart = '';
+  const inset = Number.parseFloat(getComputedStyle(bubble).insetInlineStart);
+  if (!(row instanceof HTMLElement) || !Number.isFinite(inset)) {
+    return;
+  }
+  const [tab, box] = [at.getBoundingClientRect(), row.getBoundingClientRect()];
+  const start = getComputedStyle(row).direction === 'rtl' ? box.right - tab.right : tab.left - box.left;
+  const last = row.clientWidth - bubble.offsetWidth - inset;
+  bubble.style.insetInlineStart = `${String(Math.max(inset, Math.min(start, last)))}px`;
 };
 
 /**
  * The panel's places as tabs, the current one marked and alone in the tab order, with the free space. A place that
- * cannot be used now has an exclamation mark; why, and a name that is cut, shows under the tabs on hover and on the
- * keyboard's focus. Of a storage's name the device's half is cut first.
+ * cannot be used now has an exclamation mark, a read-only volume a lock; a volume that is not mounted is muted and
+ * dashed instead. Why, what a volume is on and a name that is cut show under the tabs on hover and on the keyboard's
+ * focus. Of a storage's name the device's half is cut first.
  */
 export function ZoneTabs({ freeSpace, tabs }: ZoneTabsProps): ReactElement {
   const { t } = useI18n();
@@ -71,13 +124,28 @@ export function ZoneTabs({ freeSpace, tabs }: ZoneTabsProps): ReactElement {
       window.removeEventListener('resize', measure);
     };
   }, []);
-  const said = saidOf(tabs, hovered) ?? saidOf(tabs, focused);
+  const readOnly = t('ui.zone.read-only');
+  // The pointer's tab, else the focused one: the bubble speaks of one of them.
+  const spoken = saidOf(tabs, hovered, readOnly) === null ? focused : hovered;
+  const said = saidOf(tabs, spoken, readOnly);
+  const bubbleRef = useRef<HTMLDivElement>(null);
+  // Again on each drawing, and when the row of tabs scrolls under it.
+  const place = (): void => {
+    if (bubbleRef.current !== null && spoken !== null) {
+      placeUnder(bubbleRef.current, spoken.button);
+    }
+  };
+  useLayoutEffect(place);
   const current = Math.max(
     0,
     tabs.findIndex((tab) => tab.current),
   );
 
   const onKeyDown = (event: KeyboardEvent): void => {
+    // Space never presses a tab: it goes on to the keymap, whose select it is. Enter opens the tab.
+    if (refuseSpace(event)) {
+      return;
+    }
     if (event.key === 'Escape' && said !== null) {
       event.preventDefault();
       event.stopPropagation();
@@ -100,67 +168,102 @@ export function ZoneTabs({ freeSpace, tabs }: ZoneTabsProps): ReactElement {
   return (
     <div className="mk-zones-row">
       {/* eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- the focus is on the tabs, the list only routes their keys */}
-      <div aria-label={t('ui.kit.zones')} className="mk-zones" onKeyDown={onKeyDown} role="tablist">
+      <div
+        aria-label={t('ui.kit.zones')}
+        className="mk-zones"
+        onKeyDown={onKeyDown}
+        onKeyUp={refuseSpace}
+        onScroll={place}
+        role="tablist"
+      >
         <div className="mk-track">
           {tabs.map((tab, index) => (
-            <button
-              aria-current={tab.current ? 'true' : undefined}
-              aria-describedby={tab.notice === null ? undefined : `${noticeId}-${tab.id}`}
-              aria-label={tab.parts === null ? undefined : tab.name}
-              aria-selected={tab.current}
-              className={tab.current ? 'mk-zone mk-track-segment' : 'mk-zone'}
-              data-kind={tab.kind}
+            <span
+              className={tab.current ? 'mk-zone-slot mk-track-segment' : 'mk-zone-slot'}
               key={tab.id}
-              onBlur={() => {
-                setFocused(null);
-              }}
-              onClick={tab.open}
-              onFocus={(event) => {
-                // A press of the pointer gives the focus too, and its message goes with the pointer.
-                setFocused(event.currentTarget.matches(':focus-visible') ? pointed(tab.id, event.currentTarget) : null);
-              }}
-              onMouseEnter={(event) => {
-                setHovered(pointed(tab.id, event.currentTarget));
-              }}
-              onMouseLeave={() => {
-                setHovered(null);
-              }}
-              ref={(button) => {
-                tabsRef.current[index] = button;
-              }}
-              role="tab"
-              tabIndex={index === current ? 0 : -1}
-              type="button"
+              role="presentation"
             >
-              <Icon name={iconForZone(tab.kind)} />
-              {tab.parts === null ? (
-                <span className="mk-zone-name">
-                  <span>{tab.name}</span>
-                </span>
-              ) : (
-                <span className="mk-zone-name mk-zone-parts">
-                  <span>{tab.parts.device}</span>
-                  <span>{tab.parts.storage}</span>
-                </span>
+              <button
+                aria-describedby={linesOf(tab, readOnly).length === 0 ? undefined : `${noticeId}-${tab.id}`}
+                aria-label={tab.parts === null ? undefined : tab.name}
+                aria-selected={tab.current}
+                className={isUnmounted(tab) ? 'mk-zone mk-zone-unmounted' : 'mk-zone'}
+                data-kind={tab.kind}
+                data-zone={tab.id}
+                onBlur={() => {
+                  setFocused(null);
+                }}
+                onClick={tab.open}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  tab.menu({ x: event.clientX, y: event.clientY });
+                }}
+                onFocus={(event) => {
+                  // A press of the pointer gives the focus too, and its message goes with the pointer.
+                  setFocused(
+                    event.currentTarget.matches(':focus-visible') ? pointed(tab.id, event.currentTarget) : null,
+                  );
+                }}
+                onMouseEnter={(event) => {
+                  setHovered(pointed(tab.id, event.currentTarget));
+                }}
+                onMouseLeave={() => {
+                  setHovered(null);
+                }}
+                ref={(button) => {
+                  tabsRef.current[index] = button;
+                }}
+                role="tab"
+                tabIndex={index === current ? 0 : -1}
+                type="button"
+              >
+                <Icon name={iconForZone(tab)} />
+                {tab.parts === null ? (
+                  <span className="mk-zone-name">
+                    <span>{tab.name}</span>
+                  </span>
+                ) : (
+                  <span className="mk-zone-name mk-zone-parts">
+                    <span>{tab.parts.device}</span>
+                    <span>{tab.parts.storage}</span>
+                  </span>
+                )}
+                {tab.volume?.readOnly === true ? (
+                  <span className="mk-zone-lock">
+                    <Icon name="lock" />
+                  </span>
+                ) : null}
+                {tab.notice === null || isUnmounted(tab) ? null : (
+                  <span className="mk-zone-mark">
+                    <Icon name="alert" />
+                  </span>
+                )}
+              </button>
+              {tab.eject === null ? null : (
+                <button
+                  aria-hidden="true"
+                  className="mk-zone-eject"
+                  onClick={tab.eject.run}
+                  onMouseDown={keepFocus}
+                  tabIndex={-1}
+                  title={tab.eject.label}
+                  type="button"
+                >
+                  <Icon name="eject" />
+                </button>
               )}
-              {tab.notice === null ? null : (
-                <span className="mk-zone-mark">
-                  <Icon name="alert" />
-                </span>
-              )}
-            </button>
+            </span>
           ))}
         </div>
         {freeSpace === null ? null : <span className="mk-zones-space">{freeSpace}</span>}
       </div>
-      {tabs.map((tab) =>
-        tab.notice === null ? null : (
-          <span hidden id={`${noticeId}-${tab.id}`} key={tab.id}>
-            {tab.notice}
-          </span>
-        ),
-      )}
-      {said === null ? null : <ZoneNotice {...said} />}
+      {tabs.map((tab) => (
+        <span hidden id={`${noticeId}-${tab.id}`} key={tab.id}>
+          {linesOf(tab, readOnly).join(' ')}
+        </span>
+      ))}
+      {said === null ? null : <ZoneNotice {...said} ref={bubbleRef} />}
     </div>
   );
 }

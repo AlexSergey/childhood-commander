@@ -5,23 +5,25 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io;
 use std::ops::ControlFlow;
-use std::os::fd::AsFd;
+use std::os::fd::{AsFd, OwnedFd};
 use std::os::macos::fs::MetadataExt as _;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 use commander_core::{
-    ByteSize, CancelToken, ConflictDecision, ConflictPair, EntryKind, ItemFacts, MetadataFacts, NameSet,
-    OperationError, Prefix, ProtectedDecision, REPORT_FAILED_NO_FREE_NAME, REPORT_FAILED_NOT_RENAMED,
-    REPORT_FAILED_SPECIAL, REPORT_SKIPPED_ANSWERED, REPORT_SKIPPED_NOT_OWNER, Text, Why, free_name,
+    ByteSize, CancelToken, ConflictDecision, ConflictPair, EntryKind, ItemFacts, LineKind, MetadataFacts, NameSet,
+    OperationError, Prefix, ProtectedDecision, REPORT_FAILED_BEING_WRITTEN, REPORT_FAILED_EXISTS,
+    REPORT_FAILED_LEFT_UNLOCKED, REPORT_FAILED_NO_FREE_NAME, REPORT_FAILED_NOT_RENAMED, REPORT_FAILED_SPECIAL,
+    REPORT_SKIPPED_ANSWERED, REPORT_SKIPPED_NOT_OWNER, Text, Why, free_name,
 };
 use rustix::fs::{Mode, OFlags, fstat, open};
 
 use super::make::taken_names;
 use super::plan::PlannedAct;
-use super::walk::{Found, FoundKind, Identity};
+use super::walk::{Found, FoundKind, Identity, Itself};
 use super::{Run, name_of, said};
 use crate::disk_copier::regular_file;
+use crate::system::System;
 use crate::{PrefixError, is_prefix_of};
 
 /// The owner's write bit.
@@ -39,13 +41,19 @@ pub(crate) enum Resolution {
     Replace {
         /// Clear the existing item's lock right before the swap.
         unlock: bool,
-        /// The item the user answered about: anything else at the name by the swap is asked about again.
-        answered: Identity,
+        /// The item the user answered about, as it was before the question: anything else at the name by the swap, or
+        /// that one written to since, is asked about again.
+        answered: Itself,
     },
     /// Write the incoming item under this free name.
     KeepBoth(OsString),
     /// Give the existing item this free name, then write the incoming one as new.
-    RenameExisting(OsString),
+    RenameExisting {
+        /// The free name.
+        name: OsString,
+        /// The item the user answered about: anything else at the name by then is never renamed.
+        answered: Identity,
+    },
     /// Append to the existing file from this length, after its prefix is checked again.
     Resume(u64),
     /// Two folders: the incoming one's content goes into the existing one, each item asked on its own.
@@ -169,7 +177,7 @@ fn resolution_of(
     Ok(match decision {
         ConflictDecision::Skip(Some(reason)) => Resolution::Skip(reason.text(&name_of(named))),
         ConflictDecision::Skip(None) => Resolution::Skip(said(REPORT_SKIPPED_ANSWERED, named)),
-        ConflictDecision::Replace => Resolution::Replace { unlock, answered: existing.identity() },
+        ConflictDecision::Replace => Resolution::Replace { unlock, answered: existing.itself() },
         ConflictDecision::KeepBoth => match free(target, kind)? {
             Some(name) => Resolution::KeepBoth(name),
             None => Resolution::Fail(said(REPORT_FAILED_NO_FREE_NAME, named)),
@@ -178,7 +186,7 @@ fn resolution_of(
             let (Some(folder), Some(name)) = (existing.path.parent(), existing.path.file_name()) else {
                 return Ok(Resolution::Fail(said(REPORT_FAILED_NO_FREE_NAME, named)));
             };
-            renaming(name, existing.kind, &taken_names(folder)?, named)
+            renaming(name, existing, &taken_names(folder)?, named)
         }
         ConflictDecision::Resume => Resolution::Resume(existing.size),
     })
@@ -197,9 +205,19 @@ pub(super) fn prefix_of(
 }
 
 /// Clears `UF_IMMUTABLE` on `path`, opened as itself (a link is never followed); the flags it had.
-pub(crate) fn clear_lock(path: &Path) -> io::Result<u32> {
+pub(super) fn clear_lock(path: &Path) -> io::Result<u32> {
+    unlock(&open_as_itself(path)?)
+}
+
+/// As `clear_lock`, only on the item `was`, told by the opened one: another item at `path` keeps its lock (`None`).
+pub(crate) fn clear_lock_of(path: &Path, was: &Itself) -> io::Result<Option<u32>> {
     let item = open_as_itself(path)?;
-    let flags = fstat(&item).map_err(io::Error::from)?.st_flags;
+    let is_it = Itself::of_stat(&fstat(&item).map_err(io::Error::from)?) == *was;
+    if is_it { unlock(&item).map(Some) } else { Ok(None) }
+}
+
+fn unlock(item: &OwnedFd) -> io::Result<u32> {
+    let flags = fstat(item).map_err(io::Error::from)?.st_flags;
     commander_macos::set_flags(item.as_fd(), flags & !commander_macos::UF_IMMUTABLE)?;
     Ok(flags)
 }
@@ -209,7 +227,68 @@ pub(crate) fn restore_flags(path: &Path, flags: u32) -> io::Result<()> {
     commander_macos::set_flags(open_as_itself(path)?.as_fd(), flags)
 }
 
-fn open_as_itself(path: &Path) -> io::Result<std::os::fd::OwnedFd> {
+/// What became of the old item of a Replace once its lock was to be taken off.
+#[derive(Debug)]
+pub(crate) enum Unlocked {
+    /// The item as it is from then on, as that gives an empty file on FAT and exFAT another inode, and the flags it had,
+    /// when its lock was taken off.
+    Ready(Itself, Option<u32>),
+    /// Another one is at the name by now, and nothing was done to it.
+    Another,
+    /// It changed right after its lock was taken off, and has its lock again.
+    Away,
+    /// Its lock is off, it is not at the name any more, and it could not be locked again: whole, but unlocked.
+    LockLost,
+}
+
+impl Unlocked {
+    /// The item to be replaced, if it is at its name.
+    pub(super) fn ready(self) -> Option<(Itself, Option<u32>)> {
+        if let Unlocked::Ready(was, flags) = self { Some((was, flags)) } else { None }
+    }
+
+    /// As `ready`, of the item named `target`; one that lost its lock has its line, and the run changed something.
+    pub(super) fn ready_or_said(self, run: &mut Run<'_>, target: &Path) -> Option<(Itself, Option<u32>)> {
+        if matches!(self, Unlocked::LockLost) {
+            run.has_changed = true;
+            run.line(LineKind::Failed, said(REPORT_FAILED_LEFT_UNLOCKED, target));
+        }
+        self.ready()
+    }
+}
+
+/// The old item `was` of a Replace, at `path`, its lock taken off when `unlock`. One that changed right after has it
+/// again, when it is still that item by its identity.
+pub(crate) fn unlocked(system: &dyn System, path: &Path, was: &Itself, unlock: bool) -> io::Result<Unlocked> {
+    if !unlock {
+        return Ok(Unlocked::Ready(*was, None));
+    }
+    let Some(flags) = system.clear_lock(path, was)? else { return Ok(Unlocked::Another) };
+    match Itself::at(path) {
+        Ok(now) if now.is_renamed_from(was) => Ok(Unlocked::Ready(now, Some(flags))),
+        // The same item, written to since: it is asked about again, locked as it was.
+        _ if lock_again(system, path, was, flags) => Ok(Unlocked::Away),
+        _ => Ok(Unlocked::LockLost),
+    }
+}
+
+/// Why the item `named` did not take the name `target` once every question was used up. `answered`: the last item there
+/// that the user answered Replace about; when it is there still, it changed after each answer.
+pub(super) fn still_taken(named: &Path, target: &Path, answered: Option<&Itself>) -> Text {
+    let is_written_to = answered.is_some_and(|answered| {
+        Itself::at(target).is_ok_and(|now| now.identity() == answered.identity() && now != *answered)
+    });
+    if is_written_to { said(REPORT_FAILED_BEING_WRITTEN, target) } else { said(REPORT_FAILED_EXISTS, named) }
+}
+
+/// Sets `flags` back on what is at `at`, only when that is `was`, whatever was written to it since: no other item gets
+/// its lock. Whether it has them again.
+pub(crate) fn lock_again(system: &dyn System, at: &Path, was: &Itself, flags: u32) -> bool {
+    let is_there = || Itself::at(at).is_ok_and(|now| now.is_renamed_from(was) || now.identity() == was.identity());
+    is_there() && system.restore_flags(at, flags).is_ok()
+}
+
+pub(super) fn open_as_itself(path: &Path) -> io::Result<OwnedFd> {
     let flags = OFlags::RDONLY | OFlags::SYMLINK | OFlags::NONBLOCK | OFlags::CLOEXEC;
     open(path, flags, Mode::empty()).map_err(io::Error::from)
 }
@@ -262,12 +341,12 @@ fn free(path: &Path, kind: FoundKind) -> Result<Option<OsString>, OperationError
 /// Rename the existing for the user's item named `existing`: its exact name numbered. A name that is not UTF-8 is never
 /// renamed to a numbered lossy text: the incoming item fails (`core.report.failed.not-renamed`), as it does when no
 /// number is left (`core.report.failed.no-free-name`).
-fn renaming(existing: &OsStr, kind: FoundKind, taken: &NameSet, incoming: &Path) -> Resolution {
+fn renaming(existing: &OsStr, found: &Found, taken: &NameSet, incoming: &Path) -> Resolution {
     let Some(name) = existing.to_str() else {
         return Resolution::Fail(said(REPORT_FAILED_NOT_RENAMED, incoming));
     };
-    match free_exact(name, kind, taken) {
-        Some(name) => Resolution::RenameExisting(name),
+    match free_exact(name, found.kind, taken) {
+        Some(name) => Resolution::RenameExisting { name, answered: found.identity() },
         None => Resolution::Fail(said(REPORT_FAILED_NO_FREE_NAME, incoming)),
     }
 }
@@ -284,6 +363,7 @@ fn entry_kind(kind: FoundKind) -> EntryKind {
 #[cfg(test)]
 mod tests {
     use std::os::unix::ffi::OsStrExt;
+    use std::path::PathBuf;
 
     use super::*;
 
@@ -291,13 +371,50 @@ mod tests {
         NameSet::new(names.iter().map(|name| (*name).to_owned()))
     }
 
+    fn file() -> Found {
+        Found { path: "/d/a.txt".into(), kind: FoundKind::File, size: 0, device: 1, inode: 2, modified: (0, 0) }
+    }
+
+    /// The Mac's system, `then` done right after a lock is taken off.
+    struct AfterUnlock<F>(F);
+
+    impl<F: Fn() + Send + Sync> System for AfterUnlock<F> {
+        fn full_sync(&self, file: &File) -> io::Result<()> {
+            crate::system::MacSystem.full_sync(file)
+        }
+
+        fn plain_sync(&self, file: &File) -> io::Result<()> {
+            crate::system::MacSystem.plain_sync(file)
+        }
+
+        fn clear_lock(&self, path: &Path, was: &Itself) -> io::Result<Option<u32>> {
+            let flags = crate::system::MacSystem.clear_lock(path, was)?;
+            (self.0)();
+            Ok(flags)
+        }
+
+        fn restore_flags(&self, path: &Path, flags: u32) -> io::Result<()> {
+            crate::system::MacSystem.restore_flags(path, flags)
+        }
+    }
+
+    /// The locked `home/a.txt` of a sandbox, as it was, unlocked by `system`.
+    fn unlocking<F: Fn() + Send + Sync>(
+        sandbox: &crate::test_sandbox::TestSandbox,
+        then: impl FnOnce(PathBuf) -> F,
+    ) -> Unlocked {
+        let path = sandbox.path("home/a.txt");
+        restore_flags(&path, commander_macos::UF_IMMUTABLE).unwrap();
+        let was = Itself::at(&path).unwrap();
+        unlocked(&AfterUnlock(then(path.clone())), &path, &was, true).unwrap()
+    }
+
     mod negative {
         use super::*;
 
         #[test]
         fn a_name_that_is_not_utf8_is_never_renamed() {
-            let resolution =
-                renaming(OsStr::from_bytes(b"a\xff.txt"), FoundKind::File, &taken(&[]), Path::new("/d/a.txt"));
+            let resolution = renaming(OsStr::from_bytes(b"a\xff.txt"), &file(), &taken(&[]), Path::new("/d/a.txt"));
 
             assert_eq!(resolution, Resolution::Fail(said(REPORT_FAILED_NOT_RENAMED, Path::new("/d/a.txt"))));
         }
@@ -327,9 +444,60 @@ mod tests {
         }
 
         #[test]
+        fn another_items_lock_is_never_taken_off() {
+            let sandbox = crate::test_sandbox::test_sandbox();
+            let (asked, his) = (sandbox.path("home/a.txt"), sandbox.path("home/docs/b.txt"));
+            let was = Itself::at(&asked).unwrap();
+            let set = |flags| restore_flags(&his, flags).unwrap();
+            set(commander_macos::UF_IMMUTABLE);
+
+            let unlocked = unlocked(&crate::system::MacSystem, &his, &was, true).unwrap();
+
+            let is_locked = protection_of(&his) == Some(Why::Locked);
+            set(0);
+            assert!(is_locked && matches!(unlocked, Unlocked::Another));
+        }
+
+        #[test]
+        fn a_lock_taken_off_an_item_written_to_right_after_is_given_back() {
+            let sandbox = crate::test_sandbox::test_sandbox();
+
+            let unlocked = unlocking(&sandbox, |path| move || fs::write(&path, "written right after").unwrap());
+
+            let path = sandbox.path("home/a.txt");
+            let is_locked = protection_of(&path) == Some(Why::Locked);
+            restore_flags(&path, 0).unwrap();
+            assert!(is_locked && matches!(unlocked, Unlocked::Away), "{unlocked:?}");
+        }
+
+        #[test]
+        fn a_lock_lost_with_its_item_moved_away_is_said() {
+            let sandbox = crate::test_sandbox::test_sandbox();
+            let moved = sandbox.path("home/docs/moved.txt");
+            let away = moved.clone();
+
+            let unlocked = unlocking(&sandbox, |path| {
+                move || {
+                    let moved = std::process::Command::new("/bin/mv").arg(&path).arg(&away).status().unwrap();
+                    assert!(moved.success());
+                    fs::write(&path, "his").unwrap();
+                }
+            });
+            let (lines, has_changed) = crate::executor::test_run::with_run(&sandbox, Vec::new(), |run| {
+                let ready = unlocked.ready_or_said(run, &sandbox.path("home/a.txt"));
+                assert!(ready.is_none());
+                (run.report.lines.clone(), run.has_changed)
+            });
+
+            let text = said(REPORT_FAILED_LEFT_UNLOCKED, &sandbox.path("home/a.txt"));
+            assert_eq!(lines, [commander_core::ReportLine { kind: LineKind::Failed, text }]);
+            assert!(has_changed);
+            assert_eq!(protection_of(&sandbox.path("home/a.txt")), None);
+        }
+
+        #[test]
         fn no_number_left_fails() {
-            let resolution =
-                renaming(OsStr::new("a (9999).txt"), FoundKind::File, &taken(&[]), Path::new("/d/a (9999).txt"));
+            let resolution = renaming(OsStr::new("a (9999).txt"), &file(), &taken(&[]), Path::new("/d/a (9999).txt"));
 
             assert_eq!(resolution, Resolution::Fail(said(REPORT_FAILED_NO_FREE_NAME, Path::new("/d/a (9999).txt"))));
         }
@@ -346,9 +514,12 @@ mod tests {
         #[test]
         fn the_exact_name_is_numbered() {
             let resolution =
-                renaming(OsStr::new("a.txt"), FoundKind::File, &taken(&["a.txt", "a (2).txt"]), Path::new("/d/a.txt"));
+                renaming(OsStr::new("a.txt"), &file(), &taken(&["a.txt", "a (2).txt"]), Path::new("/d/a.txt"));
 
-            assert_eq!(resolution, Resolution::RenameExisting(OsString::from("a (3).txt")));
+            assert_eq!(
+                resolution,
+                Resolution::RenameExisting { name: OsString::from("a (3).txt"), answered: file().identity() }
+            );
         }
     }
 }

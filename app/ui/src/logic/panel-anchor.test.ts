@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { cursorAnchor, panelAnchor } from './panel-anchor';
+import { cursorAnchor, panelAnchor, zoneTabAt } from './panel-anchor';
 
 const attached: HTMLElement[] = [];
 
@@ -72,6 +72,37 @@ describe('cursorAnchor', () => {
 
       expect(cursorAnchor('left')).toEqual({ x: 2, y: 124 });
       expect(cursorAnchor('right')).toEqual({ x: 402, y: 324 });
+    });
+  });
+});
+
+// A tab as a kit marks it, with the zone written as the kit writes it.
+const tabOf = (zone: string, left: number, bottom: number): HTMLElement => {
+  const element = document.createElement('div');
+
+  element.dataset.zone = zone;
+  element.getBoundingClientRect = (): DOMRect => new DOMRect(left, bottom - 20, 100, 20);
+  document.body.append(element);
+  attached.push(element);
+
+  return element;
+};
+
+describe('zoneTabAt', () => {
+  describe('negative cases', () => {
+    it.each(['', '-1', '1.5', 'x'])('a tab marked "%s" is no zone', (zone) => {
+      expect(zoneTabAt(tabOf(zone, 0, 0))).toBeNull();
+    });
+
+    it('an element outside any tab, and a target that is no element, are no tab', () => {
+      expect(zoneTabAt(document.body)).toBeNull();
+      expect(zoneTabAt(null)).toBeNull();
+    });
+  });
+
+  describe('positive cases', () => {
+    it("gives the zone and the tab's bottom-left corner, also for a zone 0", () => {
+      expect(zoneTabAt(tabOf('0', 12, 40))).toEqual({ point: { x: 12, y: 40 }, zone: 0 });
     });
   });
 });

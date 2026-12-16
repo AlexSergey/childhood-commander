@@ -6,7 +6,7 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use commander_core::{CancelToken, Copier, CopyError, Metadata, MetadataFacts};
+use commander_core::{CancelToken, Copier, CopyError, DataTarget, Metadata, MetadataFacts};
 use rustix::fs::{llistxattr, llistxattr_query, lremovexattr};
 
 use crate::lock::locked;
@@ -83,7 +83,8 @@ impl FakeCopier {
     }
 
     /// `copy_data` writes the first `bytes` bytes to `to` itself (created new, or appended after an offset, `std::fs`)
-    /// and answers `error`.
+    /// and answers `error`. Not the real copier's checks: it follows links, and an `Append` is not checked for its
+    /// device, its size or its kind (`create_new` where the offset is 0).
     #[must_use]
     pub fn failing_at(mut self, bytes: u64, error: CopyError) -> FakeCopier {
         self.failing = Some((bytes, error));
@@ -127,19 +128,22 @@ impl Copier for FakeCopier {
         &self,
         from: &Path,
         to: &Path,
-        offset: u64,
+        into: DataTarget,
         cancel: &CancelToken,
         written: &mut dyn FnMut(u64),
     ) -> Result<(), CopyError> {
         self.record(CopierCall::Data(from.to_path_buf()));
         if let Some((bytes, error)) = &self.failing {
-            write_start(from, to, offset, *bytes).map_err(fake_failure)?;
+            write_start(from, to, into.offset(), *bytes).map_err(fake_failure)?;
+            if into == DataTarget::New {
+                written(0);
+            }
             if *bytes > 0 {
                 written(*bytes);
             }
             return Err(error.clone());
         }
-        self.inner.copy_data(from, to, offset, cancel, written)?;
+        self.inner.copy_data(from, to, into, cancel, written)?;
         if let Some(at) = self.corrupting {
             invert_byte(to, at).map_err(fake_failure)?;
         }
@@ -233,7 +237,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::{Arc, Mutex};
 
-    use commander_core::{CancelToken, Copier, CopyError, Metadata, MetadataFacts};
+    use commander_core::{CancelToken, Copier, CopyError, DataTarget, Metadata, MetadataFacts};
     use rustix::fs::{XattrFlags, lgetxattr_query, lsetxattr};
     use rustix::io::Errno;
 
@@ -260,7 +264,7 @@ mod tests {
             &self,
             from: &Path,
             to: &Path,
-            _offset: u64,
+            _into: DataTarget,
             _cancel: &CancelToken,
             written: &mut dyn FnMut(u64),
         ) -> Result<(), CopyError> {
@@ -308,7 +312,7 @@ mod tests {
 
     fn copy_data(copier: &FakeCopier, from: &Path, to: &Path) -> (Result<(), CopyError>, Vec<u64>) {
         let mut blocks = Vec::new();
-        let result = copier.copy_data(from, to, 0, &CancelToken::new(), &mut |n| blocks.push(n));
+        let result = copier.copy_data(from, to, DataTarget::New, &CancelToken::new(), &mut |n| blocks.push(n));
         (result, blocks)
     }
 
@@ -355,7 +359,7 @@ mod tests {
             let (result, blocks) = copy_data(&copier, &from, &to);
 
             assert_eq!(result, Err(CopyError::NoSpace));
-            assert_eq!(blocks, vec![4]);
+            assert_eq!(blocks, vec![0, 4]);
             assert_eq!(fs::read_to_string(&to).unwrap(), "0123");
         }
 

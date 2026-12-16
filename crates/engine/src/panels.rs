@@ -1,6 +1,6 @@
 //! The two panels as plain data: folder, listing, cursor and selection.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -58,25 +58,76 @@ pub(crate) struct Pending {
     pub(crate) arrival: Arrival,
 }
 
+/// Who asked for the listing of a panel without rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Asker {
+    User,
+    /// The zone's answer or a run's end: the folder is listed again.
+    Itself,
+}
+
+/// The folder the user asked for last while the panel shows its zone's last listing, often of another folder.
+#[derive(Debug)]
+struct AskedFor {
+    location: Location,
+    /// The name the cursor was to land on there.
+    land_on: Option<OsString>,
+}
+
+impl AskedFor {
+    /// What the open `pending` asks for.
+    fn by(Pending { location, arrival, .. }: &Pending) -> Self {
+        let land_on = if let Arrival::Up { left } = arrival { Some(left.clone()) } else { None };
+        Self { location: location.clone(), land_on }
+    }
+}
+
+/// The zone a panel shows did not answer: its rows may be out of date, and its folder is to be listed again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Missed {
+    /// Listed again when the zone answers.
+    Waits,
+    /// Listed again already, and that failed too: the next listing is the user's.
+    GaveUp,
+}
+
 /// A listing sorted before the lock is taken.
 #[derive(Debug)]
 pub(crate) struct SortedListing {
     entries: Vec<Entry>,
     keys: RowKeys,
     order: Order,
+    /// The sizes known of its folders, by name.
+    sizes: BTreeMap<OsString, SizeView>,
 }
 
 impl SortedListing {
     /// `entries` put in `order`; no folder is sized yet.
+    #[cfg(test)]
     pub(crate) fn new(entries: Vec<Entry>, order: Order) -> Self {
+        Self::with_sizes(entries, order, BTreeMap::new())
+    }
+
+    /// `entries` put in `order`, the folders named in `sizes` by those.
+    pub(crate) fn with_sizes(entries: Vec<Entry>, order: Order, sizes: BTreeMap<OsString, SizeView>) -> Self {
         let keys = RowKeys::of(&entries);
-        Self { entries, keys, order }.reordered(order)
+        Self { entries, keys, order, sizes }.reordered(order)
     }
 
     /// The same listing in another order, its keys kept.
     pub(crate) fn reordered(self, order: Order) -> Self {
-        let places = self.keys.order(order, &[]);
-        Self { entries: arranged((0..).zip(self.entries), &places), keys: self.keys.arranged(&places), order }
+        let counted: Vec<_> = (0..)
+            .zip(&self.entries)
+            .filter_map(|(place, entry)| Some((place, self.size_of(entry)?.sort_bytes()?)))
+            .collect();
+        let places = self.keys.order(order, &counted);
+        let entries = arranged((0..).zip(self.entries), &places);
+        Self { entries, keys: self.keys.arranged(&places), order, sizes: self.sizes }
+    }
+
+    /// The size known of the folder `entry`.
+    fn size_of(&self, entry: &Entry) -> Option<SizeView> {
+        self.sizes.get(entry.os_name()).copied().filter(|_| entry.kind == EntryKind::Folder)
     }
 
     /// The order the listing is in.
@@ -108,6 +159,15 @@ pub(crate) struct Panel {
     pending: Option<Pending>,
     /// A run ended that changed this folder while the user was opening another: it is listed again if that fails.
     put_off: Option<Refresh>,
+    /// Set from the zone's silence until the folder shown is listed.
+    missed: Option<Missed>,
+    /// Set as long as the rows are the zone's last listing: the one listing by itself is of this folder, always one of
+    /// the zone shown. To forget it is to ask for the folder shown (`ask_for_the_shown`).
+    asked_for: Option<AskedFor>,
+    /// Who asked for the listing while the panel has no rows.
+    asker: Asker,
+    /// The listing that arrives is of the folder shown: the rows the panel sends stay where the user scrolled to.
+    in_place: bool,
     /// The order of the rows shown.
     order: Order,
     /// The order last asked for; the rows follow it once a worker has sorted them.
@@ -138,6 +198,10 @@ impl Panel {
             reselect: Vec::new(),
             pending: None,
             put_off: None,
+            missed: None,
+            asked_for: None,
+            asker: Asker::User,
+            in_place: false,
             order: Order::default(),
             asked: Order::default(),
             keys: Arc::default(),
@@ -177,9 +241,27 @@ impl Panel {
     }
 
     /// On a `Ready` panel: keeps folder, rows, cursor, selection and window; the view says `Loading`.
-    /// A pending open it already had is dropped.
+    /// A pending open it already had is dropped, and an open of another zone forgets the folder asked for. The refresh
+    /// after a run that another open takes the place of is put off: until a listing is in the rows are older than the
+    /// run.
     pub(crate) fn begin(&mut self, pending: Pending) {
-        self.pending = Some(pending);
+        if pending.location.zone != self.location.zone {
+            self.ask_for_the_shown();
+        }
+        let is_refresh = matches!(pending.arrival, Arrival::Refreshed { .. });
+        if let Some(Pending { arrival: Arrival::Refreshed { keep }, .. }) = self.pending.replace(pending)
+            && !is_refresh
+        {
+            // The name it was to land on stays the panel's, unless the user moves the cursor meanwhile.
+            self.put_off(Refresh { keep, land_on: None });
+        }
+    }
+
+    /// Over the zone's last listing: the folder shown is the one asked for from now on.
+    fn ask_for_the_shown(&mut self) {
+        if let Some(asked) = &mut self.asked_for {
+            *asked = AskedFor { location: self.location.clone(), land_on: None };
+        }
     }
 
     /// The read failed: the panel is as it was before `begin`, `Ready` with its summary.
@@ -193,11 +275,12 @@ impl Panel {
         self.pending.is_some()
     }
 
-    /// The folder a command of the user's is opening and how it came to it; `None` when a folder is listed again after
-    /// a run.
+    /// The folder a command of the user's is opening, or opened in vain and is opened for it now, and how the panel
+    /// comes to it; `None` when the folder shown is listed again.
     pub(crate) fn user_open(&self) -> Option<(Location, Arrival)> {
         let Pending { location, arrival, .. } = self.pending.as_ref()?;
-        matches!(arrival, Arrival::Opened | Arrival::Up { .. }).then(|| (location.clone(), arrival.clone()))
+        matches!(arrival, Arrival::Opened | Arrival::Up { .. } | Arrival::AnswersAsked { .. })
+            .then(|| (location.clone(), arrival.clone()))
     }
 
     /// The folder shown is to be listed again as `refresh` says, if the pending open fails.
@@ -208,14 +291,103 @@ impl Panel {
         });
     }
 
-    /// Takes the refresh that was put off, once.
+    /// A run ended that changed the folder shown: what it is to be listed again by now, with what was put off before;
+    /// none while the rows stand in for another folder. A listing of the folder shown that the user began is the newest
+    /// open, so that folder is the one asked for, whoever lists it.
+    pub(crate) fn refreshed_by(&mut self, refresh: Refresh) -> Option<Refresh> {
+        if self.pending.as_ref().is_some_and(|open| open.location == self.location && open.arrival.is_users()) {
+            self.ask_for_the_shown();
+        }
+        self.put_off(refresh);
+        self.take_put_off()
+    }
+
+    /// Takes the refresh that was put off, once; it stays put off while the rows stand in for another folder.
     pub(crate) fn take_put_off(&mut self) -> Option<Refresh> {
-        self.put_off.take()
+        if self.stands_in() { None } else { self.put_off.take() }
+    }
+
+    /// The zone shown does not answer: the folder is to be listed again once it does, unless that was tried already.
+    pub(crate) fn fell_silent(&mut self) {
+        self.missed.get_or_insert(Missed::Waits);
+    }
+
+    /// Whether the folder shown waits for its zone to answer.
+    pub(crate) fn waits_for_its_zone(&self) -> bool {
+        self.missed == Some(Missed::Waits)
+    }
+
+    /// Whether the rows stand in for another folder, which the zone's answer lists.
+    pub(crate) fn stands_in(&self) -> bool {
+        self.waits_for_its_zone() && self.asked_for.as_ref().is_some_and(|asked| asked.location != self.location)
+    }
+
+    /// What the zone's answer lists, and how the panel comes to it: the folder asked for that the rows stand in for,
+    /// else the folder shown.
+    pub(crate) fn awaited(&self) -> (Location, Arrival) {
+        match &self.asked_for {
+            Some(AskedFor { location, land_on }) if *location != self.location => {
+                (location.clone(), Arrival::AnswersAsked { land_on: land_on.clone() })
+            }
+            _ => (self.location.clone(), Arrival::AnswersAgain),
+        }
+    }
+
+    /// The same panel, without rows, whose listing `asker` asked for.
+    pub(crate) fn listed_for(self, asker: Asker) -> Self {
+        Self { asker, ..self }
+    }
+
+    /// Who asks for the listing that `arrival` begins; one of the user's that a run's end begins anew stays the user's.
+    pub(crate) fn asker_of(&self, arrival: &Arrival) -> Asker {
+        match arrival {
+            Arrival::Opened | Arrival::Up { .. } => Asker::User,
+            _ if self.listing == ListingState::Loading => self.asker,
+            _ => Asker::Itself,
+        }
+    }
+
+    /// The one listing that the zone's answer begins is under way: whatever comes of it, no other follows by itself.
+    pub(crate) fn give_up(&mut self) {
+        self.missed = Some(Missed::GaveUp);
+    }
+
+    /// The panel's listing is about to fail with `error`. One that the zone's answer began was the only try; any other
+    /// is owed to the user, so it gives the panel a new one, but for the folder the user lists again in place, which
+    /// changes nothing. An open of another zone says nothing of the one shown. Over the zone's last listing, an open of
+    /// the user's that is not answered is the newest one asked for.
+    pub(crate) fn miss(&mut self, error: SourceError) {
+        let is_silent = error == SourceError::NotAnswering;
+        if let Some(pending) = self.pending.as_ref().filter(|_| is_silent && self.asked_for.is_some())
+            && pending.location.zone == self.location.zone
+            && pending.arrival.is_users()
+        {
+            self.asked_for = Some(AskedFor::by(pending));
+        }
+        match &self.pending {
+            Some(pending) if pending.location.zone != self.location.zone => {}
+            Some(Pending { arrival: Arrival::AnswersAgain | Arrival::AnswersAsked { .. }, .. }) => self.give_up(),
+            Some(Pending { arrival: Arrival::AskedAgain, .. }) => {}
+            Some(_) if is_silent || self.missed.is_some() => self.missed = Some(Missed::Waits),
+            None if is_silent => self.fell_silent(),
+            _ => {}
+        }
+    }
+
+    /// Whether the rows shown may be out of date.
+    pub(crate) fn is_stale(&self) -> bool {
+        self.is_ready() && self.missed.is_some()
     }
 
     /// The zone of the open that waits for its listing, if one does.
     pub(crate) fn pending_zone(&self) -> Option<ZoneId> {
         self.pending.as_ref().map(|pending| pending.location.zone)
+    }
+
+    /// Whether the folder that is being listed may give way to another one of its zone: the user asked for it, and the
+    /// panel has no listing in or shows another zone. An empty folder is a listing as any other.
+    pub(crate) fn opens_anew(&self) -> bool {
+        self.pending_zone().map_or(self.asker == Asker::User, |zone| zone != self.location.zone)
     }
 
     /// The pending open's listing is in: the panel moves to its folder; the rows are replaced by `listed`. A folder
@@ -224,24 +396,34 @@ impl Panel {
     pub(crate) fn arrive(&mut self) {
         if let Some(Pending { location, root, arrival }) = self.pending.take() {
             self.put_off = None;
-            self.reading_list &= self.location == location;
+            let is_another = self.location != location;
+            self.reading_list &= !is_another;
             self.location = location;
             self.root = root;
             self.zone_gone = false;
+            self.in_place = arrival.is_in_place();
             match arrival {
                 Arrival::Up { left } => self.land_on = Some(left),
-                Arrival::Refreshed { keep } => {
-                    if self.land_on.is_none() {
-                        self.land_on = self.names_of(|id| self.cursor == Some(id)).pop();
-                    }
-                    if let Keep::AllBut(finished) = keep {
-                        let mut names = self.names_of(|id| self.selected.contains(&id));
-                        names.retain(|name| !finished.contains(name));
-                        self.reselect = names;
-                    }
-                }
+                Arrival::AnswersAsked { land_on } => self.land_on = land_on,
+                Arrival::Refreshed { keep } => self.keep_names(&keep),
+                Arrival::AnswersAgain | Arrival::AskedAgain => self.keep_names(&Keep::AllBut(Vec::new())),
+                // A name to land on that is left is of the folder shown until now.
+                Arrival::Opened if is_another => self.land_on = None,
                 Arrival::Opened | Arrival::ZoneGone => {}
             }
+        }
+    }
+
+    /// The folder's new rows take over the cursor's name, unless one to land on is asked for, and what `keep` says of
+    /// the selected ones.
+    fn keep_names(&mut self, keep: &Keep) {
+        if self.land_on.is_none() {
+            self.land_on = self.names_of(|id| self.cursor == Some(id)).pop();
+        }
+        if let Keep::AllBut(finished) = keep {
+            let mut names = self.selected_names();
+            names.retain(|name| !finished.contains(name));
+            self.reselect = names;
         }
     }
 
@@ -251,6 +433,22 @@ impl Panel {
             .iter()
             .filter(|(view, _)| view.kind != EntryKind::Parent && pick(view.id))
             .filter_map(|(_, path)| path.file_name().map(OsStr::to_os_string))
+            .collect()
+    }
+
+    /// The counted sizes that the folder's new rows take over, by name: those of a folder that is listed again because
+    /// its zone was silent. A run may have changed what is in the folders, so after one they are not known any more.
+    pub(crate) fn kept_sizes(&self) -> BTreeMap<OsString, SizeView> {
+        let keeps = self
+            .pending
+            .as_ref()
+            .is_some_and(|pending| matches!(pending.arrival, Arrival::AnswersAgain | Arrival::AskedAgain));
+        self.entries
+            .iter()
+            .filter(|(view, _)| {
+                keeps && view.kind == EntryKind::Folder && matches!(view.size, SizeView::Counted { .. })
+            })
+            .filter_map(|(view, path)| Some((path.file_name()?.to_os_string(), view.size)))
             .collect()
     }
 
@@ -291,7 +489,8 @@ impl Panel {
         ids: &mut IdCounter,
         land_on: Option<&OsStr>,
     ) -> Result<(), CommandError> {
-        let SortedListing { entries, keys, order } = listing;
+        let sizes: Vec<_> = listing.entries.iter().map(|entry| listing.size_of(entry)).collect();
+        let SortedListing { entries, keys, order, .. } = listing;
         let mut rows = Vec::with_capacity(entries.len() + 1);
         if let Some(above) = self.location.path.parent().filter(|_| self.depth() > 0) {
             let view = EntryView {
@@ -307,13 +506,13 @@ impl Panel {
             rows.push((view, above.to_path_buf()));
         }
         let parents = rows.len();
-        for entry in entries {
+        for (entry, size) in entries.into_iter().zip(sizes) {
             let path = self.location.path.join(entry.os_name());
             let view = EntryView {
                 id: EntryId::new(ids.next()?),
                 kind: entry.kind,
                 size: if entry.kind == EntryKind::Folder {
-                    SizeView::Unknown
+                    size.unwrap_or(SizeView::Unknown)
                 } else {
                     SizeView::Bytes { bytes: ByteSize::new(entry.size) }
                 },
@@ -325,14 +524,19 @@ impl Panel {
             };
             rows.push((view, path));
         }
+        let was_cursor_shown = self.cursor_position().is_some_and(|at| self.is_in_window(at));
+        let was_on = self.names_of(|id| self.cursor == Some(id)).pop();
         self.first_entry = rows.get(parents).map(|(view, _)| view.id);
         self.entries = rows;
         self.keys = Arc::new(keys);
         self.order = order;
         self.sorting = None;
+        self.missed = None;
+        self.asked_for = None;
         let landed = land_on.and_then(|name| {
             self.entries.iter().find(|(view, path)| view.kind != EntryKind::Parent && path.file_name() == Some(name))
         });
+        let lands_elsewhere = landed.is_some() && land_on != was_on.as_deref();
         self.cursor = landed.or_else(|| self.entries.first()).map(|(view, _)| view.id);
         let reselect = std::mem::take(&mut self.reselect);
         self.selected = self
@@ -344,8 +548,11 @@ impl Panel {
             })
             .map(|(view, _)| view.id)
             .collect();
-        self.window.first = 0;
-        if let Some(at) = self.cursor_position() {
+        let in_place = std::mem::take(&mut self.in_place);
+        let last_page = row_index(self.entries.len()).saturating_sub(self.window.count);
+        self.window.first = if in_place { self.window.first.min(last_page) } else { 0 };
+        // A cursor the user scrolled away from does not take the rows shown with it; an item a run lands on does.
+        if let Some(at) = self.cursor_position().filter(|_| was_cursor_shown || lands_elsewhere || !in_place) {
             self.keep_cursor_in_window(at);
         }
         self.listing = ListingState::Ready;
@@ -354,6 +561,30 @@ impl Panel {
         } else {
             self.refresh_status();
         }
+        Ok(())
+    }
+
+    /// Shows `listing` of `location` as one the zone did not confirm: `Missed::Waits`, the cursor on the first row,
+    /// nothing selected. The folder the user asked for is remembered, for the zone's answer.
+    pub(crate) fn listed_from_last(
+        &mut self,
+        location: Location,
+        root: PathBuf,
+        listing: SortedListing,
+        ids: &mut IdCounter,
+    ) -> Result<(), CommandError> {
+        let asked_for = match self.pending.take() {
+            Some(pending) => AskedFor::by(&pending),
+            None => AskedFor { location: self.location.clone(), land_on: self.land_on.take() },
+        };
+        self.begin(Pending { location, root, arrival: Arrival::Opened });
+        self.arrive();
+        // What the open was to land on, or to select, is of the folder asked for.
+        self.land_on = None;
+        self.reselect.clear();
+        self.listed(listing, ids, None)?;
+        self.missed = Some(Missed::Waits);
+        self.asked_for = Some(asked_for);
         Ok(())
     }
 
@@ -428,7 +659,8 @@ impl Panel {
     }
 
     /// Moves the cursor and shifts the window to keep it in view; a move past the last or before the first entry
-    /// stays where it is. A page is the window's count less one row, at least one.
+    /// stays where it is. A page is the window's count less one row, at least one. A name that a failed listing was to
+    /// land on is forgotten, as the cursor is where the user put it; what a run's refresh under way lands on is not.
     pub(crate) fn move_cursor(&mut self, to: &CursorMove) -> Result<(), CommandError> {
         let last = self.entries.len().checked_sub(1);
         let page = usize::try_from(self.window.count.saturating_sub(1).max(1)).unwrap_or(1);
@@ -444,6 +676,10 @@ impl Panel {
             CursorMove::PageUp => self.cursor_position().map(|at| at.saturating_sub(page)),
         };
         if let Some(at) = target {
+            let refreshes = |pending: &Pending| matches!(pending.arrival, Arrival::Refreshed { .. });
+            if !self.pending.as_ref().is_some_and(refreshes) {
+                self.land_on = None;
+            }
             self.cursor = self.entries.get(at).map(|(view, _)| view.id);
             self.keep_cursor_in_window(at);
         }
@@ -451,6 +687,10 @@ impl Panel {
             self.refresh_status();
         }
         Ok(())
+    }
+
+    fn is_in_window(&self, at: usize) -> bool {
+        row_index(at).checked_sub(self.window.first).is_some_and(|offset| offset < self.window.count)
     }
 
     fn keep_cursor_in_window(&mut self, at: usize) {
@@ -768,6 +1008,7 @@ impl Panel {
             sort: self.order.sort,
             listing: if self.pending.is_some() { ListingState::Loading } else { self.listing },
             status: if self.pending.is_some() { core_text(PANEL_LOADING) } else { self.status.clone() },
+            stale: self.is_stale(),
         }
     }
 
@@ -1183,6 +1424,22 @@ mod tests {
             panel.begin(pending_at("/root/a", Arrival::Refreshed { keep: Keep::None }));
             panel.arrive();
             assert_eq!(panel.reselect, Vec::<OsString>::new());
+        }
+
+        #[test]
+        fn a_name_a_failed_listing_was_to_land_on_is_forgotten_when_the_cursor_moves() {
+            let mut panel = pictures();
+            panel.begin(pending_at("/root/a", Arrival::Refreshed { keep: Keep::None }));
+            panel.land_on("a.jpg".into());
+            assert!(panel.abandon());
+            cursor_at(&mut panel, 1);
+            let under = cursor_name(&panel).unwrap();
+            assert_ne!(under, "a.jpg");
+
+            panel.begin(pending_at("/root/a", Arrival::AnswersAgain));
+            panel.arrive();
+
+            assert_eq!(panel.take_land_on(), Some(OsString::from(under)));
         }
 
         #[test]
@@ -2154,6 +2411,141 @@ mod tests {
             panel.begin(pending_at("/root/a", Arrival::Refreshed { keep: finished }));
             panel.arrive();
             assert_eq!(panel.reselect, [OsString::from("b.jpg")]);
+        }
+
+        /// `pictures()` with the cursor on the row `cursor` and two rows shown from `first`, listed again as `arrival` with
+        /// the files `names`.
+        fn listed_again(cursor: usize, first: u32, arrival: Arrival, names: &[&str]) -> Panel {
+            let mut panel = pictures();
+            cursor_at(&mut panel, cursor);
+            panel.show_rows(first, 2);
+            panel.begin(pending_at("/root/a", arrival));
+            panel.arrive();
+            let entries = names.iter().map(|name| Entry::new(*name, EntryKind::File, 1)).collect();
+            let land_on = panel.take_land_on();
+            let listing = SortedListing::new(entries, Order::default());
+            panel.listed(listing, &mut IdCounter::starting_at(100), land_on.as_deref()).unwrap();
+            panel
+        }
+
+        #[test]
+        fn a_folder_listed_again_keeps_the_rows_shown() {
+            let all = ["a.jpg", "b.jpg", "c.txt", "old.txt"];
+            let arrivals = || [Arrival::AnswersAgain, Arrival::AskedAgain, Arrival::Refreshed { keep: Keep::None }];
+            // The rows: the parent's, then four. The cursor, the window's first row, the new names and the first row then.
+            let rows: [(usize, u32, &[&str], u32); 5] = [
+                (0, 3, &all, 3),
+                (4, 3, &all, 3),
+                // Fewer rows than the window ended at: the last full page.
+                (0, 3, &["a.jpg", "b.jpg"], 1),
+                (0, 4, &["a.jpg"], 0),
+                // The cursor was shown, and the new rows before it would move it out.
+                (2, 1, &["0.txt", "1.txt", "2.txt", "a.jpg"], 3),
+            ];
+            for (cursor, first, names, expected) in rows {
+                for arrival in arrivals() {
+                    let panel = listed_again(cursor, first, arrival, names);
+                    assert_eq!(panel.window(), Window { first: expected, count: 2 }, "{cursor} {first} {names:?}");
+                }
+            }
+        }
+
+        #[test]
+        fn the_rows_shown_follow_the_item_a_run_lands_on() {
+            // The cursor is on the first row, scrolled out of sight. The name asked for and the window's first row then.
+            let rows = [("a.jpg", 1), ("d.txt", 4), ("gone.txt", 2)];
+            for (name, expected) in rows {
+                let mut panel = pictures();
+                panel.show_rows(2, 2);
+                panel.begin(pending_at("/root/a", Arrival::Refreshed { keep: Keep::None }));
+                panel.land_on(name.into());
+                panel.arrive();
+                let names = ["a.jpg", "b.jpg", "c.txt", "c2.txt", "d.txt"];
+                let entries = names.map(|name| Entry::new(name, EntryKind::File, 1)).to_vec();
+                let land_on = panel.take_land_on();
+                let listing = SortedListing::new(entries, Order::default());
+                panel.listed(listing, &mut IdCounter::starting_at(100), land_on.as_deref()).unwrap();
+                assert_eq!(panel.window(), Window { first: expected, count: 2 }, "{name}");
+            }
+        }
+
+        #[test]
+        fn a_cursor_moved_while_a_panel_is_listed_again_stays_where_it_was_put() {
+            let mut panel = pictures();
+            panel.land_on("a.jpg".into());
+            panel.begin(pending_at("/root/a", Arrival::AnswersAgain));
+            cursor_at(&mut panel, 3);
+            let under = cursor_name(&panel).map(OsString::from);
+            panel.arrive();
+            assert_eq!(panel.take_land_on(), under);
+        }
+
+        #[test]
+        fn a_panel_listed_again_by_size_has_its_counted_folders_in_their_places() {
+            let mut panel = three_folders();
+            for (name, bytes) in [("c", 1), ("d", 9)] {
+                let size = SizeView::Counted { bytes: ByteSize::new(bytes), partial: false };
+                panel.set_size(id_of(&panel, name), size);
+            }
+            let folders = || ["c", "d", "e"].map(|name| Entry::new(name, EntryKind::Folder, 0)).to_vec();
+            let by_size = Order {
+                sort: commander_core::Sort { key: SortKey::Size, direction: commander_core::SortDirection::Descending },
+                ..Order::default()
+            };
+            let names = |panel: &Panel| -> Vec<String> {
+                panel.view(None, None).rows.entries.into_iter().skip(1).map(|entry| entry.name).collect()
+            };
+
+            // A run may have changed what is in them: nothing is kept.
+            panel.begin(pending_at("/root/a", Arrival::Refreshed { keep: Keep::None }));
+            assert_eq!(panel.kept_sizes(), BTreeMap::new());
+
+            for arrival in [Arrival::AnswersAgain, Arrival::AskedAgain] {
+                panel.begin(pending_at("/root/a", arrival));
+                // Asked by name first, and by size while it is listed.
+                let listing = SortedListing::with_sizes(folders(), Order::default(), panel.kept_sizes());
+                panel.arrive();
+                panel.listed(listing.reordered(by_size), &mut IdCounter::new(), None).unwrap();
+
+                assert_eq!(names(&panel), ["d", "c", "e"]);
+                assert_eq!(size_of(&panel, "d"), SizeView::Counted { bytes: ByteSize::new(9), partial: false });
+            }
+        }
+
+        #[test]
+        fn an_empty_folder_is_stale_too_once_its_zone_is_silent() {
+            let mut panel = listed(Vec::new());
+            assert!(!panel.view(None, None).stale);
+            panel.fell_silent();
+            assert!(panel.view(None, None).stale);
+        }
+
+        #[test]
+        fn a_failed_open_of_the_users_gives_a_panel_that_gave_up_a_new_try() {
+            for error in [SourceError::NotAnswering, SourceError::NotFound] {
+                let mut panel = pictures();
+                panel.give_up();
+                panel.begin(pending_at("/root/a/old", Arrival::Opened));
+
+                panel.miss(error);
+
+                assert!(panel.abandon() && panel.is_stale() && panel.waits_for_its_zone(), "{error:?}");
+            }
+        }
+
+        #[test]
+        fn a_folder_whose_zone_answers_again_keeps_the_cursor_and_all_that_is_selected() {
+            let mut panel = pictures();
+            request(&mut panel, &SelectRequest::All);
+            let selected: Vec<_> = selected_names(&panel).into_iter().map(OsString::from).collect();
+            cursor_at(&mut panel, 1);
+            let under = cursor_name(&panel).map(OsString::from);
+
+            panel.begin(pending_at("/root/a", Arrival::AnswersAgain));
+            panel.arrive();
+
+            assert_eq!(panel.reselect, selected);
+            assert_eq!(panel.take_land_on(), under);
         }
 
         #[test]

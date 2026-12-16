@@ -13,6 +13,7 @@ import type {
   SortKey,
   Tone,
   UserCommandId,
+  VolumeKind,
   Why,
   ZoneKind,
   ZoneParts,
@@ -390,6 +391,8 @@ export type PanelModel = {
   readonly rowAt: (index: number) => EntryModel | null;
   /** Asks the core for `count` rows from `first`. */
   readonly showRows: (first: number, count: number) => void;
+  /** The rows may be out of date: the place does not answer. A kit says so in words, not by a colour alone. */
+  readonly stale: boolean;
   readonly status: string;
   readonly toggleSelect: (entry: number) => void;
   /** How many rows the listing has. */
@@ -398,7 +401,7 @@ export type PanelModel = {
 
 export type PathSegmentModel = {
   readonly name: string;
-  /** Lists this folder of the path in the panel. */
+  /** Lists this folder of the path in the panel; the last one only lists a stale panel again, else it does nothing. */
   readonly open: () => void;
 };
 
@@ -555,16 +558,32 @@ export type ViewBodyModel =
   | { readonly items: readonly string[]; readonly kind: 'list' }
   | { readonly kind: 'text'; readonly text: string };
 
+/** What a volume is, for its tab. */
+export type VolumeModel = {
+  readonly kind: VolumeKind;
+  /** Whether it is mounted: one that is not is drawn muted, without the exclamation mark. */
+  readonly mounted: boolean;
+  readonly readOnly: boolean;
+  /** Its kind in words. */
+  readonly what: string;
+};
+
 export type ZoneTabModel = {
   readonly current: boolean;
+  /** Ejects the place; `null` when it cannot be. `label` names it: "Eject CARD". */
+  readonly eject: null | { readonly label: string; readonly run: () => void };
   readonly id: number;
   readonly kind: ZoneKind;
+  /** Pops the place's own menu up at the point. */
+  readonly menu: (point: MenuPoint) => void;
   readonly name: string;
   /** Why the place cannot be used now, in the core's words; `null` when it can. */
   readonly notice: null | string;
   readonly open: () => void;
   /** The halves of `name`, when the place is one storage of a device. */
   readonly parts: null | ZoneParts;
+  /** What the volume is; `null` for the startup disk, a phone, a server. */
+  readonly volume: null | VolumeModel;
 };
 
 type FieldCore = {

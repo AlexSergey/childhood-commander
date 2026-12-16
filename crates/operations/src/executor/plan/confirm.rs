@@ -5,8 +5,8 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use commander_core::{
-    ByteSize, CopyOptions, DestinationAnswer, FieldId, FieldKind, FieldProblem, LineKind, Location, OperationError,
-    Phase, Question, QuestionError, Text, Transfer, TransferFacts, conflicts_note, destination_answer, space_note,
+    ByteSize, CopyOptions, DestinationAnswer, FieldId, FieldKind, FieldProblem, Location, OperationError, Phase,
+    Question, QuestionError, Text, Transfer, TransferFacts, conflicts_note, destination_answer, space_note,
     transfer_fields, transfer_question,
 };
 
@@ -42,10 +42,9 @@ fn question(
     if conflicts > 0 {
         notes.push(conflicts_note(conflicts));
     }
+    // What fits once some conflicts are skipped is asked, and said short; what cannot fit at all the plan refused.
     let needed = ByteSize::new(plan.needed(transfer));
-    if let Some(free) = plan.facts.free
-        && free < needed
-    {
+    if let Some(free) = plan.facts.free.filter(|free| *free < needed) {
         notes.push(space_note(needed, free));
     }
     let mut fields = transfer_fields(shown);
@@ -110,11 +109,12 @@ pub(crate) fn confirm(
         }
     }
     for view in &planned.refused {
-        run.line(LineKind::Refused, view.reason.clone());
+        run.line(view.left_out.line_kind(), view.reason.clone());
     }
     if !same_folder(&planned.destination, &proposed.path) {
         run.report.written_to = Some(planned.destination.clone());
     }
+    run.device = Some(planned.disk);
     Ok(Confirmed { plan: planned, options: confirmed })
 }
 

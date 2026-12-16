@@ -85,6 +85,10 @@ pub(crate) fn event_line_in(event: &Event, names: &Names, zones: &ZoneNames, roo
         Event::OperationFinished { operation, outcome, summary, display } => {
             finished_line(operation.get(), outcome, summary, *display, root)
         }
+        Event::ZoneActFailed { zone, reason } => {
+            let zone = zones.get(zone).cloned().unwrap_or_else(|| zone.get().to_string());
+            format!("zone-act-failed zone={zone} reason={}", text_line(reason, root))
+        }
         Event::KeymapChanged { keymap, actions, .. } => {
             format!("keymap-changed bindings={} actions={}", keymap.len(), actions.len())
         }

@@ -185,13 +185,17 @@ fn trusted_in(settings: &SettingsState, key: &str) -> Vec<Definition> {
 }
 
 /// Refuses `NotOnDisk`, naming the zone, when the active panel's zone is not on the disk, or the other's is not and
-/// `command` uses it; `UnknownZone` for a zone that is gone. A program would take the path for one of the Mac's.
+/// `command` uses it; `UnknownZone` for a zone that is gone, `Source(Leaving)` for one that is leaving. A program would
+/// take the path for one of the Mac's.
 fn on_the_disk(zones: &ZoneTable, command: &UserCommand, active: ZoneId, other: ZoneId) -> Result<(), CommandError> {
     let used = std::iter::once(active).chain(command.uses_other_panel().then_some(other));
     for zone in used {
         let info = zones.info(zone).ok_or(CommandError::UnknownZone { zone })?;
         if !info.kind.is_on_disk() {
             return Err(CommandError::NotOnDisk { zone: info.name.clone() });
+        }
+        if let Some(error) = zones.closed(zone) {
+            return Err(CommandError::Source(error));
         }
     }
     Ok(())

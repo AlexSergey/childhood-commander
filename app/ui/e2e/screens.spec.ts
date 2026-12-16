@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import type { Event } from '../src/ipc/bindings.generated';
 
+import { volumeZone } from '../src/test/fixtures';
 import { trashQuestion } from '../src/test/questions';
 import { answering, holding, inSequence, pushEvent, refusing, windowed } from './core-mock';
 import { breakdownSnapshot, COUNTING_BREAKDOWN } from './fixtures/breakdown';
@@ -41,6 +42,9 @@ import {
   phoneNotReady,
   phoneStorages,
   selection,
+  selectionUnderCursor,
+  silentShare,
+  volumeKinds,
 } from './fixtures/screens';
 import { openBrowse, settled } from './open-browse';
 
@@ -252,6 +256,30 @@ test.describe('positive cases', () => {
     await expect(left(page).locator('.mk-status')).toHaveText('4 items, 2 selected');
 
     await expect(page).toHaveScreenshot(['modern', 'main-window-selection.png']);
+  });
+
+  test('a selected row is in the selection colour in every cell, under the cursor too', async ({ page }) => {
+    await openBrowse(page, {}, { snapshot: selectionUnderCursor() });
+    const colours = (name: RegExp): Promise<readonly string[]> =>
+      left(page)
+        .getByRole('option', { name })
+        .locator('.mk-cell-name, .mk-cell-ext, .mk-cell-size, .mk-cell-date')
+        .evaluateAll((cells) => cells.map((cell) => getComputedStyle(cell).color));
+    const plain = await colours(/README/u);
+
+    for (const name of [/Photos/u, /notes/u]) {
+      const cells = await colours(name);
+      expect(new Set(cells).size, String(name)).toBe(1);
+      expect(cells[2], String(name)).not.toBe(plain[2]);
+    }
+  });
+
+  test('the selection under the cursor looks the same under increased contrast', async ({ page }) => {
+    await page.emulateMedia({ contrast: 'more' });
+    await openBrowse(page, {}, { snapshot: selectionUnderCursor() });
+    await expect(left(page).getByRole('option', { selected: true })).toContainText('notes');
+
+    await expect(page).toHaveScreenshot(['modern', 'main-window-selection-contrast-more.png']);
   });
 
   test('a counting size cell looks the same', async ({ page }) => {
@@ -690,11 +718,31 @@ test.describe('questions', () => {
   }
 
   test("two storages of a phone fit the tabs' row at the default width", async ({ page }) => {
-    await openBrowse(page, {}, { snapshot: phoneStorages() });
+    const { zones, ...rest } = phoneStorages();
+    // The premise is the names: no tab here has a button.
+    await openBrowse(page, {}, { snapshot: { ...rest, zones: zones.filter(({ volume }) => !volume?.canEject) } });
     const row = left(page).getByRole('tablist');
-    await expect(row.getByRole('tab')).toHaveCount(4);
+    await expect(row.getByRole('tab')).toHaveCount(3);
 
     expect(await row.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  });
+
+  test('the eject buttons stay whole when the row has no room and scrolls', async ({ page }) => {
+    await page.setViewportSize({ height: 760, width: 900 });
+    const { zones, ...rest } = volumeKinds();
+    const more = ['Alpha', 'Bravo', 'Charlie', 'Delta'].map((name, index) => volumeZone(10 + index, name, 'external'));
+    await openBrowse(page, {}, { snapshot: { ...rest, zones: [...zones, ...more] } });
+    const row = left(page).getByRole('tablist');
+    expect(await row.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0);
+
+    const buttons = row.getByTitle(/^Eject /);
+    const count = await buttons.count();
+    expect(count).toBeGreaterThan(5);
+    for (let at = 0; at < count; at += 1) {
+      const box = await buttons.nth(at).boundingBox();
+      expect(box?.width).toBe(24);
+      expect(box?.height).toBe(24);
+    }
   });
 
   test('a phone that is not ready looks the same', async ({ page }) => {
@@ -713,6 +761,26 @@ test.describe('questions', () => {
     await expect(left(page).getByRole('tooltip')).toBeVisible();
 
     await expect(page).toHaveScreenshot(['modern', 'zone-not-ready-message.png']);
+  });
+
+  test('the kinds of volumes look the same, the read-only one with its bubble', async ({ page }) => {
+    await openBrowse(page, {}, { snapshot: volumeKinds() });
+    const card = left(page).getByRole('tab', { name: 'CARD' });
+    await expect(card).toHaveAccessibleDescription('Removable disk Read only');
+    await card.hover();
+    await expect(left(page).getByRole('tooltip').getByText('Read only', { exact: true })).toBeVisible();
+    await settled(page);
+
+    await expect(page).toHaveScreenshot(['modern', 'zone-kinds.png']);
+  });
+
+  test('a panel that is not current looks the same', async ({ page }) => {
+    await openBrowse(page, {}, { snapshot: silentShare() });
+    await expect(left(page).getByText('Not current', { exact: true })).toBeVisible();
+    await expect(right(page).getByText('Not current', { exact: true })).toHaveCount(0);
+    await settled(page);
+
+    await expect(page).toHaveScreenshot(['modern', 'panel-stale.png']);
   });
 
   test("a user command's output looks the same", async ({ page }) => {

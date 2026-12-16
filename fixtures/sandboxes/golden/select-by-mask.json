@@ -937,6 +937,17 @@
     },
     {
       "chord": {
+        "key": "e",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "eject-zone"
+      }
+    },
+    {
+      "chord": {
         "key": "p",
         "modifiers": [
           "shift",

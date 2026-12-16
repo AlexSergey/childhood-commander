@@ -31,6 +31,50 @@
   background: var(--surface-tile);
 }
 
+/* A tab and its button are one item of the track; the current one's highlight covers both. The button takes the place
+   of the tab's right padding, and the name gives way first. */
+[data-theme='modern'] .mk-zone-slot {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid transparent;
+  border-radius: var(--radius-3);
+}
+
+[data-theme='modern'] .mk-zone-slot > .mk-zone {
+  flex: 1 1 auto;
+  border: 0;
+}
+
+[data-theme='modern'] .mk-zone-slot > .mk-zone:has(+ .mk-zone-eject) {
+  padding-inline-end: 0;
+}
+
+/* A box of its own, the icon centred: the row keeps it whole, and it is what the pointer hits. */
+[data-theme='modern'] .mk-zone-eject {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: var(--size-control-small);
+  height: var(--size-control-small);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-3);
+  background: transparent;
+  color: var(--text-tertiary);
+}
+
+[data-theme='modern'] .mk-zone-eject:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+[data-theme='modern'] .mk-zone-eject:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
 [data-theme='modern'] .mk-zone {
   display: inline-flex;
   align-items: center;
@@ -83,18 +127,24 @@
   padding-inline: var(--space-1);
 }
 
+[data-theme='modern'] .mk-zone-lock,
 [data-theme='modern'] .mk-zone-mark {
   display: inline-flex;
   flex: none;
+}
+
+[data-theme='modern'] .mk-zone-mark {
   color: var(--notice-warning-icon);
 }
 
+/* Under its own tab: the tabs move it there, inside the row at both edges. */
 [data-theme='modern'] .mk-zone-notice {
   position: absolute;
   z-index: 1;
   top: 100%;
-  inset-inline: var(--space-2);
+  inset-inline-start: var(--space-2);
   width: fit-content;
+  max-width: calc(100% - 2 * var(--space-2));
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-5);
@@ -120,8 +170,20 @@
   color: var(--text-primary);
 }
 
+/* The row clips what is drawn outside a tab: its focus ring is drawn inside it, whole, as a column header's. */
+[data-theme='modern'] .mk-zone:focus-visible {
+  box-shadow: inset 0 0 0 var(--size-accent-edge) var(--accent-text);
+}
+
 [data-theme='modern'] .mk-zone[aria-selected='true'] {
   color: var(--text-primary);
+}
+
+/* A volume that is not mounted: muted, and dashed so it is not told by colour alone. */
+[data-theme='modern'] .mk-zone-slot > .mk-zone-unmounted,
+[data-theme='modern'] .mk-zone-slot > .mk-zone-unmounted:hover {
+  border: 1px dashed var(--border-strong);
+  color: var(--text-tertiary);
 }
 
 /* Whole or not at all: after its empty first item the text wraps out of the one line there is. */

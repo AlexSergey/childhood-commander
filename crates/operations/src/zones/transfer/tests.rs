@@ -2,12 +2,13 @@
 //! between the placing and the removal, which no test from outside can do there.
 
 use std::fs::{self, File, FileTimes};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use commander_core::{
-    AnswerKey, REPORT_FAILED_CHANGED, ReportLine, RunPolicies, Timestamp, ZoneKey, ZoneKind, ZonePlace,
+    AnswerKey, OperationProgress, REPORT_FAILED_CHANGED, REPORT_REFUSED_MOUNT_POINT, ReportLine, RunPolicies,
+    Timestamp, ZoneKey, ZoneKind, ZonePlace,
 };
 use commander_testing::{
     FakeCopier, FakeTrash, FakeVolumes, MemoryNode, MemoryZoneFiles, ScriptedQuestions, ScriptedReply, ZoneCall,
@@ -46,6 +47,68 @@ fn mac(sandbox: &TestSandbox) -> Side {
     Side::on_disk(place("/", ZoneKind::StartupDisk), files)
 }
 
+/// Every zone of the sandbox may be changed.
+fn reach(sandbox: &TestSandbox) -> ZoneReach {
+    ZoneReach::new(Reach::Sandbox(sandbox.root.clone()), ZoneRule::Only(Arc::new(|_| true)))
+}
+
+fn zone_run<'a>(
+    reach: &'a ZoneReach,
+    cancel: &'a CancelToken,
+    progress: &'a mut Vec<OperationProgress>,
+    questions: &'a ScriptedQuestions,
+) -> ZoneRun<'a> {
+    ZoneRun {
+        number: 1,
+        reach,
+        cancel,
+        progress,
+        questions,
+        report: OperationReport::default(),
+        policies: RunPolicies::default(),
+        items_total: None,
+        bytes_total: None,
+        deleted_first: None,
+        acted: false,
+        shut: Shut::default(),
+        has_failed: false,
+    }
+}
+
+/// What a test makes of the device of the folder of the items at hand.
+type Above = fn(Option<u64>) -> Option<u64>;
+
+/// The Mac's `home/docs/c.txt`, copied to the folder `/DCIM` of a phone, and the Mac's empty folder `home/docs/f`, of a
+/// move to the phone whose own items they are; `above` changes what the move knows of the device of their folder. How
+/// the removal of each ended, the lines, and the sandbox.
+fn moved_from_the_mac(above: Above) -> (Result<(), ItemEnd>, Result<bool, ItemEnd>, Vec<ReportLine>, TestSandbox) {
+    let sandbox = test_sandbox();
+    let from = mac(&sandbox);
+    fs::write(sandbox.path("home/docs/c.txt"), "new").unwrap();
+    fs::create_dir(sandbox.path("home/docs/f")).unwrap();
+    let phone = Arc::new(MemoryZoneFiles::new(&[]).with_node("/DCIM", MemoryNode::Folder));
+    let to = Side::off_disk(place("phone", ZoneKind::Phone), phone);
+    let reach = reach(&sandbox);
+    let (cancel, mut progress, questions) = (CancelToken::new(), Vec::new(), ScriptedQuestions::new(Vec::new()));
+    let mut run = zone_run(&reach, &cancel, &mut progress, &questions);
+    let source = from.files().look(&sandbox.path("home/docs/c.txt"), &cancel).unwrap().unwrap();
+    let folder = from.files().look(&sandbox.path("home/docs/f"), &cancel).unwrap().unwrap();
+    let facts = to.files().facts().unwrap();
+    let mut acting = Acting::new(&from, &to, &facts, false);
+    let item = Incoming { source: &source, target: PathBuf::from("/DCIM/c.txt"), more: true };
+    let placed = copy_file(&mut run, &mut acting, &item).unwrap();
+    let mut moving = Moving::new((&from, &to), Path::new("/DCIM"), vec![&source, &folder]);
+
+    moving.top_met(&source.path);
+    moving.above = above(moving.above);
+    let file = moving.remove_source(&mut run, &placed);
+    moving.top_met(&folder.path);
+    moving.above = above(moving.above);
+    let emptied = moving.remove_folder(&mut run, &folder, Path::new("/DCIM/f"));
+
+    (file, emptied, run.report.lines, sandbox)
+}
+
 /// `S` of `phone` copied to the Mac, over an old file or under a free name; `meanwhile` is done to the copy, then the
 /// source is to go. How that ended, and the lines.
 fn moved(
@@ -60,23 +123,10 @@ fn moved(
     if over {
         dated(&target, "old", 1);
     }
-    let reach = ZoneReach::new(Reach::Sandbox(sandbox.root.clone()), ZoneRule::Only(Arc::new(|_| true)));
+    let reach = reach(&sandbox);
     let replies = if over { vec![ScriptedReply::key(AnswerKey::Replace)] } else { Vec::new() };
-    let mut run = ZoneRun {
-        number: 1,
-        reach: &reach,
-        cancel: &CancelToken::new(),
-        progress: &mut Vec::new(),
-        questions: &ScriptedQuestions::new(replies),
-        report: OperationReport::default(),
-        policies: RunPolicies::default(),
-        items_total: None,
-        bytes_total: None,
-        deleted_first: None,
-        acted: false,
-        shut: Shut::default(),
-        has_failed: false,
-    };
+    let (cancel, mut progress, questions) = (CancelToken::new(), Vec::new(), ScriptedQuestions::new(replies));
+    let mut run = zone_run(&reach, &cancel, &mut progress, &questions);
     let source = from.files().look(Path::new(S), &CancelToken::new()).unwrap().unwrap();
     let facts = to.files().facts().unwrap();
     let mut acting = Acting::new(&from, &to, &facts, false);
@@ -152,6 +202,20 @@ mod negative {
         }
     }
 
+    #[test]
+    fn a_source_on_another_device_than_its_top_items_folder_is_never_removed() {
+        let rows: [(&str, Above); 2] =
+            [("another device", |above| above.map(|device| device + 1)), ("a folder not looked at", |_| None)];
+        for (what, above) in rows {
+            let (file, emptied, lines, sandbox) = moved_from_the_mac(above);
+
+            let refused = |name: &str| ItemEnd::Skip(said(REPORT_REFUSED_MOUNT_POINT, Path::new(name)));
+            assert_eq!((file, emptied, lines), (Err(refused("c.txt")), Err(refused("f")), Vec::new()), "{what}");
+            assert!(sandbox.path("home/docs/c.txt").is_file(), "{what}");
+            assert!(sandbox.path("home/docs/f").is_dir(), "{what}");
+        }
+    }
+
     fn source_changed_at(path: &str) -> ItemEnd {
         ItemEnd::Fail(said(REPORT_KEPT_SOURCE_CHANGED, Path::new(path)))
     }
@@ -169,5 +233,14 @@ mod positive {
 
             assert_eq!(phone.acts(), [ZoneCall::Remove(S.into())], "over {over}");
         }
+    }
+
+    #[test]
+    fn a_source_on_the_device_of_its_top_items_folder_goes_to_another_zone() {
+        let (file, emptied, lines, sandbox) = moved_from_the_mac(|above| above);
+
+        assert_eq!((file, emptied, lines), (Ok(()), Ok(true), Vec::new()));
+        assert!(!sandbox.path("home/docs/c.txt").exists());
+        assert!(!sandbox.path("home/docs/f").exists());
     }
 }
