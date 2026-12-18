@@ -23,9 +23,8 @@ const UF_HIDDEN: u32 = 0x8000;
 
 /// The local disk, read only. Lists with `read_dir` and `symlink_metadata`: a link is `EntryKind::Link` with size 0,
 /// never followed; entries go to the sink in pages of 256, the cancel checked after each entry read and each page. An
-/// entry that cannot be read is left out. A folder at which another volume is mounted is marked
-/// `Entry::other_volume`. A folder whose own read breaks off, or that went away meanwhile, is an error,
-/// never a part shown as the whole. On a volume with `._` files, a `._x` that holds the marks of its `x` beside it is
+/// entry that cannot be read is left out. A folder at which another volume is mounted is marked `Entry::other_volume`.
+/// A folder whose own read breaks off, or that went away meanwhile, is an error, never a part shown as the whole. On a volume with `._` files, a `._x` that holds the marks of its `x` beside it is
 /// left out (`Sidecars`). Capabilities: rename, partial writes, keeps dates, Trash.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct LocalFolderSource;

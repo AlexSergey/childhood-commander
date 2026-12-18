@@ -481,18 +481,19 @@ Space that selects a folder of unknown size when `core.panels.space-sizes-folder
 folder already `counting` or `counted` is not sized again, the parent row never is, and nothing is sized or counted
 while an open is pending. The walk (`crates/engine/src/walk.rs`) lists the folder and every folder below it through the
 zone's `FolderSource` with an explicit stack: a folder is walked, a link counted as itself and never followed, a folder
-on another volume than the folder listing it (`Entry::other_volume`, set by the local source by the operations' mount-point rule)
-counted as one folder and never listed, though the folder the user points at is walked whatever its volume, a folder
-that cannot be read counted as unreadable (the size is `partial`) while the walk goes on, unless the source itself is
-lost (`SourceError::is_of_the_source`: gone, silent, busy, locked): then the walk ends, the rest counts as one
-unreadable folder, and no other folder is asked for, as each question could be a new try to open the phone; hard links
-are counted each time they are listed, and the size is the logical one (the bytes the listing gives, not the blocks on
-the disk). Each sizing runs on one worker thread of its own (`commander-sizing`, `crates/engine/src/sizes.rs`) and walks
-its folders one after another; a size is stored only while its token holds and the panel still lists the row. The panel
-is published at most every 100 ms (by `Clock::millis`) and always at the sizing's end. A re-read, another folder,
-`cancel_sizing` and shutdown cancel it; a folder whose sizing was cancelled is `unknown` again. With a selection the
-status line says its size (`core.panel.summary.sized`): the selected files' and links' bytes and the selected folders'
-whole sizes, or "at least" that sum (`core.panel.summary.at-least`) while a selected folder's size is not whole.
+on another volume than the folder listing it (`Entry::other_volume`, set by the local source by the operations'
+mount-point rule) counted as one folder and never listed, though the folder the user points at is walked whatever its
+volume, a folder that cannot be read counted as unreadable (the size is `partial`) while the walk goes on, unless the
+source itself is lost (`SourceError::is_of_the_source`: gone, silent, busy, locked): then the walk ends, the rest counts
+as one unreadable folder, and no other folder is asked for, as each question could be a new try to open the phone; hard
+links are counted each time they are listed, and the size is the logical one (the bytes the listing gives, not the
+blocks on the disk). Each sizing runs on one worker thread of its own (`commander-sizing`, `crates/engine/src/sizes.rs`)
+and walks its folders one after another; a size is stored only while its token holds and the panel still lists the row.
+The panel is published at most every 100 ms (by `Clock::millis`) and always at the sizing's end. A re-read, another
+folder, `cancel_sizing` and shutdown cancel it; a folder whose sizing was cancelled is `unknown` again. With a selection
+the status line says its size (`core.panel.summary.sized`): the selected files' and links' bytes and the selected
+folders' whole sizes, or "at least" that sum (`core.panel.summary.at-least`) while a selected folder's size is not
+whole.
 
 "Count the selection" (`count_entries`) walks the selection or the cursor's entry as a sizing does, on a worker
 `commander-counting` whose token joins the panel's sizings, so the same events cancel it. Files and links are counted
