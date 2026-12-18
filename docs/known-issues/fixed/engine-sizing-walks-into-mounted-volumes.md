@@ -27,8 +27,9 @@ None: the first option was built.
 
 ## The fix
 
-The first option. `Entry` has `other_volume`: the local source sets it for a folder whose device is not the listed
-folder's (`is_other_volume` in `crates/system/src/local_source.rs`). The engine's walk counts such a folder as one
+The first option. `Entry` has `other_volume`: the local source sets it for a folder at which another volume is
+mounted, by the rule the operations' walk asks too (`is_mounted_at` in `crates/system/src/local_volumes.rs`: the
+devices differ and the folder is its volume's mount point, or that cannot be told). The engine's walk counts such a folder as one
 folder, size 0, and never lists it; the folder the user points at (the walk's top, a breakdown's level) is walked
 whatever its volume. A breakdown line of a mount point counts as itself. Other sources leave the mark unset; the test
 fake sets it with `FakeFolderSource::with_mount_point`.

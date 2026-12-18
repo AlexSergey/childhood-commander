@@ -19,11 +19,11 @@ pub(crate) enum Stopped {
 
 /// Lists `top` and every folder below it through `source`, with an explicit stack of folders (no recursion), adding
 /// each listed entry to `tally` (`Tally::add`); `top` itself is not added (the caller counts its top items). A
-/// `Folder` is walked, a `Link` and a folder on another volume (`Entry::other_volume`, met below `top`; `top` itself
-/// is walked) counted as themselves and never listed; a folder whose listing fails adds one to
-/// `unreadable` and the walk goes on, unless the source itself is lost. `seen` is called after each folder listed or
-/// failed. The token is looked at before each folder, once the walk counts as a reader of `zone`, which it is while it
-/// lists and no longer; `Err(Stopped::Cancelled)` once it is cancelled (or the source says `Cancelled`).
+/// `Folder` is walked, a `Link` and a folder on another volume (`Entry::other_volume`, met below `top`; `top` itself is
+/// walked) counted as themselves and never listed; a folder whose listing fails adds one to `unreadable` and the walk
+/// goes on, unless the source itself is lost. `seen` is called after each folder listed or failed. The token is looked
+/// at before each folder, once the walk counts as a reader of `zone`, which it is while it lists and no longer;
+/// `Err(Stopped::Cancelled)` once it is cancelled (or the source says `Cancelled`).
 pub(crate) fn walk(
     source: &dyn FolderSource,
     (readers, zone): (&Readers, &ZoneKey),

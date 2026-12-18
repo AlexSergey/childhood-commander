@@ -50,7 +50,7 @@ impl Volumes for LocalVolumes {
     }
 
     fn is_mounted_at(&self, folder: &Path, device: u64, above: u64) -> bool {
-        device != above && is_its_mount_point(folder).unwrap_or(true)
+        is_mounted_at(folder, device, above)
     }
 
     /// From the disks' table, never the system; `None` without one.
@@ -134,6 +134,13 @@ pub(crate) fn has_sidecars(extended_attributes: Option<bool>) -> bool {
     extended_attributes != Some(true)
 }
 
+/// Whether another volume is mounted at `folder`, on `device`, in a folder on `above`: the devices differ and `folder`
+/// is its volume's mount point, or that cannot be told. The system is asked only when the devices differ. The one rule
+/// of a mount point, for the operations' walk (`Volumes::is_mounted_at`) and the local listing (`Entry::other_volume`).
+pub(crate) fn is_mounted_at(folder: &Path, device: u64, above: u64) -> bool {
+    device != above && is_its_mount_point(folder).unwrap_or(true)
+}
+
 /// Whether `folder` is the mount point of its volume, as `fstatfs` names it: one item with it, by device and inode. A
 /// folder that the system joins to its sealed volume names the data volume's mount point, which is another item.
 /// `None` when it cannot be told.
@@ -146,7 +153,7 @@ fn is_its_mount_point(folder: &Path) -> Option<bool> {
 }
 
 /// The bytes of a NUL-terminated name of the system.
-fn until_nul(raw: &[std::ffi::c_char]) -> Vec<u8> {
+pub(crate) fn until_nul(raw: &[std::ffi::c_char]) -> Vec<u8> {
     raw.iter().map(|byte| byte.to_ne_bytes()[0]).take_while(|byte| *byte != 0).collect()
 }
 

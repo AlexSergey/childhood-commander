@@ -481,7 +481,7 @@ Space that selects a folder of unknown size when `core.panels.space-sizes-folder
 folder already `counting` or `counted` is not sized again, the parent row never is, and nothing is sized or counted
 while an open is pending. The walk (`crates/engine/src/walk.rs`) lists the folder and every folder below it through the
 zone's `FolderSource` with an explicit stack: a folder is walked, a link counted as itself and never followed, a folder
-on another volume than the folder listing it (`Entry::other_volume`, set by the local source when its device differs)
+on another volume than the folder listing it (`Entry::other_volume`, set by the local source by the operations' mount-point rule)
 counted as one folder and never listed, though the folder the user points at is walked whatever its volume, a folder
 that cannot be read counted as unreadable (the size is `partial`) while the walk goes on, unless the source itself is
 lost (`SourceError::is_of_the_source`: gone, silent, busy, locked): then the walk ends, the rest counts as one
