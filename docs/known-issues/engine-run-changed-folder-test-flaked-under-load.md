@@ -1,6 +1,6 @@
 # An engine test of a folder a run changed while it was opened failed once under load
 
-**Status:** open · **Updated:** 2026-12-16
+**Status:** open · **Updated:** 2026-12-18
 
 ## Symptom
 
@@ -8,6 +8,10 @@
 (`crates/engine/src/operations.rs`) failed once on a count of listings, in a full run of six crates at once. It passed
 again alone and in the full run that followed; seen twice in plan 029 (its step 01/02 and the final fix wave), each
 time under heavy parallel load, never alone.
+
+Its sibling `the_folder_the_user_is_opening_is_not_dropped_by_the_end_of_a_run`, built on the same
+`opening_while_a_run_ends`, failed once on 2026-12-18 in a run of five crates (fail-fast, so its message was not kept);
+it passed five times alone and in three full runs after it. Both count listings against a run's end.
 
 ## Cause
 
