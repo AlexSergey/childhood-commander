@@ -31,7 +31,6 @@ moves to the table of fixed issues below. Links to it are updated in the same ch
 
 | Issue                                                                                  | Part   | Status | What                                                                    |
 | -------------------------------------------------------------------------------------- | ------ | ------ | ----------------------------------------------------------------------- |
-| [Two quick Backspaces while an open is pending go up only one level](./engine-quick-backspaces-go-up-one-level.md) | engine | open | `open_parent` counts from the folder on screen, not the one being opened |
 | [After `⌘,` and `Escape` the focus goes to the page, not the panel](./ui-focus-after-settings-goes-to-body.md) | ui | open | the panels hold no focusable list; the keys work at once |
 | [A click on an action bar button leaves no focus to give back in WebKit](./ui-action-bar-click-gives-no-focus.md) | ui | open | WebKit does not focus a clicked button; a dialog gives the focus to the body |
 | [Two incoming names that differ only in Unicode normalisation are not found as a case clash](./core-case-clash-without-normalisation.md) | core | open | `case_clashes` lowercases without NFC/NFD; the exclusive rename fails the second item, never replaces |
@@ -56,6 +55,7 @@ moves to the table of fixed issues below. Links to it are updated in the same ch
 
 | Issue    | Part | Fixed by |
 | -------- | ---- | -------- |
+| [Two quick Backspaces while an open is pending go up only one level](./fixed/engine-quick-backspaces-go-up-one-level.md) | engine | a fix outside any plan, 2026-12-18: `open_parent` goes up from the folder being opened |
 | [A walk goes on into a volume mounted inside a folder](./fixed/operations-walk-crosses-mount-points.md) | operations | [plan 022, step 04/05](../plans/022-volumes/04-files-on-other-disks/05-never-into-another-disk.md) |
 | [The free space may be less than the available space macOS shows](./fixed/system-free-space-purgeable.md) | system | [plan 022, step 02/03](../plans/022-volumes/02-volumes-as-zones/03-the-space.md) |
 | [A name that is not valid UTF-8 gets a lossy name and a wrong path](./fixed/system-non-utf8-names.md) | system | [plan 005, step 01/02](../plans/005-first-operations/01-contracts/02-exact-names.md) |

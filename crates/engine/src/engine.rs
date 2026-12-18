@@ -364,12 +364,13 @@ impl Engine {
         start_listing(&self.inner, panel, location, Arrival::Opened)
     }
 
-    /// Lists the folder above the one `panel` shows and puts the cursor on the folder that was left; at the zone's
-    /// root it does nothing.
+    /// Lists the folder above the one `panel` is heading to (the folder of its pending open, else the one shown) and
+    /// puts the cursor on the folder that was left, so each press goes one level higher; at that zone's root it does
+    /// nothing.
     pub fn open_parent(&self, panel: PanelId) -> Result<(), CommandError> {
-        let depth = self.inner.state.lock()?.panels.get(panel).depth();
-        match depth.checked_sub(1).and_then(|above| u32::try_from(above).ok()) {
-            Some(above) => self.open_ancestor(panel, above),
+        let parent = self.inner.state.lock()?.panels.get(panel).parent_of_heading();
+        match parent {
+            Some((location, left)) => start_listing(&self.inner, panel, location, Arrival::Up { left }),
             None => Ok(()),
         }
     }

@@ -1,8 +1,8 @@
 //! Browsing through the engine's public API, on the fakes of the ports.
 
-use std::path::Path;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
 
 use crate::support::{
     GUARD, Setup, assert_no_event_before_the_barrier, engine_denying, engine_on, home, next_event, ports, zones_where,
@@ -168,6 +168,64 @@ mod helpers {
         }
     }
 
+    /// The stick with the folders `a/b/c`; once `hold` names a folder, its listings wait for `gate` (or a cancel).
+    pub(crate) struct HoldingLater {
+        inner: FakeFolderSource,
+        held: Mutex<Option<PathBuf>>,
+        pub(crate) gate: Gate,
+    }
+
+    impl HoldingLater {
+        pub(crate) fn new() -> Self {
+            let nodes = [Node::Folder("a/b/c"), Node::File("a/b/c/f.txt", 1)];
+            let inner = FakeFolderSource::new(Path::new(STICK), &nodes).unwrap();
+            Self { inner, held: Mutex::new(None), gate: Gate::new() }
+        }
+
+        /// From now on the listings of `folder` (below the stick's root; `""`: the root) wait for the gate.
+        pub(crate) fn hold(&self, folder: &str) {
+            *self.held.lock().unwrap() = Some(Path::new(STICK).join(folder));
+        }
+
+        pub(crate) fn listings(&self) -> usize {
+            self.inner.listings()
+        }
+    }
+
+    impl FolderSource for HoldingLater {
+        fn capabilities(&self) -> Capabilities {
+            self.inner.capabilities()
+        }
+
+        fn list(&self, folder: &Path, cancel: &CancelToken, sink: &mut dyn ListingSink) -> Result<(), SourceError> {
+            let held = self.held.lock().unwrap().clone();
+            if held.as_deref() == Some(folder) && !self.gate.wait_or_cancel(cancel) {
+                return Err(SourceError::Cancelled);
+            }
+            self.inner.list(folder, cancel, sink)
+        }
+    }
+
+    /// Shows the stick read through a `HoldingLater` in the left panel and opens its folders `names` one by one.
+    pub(crate) fn left_down_the_stick(setup: &Setup, names: &[&str]) -> Arc<HoldingLater> {
+        both_ready(setup);
+        let source = Arc::new(HoldingLater::new());
+        let stick = connect_stick_over(setup, Arc::clone(&source) as Arc<dyn FolderSource>);
+        setup.engine.open_zone(PanelId::Left, stick).unwrap();
+        let mut shown =
+            panel_event(&setup.events, PanelId::Left, |view| view.zone == stick && view.listing == ListingState::Ready);
+        for name in names {
+            setup.engine.open_entry(PanelId::Left, id_of(&shown, name)).unwrap();
+            shown = ready(&setup.events, PanelId::Left);
+        }
+        source
+    }
+
+    /// The left panel's next `Loading` view.
+    pub(crate) fn loading(events: &Receiver<Event>) -> PanelView {
+        panel_event(events, PanelId::Left, |view| view.listing == ListingState::Loading)
+    }
+
     /// Connects the stick read through `source` (any source) and returns its id.
     pub(crate) fn connect_stick_over(setup: &Setup, source: Arc<dyn FolderSource>) -> ZoneId {
         setup.zones.add(stick(), source);
@@ -246,6 +304,21 @@ mod negative {
         assert_eq!(root.folder.start, PathStart::ZoneRoot);
         assert_eq!(setup.engine.open_parent(PanelId::Left), Ok(()));
         assert_no_event_before_the_barrier(&setup);
+    }
+
+    #[test]
+    fn open_parent_while_the_zones_root_is_pending_starts_nothing_more() {
+        let setup = engine_on(TREE, Vec::new());
+        let source = left_down_the_stick(&setup, &["a"]);
+        source.hold("");
+        setup.engine.open_parent(PanelId::Left).unwrap();
+        assert_eq!(loading(&setup.events).folder.segments, ["a"]);
+        assert!(source.gate.wait_until_reached());
+        let listings = source.listings();
+
+        assert_eq!(setup.engine.open_parent(PanelId::Left), Ok(()));
+        assert_no_event_before_the_barrier(&setup);
+        assert_eq!(source.listings(), listings);
     }
 
     #[test]
@@ -768,6 +841,36 @@ mod positive {
         assert_eq!(above.folder.segments, ["home"]);
         assert_eq!(above.cursor.map(|at| at.index), Some(1));
         assert_eq!(names(&above), ["..", "big"]);
+    }
+
+    #[test]
+    fn a_second_open_parent_goes_up_from_the_folder_being_opened() {
+        let setup = engine_on(TREE, Vec::new());
+        let source = left_down_the_stick(&setup, &["a", "b"]);
+        source.hold("a");
+        setup.engine.open_parent(PanelId::Left).unwrap();
+        loading(&setup.events);
+        assert!(source.gate.wait_until_reached());
+
+        setup.engine.open_parent(PanelId::Left).unwrap();
+        let root = ready(&setup.events, PanelId::Left);
+        assert_eq!(root.folder.segments, Vec::<String>::new());
+        assert_eq!(root.cursor.map(|at| at.entry), Some(id_of(&root, "a")));
+    }
+
+    #[test]
+    fn open_ancestor_while_an_open_is_pending_counts_in_the_folder_shown() {
+        let setup = engine_on(TREE, Vec::new());
+        let source = left_down_the_stick(&setup, &["a", "b", "c"]);
+        source.hold("a");
+        setup.engine.open_ancestor(PanelId::Left, 1).unwrap();
+        loading(&setup.events);
+        assert!(source.gate.wait_until_reached());
+
+        setup.engine.open_ancestor(PanelId::Left, 2).unwrap();
+        let above = ready(&setup.events, PanelId::Left);
+        assert_eq!(above.folder.segments, ["a", "b"]);
+        assert_eq!(above.cursor.map(|at| at.entry), Some(id_of(&above, "c")));
     }
 
     #[test]

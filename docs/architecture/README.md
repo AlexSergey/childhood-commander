@@ -524,7 +524,9 @@ gone) and none to show shows `Failed`.
 A folder below its zone's root lists the parent row `..` (`EntryKind::Parent`) first, counted in the total; the panel
 builds it, so no source ever returns it. It cannot be selected and is never part of a `Target`, and the status count
 leaves it out. Opening it, `Backspace` or `⌘↑` is `open_parent`, a click on a folder of the path is `open_ancestor`;
-both put the cursor on the folder that was left.
+both put the cursor on the folder that was left. `open_parent` goes one level above the folder the panel is heading to
+(its pending open's, counted by that zone's root, else the one shown), so quick presses go up one level each;
+`open_ancestor` counts its depth in the folder shown, as the path is drawn from it.
 
 The panel's folder reaches the UI as a `PathView`: its names from the zone's root down (`segments`) and where the path
 bar starts (`start`, a `PathStart`). The engine sets `PathStart::Home { depth }` when the folder is the home folder or

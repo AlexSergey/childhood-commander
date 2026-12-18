@@ -37,6 +37,15 @@ fn names_below<'a>(root: &Path, path: &'a Path) -> Vec<&'a OsStr> {
         .collect()
 }
 
+/// The first `depth` segments of `location` below `root` as a location, with the name of the segment after them (the
+/// folder left when going up to it); none when `depth` reaches the folder itself or beyond.
+fn ancestor_of(location: &Location, root: &Path, depth: usize) -> Option<(Location, OsString)> {
+    let names = names_below(root, &location.path);
+    let left = (*names.get(depth)?).to_os_string();
+    let path = names.iter().take(depth).fold(root.to_path_buf(), |path, name| path.join(name));
+    Some((Location { zone: location.zone, path }, left))
+}
+
 /// The rows of the listing a panel sends: `first..first + count`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Window {
@@ -952,11 +961,15 @@ impl Panel {
     /// The first `depth` segments of the folder below the zone's root as a location, with the name of the segment
     /// after them (the folder left when going up to it); none when `depth` reaches the folder itself or beyond.
     pub(crate) fn ancestor(&self, depth: u32) -> Option<(Location, OsString)> {
-        let names = names_below(&self.root, &self.location.path);
-        let depth = usize::try_from(depth).ok()?;
-        let left = (*names.get(depth)?).to_os_string();
-        let path = names.iter().take(depth).fold(self.root.clone(), |path, name| path.join(name));
-        Some((Location { zone: self.location.zone, path }, left))
+        ancestor_of(&self.location, &self.root, usize::try_from(depth).ok()?)
+    }
+
+    /// The folder one level above the one the panel is heading to (`heading_to`, counted by its own zone's root),
+    /// with the name of the folder left; none at that root.
+    pub(crate) fn parent_of_heading(&self) -> Option<(Location, OsString)> {
+        let (location, root) = self.heading();
+        let above = names_below(root, &location.path).len().checked_sub(1)?;
+        ancestor_of(location, root, above)
     }
 
     /// How many folders the panel is below its zone's root.
@@ -966,7 +979,12 @@ impl Panel {
 
     /// The folder the panel shows, or the one it is going to while an open waits for its listing.
     pub(crate) fn heading_to(&self) -> &Location {
-        self.pending.as_ref().map_or(&self.location, |pending| &pending.location)
+        self.heading().0
+    }
+
+    /// `heading_to` with the root of its zone.
+    fn heading(&self) -> (&Location, &Path) {
+        self.pending.as_ref().map_or((&self.location, &self.root), |pending| (&pending.location, &pending.root))
     }
 
     /// What an action started in this panel acts on; the selection in the order shown.
@@ -1645,6 +1663,18 @@ mod tests {
         }
 
         #[test]
+        fn no_parent_of_heading_at_the_root_of_the_zone_heading_to() {
+            assert_eq!(panel_at("/root").parent_of_heading(), None);
+            let mut going_to_the_root = panel_at("/root/a");
+            going_to_the_root.begin(pending_at("/root", Arrival::Up { left: "a".into() }));
+            assert_eq!(going_to_the_root.parent_of_heading(), None);
+            let mut going_to_another_root = panel_at("/root/a/b");
+            let other = Location { zone: ZoneId::new(2), path: "/vol".into() };
+            going_to_another_root.begin(Pending { location: other, root: "/vol".into(), arrival: Arrival::Opened });
+            assert_eq!(going_to_another_root.parent_of_heading(), None);
+        }
+
+        #[test]
         fn page_down_on_the_last_row_stays() {
             let mut panel = numbered(100);
             panel.move_cursor(&CursorMove::Last).unwrap();
@@ -2289,6 +2319,41 @@ mod tests {
             assert_eq!(folder.start, home_start());
             assert_eq!(panel.depth(), 4);
             assert_eq!(panel.ancestor(1).unwrap().0.path, PathBuf::from("/root/Users"));
+        }
+
+        #[test]
+        fn the_parent_of_heading_is_above_the_folder_shown_when_nothing_is_pending() {
+            let (location, left) = panel_at("/root/a/b").parent_of_heading().unwrap();
+            assert_eq!((location.path, left), (PathBuf::from("/root/a"), OsString::from("b")));
+        }
+
+        #[test]
+        fn the_parent_of_heading_is_above_the_pending_folder() {
+            let mut panel = panel_at("/root/a/b");
+            panel.begin(pending_at("/root/a", Arrival::Up { left: "b".into() }));
+            let (location, left) = panel.parent_of_heading().unwrap();
+            assert_eq!((location.zone, location.path, left), (zone(), PathBuf::from("/root"), OsString::from("a")));
+            assert_eq!(panel.ancestor(1).unwrap().0.path, PathBuf::from("/root/a"));
+        }
+
+        #[test]
+        fn the_parent_of_heading_counts_a_pending_folder_by_its_own_zone() {
+            let mut panel = panel_at("/root/a/b");
+            let other = Location { zone: ZoneId::new(2), path: "/vol/x/y".into() };
+            panel.begin(Pending { location: other, root: "/vol".into(), arrival: Arrival::Opened });
+            let (location, left) = panel.parent_of_heading().unwrap();
+            assert_eq!(
+                (location.zone, location.path, left),
+                (ZoneId::new(2), PathBuf::from("/vol/x"), OsString::from("y"))
+            );
+        }
+
+        #[test]
+        fn the_parent_of_heading_is_above_the_folder_shown_while_it_is_listed_again() {
+            let mut panel = panel_at("/root/a/b");
+            panel.begin(pending_at("/root/a/b", Arrival::AskedAgain));
+            let (location, left) = panel.parent_of_heading().unwrap();
+            assert_eq!((location.path, left), (PathBuf::from("/root/a"), OsString::from("b")));
         }
 
         #[test]
