@@ -22,7 +22,8 @@ const UF_HIDDEN: u32 = 0x8000;
 
 /// The local disk, read only. Lists with `read_dir` and `symlink_metadata`: a link is `EntryKind::Link` with size 0,
 /// never followed; entries go to the sink in pages of 256, the cancel checked after each entry read and each page. An
-/// entry that cannot be read is left out. A folder whose own read breaks off, or that went away meanwhile, is an error,
+/// entry that cannot be read is left out. A folder on another device than the listed folder's is marked
+/// `Entry::other_volume`. A folder whose own read breaks off, or that went away meanwhile, is an error,
 /// never a part shown as the whole. On a volume with `._` files, a `._x` that holds the marks of its `x` beside it is
 /// left out (`Sidecars`). Capabilities: rename, partial writes, keeps dates, Trash.
 #[derive(Clone, Copy, Debug, Default)]
@@ -74,7 +75,8 @@ impl Pages {
             return Err(SourceError::NotAFolder);
         }
         let entries = fs::read_dir(folder).map_err(|error| source_error(&error))?;
-        let entries = entries.map(|next| next.map(|entry| entry_of(&entry.file_name(), entry.metadata())));
+        let device = metadata.dev();
+        let entries = entries.map(|next| next.map(|entry| entry_of(&entry.file_name(), entry.metadata(), device)));
         if self.send(entries, sidecars(folder), cancel, sink)? {
             // A folder that is removed loses its entries first: what came may be a part of one that is no more.
             let now = fs::metadata(folder).map_err(|error| source_error(&error))?;
@@ -147,12 +149,14 @@ impl Pages {
     }
 }
 
-/// The entry named `name`, or why its metadata could not be read. `DirEntry::metadata` does not follow links.
-fn entry_of(name: &OsStr, metadata: io::Result<Metadata>) -> io::Result<Entry> {
+/// The entry named `name` of a folder on the device `folder_device`, or why its metadata could not be read.
+/// `DirEntry::metadata` does not follow links.
+fn entry_of(name: &OsStr, metadata: io::Result<Metadata>, folder_device: u64) -> io::Result<Entry> {
     let metadata = metadata?;
     let kind = kind_of(metadata.file_type());
     let size = if kind == EntryKind::File { metadata.len() } else { 0 };
     let entry = Entry::from_os(name, kind, size).with_hidden(hidden_by_flags(metadata.st_flags()));
+    let entry = if is_other_volume(kind, metadata.dev(), folder_device) { entry.with_other_volume() } else { entry };
     Ok(match modified_of(metadata.modified()) {
         Some(at) => entry.with_modified(at),
         None => entry,
@@ -163,6 +167,12 @@ fn entry_of(name: &OsStr, metadata: io::Result<Metadata>) -> io::Result<Entry> {
 fn modified_of(at: io::Result<SystemTime>) -> Option<Timestamp> {
     let elapsed = at.ok()?.duration_since(UNIX_EPOCH).ok()?;
     Some(Timestamp::from_secs(elapsed.as_secs()))
+}
+
+/// Whether an entry of the kind `kind` on the device `entry_device` is a folder on another volume than its folder's,
+/// on `folder_device`: a volume is mounted at it. Only a folder can be one.
+fn is_other_volume(kind: EntryKind, entry_device: u64, folder_device: u64) -> bool {
+    kind == EntryKind::Folder && entry_device != folder_device
 }
 
 fn hidden_by_flags(flags: u32) -> bool {
@@ -243,6 +253,17 @@ mod tests {
         fn an_unknown_date_is_none() {
             let unknown = Err(io::Error::from(ErrorKind::Unsupported));
             assert_eq!(super::super::modified_of(unknown), None);
+        }
+
+        #[test]
+        fn a_file_or_a_link_on_another_device_is_not_another_volume() {
+            assert!(!super::super::is_other_volume(EntryKind::File, 2, 1));
+            assert!(!super::super::is_other_volume(EntryKind::Link, 2, 1));
+        }
+
+        #[test]
+        fn a_folder_on_the_same_device_is_not_another_volume() {
+            assert!(!super::super::is_other_volume(EntryKind::Folder, 1, 1));
         }
 
         #[test]
@@ -535,6 +556,19 @@ mod tests {
             LocalFolderSource.list(tree.root(), &CancelToken::new(), &mut listed).unwrap();
             listed.sort_by(|left, right| left.name.cmp(&right.name));
             assert_eq!(listed.iter().map(|entry| entry.hidden).collect::<Vec<_>>(), [true, false]);
+        }
+
+        #[test]
+        fn a_folder_on_another_device_is_another_volume() {
+            assert!(super::super::is_other_volume(EntryKind::Folder, 2, 1));
+        }
+
+        #[test]
+        fn a_folder_of_a_temporary_tree_is_on_its_folders_volume() {
+            let tree = FixtureTree::build(&[Node::Folder("dir"), Node::File("dir/a.txt", 1)]).unwrap();
+            let mut listed = Vec::new();
+            LocalFolderSource.list(tree.root(), &CancelToken::new(), &mut listed).unwrap();
+            assert_eq!(listed.iter().map(|entry| entry.other_volume).collect::<Vec<_>>(), [false]);
         }
 
         #[test]

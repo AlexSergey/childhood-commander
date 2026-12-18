@@ -810,7 +810,7 @@ issues above, [the folder watches](../../known-issues/fixed/system-folder-watche
 copied to FAT, exFAT and SMB](../../known-issues/operations-nothing-is-copied-to-network-disks.md) cut to the network
 disks, new ones for [a run that hangs on a dead network
 volume](../../known-issues/operations-run-hangs-on-a-dead-network-disk.md), [the size of a folder that holds a mount
-point](../../known-issues/engine-sizing-walks-into-mounted-volumes.md) and [a lock not set back in
+point](../../known-issues/fixed/engine-sizing-walks-into-mounted-volumes.md) and [a lock not set back in
 silence](../../known-issues/operations-lock-not-set-back-is-silent.md), and plan [028](../028-servers/00-design.md):
 its shares are zones of `VolumeKind::Network`, its servers take `NotAnswering`, `stale` and `Zones::act` for the
 disconnect.

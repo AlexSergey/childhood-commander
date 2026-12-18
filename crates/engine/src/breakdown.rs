@@ -228,11 +228,10 @@ fn work(inner: &Arc<Inner>, job: &Job) {
             });
             return;
         }
-        let counting = entries.iter().any(|entry| entry.kind == EntryKind::Folder);
         update(inner, job, |level| {
             level.lines = entries.iter().map(line_of).collect();
             level.state = LevelState::Listed;
-            counting
+            level.lines.iter().any(|line| line.item.size == SizeView::Counting)
         });
     }
     let (Some(source), Some(key)) = (source, &job.key) else {
@@ -264,8 +263,10 @@ fn work(inner: &Arc<Inner>, job: &Job) {
     update(inner, job, |_| true);
 }
 
+/// A line `Counting` for a folder the walk enters; a folder on another volume counts as itself, as the walk counts it.
 fn line_of(entry: &Entry) -> LineState {
     let size = match entry.kind {
+        EntryKind::Folder if entry.other_volume => SizeView::Counted { bytes: ByteSize::new(0), partial: false },
         EntryKind::Folder => SizeView::Counting,
         EntryKind::File | EntryKind::Link | EntryKind::Parent => SizeView::Bytes { bytes: ByteSize::new(entry.size) },
     };

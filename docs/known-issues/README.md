@@ -45,7 +45,6 @@ moves to the table of fixed issues below. Links to it are updated in the same ch
 | [Some goldens hold the length of the machine's temp path](./repo-goldens-hold-the-length-of-the-temp-path.md) | repo | open | the cursor's place in a destination is counted in the real path, its value written as `/sandbox` |
 | [A dead share reached through the startup disk has no limit](./system-dead-share-through-the-startup-disk.md) | system | open | the 5 s, the refusals and the readers of an eject go by the zone, not the path: `/Volumes/SHARE`, a link or a mount point met by a walk is read without a limit; read in the code, not reproduced |
 | [A run inside the system on a network disk that died cannot be cancelled](./operations-run-hangs-on-a-dead-network-disk.md) | operations | open | the token is heard between calls, never inside one; the window goes on; read in the code |
-| [The size of a folder counts a volume mounted inside it](./engine-sizing-walks-into-mounted-volumes.md) | engine | open | the engine's walk does not look at the device; it only reads; the operations' walk stops at a mount point |
 | [A lock that cannot be set back after a Replace stopped is not said](./operations-lock-not-set-back-is-silent.md) | operations | open | `relock` and the zones' `lock` of an old file aside do not answer; the file is whole where the report says |
 | [A file `._x` alone on a FAT or exFAT disk is lost when `x` is made](./operations-lone-sidecar-is-lost-on-fat-and-exfat.md) | operations | parked | macOS removes it or takes it for the marks of `x`, as with Finder; the user's decision 13 of plan 022 |
 | [The agent's socket may be removed by macOS's cleaning of the temporary folder](./app-agent-socket-removed-by-the-temp-cleaning.md) | app | open | a socket unused for days is removed while the switch is on: no agent connects; turn the switch off and on |
@@ -55,6 +54,7 @@ moves to the table of fixed issues below. Links to it are updated in the same ch
 
 | Issue    | Part | Fixed by |
 | -------- | ---- | -------- |
+| [The size of a folder counts a volume mounted inside it](./fixed/engine-sizing-walks-into-mounted-volumes.md) | engine | a fix outside any plan, 2026-12-18: the engine's walk counts a folder on another volume as itself |
 | [Two quick Backspaces while an open is pending go up only one level](./fixed/engine-quick-backspaces-go-up-one-level.md) | engine | a fix outside any plan, 2026-12-18: `open_parent` goes up from the folder being opened |
 | [A walk goes on into a volume mounted inside a folder](./fixed/operations-walk-crosses-mount-points.md) | operations | [plan 022, step 04/05](../plans/022-volumes/04-files-on-other-disks/05-never-into-another-disk.md) |
 | [The free space may be less than the available space macOS shows](./fixed/system-free-space-purgeable.md) | system | [plan 022, step 02/03](../plans/022-volumes/02-volumes-as-zones/03-the-space.md) |

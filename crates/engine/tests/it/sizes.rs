@@ -50,6 +50,14 @@ mod helpers {
         (ready(engine_with_source(source)), gate)
     }
 
+    /// An engine on `home/mounted` holding `m.txt` (3 bytes) and the folder `disk`, at which a volume holding 9000
+    /// bytes is mounted, both panels listed at `home`.
+    pub(crate) fn mounted() -> Setup {
+        let nodes = [Node::File("home/mounted/m.txt", 3), Node::File("home/mounted/disk/huge.bin", 9000)];
+        let source = FakeFolderSource::new(&root(), &nodes).unwrap().with_mount_point("home/mounted/disk");
+        ready(engine_with_source(source))
+    }
+
     fn ready(setup: Setup) -> Setup {
         wait_both_ready(&setup);
         setup
@@ -147,6 +155,12 @@ mod negative {
     fn a_link_to_a_folder_is_counted_without_following_it() {
         let setup = listed();
         assert_eq!(size_of(&sized(&setup, "linked"), "linked"), counted(19, false));
+    }
+
+    #[test]
+    fn a_volume_mounted_inside_a_folder_is_not_counted() {
+        let setup = mounted();
+        assert_eq!(size_of(&sized(&setup, "mounted"), "mounted"), counted(3, false));
     }
 
     #[test]
@@ -284,6 +298,13 @@ mod positive {
         assert_eq!(first.status, status(PANEL_SUMMARY_AT_LEAST, 5, 1, 0));
         assert_eq!(size_of(&last, "docs"), counted(600, false));
         assert_eq!(last.status, status(PANEL_SUMMARY_SIZED, 5, 1, 600));
+    }
+
+    #[test]
+    fn a_folder_pointed_at_is_walked_though_a_volume_is_mounted_at_it() {
+        let setup = mounted();
+        open(&setup, "mounted");
+        assert_eq!(size_of(&sized(&setup, "disk"), "disk"), counted(9000, false));
     }
 
     #[test]

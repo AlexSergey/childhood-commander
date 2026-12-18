@@ -329,9 +329,10 @@ setup (plan 001) and adapted to a file manager, to be confirmed by the user.
     the removal rule, as its folder is on the system's volume, though the walk calls it no mount point;
   - the mount point that `statfs` names is the path at the time of the mount: after a folder above it was renamed it
     may name another item, and the folder is then entered (a removal still never crosses the device);
-  - a child of a volume mounted after its folder was opened is still walked and read; its removal is refused;
-  - the size of a folder, its count and the space breakdown do walk into a volume mounted inside it, reading only
-    ([a known issue](../known-issues/engine-sizing-walks-into-mounted-volumes.md)).
+  - a child of a volume mounted after its folder was opened is still walked and read; its removal is refused.
+- The size of a folder, its count and the space breakdown stop at a volume mounted inside the folder too: the
+  engine's walk counts a folder on another device than the folder listing it as one folder and never lists it
+  ([fixed](../known-issues/fixed/engine-sizing-walks-into-mounted-volumes.md)).
 - **Rule:** when the disk that is written to goes, or another one comes at its path, nothing more is written there: the
   folder left at its mount point is the Mac's own, and a disk that came in its place is not the one the user chose.
 - **Enforced by:** the disk's executor keeps the disk of the folder it writes into (`Run.device`, a `SameDisk`: of the

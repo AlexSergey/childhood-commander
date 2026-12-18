@@ -22,8 +22,8 @@ pub enum EntryKind {
     Parent,
 }
 
-/// One entry of a folder: its name, what it is, its size in bytes (0 for a folder), its last change and whether it is
-/// hidden.
+/// One entry of a folder: its name, what it is, its size in bytes (0 for a folder), its last change, whether it is
+/// hidden and whether it is a folder on another volume.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Entry {
     /// The name within its folder, for display: lossy (`U+FFFD`) when the system's name is not valid UTF-8.
@@ -38,6 +38,8 @@ pub struct Entry {
     pub modified: Option<Timestamp>,
     /// Whether the entry is hidden: its name starts with a dot, or the source marks it so.
     pub hidden: bool,
+    /// A folder on another volume than the folder that lists it: a volume is mounted at it.
+    pub other_volume: bool,
 }
 
 impl Entry {
@@ -45,7 +47,7 @@ impl Entry {
     pub fn new(name: impl Into<String>, kind: EntryKind, size: u64) -> Self {
         let name = name.into();
         let hidden = name.starts_with('.');
-        Self { name, exact: None, kind, size, modified: None, hidden }
+        Self { name, exact: None, kind, size, modified: None, hidden, other_volume: false }
     }
 
     /// An entry named by the system's exact name; `exact` is kept only when the name is not valid UTF-8. A name that
@@ -53,7 +55,15 @@ impl Entry {
     pub fn from_os(name: &OsStr, kind: EntryKind, size: u64) -> Self {
         let hidden = name.as_encoded_bytes().starts_with(b".");
         let exact = name.to_str().is_none().then(|| name.to_os_string());
-        Self { name: name.to_string_lossy().into_owned(), exact, kind, size, modified: None, hidden }
+        Self {
+            name: name.to_string_lossy().into_owned(),
+            exact,
+            kind,
+            size,
+            modified: None,
+            hidden,
+            other_volume: false,
+        }
     }
 
     /// The system's exact name: `exact`, else `name`. Every path to the entry is joined from it.
@@ -72,6 +82,13 @@ impl Entry {
     #[must_use]
     pub fn with_hidden(mut self, hidden: bool) -> Self {
         self.hidden |= hidden;
+        self
+    }
+
+    /// The same entry marked as a folder on another volume than the folder that lists it.
+    #[must_use]
+    pub fn with_other_volume(mut self) -> Self {
+        self.other_volume = true;
         self
     }
 }
@@ -244,6 +261,13 @@ mod tests {
             let entry = Entry::new("a", EntryKind::File, 1).with_modified(Timestamp::from_secs(7)).with_hidden(true);
             assert_eq!((entry.modified, entry.hidden), (Some(Timestamp::from_secs(7)), true));
             assert_eq!(Entry::new("a", EntryKind::File, 1).modified, None);
+        }
+
+        #[test]
+        fn with_other_volume_marks_the_entry() {
+            assert!(Entry::new("disk", EntryKind::Folder, 0).with_other_volume().other_volume);
+            assert!(!Entry::new("disk", EntryKind::Folder, 0).other_volume);
+            assert!(!Entry::from_os(std::ffi::OsStr::new("disk"), EntryKind::Folder, 0).other_volume);
         }
 
         #[test]

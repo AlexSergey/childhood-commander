@@ -39,6 +39,16 @@ mod helpers {
         setup
     }
 
+    /// An engine on `home/mounted` holding `m.txt` (3 bytes) and the folder `disk`, at which a volume holding 9000
+    /// bytes is mounted, both panels listed at `home`.
+    pub(crate) fn mounted() -> Setup {
+        let nodes = [Node::File("home/mounted/m.txt", 3), Node::File("home/mounted/disk/huge.bin", 9000)];
+        let source = FakeFolderSource::new(&root(), &nodes).unwrap().with_mount_point("home/mounted/disk");
+        let setup = engine_with_source(source);
+        wait_both_ready(&setup);
+        setup
+    }
+
     pub(crate) fn counted(bytes: u64, partial: bool) -> SizeView {
         SizeView::Counted { bytes: ByteSize::new(bytes), partial }
     }
@@ -161,6 +171,17 @@ mod negative {
         let link = view.lines.iter().find(|line| line.name == "link").unwrap();
         assert_eq!((link.kind, link.size), (EntryKind::Link, SizeView::Bytes { bytes: ByteSize::new(8) }));
         assert_eq!(view.total, counted(1000, true));
+    }
+
+    #[test]
+    fn a_volume_mounted_at_a_line_is_not_counted_and_the_line_counts_as_itself() {
+        let setup = mounted();
+        cursor_on(&setup, PanelId::Left, "mounted");
+        setup.engine.breakdown(BreakdownRequest::Show { panel: PanelId::Left }).unwrap();
+        let view = settled_breakdown(&setup);
+        let disk = view.lines.iter().find(|line| line.name == "disk").unwrap();
+        assert_eq!((disk.kind, disk.size), (EntryKind::Folder, counted(0, false)));
+        assert_eq!(view.total, counted(3, false));
     }
 
     #[test]
@@ -352,6 +373,18 @@ mod positive {
         let lines: Vec<(&str, u16)> = inside.lines.iter().map(|line| (line.name.as_str(), line.share)).collect();
         assert_eq!(lines, [("c.txt", 1000)]);
         assert_eq!(inside.total, counted(300, false));
+    }
+
+    #[test]
+    fn into_the_line_of_a_mount_point_walks_its_volume() {
+        let setup = mounted();
+        cursor_on(&setup, PanelId::Left, "mounted");
+        setup.engine.breakdown(BreakdownRequest::Show { panel: PanelId::Left }).unwrap();
+        let view = settled_breakdown(&setup);
+        setup.engine.breakdown(BreakdownRequest::Into { line: line_of(&view, "disk") }).unwrap();
+        let inside = settled_breakdown(&setup);
+        assert_eq!(inside.segments, ["mounted", "disk"]);
+        assert_eq!(inside.total, counted(9000, false));
     }
 
     #[test]

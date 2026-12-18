@@ -19,11 +19,13 @@ struct Record {
     size: u64,
     modified: Option<Timestamp>,
     hidden: bool,
+    /// A folder at which another volume is mounted.
+    mount_point: bool,
 }
 
 impl Record {
     fn new(kind: EntryKind, size: u64) -> Self {
-        Self { kind, size, modified: None, hidden: false }
+        Self { kind, size, modified: None, hidden: false, mount_point: false }
     }
 }
 
@@ -99,6 +101,19 @@ impl FakeFolderSource {
             let size = u64::try_from(target.len()).unwrap_or(u64::MAX);
             self.nodes.insert(full.clone(), Record::new(EntryKind::Link, size));
             self.link_targets.insert(full, folder);
+        }
+        self
+    }
+
+    /// Lists the folder `folder` (relative to the root) as a folder on another volume (`Entry::other_volume`): a
+    /// volume is mounted at it; listing it still lists its children. A path that is not a folder of the tree is ignored.
+    #[must_use]
+    pub fn with_mount_point(mut self, folder: &str) -> Self {
+        if let Ok(full) = inside(&self.root, folder)
+            && let Some(record) = self.nodes.get_mut(&full)
+            && record.kind == EntryKind::Folder
+        {
+            record.mount_point = true;
         }
         self
     }
@@ -206,6 +221,7 @@ impl FakeFolderSource {
             .filter(|(path, _)| path.parent() == Some(folder))
             .filter_map(|(path, record)| {
                 let entry = Entry::from_os(path.file_name()?, record.kind, record.size).with_hidden(record.hidden);
+                let entry = if record.mount_point { entry.with_other_volume() } else { entry };
                 Some(match record.modified {
                     Some(at) => entry.with_modified(at),
                     None => entry,
@@ -351,6 +367,19 @@ mod tests {
             assert_eq!(denied, Err(SourceError::PermissionDenied));
             assert_eq!(source.list(&root().join("open"), &CancelToken::new(), &mut sink), Ok(()));
         }
+
+        #[test]
+        fn a_mount_point_that_is_a_file_or_not_in_the_tree_is_ignored() {
+            let source = FakeFolderSource::new(root(), &[Node::File("a.txt", 1), Node::Folder("b")])
+                .unwrap()
+                .with_mount_point("a.txt")
+                .with_mount_point("missing");
+            let mut sink: Vec<Entry> = Vec::new();
+
+            source.list(root(), &CancelToken::new(), &mut sink).unwrap();
+
+            assert!(sink.iter().all(|entry| !entry.other_volume));
+        }
     }
 
     mod positive {
@@ -423,6 +452,22 @@ mod tests {
             let kinds: Vec<(&str, EntryKind)> = sink.iter().map(|entry| (entry.name.as_str(), entry.kind)).collect();
             assert_eq!(kinds, [("a", EntryKind::File), ("b", EntryKind::Link), ("c", EntryKind::Link)]);
             assert!(source.capabilities().has(Capability::Trash));
+        }
+
+        #[test]
+        fn a_mount_point_lists_as_another_volume_and_lists_its_children() {
+            let source = FakeFolderSource::new(root(), &[Node::File("disk/a.txt", 3), Node::Folder("plain")])
+                .unwrap()
+                .with_mount_point("disk");
+            let mut top: Vec<Entry> = Vec::new();
+            let mut inside: Vec<Entry> = Vec::new();
+
+            source.list(root(), &CancelToken::new(), &mut top).unwrap();
+            source.list(&root().join("disk"), &CancelToken::new(), &mut inside).unwrap();
+
+            let marked: Vec<(&str, bool)> = top.iter().map(|entry| (entry.name.as_str(), entry.other_volume)).collect();
+            assert_eq!(marked, [("disk", true), ("plain", false)]);
+            assert_eq!(inside, [Entry::new("a.txt", EntryKind::File, 3)]);
         }
 
         #[test]

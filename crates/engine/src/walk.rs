@@ -1,4 +1,5 @@
-//! The walk below a folder: every folder listed through the zone's source with an explicit stack, links never followed.
+//! The walk below a folder: every folder listed through the zone's source with an explicit stack, links never followed
+//! and volumes mounted below it never entered.
 
 use std::path::{Path, PathBuf};
 
@@ -18,7 +19,8 @@ pub(crate) enum Stopped {
 
 /// Lists `top` and every folder below it through `source`, with an explicit stack of folders (no recursion), adding
 /// each listed entry to `tally` (`Tally::add`); `top` itself is not added (the caller counts its top items). A
-/// `Folder` is walked, a `Link` counted as itself and never listed; a folder whose listing fails adds one to
+/// `Folder` is walked, a `Link` and a folder on another volume (`Entry::other_volume`, met below `top`; `top` itself
+/// is walked) counted as themselves and never listed; a folder whose listing fails adds one to
 /// `unreadable` and the walk goes on, unless the source itself is lost. `seen` is called after each folder listed or
 /// failed. The token is looked at before each folder, once the walk counts as a reader of `zone`, which it is while it
 /// lists and no longer; `Err(Stopped::Cancelled)` once it is cancelled (or the source says `Cancelled`).
@@ -53,7 +55,7 @@ pub(crate) fn walk(
     Ok(())
 }
 
-/// Adds each page's entries to the tally and pushes each folder below `folder` on the stack.
+/// Adds each page's entries to the tally and pushes each folder below `folder` on the stack, but one on another volume.
 struct Counted<'a> {
     folder: &'a Path,
     tally: &'a mut Tally,
@@ -64,7 +66,7 @@ impl ListingSink for Counted<'_> {
     fn page(&mut self, entries: Vec<Entry>) {
         for entry in entries {
             self.tally.add(entry.kind, entry.size);
-            if entry.kind == EntryKind::Folder {
+            if entry.kind == EntryKind::Folder && !entry.other_volume {
                 self.stack.push(self.folder.join(entry.os_name()));
             }
         }
@@ -116,6 +118,18 @@ mod tests {
 
             assert_eq!(result, Ok(()));
             assert_eq!(tally, Tally { files: 1, links: 1, folders: 0, bytes: ByteSize::new(10 + 5), unreadable: 0 });
+        }
+
+        #[test]
+        fn a_mount_point_below_the_top_is_counted_as_one_folder_and_never_listed() {
+            let source = source(&[Node::File("top/a.txt", 10), Node::File("top/disk/big.bin", 1000)])
+                .with_mount_point("top/disk");
+
+            let (result, tally) = walked(&source);
+
+            assert_eq!(result, Ok(()));
+            assert_eq!(source.listings(), 1);
+            assert_eq!(tally, Tally { files: 1, folders: 1, links: 0, bytes: ByteSize::new(10), unreadable: 0 });
         }
 
         #[test]
@@ -193,6 +207,16 @@ mod tests {
 
             assert_eq!(result, Ok(()));
             assert_eq!(seen, [1, 21]);
+        }
+
+        #[test]
+        fn a_top_that_is_a_mount_point_is_walked() {
+            let source = source(&[Node::File("top/a.txt", 10)]).with_mount_point("top");
+
+            let (result, tally) = walked(&source);
+
+            assert_eq!(result, Ok(()));
+            assert_eq!(tally, Tally { files: 1, bytes: ByteSize::new(10), ..Tally::default() });
         }
 
         #[test]

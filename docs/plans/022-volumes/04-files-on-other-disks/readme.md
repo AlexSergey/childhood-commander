@@ -77,7 +77,7 @@ lost by us.
   here and is parked again since 06/03 (the user's decision 13);
   [nothing copied to network disks](../../../known-issues/operations-nothing-is-copied-to-network-disks.md) stays open
   for them alone; new: [the size of a folder that holds a mount
-  point](../../../known-issues/engine-sizing-walks-into-mounted-volumes.md) and [a lock not set back in
+  point](../../../known-issues/fixed/engine-sizing-walks-into-mounted-volumes.md) and [a lock not set back in
   silence](../../../known-issues/operations-lock-not-set-back-is-silent.md).
 - **Left to 06/03**: the writing probe on the stick and on a share, and a share's file system added to the ways round
   only if it passes; a share that rounds dates late would keep every source of a move.

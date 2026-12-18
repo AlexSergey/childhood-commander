@@ -1,6 +1,7 @@
 # The size of a folder counts a volume mounted inside it
 
-**Status:** open · **Updated:** 2026-12-15
+**Status:** fixed (a fix outside any plan, 2026-12-18: [the engine's walk](../../../crates/engine/src/walk.rs)) ·
+**Updated:** 2026-12-18
 
 ## Symptom
 
@@ -21,6 +22,18 @@ through the zone's `FolderSource`, which tells a folder by its kind alone, not b
 Nothing: found by the review of plan 022, step 04/05, and left as it reads only.
 
 ## Options left
+
+None: the first option was built.
+
+## The fix
+
+The first option. `Entry` has `other_volume`: the local source sets it for a folder whose device is not the listed
+folder's (`is_other_volume` in `crates/system/src/local_source.rs`). The engine's walk counts such a folder as one
+folder, size 0, and never lists it; the folder the user points at (the walk's top, a breakdown's level) is walked
+whatever its volume. A breakdown line of a mount point counts as itself. Other sources leave the mark unset; the test
+fake sets it with `FakeFolderSource::with_mount_point`.
+
+The options considered before the fix:
 
 - Give the listing's entries the device of each folder, and let the engine's walk count a folder on another device as
   itself, as a link is.
