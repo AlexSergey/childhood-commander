@@ -50,3 +50,28 @@ export const settled = (page: Page): Promise<void> =>
         });
       }),
   );
+
+/**
+ * Presses Tab, or Shift+Tab `back`, so that it reaches buttons too: WebKit stops at them only when the Mac's "Keyboard
+ * navigation" is on, but always with Option held.
+ */
+export const pressTab = async (page: Page, back = false): Promise<void> => {
+  const webkit = page.context().browser()?.browserType().name() === 'webkit';
+
+  await page.keyboard.press(`${webkit ? 'Alt+' : ''}${back ? 'Shift+' : ''}Tab`);
+};
+
+/** Records of each key press from now on whether the page took it: one it leaves goes on to the native menu. */
+export const watchKeys = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    window.addEventListener('keydown', (event) => {
+      const kept = document.body.dataset.taken ?? '';
+      document.body.dataset.taken = `${kept}${event.key}:${String(event.defaultPrevented)} `;
+    });
+  });
+
+/** The keys recorded, a modifier's own press left out: `F8:true` for one taken. */
+export const takenKeys = async (page: Page): Promise<readonly string[]> =>
+  ((await page.locator('body').getAttribute('data-taken')) ?? '')
+    .split(' ')
+    .filter((key) => !/^(?:(?:Alt|Control|Meta|Shift):.*)?$/u.test(key));

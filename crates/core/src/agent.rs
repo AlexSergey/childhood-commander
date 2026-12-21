@@ -44,6 +44,8 @@ pub enum AskedBy {
     Program,
     /// The quit.
     Quit,
+    /// The favourites' name dialog: the user's own list. An agent may only cancel it.
+    Favourites,
 }
 
 /// The number of an agent's session in this launch, from 1.
@@ -131,7 +133,7 @@ pub fn agent_may_answer(question: &Question, asked_by: AskedBy, answer: AnswerKe
     if answer == AnswerKey::Cancel {
         return true;
     }
-    if matches!(asked_by, AskedBy::Program | AskedBy::Quit) {
+    if matches!(asked_by, AskedBy::Program | AskedBy::Quit | AskedBy::Favourites) {
         return false;
     }
     let sandbox = place == AgentPlace::Sandbox;

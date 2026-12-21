@@ -55,7 +55,11 @@ pub(crate) fn resolve(
 ) -> Result<Resolution, Stop> {
     // Where nothing can be renamed the existing item cannot make room.
     let without: &[ConflictAnswer] = if acting.is_direct() { &[ConflictAnswer::RenameExisting] } else { &[] };
-    resolve_without(run, acting, item, target, existing, without, cancel)
+    let resolution = resolve_without(run, acting, item, target, existing, without, cancel)?;
+    if matches!(resolution, Resolution::KeepBoth(_)) {
+        run.report.kept_beside(&item.source.path);
+    }
+    Ok(resolution)
 }
 
 /// As `resolve`, the answers of `without` not offered.
@@ -119,7 +123,7 @@ pub(super) fn resolve_without(
         };
     }
     let no_free_name = || Resolution::Fail(said(REPORT_FAILED_NO_FREE_NAME, source));
-    Ok(match decision {
+    let resolution = match decision {
         ConflictDecision::Skip(Some(reason)) => Resolution::Skip(reason.text(&name_of(source))),
         // A Resume is never offered, so it never comes back.
         ConflictDecision::Skip(None) | ConflictDecision::Resume => {
@@ -141,7 +145,8 @@ pub(super) fn resolve_without(
             let name = name.map_err(|error| Stop::of(acting.to, error))?;
             name.map_or_else(no_free_name, Resolution::RenameExisting)
         }
-    })
+    };
+    Ok(resolution)
 }
 
 /// Whether `source` is below `existing`, by the zone's own rule of names.

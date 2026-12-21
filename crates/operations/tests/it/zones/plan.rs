@@ -58,7 +58,7 @@ fn failed<T>(reason: Text) -> Result<T, OperationError> {
 }
 
 fn cancelled<T>() -> Result<T, OperationError> {
-    Err(OperationError::Cancelled { report: OperationReport::default() })
+    Err(OperationError::Cancelled { report: Box::default() })
 }
 
 fn named(key: commander_core::CoreKey, name: &str) -> Text {

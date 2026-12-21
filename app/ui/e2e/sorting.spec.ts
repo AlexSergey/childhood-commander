@@ -6,7 +6,7 @@ import { trashQuestion } from '../src/test/questions';
 import { answering, inSequence, pushEvent, refusing } from './core-mock';
 import { browseSnapshot, DOCUMENTS, entry, panelView, sortedBySize, text } from './fixtures/browse';
 import { asked, closed } from './fixtures/questions';
-import { argsOf, commandNames, openBrowse } from './open-browse';
+import { argsOf, commandNames, openBrowse, pressTab } from './open-browse';
 
 const left = (page: Page): Locator => page.getByRole('region', { name: 'Left panel' });
 const right = (page: Page): Locator => page.getByRole('region', { name: 'Right panel' });
@@ -16,7 +16,7 @@ const tab = (panel: Locator, name: string): Locator => panel.getByRole('button',
 /** Moves the focus onto the left panel's Size header with the keyboard, from the header after it. */
 const reachSize = async (page: Page): Promise<void> => {
   await tab(left(page), 'Modified').focus();
-  await page.keyboard.press('Shift+Tab');
+  await pressTab(page, true);
   await expect(tab(left(page), 'Size')).toBeFocused();
 };
 

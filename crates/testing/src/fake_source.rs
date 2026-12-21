@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use commander_core::{CancelToken, Capabilities, Entry, EntryKind, FolderSource, ListingSink, SourceError, Timestamp};
 
@@ -42,8 +42,12 @@ pub struct FakeFolderSource {
     held_folder: Option<(PathBuf, Arc<Gate>)>,
     /// Each link to a folder, with the folder listing the link lists.
     link_targets: BTreeMap<PathBuf, PathBuf>,
+    /// Each path that is another spelling, or a link, with the real one.
+    real_paths: BTreeMap<PathBuf, PathBuf>,
     denied: BTreeSet<PathBuf>,
     gone: AtomicBool,
+    /// The paths taken away after the source was built: they and everything below them are not there.
+    removed: Mutex<BTreeSet<PathBuf>>,
     listings: AtomicUsize,
 }
 
@@ -73,8 +77,10 @@ impl FakeFolderSource {
             gate: None,
             held_folder: None,
             link_targets: BTreeMap::new(),
+            real_paths: BTreeMap::new(),
             denied: BTreeSet::new(),
             gone: AtomicBool::new(false),
+            removed: Mutex::new(BTreeSet::new()),
             listings: AtomicUsize::new(0),
         })
     }
@@ -101,6 +107,16 @@ impl FakeFolderSource {
             let size = u64::try_from(target.len()).unwrap_or(u64::MAX);
             self.nodes.insert(full.clone(), Record::new(EntryKind::Link, size));
             self.link_targets.insert(full, folder);
+        }
+        self
+    }
+
+    /// `real_path` of `typed` (relative to the root) and of everything below it is `real` and the rest: another
+    /// spelling of it, or a link. A path that is not a plain relative path is ignored.
+    #[must_use]
+    pub fn with_real_path(mut self, typed: &str, real: &Path) -> Self {
+        if let Ok(full) = inside(&self.root, typed) {
+            self.real_paths.insert(full, real.to_path_buf());
         }
         self
     }
@@ -205,6 +221,19 @@ impl FakeFolderSource {
         self.gone.store(true, Ordering::SeqCst);
     }
 
+    /// From now on `path` and everything below it are not there: a listing of it is `NotFound`, its parent lists without
+    /// it. Behind a lock, as `disappear` is behind an atomic. A path that is not a plain relative path removes nothing.
+    pub fn remove(&self, path: &str) {
+        if let Ok(full) = inside(&self.root, path) {
+            self.removed.lock().unwrap_or_else(PoisonError::into_inner).insert(full);
+        }
+    }
+
+    /// Whether `path` was removed, itself or a folder above it.
+    fn is_removed(&self, path: &Path) -> bool {
+        self.removed.lock().unwrap_or_else(PoisonError::into_inner).iter().any(|removed| path.starts_with(removed))
+    }
+
     /// The root the source was built on.
     pub(crate) fn root(&self) -> &Path {
         &self.root
@@ -218,7 +247,7 @@ impl FakeFolderSource {
     fn children(&self, folder: &Path) -> Vec<Entry> {
         self.nodes
             .iter()
-            .filter(|(path, _)| path.parent() == Some(folder))
+            .filter(|(path, _)| path.parent() == Some(folder) && !self.is_removed(path))
             .filter_map(|(path, record)| {
                 let entry = Entry::from_os(path.file_name()?, record.kind, record.size).with_hidden(record.hidden);
                 let entry = if record.mount_point { entry.with_other_volume() } else { entry };
@@ -255,6 +284,9 @@ impl FolderSource for FakeFolderSource {
         if self.denied.contains(folder) {
             return Err(SourceError::PermissionDenied);
         }
+        if self.is_removed(folder) {
+            return Err(SourceError::NotFound);
+        }
         let folder = self.link_targets.get(folder).map_or(folder, PathBuf::as_path);
         if folder != self.root {
             match self.nodes.get(folder) {
@@ -271,6 +303,38 @@ impl FolderSource for FakeFolderSource {
             sink.page(page.to_vec());
         }
         Ok(())
+    }
+
+    /// From the tree: the root and a folder are folders, a file and a link are not; a path not in it, or removed, is
+    /// `NotFound`, one below a denied folder `PermissionDenied`, one below a link what is there in the folder it leads
+    /// to; after `disappear`, `Gone`.
+    fn is_folder(&self, path: &Path) -> Result<bool, SourceError> {
+        if self.gone.load(Ordering::SeqCst) {
+            return Err(SourceError::Gone);
+        }
+        if self.is_removed(path) {
+            return Err(SourceError::NotFound);
+        }
+        if path == self.root {
+            return Ok(true);
+        }
+        if path.ancestors().skip(1).any(|above| self.denied.contains(above)) {
+            return Err(SourceError::PermissionDenied);
+        }
+        let through = |link: &Path| Some(self.link_targets.get(link)?.join(path.strip_prefix(link).ok()?));
+        if let Some(target) = path.ancestors().skip(1).find_map(through) {
+            return self.is_folder(&target);
+        }
+        self.nodes.get(path).map(|record| record.kind == EntryKind::Folder).ok_or(SourceError::NotFound)
+    }
+
+    /// As `with_real_path` says; else the path itself, and `NotFound` for one not in the tree, as on the disk.
+    fn real_path(&self, path: &Path) -> Result<PathBuf, SourceError> {
+        let real = |at: &Path| Some(self.real_paths.get(at)?.join(path.strip_prefix(at).ok()?));
+        if let Some(real) = path.ancestors().find_map(real) {
+            return Ok(real.components().collect());
+        }
+        self.is_folder(path).map(|_| path.to_path_buf())
     }
 }
 
@@ -369,6 +433,19 @@ mod tests {
         }
 
         #[test]
+        fn a_removed_folder_lists_as_not_found() {
+            let source = FakeFolderSource::new(root(), &[Node::File("a/b/c.txt", 1)]).unwrap();
+            source.remove("a");
+            let mut sink: Vec<Entry> = Vec::new();
+
+            for folder in ["a", "a/b"] {
+                let result = source.list(&root().join(folder), &CancelToken::new(), &mut sink);
+                assert_eq!(result, Err(SourceError::NotFound), "{folder}");
+            }
+            assert_eq!(sink, []);
+        }
+
+        #[test]
         fn a_mount_point_that_is_a_file_or_not_in_the_tree_is_ignored() {
             let source = FakeFolderSource::new(root(), &[Node::File("a.txt", 1), Node::Folder("b")])
                 .unwrap()
@@ -402,6 +479,39 @@ mod tests {
             fn page(&mut self, entries: Vec<Entry>) {
                 self.0.push(entries.len());
             }
+        }
+
+        #[test]
+        fn the_fake_tells_a_folder_from_its_tree() {
+            let nodes = [Node::Folder("a/b"), Node::File("a/f.txt", 1), Node::Folder("gone"), Node::Folder("shut/in")];
+            let source = FakeFolderSource::new(root(), &nodes).unwrap().with_link_to_folder("link", "a");
+            let source = source.with_denied(&["shut"]);
+            source.remove("gone");
+            let is_folder = |path: &str| source.is_folder(&root().join(path));
+
+            assert_eq!(source.is_folder(root()), Ok(true));
+            assert_eq!(is_folder("a"), Ok(true));
+            assert_eq!(is_folder("a/b"), Ok(true));
+            assert_eq!(is_folder("a/f.txt"), Ok(false));
+            assert_eq!(is_folder("link"), Ok(false));
+            assert_eq!((is_folder("link/b"), is_folder("link/f.txt")), (Ok(true), Ok(false)), "as the link leads");
+            assert_eq!((is_folder("shut"), is_folder("shut/in")), (Ok(true), Err(SourceError::PermissionDenied)));
+            assert_eq!(is_folder("missing"), Err(SourceError::NotFound));
+            assert_eq!(is_folder("gone"), Err(SourceError::NotFound));
+            source.disappear();
+            assert_eq!(is_folder("a"), Err(SourceError::Gone));
+        }
+
+        #[test]
+        fn a_removed_folder_is_left_out_of_its_parent() {
+            let source =
+                FakeFolderSource::new(root(), &[Node::Folder("a"), Node::Folder("ab"), Node::File("b", 1)]).unwrap();
+            source.remove("a");
+            let mut sink: Vec<Entry> = Vec::new();
+
+            source.list(root(), &CancelToken::new(), &mut sink).unwrap();
+
+            assert_eq!(sink, [Entry::new("ab", EntryKind::Folder, 0), Entry::new("b", EntryKind::File, 1)]);
         }
 
         #[test]

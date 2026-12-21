@@ -1,9 +1,9 @@
 //! The core's own settings: the theme, the language, the divider's position and the confirmations a user may skip.
 
 use super::{
-    CoreSection, DEFAULT_THEME, DIVIDER_SETTING, FOLDERS_FIRST_SETTING, LEFT_SORT_SETTING, LOCALE_SETTING,
-    RIGHT_SORT_SETTING, SPACE_ADVANCES_SETTING, SPACE_SIZES_FOLDER_SETTING, SYSTEM_LOCALE, SettingDescriptor,
-    SettingKey, SettingKind, SettingValue, THEME_SETTING,
+    CoreSection, DEFAULT_THEME, DIVIDER_SETTING, FOLDERS_FIRST_SETTING, KEEP_HISTORY_SETTING, LEFT_SORT_SETTING,
+    LOCALE_SETTING, RIGHT_SORT_SETTING, SHOW_HIDDEN_SETTING, SPACE_ADVANCES_SETTING, SPACE_SIZES_FOLDER_SETTING,
+    SYSTEM_LOCALE, SettingDescriptor, SettingKey, SettingKind, SettingValue, THEME_SETTING,
 };
 use crate::confirmations::Confirmation;
 use crate::locale::shipped_locales;
@@ -17,10 +17,10 @@ const DEFAULT_DIVIDER: u32 = 500;
 
 /// `core.ui.theme` (a choice of `THEMES`, default `modern`), `core.ui.locale` (`system` and every shipped locale,
 /// default `system`), `core.ui.divider` (a number from 200 to 800, default 500, not shown on the settings screen),
-/// the three toggles `core.panels.space-advances`, `core.panels.space-sizes-folder` and `core.panels.folders-first` (on
-/// by default, in `Panels`), each panel's sort `core.panels.left-sort|right-sort` (a choice of the stored sorts, by name
-/// ascending by default, not shown) and the four toggles `core.confirm.trash|copy|move|drop` (on by default, in
-/// `Confirmations`).
+/// the five toggles `core.panels.space-advances`, `core.panels.space-sizes-folder`, `core.panels.folders-first`,
+/// `core.panels.show-hidden` and `core.panels.keep-history` (on by default, in `Panels`), each panel's sort
+/// `core.panels.left-sort|right-sort` (a choice of the stored sorts, by name ascending by default, not shown) and the
+/// four toggles `core.confirm.trash|copy|move|drop` (on by default, in `Confirmations`).
 pub fn core_settings() -> Vec<SettingDescriptor> {
     let choice = |key: &str, options: Vec<String>, default: &str| {
         let key = SettingKey::new(key).ok()?;
@@ -61,6 +61,8 @@ pub fn core_settings() -> Vec<SettingDescriptor> {
         panels_toggle(SPACE_ADVANCES_SETTING),
         panels_toggle(SPACE_SIZES_FOLDER_SETTING),
         panels_toggle(FOLDERS_FIRST_SETTING),
+        panels_toggle(SHOW_HIDDEN_SETTING),
+        panels_toggle(KEEP_HISTORY_SETTING),
         sort(LEFT_SORT_SETTING),
         sort(RIGHT_SORT_SETTING),
     ]
@@ -121,6 +123,8 @@ mod tests {
                     SPACE_ADVANCES_SETTING,
                     SPACE_SIZES_FOLDER_SETTING,
                     FOLDERS_FIRST_SETTING,
+                    SHOW_HIDDEN_SETTING,
+                    KEEP_HISTORY_SETTING,
                     LEFT_SORT_SETTING,
                     RIGHT_SORT_SETTING,
                     "core.confirm.trash",
@@ -158,12 +162,14 @@ mod tests {
         }
 
         #[test]
-        fn folders_first_is_a_shown_toggle_in_panels_on_by_default() {
-            let setting = core_settings().into_iter().find(|d| d.key().as_str() == FOLDERS_FIRST_SETTING).unwrap();
-            assert_eq!(setting.kind(), &SettingKind::Toggle);
-            assert_eq!(setting.default(), &SettingValue::Toggle(true));
-            assert_eq!(setting.section(), Some(CoreSection::Panels));
-            assert!(setting.shown());
+        fn folders_first_show_hidden_and_keep_history_are_shown_toggles_in_panels_on_by_default() {
+            for key in [FOLDERS_FIRST_SETTING, SHOW_HIDDEN_SETTING, KEEP_HISTORY_SETTING] {
+                let setting = core_settings().into_iter().find(|d| d.key().as_str() == key).unwrap();
+                assert_eq!(setting.kind(), &SettingKind::Toggle, "{key}");
+                assert_eq!(setting.default(), &SettingValue::Toggle(true), "{key}");
+                assert_eq!(setting.section(), Some(CoreSection::Panels), "{key}");
+                assert!(setting.shown(), "{key}");
+            }
         }
 
         #[test]

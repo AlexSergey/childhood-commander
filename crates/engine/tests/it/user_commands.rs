@@ -216,7 +216,10 @@ mod helpers {
                     Some(TextArg::Text(name)) => name,
                     _ => title.key().as_str().to_owned(),
                 },
-                MenuItem::Separator | MenuItem::System { .. } | MenuItem::ZoneAct { .. } => "-".to_owned(),
+                MenuItem::Separator
+                | MenuItem::System { .. }
+                | MenuItem::ZoneAct { .. }
+                | MenuItem::Favourite { .. } => "-".to_owned(),
             })
             .collect()
     }

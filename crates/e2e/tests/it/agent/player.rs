@@ -10,7 +10,9 @@ use std::time::Duration;
 
 use commander_control::{Call, PlayError, Played, Player, Silent, Until, Witness};
 use commander_core::{
-    ActionId, AgentPlace, AgentSessionId, Event, ListingState, PanelId, PanelView, SelectRequest, ZoneAct, ZoneView,
+    ActionId, AgentPlace, AgentSessionId, AnswerKey, Answerer, Event, FieldAnswer, FieldId, FieldValue, GO_TO_FIELD,
+    KeyCommand, ListingState, MASK_FIELD, PanelId, PanelView, PickerKind, PickerRequest, SelectRequest, ZoneAct,
+    ZoneView, name_field,
 };
 use commander_engine::Engine;
 use commander_testing::{FakeFolderSource, FixtureTree, Node, RecordingOperations};
@@ -25,6 +27,40 @@ const SHORT: Duration = Duration::from_millis(50);
 
 /// The name both `a\xff` and `a\xfe` are shown by.
 const SHOWN_TWICE: &str = "a\u{FFFD}";
+
+/// The names of the folder `panel` shows, below its zone's root.
+fn folder(engine: &Engine, panel: PanelId) -> Vec<String> {
+    let shown = engine.snapshot().unwrap();
+    if panel == PanelId::Left { shown.left.folder.segments } else { shown.right.folder.segments }
+}
+
+/// The player's answer Go with `text` to the Go to folder dialog shown.
+fn go<'a>(engine: &Engine, text: &str) -> Call<'a> {
+    let question = engine.snapshot().unwrap().question.expect("the dialog").id;
+    let field = FieldId::new(GO_TO_FIELD).unwrap();
+    let values = vec![FieldAnswer { field, value: FieldValue::Text(text.to_owned()) }];
+    Call::Answer { by: Answerer::User, question, answer: AnswerKey::Confirm, for_all: false, values }
+}
+
+/// The item labelled `label` of the history list opened for the left panel, as the player finds it: its detail.
+fn picked(engine: &Engine, player: &Player<'_>, label: &str) -> Result<Option<String>, PlayError> {
+    let (_, item) = player.picker_item(label)?;
+    let picker = engine.snapshot().unwrap().picker.expect("the list");
+    Ok(picker.items.into_iter().find(|shown| shown.id == item).expect("an item of the list").detail)
+}
+
+/// An engine whose left panel went to `a/src`, to `b/src`, to `a/src` again and to `c`, its history shown.
+fn two_named_src() -> Engine {
+    let engine = engine_over(&[Node::Folder("a/src"), Node::Folder("b/src"), Node::Folder("c")], false);
+    let mut player = player(&engine);
+    for path in ["a/src", "b/src", "a/src", "c"] {
+        engine.go_to_folder(PanelId::Left).unwrap();
+        let went = player.play(go(&engine, &format!("{SOURCE_ROOT}/{path}")), &mut Silent);
+        assert!(matches!(went, Ok(Played::Done)), "{went:?}");
+    }
+    engine.picker(PickerRequest::Open { panel: PanelId::Left, list: PickerKind::History }).unwrap();
+    engine
+}
 
 /// An engine over `nodes`, `a\xff` and `a\xfe` among them when `twice`.
 fn engine_over(nodes: &[Node<'_>], twice: bool) -> Engine {
@@ -56,6 +92,20 @@ impl Witness for Told {
     fn saw(&mut self, event: &Event) -> bool {
         self.0.push(event.clone());
         true
+    }
+}
+
+/// Keeps each listing it is told was waited for.
+#[derive(Default)]
+struct Listed(Vec<(PanelId, PanelView)>);
+
+impl Witness for Listed {
+    fn saw(&mut self, _event: &Event) -> bool {
+        true
+    }
+
+    fn listed_again(&mut self, panel: PanelId, view: &PanelView) {
+        self.0.push((panel, view.clone()));
     }
 }
 
@@ -91,6 +141,56 @@ mod negative {
     }
 
     #[test]
+    fn two_items_of_one_name_and_two_folders_need_the_detail() {
+        let engine = two_named_src();
+        let player = player(&engine);
+
+        let found = picked(&engine, &player, "src");
+
+        assert!(matches!(&found, Err(PlayError::AmbiguousName { rows, .. }) if rows.len() == 3), "{found:?}");
+        assert!(matches!(picked(&engine, &player, "~/d/src"), Err(PlayError::NotListed { .. })));
+    }
+
+    #[test]
+    fn a_dialog_the_user_closed_ends_no_later_answer() {
+        let engine = engine_over(&[Node::Folder("docs")], false);
+        let mut player = player(&engine);
+        let mask = Call::Command { panel: PanelId::Left, command: &KeyCommand::FilterByMask };
+        assert!(matches!(player.play(mask, &mut Silent), Ok(Played::Done)));
+        let mask = engine.snapshot().unwrap().question.unwrap().id;
+        engine.answer_question(mask, AnswerKey::Cancel, false, Vec::new()).unwrap();
+        let asked = player.play(Call::Command { panel: PanelId::Left, command: &KeyCommand::GoToFolder }, &mut Silent);
+        assert!(matches!(asked, Ok(Played::Done)), "{asked:?}");
+        let mut told = Told::default();
+
+        let went = player.play(go(&engine, &format!("{SOURCE_ROOT}/docs")), &mut told);
+
+        assert!(matches!(went, Ok(Played::Done)), "{went:?}");
+        let listed = told.0.iter().any(|event| {
+            matches!(event, Event::PanelChanged { panel: PanelId::Left, view }
+                if view.listing == ListingState::Ready && view.folder.segments == ["docs"])
+        });
+        assert!(listed, "done only once the folder is listed: {:?}", told.0);
+    }
+
+    #[test]
+    fn a_dialog_the_user_opened_after_the_agents_is_of_its_own_panel() {
+        let engine = engine_over(&[Node::Folder("docs")], false);
+        let mut player = player(&engine);
+        let ask = Call::Command { panel: PanelId::Left, command: &KeyCommand::GoToFolder };
+        assert!(matches!(player.play(ask, &mut Silent), Ok(Played::Done)));
+        let agents = engine.snapshot().unwrap().question.unwrap().id;
+        engine.answer_question(agents, AnswerKey::Cancel, false, Vec::new()).unwrap();
+        engine.activate_panel(PanelId::Right).unwrap();
+        engine.go_to_folder(PanelId::Right).unwrap();
+
+        let went = player.play(go(&engine, &format!("{SOURCE_ROOT}/docs")), &mut Silent);
+
+        assert!(matches!(went, Ok(Played::Done)), "{went:?}");
+        assert_eq!(folder(&engine, PanelId::Right), ["docs"]);
+    }
+
+    #[test]
     fn a_wait_ends_when_its_session_ends() {
         let engine = two_files();
         let (mut of_none, of_another, of_session) = (player(&engine), player(&engine), player(&engine));
@@ -107,6 +207,24 @@ mod negative {
         assert!(matches!(later, Err(PlayError::Disconnected)), "{later:?}");
         assert!(matches!(of_another.wait(Until::QuestionAsked, SHORT, &mut Silent), Ok(false)));
         assert!(matches!(of_none.wait(Until::QuestionAsked, SHORT, &mut Silent), Ok(false)));
+    }
+
+    #[test]
+    fn a_back_is_not_ended_by_a_ready_left_from_before_it() {
+        let engine = engine_over(&[Node::Folder("a/b")], false);
+        let mut player = player(&engine);
+        let start = engine.snapshot().unwrap();
+        let a = start.left.rows.entries.iter().find(|entry| entry.name == "a").unwrap().id;
+        assert!(matches!(player.play(Call::Open { panel: PanelId::Left, entry: a }, &mut Silent), Ok(Played::Done)));
+        // A `Ready` of `a` the player has not read yet, sent before the Back.
+        engine.move_cursor(PanelId::Left, commander_core::CursorMove::Next).unwrap();
+        let mut listed = Listed::default();
+
+        let back = player.play(Call::Command { panel: PanelId::Left, command: &KeyCommand::GoBack }, &mut listed);
+
+        assert!(matches!(back, Ok(Played::Done)), "{back:?}");
+        let folders: Vec<_> = listed.0.iter().map(|(panel, view)| (*panel, view.folder.segments.clone())).collect();
+        assert_eq!(folders, [(PanelId::Left, start.left.folder.segments)]);
     }
 
     #[test]
@@ -146,6 +264,56 @@ mod negative {
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn go_to_folder_opened_by_the_user_ends_once_the_folder_is_listed_or_refused() {
+        let engine = engine_over(&[Node::Folder("docs")], false);
+        let events = engine.subscribe();
+        settle(&engine, &events);
+        let mut player = Player::new(&engine, engine.subscribe(), GUARD);
+        engine.go_to_folder(PanelId::Left).unwrap();
+        player.catch_up(&mut Silent);
+
+        let refused = player.play(go(&engine, &format!("{SOURCE_ROOT}/nope")), &mut Silent);
+        let asked_again = engine.snapshot().unwrap().question.is_some();
+        let went = player.play(go(&engine, &format!("{SOURCE_ROOT}/docs")), &mut Silent);
+
+        assert!(matches!(refused, Ok(Played::Done)), "{refused:?}");
+        assert!(asked_again, "the dialog is asked again");
+        assert!(matches!(went, Ok(Played::Done)), "{went:?}");
+        assert_eq!(folder(&engine, PanelId::Left), ["docs"]);
+    }
+
+    #[test]
+    fn a_mask_dialog_opened_by_the_user_ends_with_its_answer() {
+        let engine = two_files();
+        let events = engine.subscribe();
+        settle(&engine, &events);
+        let mut player = Player::new(&engine, engine.subscribe(), GUARD);
+        engine.filter_by_mask(PanelId::Left).unwrap();
+        let question = engine.snapshot().unwrap().question.unwrap().id;
+        let mask = FieldAnswer { field: FieldId::new(MASK_FIELD).unwrap(), value: FieldValue::Text("a*".to_owned()) };
+        let answer = AnswerKey::Confirm;
+        let call = Call::Answer { by: Answerer::User, question, answer, for_all: false, values: vec![mask] };
+
+        let answered = player.play(call, &mut Silent);
+
+        assert!(matches!(answered, Ok(Played::Done)), "{answered:?}");
+        assert_eq!(engine.snapshot().unwrap().left.filter.mask.as_deref(), Some("a*"));
+    }
+
+    #[test]
+    fn an_item_is_found_by_its_detail_when_its_name_is_not_enough() {
+        let engine = two_named_src();
+        let player = player(&engine);
+        let picker = engine.snapshot().unwrap().picker.unwrap();
+        let details: Vec<String> = picker.items.iter().filter_map(|item| item.detail.clone()).collect();
+        let of = |end: &str| details.iter().find(|detail| detail.ends_with(end)).unwrap().clone();
+
+        for detail in [of("a/src"), of("b/src")] {
+            assert_eq!(picked(&engine, &player, &detail).unwrap(), Some(detail), "one folder listed twice is one");
+        }
+    }
 
     #[test]
     fn a_name_shown_twice_is_found_by_its_row() {
@@ -189,6 +357,26 @@ mod positive {
         assert_eq!(after_unmount, Some(false));
         assert!(matches!(remounted, Ok(Played::Done)), "{remounted:?}");
         assert_eq!(after_mount, Some(true));
+    }
+
+    #[test]
+    fn a_favourites_name_answered_ends_once_its_tab_is_there() {
+        let composed = Composed::case("volumes", "an unmounted volume leaves its disk, and is mounted again");
+        let engine = composed.engine();
+        let mut player = Player::new(engine, engine.subscribe(), GUARD);
+        let add = KeyCommand::AddFavourite { both: false };
+
+        let asked = player.play(Call::Command { panel: PanelId::Left, command: &add }, &mut Silent);
+        let question = engine.snapshot().unwrap().question.unwrap().id;
+        let values = vec![FieldAnswer { field: name_field(), value: FieldValue::Text("Start".to_owned()) }];
+        let answer = AnswerKey::Confirm;
+        let call = Call::Answer { by: Answerer::User, question, answer, for_all: false, values };
+        let answered = player.play(call, &mut Silent);
+
+        assert!(matches!(asked, Ok(Played::Done)), "{asked:?}");
+        assert!(matches!(answered, Ok(Played::Done)), "{answered:?}");
+        let tabs = engine.snapshot().unwrap().favourites.tabs;
+        assert_eq!(tabs.iter().map(|tab| tab.name.as_str()).collect::<Vec<_>>(), ["Start"]);
     }
 
     #[test]

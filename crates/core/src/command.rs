@@ -7,6 +7,7 @@ use crate::agent::AgentView;
 use crate::breakdown::BreakdownView;
 use crate::commands::Described;
 use crate::confirmations::AlwaysAskedView;
+use crate::favourites::FavouritesView;
 use crate::ids::{ActionId, OperationId, PanelId};
 use crate::keymap::{KeyBinding, KeyChord, KeyCommand};
 use crate::keymaps::{FunctionKeys, KeyContext};
@@ -15,6 +16,7 @@ use crate::menu::{Availability, MenuBar};
 use crate::module::Applies;
 use crate::operation::{OperationKind, OperationProgress};
 use crate::panel::PanelView;
+use crate::picker::PickerView;
 use crate::question::QuestionView;
 use crate::settings::{SettingKind, SettingValue};
 use crate::text::Text;
@@ -57,8 +59,14 @@ pub struct Snapshot {
     pub buttons: ButtonBarView,
     /// The breakdown open now, if any.
     pub breakdown: Option<BreakdownView>,
+    /// The picker open now, if any.
+    pub picker: Option<PickerView>,
+    /// Whether the panels are linked.
+    pub linked: bool,
     /// The agent's session, while one is open.
     pub agent: Option<AgentView>,
+    /// The favourites' tabs, and whether the list may be changed.
+    pub favourites: FavouritesView,
 }
 
 /// The button bar as the UI draws it.
@@ -582,6 +590,8 @@ mod tests {
                 listing: ListingState::Ready,
                 status: Text::new(crate::TextKey::new("core.status.empty").unwrap()),
                 stale: false,
+                filter: crate::FilterView::default(),
+                favourite: None,
             };
             let snapshot = Snapshot {
                 left: panel(),
@@ -598,7 +608,10 @@ mod tests {
                 menu: MenuBar::default(),
                 buttons: ButtonBarView::none(),
                 breakdown: None,
+                picker: None,
+                linked: false,
                 agent: None,
+                favourites: FavouritesView::default(),
             };
             let json = serde_json::to_value(&snapshot).unwrap();
             assert_eq!(json["functionKeys"], "standard");

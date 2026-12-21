@@ -1,23 +1,24 @@
 //! Helpers of the engine's integration tests, on its public API and the fakes; `src/testing.rs` holds the same
 //! engine helpers for the unit tests.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use commander_core::{
-    ActionDescriptor, ActionId, Applies, ContextPlace, DeleteMode, Event, FunctionKeys, KeyBinding, KeyChord,
-    KeyCommand, KeyContext, Keymap, Keymaps, ListingState, Locales, MenuId, MenuPlace, Modifier, Module, ModuleContext,
-    ModuleDescriptor, ModuleError, ModuleId, ModuleView, NoZoneOperations, NullTrace, Operation, Outcomes, PanelId,
-    Preset, Question, Reply, SettingDescriptor, SettingKey, SettingKind, SettingValue, Shape, StoredSettings,
-    Structured, Target, Text, TextArg, TextKey, UserCommand, UserCommands, ViewBody, ZoneId, ZoneInfo, ZoneKey,
-    ZoneKind, ZoneOperations, ZoneState, ZoneView, Zones, encode_commands, encode_trusted,
+    ActionDescriptor, ActionId, Applies, CancelToken, Capabilities, ContextPlace, DeleteMode, Event, FolderSource,
+    FunctionKeys, KeyBinding, KeyChord, KeyCommand, KeyContext, Keymap, Keymaps, ListingSink, ListingState, Locales,
+    MenuId, MenuPlace, Modifier, Module, ModuleContext, ModuleDescriptor, ModuleError, ModuleId, ModuleView,
+    NoZoneOperations, NullTrace, Operation, Outcomes, PanelId, Preset, Question, Reply, SettingDescriptor, SettingKey,
+    SettingKind, SettingValue, Shape, SourceError, StoredSettings, Structured, Target, Text, TextArg, TextKey,
+    UserCommand, UserCommands, ViewBody, ZoneId, ZoneInfo, ZoneKey, ZoneKind, ZoneOperations, ZoneState, ZoneView,
+    Zones, encode_commands, encode_trusted,
 };
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_testing::{
-    FakeClock, FakeContent, FakeFolderSource, FakePrograms, FakeZones, FixedKeyboard, MemoryRecent,
-    MemorySelectionList, MemorySettingsStore, Node, RecordingOperations, startup_disk,
+    FakeClock, FakeContent, FakeFolderSource, FakePrograms, FakeZones, FixedKeyboard, Gate, MemoryNavigation,
+    MemoryRecent, MemorySelectionList, MemorySettingsStore, Node, RecordingOperations, startup_disk,
 };
 
 /// How long `next_event` waits before the test fails: a guard, never a timing assumption.
@@ -31,6 +32,11 @@ pub(crate) fn root() -> PathBuf {
 /// The home folder both panels start in: `home` under the root.
 pub(crate) fn home() -> PathBuf {
     root().join("home")
+}
+
+/// The Applications folder of the fake disk: `Applications` under the root.
+pub(crate) fn applications() -> PathBuf {
+    root().join("Applications")
 }
 
 /// An engine and the fakes it runs on.
@@ -49,6 +55,8 @@ pub(crate) struct Setup {
     pub(crate) list: Arc<MemorySelectionList>,
     /// The remembered lists.
     pub(crate) recent: Arc<MemoryRecent>,
+    /// The session kept between launches.
+    pub(crate) navigation: Arc<MemoryNavigation>,
     /// The content of the files lists are loaded from.
     pub(crate) content: Arc<FakeContent>,
 }
@@ -75,6 +83,7 @@ fn ports_over(zones: &Arc<FakeZones>, store: Arc<MemorySettingsStore>, operation
         selection_list: Arc::new(MemorySelectionList::new()),
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
         recent: Arc::new(MemoryRecent::new()),
+        navigation: Arc::new(MemoryNavigation::new()),
         content: Arc::new(FakeContent::new()),
         journal: Arc::new(NullTrace),
     }
@@ -117,9 +126,7 @@ pub(crate) fn engine_running(
     let source = FakeFolderSource::new(&root(), tree).expect("a fake tree");
     let modules: Vec<Box<dyn Module>> = vec![Box::new(KeyOwner::new()), Box::new(commands_provider())];
     let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
-    let programs = Arc::new(programs);
-    let list = Arc::new(list);
-    let runs = (programs, list, Arc::new(MemoryRecent::new()));
+    let runs = Runs { programs: Arc::new(programs), list: Arc::new(list), ..default_runs() };
     engine_with_programs(
         source,
         modules,
@@ -133,7 +140,7 @@ pub(crate) fn engine_running(
 pub(crate) fn engine_with_content(tree: &[Node<'_>], content: FakeContent) -> Setup {
     let source = FakeFolderSource::new(&root(), tree).expect("a fake tree");
     let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
-    let runs = (Arc::new(FakePrograms::new()), Arc::new(MemorySelectionList::new()), Arc::new(MemoryRecent::new()));
+    let runs = default_runs();
     let operations = Arc::new(RecordingOperations::new());
     engine_with_programs(source, Vec::new(), MemorySettingsStore::new(), (operations, keyboard), (runs, content))
 }
@@ -142,15 +149,29 @@ pub(crate) fn engine_with_content(tree: &[Node<'_>], content: FakeContent) -> Se
 pub(crate) fn engine_with_recent(tree: &[Node<'_>], recent: MemoryRecent) -> Setup {
     let source = FakeFolderSource::new(&root(), tree).expect("a fake tree");
     let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
-    let runs = (Arc::new(FakePrograms::new()), Arc::new(MemorySelectionList::new()));
+    let runs = Runs { recent: Arc::new(recent), ..default_runs() };
     let operations = Arc::new(RecordingOperations::new());
-    let store = MemorySettingsStore::new();
     engine_with_programs(
         source,
         Vec::new(),
-        store,
+        MemorySettingsStore::new(),
         (operations, keyboard),
-        ((runs.0, runs.1, Arc::new(recent)), FakeContent::new()),
+        (runs, FakeContent::new()),
+    )
+}
+
+/// `engine_on` without a module, an empty settings store and `navigation` as the kept session.
+pub(crate) fn engine_with_navigation(tree: &[Node<'_>], navigation: MemoryNavigation) -> Setup {
+    let source = FakeFolderSource::new(&root(), tree).expect("a fake tree");
+    let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
+    let runs = Runs { navigation: Arc::new(navigation), ..default_runs() };
+    let operations = Arc::new(RecordingOperations::new());
+    engine_with_programs(
+        source,
+        Vec::new(),
+        MemorySettingsStore::new(),
+        (operations, keyboard),
+        (runs, FakeContent::new()),
     )
 }
 
@@ -174,8 +195,13 @@ pub(crate) fn engine_denying(tree: &[Node<'_>], denied: &[&str]) -> Setup {
 
 /// An engine without a module over `source`, the startup disk's source (built at `root()`).
 pub(crate) fn engine_with_source(source: FakeFolderSource) -> Setup {
+    engine_with_source_and_settings(source, MemorySettingsStore::new())
+}
+
+/// `engine_with_source` over the given settings store.
+pub(crate) fn engine_with_source_and_settings(source: FakeFolderSource, store: MemorySettingsStore) -> Setup {
     let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
-    engine_over(source, Vec::new(), MemorySettingsStore::new(), Arc::new(RecordingOperations::new()), keyboard)
+    engine_over(source, Vec::new(), store, Arc::new(RecordingOperations::new()), keyboard)
 }
 
 fn engine_over(
@@ -185,7 +211,7 @@ fn engine_over(
     operations: Arc<RecordingOperations>,
     keyboard: Arc<FixedKeyboard>,
 ) -> Setup {
-    let runs = (Arc::new(FakePrograms::new()), Arc::new(MemorySelectionList::new()), Arc::new(MemoryRecent::new()));
+    let runs = default_runs();
     engine_with_programs(source, modules, store, (operations, keyboard), (runs, FakeContent::new()))
 }
 
@@ -199,12 +225,27 @@ pub(crate) fn engine_with_both(
 ) -> Setup {
     let source = FakeFolderSource::new(&root(), tree).expect("a fake tree");
     let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
-    let runs = (Arc::new(FakePrograms::new()), Arc::new(MemorySelectionList::new()), Arc::new(MemoryRecent::new()));
+    let runs = default_runs();
     engine_with_both_ports(source, modules, store, ((on_disk, on_zones as _), keyboard), (runs, FakeContent::new()))
 }
 
-/// The programs, the list file and the remembered lists an engine runs on.
-type Runs = (Arc<FakePrograms>, Arc<MemorySelectionList>, Arc<MemoryRecent>);
+/// The programs, the list file, the remembered lists and the kept session an engine runs on.
+struct Runs {
+    programs: Arc<FakePrograms>,
+    list: Arc<MemorySelectionList>,
+    recent: Arc<MemoryRecent>,
+    navigation: Arc<MemoryNavigation>,
+}
+
+/// No program, an empty list file, no remembered list and the default session.
+fn default_runs() -> Runs {
+    Runs {
+        programs: Arc::new(FakePrograms::new()),
+        list: Arc::new(MemorySelectionList::new()),
+        recent: Arc::new(MemoryRecent::new()),
+        navigation: Arc::new(MemoryNavigation::new()),
+    }
+}
 
 fn engine_with_programs(
     source: FakeFolderSource,
@@ -225,7 +266,7 @@ fn engine_with_both_ports(
     modules: Vec<Box<dyn Module>>,
     store: MemorySettingsStore,
     ((operations, zone_operations), keyboard): (OperationPorts, Arc<FixedKeyboard>),
-    ((programs, list, recent), content): (Runs, FakeContent),
+    (Runs { programs, list, recent, navigation }, content): (Runs, FakeContent),
 ) -> Setup {
     let store = Arc::new(store);
     let (source, gate) = source.held();
@@ -242,13 +283,81 @@ fn engine_with_both_ports(
         programs: Arc::clone(&programs) as _,
         selection_list: Arc::clone(&list) as _,
         recent: Arc::clone(&recent) as _,
+        navigation: Arc::clone(&navigation) as _,
         zone_operations,
         ..ports_over(&zones, Arc::clone(&store), operations)
     };
-    let engine = Engine::new(registry, ports, EngineConfig { home: home() }).expect("an engine");
+    let engine =
+        Engine::new(registry, ports, EngineConfig { home: home(), applications: applications() }).expect("an engine");
     let events = engine.subscribe();
     gate.open();
-    Setup { engine, events, zones, source, store, programs, list, recent, content }
+    Setup { engine, events, zones, source, store, programs, list, recent, navigation, content }
+}
+
+/// What `engine_with_favourites` starts on.
+pub(crate) struct Favoured<'a> {
+    /// The startup disk's tree.
+    pub(crate) tree: &'a [Node<'a>],
+    /// The kept session and favourites.
+    pub(crate) navigation: MemoryNavigation,
+    /// The operations on the disk.
+    pub(crate) operations: Arc<RecordingOperations>,
+    pub(crate) modules: Vec<Box<dyn Module>>,
+    /// The zones listed beside the startup disk from the start, each with its source.
+    pub(crate) zones: Vec<(ZoneInfo, Arc<dyn FolderSource>)>,
+}
+
+/// A source that answers `is_folder` once its gate is open, as the source it wraps does: the gate opens once the test
+/// subscribed, so no answer of a look at the start comes before.
+struct Gated {
+    source: Arc<dyn FolderSource>,
+    gate: Arc<Gate>,
+}
+
+impl FolderSource for Gated {
+    fn capabilities(&self) -> Capabilities {
+        self.source.capabilities()
+    }
+
+    fn list(&self, folder: &Path, cancel: &CancelToken, sink: &mut dyn ListingSink) -> Result<(), SourceError> {
+        self.source.list(folder, cancel, sink)
+    }
+
+    fn is_folder(&self, path: &Path) -> Result<bool, SourceError> {
+        self.gate.wait_or_cancel(&CancelToken::new());
+        self.source.is_folder(path)
+    }
+}
+
+/// An engine without settings over `favoured`, its zones listed from the start, and the gate of its startup disk's
+/// listings, closed: every `is_folder` is answered once the test subscribed, so a look at the start ends before any
+/// listing until the test opens the gate.
+pub(crate) fn engine_with_favourites(favoured: Favoured<'_>) -> (Setup, Arc<Gate>) {
+    let Favoured { tree, navigation, operations, modules, zones: more } = favoured;
+    let (source, listings) = FakeFolderSource::new(&root(), tree).expect("a fake tree").held();
+    let source = Arc::new(source);
+    let looks = Arc::new(Gate::new());
+    let gated = |source: Arc<dyn FolderSource>| Arc::new(Gated { source, gate: Arc::clone(&looks) }) as _;
+    let mut zones = FakeZones::new().with(startup_disk(&root(), "Disk"), gated(Arc::clone(&source) as _));
+    for (info, source) in more {
+        zones = zones.with(info, gated(source));
+    }
+    let zones = Arc::new(zones);
+    let mut registry = Registry::new().expect("a registry");
+    for module in modules {
+        registry.register(module).expect("a registrable module");
+    }
+    let navigation = Arc::new(navigation);
+    let store = Arc::new(MemorySettingsStore::new());
+    let Runs { programs, list, recent, .. } = default_runs();
+    let content = Arc::new(FakeContent::new());
+    let ports =
+        Ports { navigation: Arc::clone(&navigation) as _, ..ports_over(&zones, Arc::clone(&store), operations) };
+    let engine =
+        Engine::new(registry, ports, EngineConfig { home: home(), applications: applications() }).expect("an engine");
+    let events = engine.subscribe();
+    looks.open();
+    (Setup { engine, events, zones, source, store, programs, list, recent, navigation, content }, listings)
 }
 
 /// The name of the phone's zone.
@@ -289,7 +398,7 @@ pub(crate) fn engine_with_phone_and_settings(
     let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
     let content = FakeContent::new();
     content.put(&home().join("list.txt"), b"b.txt\n");
-    let runs = (Arc::new(FakePrograms::new()), Arc::new(MemorySelectionList::new()), Arc::new(MemoryRecent::new()));
+    let runs = default_runs();
     let ports = (Arc::clone(&on_disk), Arc::clone(&on_zones) as _);
     let setup = engine_with_both_ports(source, modules, store, (ports, keyboard), (runs, content));
     wait_both_ready(&setup);

@@ -381,6 +381,229 @@
     },
     {
       "chord": {
+        "key": "[",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "go-back"
+      }
+    },
+    {
+      "chord": {
+        "key": "]",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "go-forward"
+      }
+    },
+    {
+      "chord": {
+        "key": "\\",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "open-place",
+        "place": "root"
+      }
+    },
+    {
+      "chord": {
+        "key": "h",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "open-place",
+        "place": "home"
+      }
+    },
+    {
+      "chord": {
+        "key": "d",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "open-place",
+        "place": "desktop"
+      }
+    },
+    {
+      "chord": {
+        "key": "o",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "open-place",
+        "place": "documents"
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowRight",
+        "modifiers": [
+          "option",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "open-in-other"
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowLeft",
+        "modifiers": [
+          "option",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "open-in-other"
+      }
+    },
+    {
+      "chord": {
+        "key": "u",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "swap-panels"
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowDown",
+        "modifiers": [
+          "option",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "mirror-panel"
+      }
+    },
+    {
+      "chord": {
+        "key": "l",
+        "modifiers": [
+          "control",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "toggle-linked"
+      }
+    },
+    {
+      "chord": {
+        "key": "g",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "go-to-folder"
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowDown",
+        "modifiers": [
+          "option"
+        ]
+      },
+      "command": {
+        "kind": "show-picker",
+        "list": "history",
+        "panel": null
+      }
+    },
+    {
+      "chord": {
+        "key": "r",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "show-picker",
+        "list": "recent",
+        "panel": null
+      }
+    },
+    {
+      "chord": {
+        "key": "F1",
+        "modifiers": [
+          "option"
+        ]
+      },
+      "command": {
+        "kind": "show-picker",
+        "list": "places",
+        "panel": "left"
+      }
+    },
+    {
+      "chord": {
+        "key": "F2",
+        "modifiers": [
+          "option"
+        ]
+      },
+      "command": {
+        "kind": "show-picker",
+        "list": "places",
+        "panel": "right"
+      }
+    },
+    {
+      "chord": {
+        "key": "t",
+        "modifiers": [
+          "control",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "add-favourite",
+        "both": false
+      }
+    },
+    {
+      "chord": {
+        "key": "b",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "show-picker",
+        "list": "favourites",
+        "panel": null
+      }
+    },
+    {
+      "chord": {
         "key": "Space",
         "modifiers": []
       },
@@ -957,6 +1180,29 @@
       "command": {
         "kind": "open-palette"
       }
+    },
+    {
+      "chord": {
+        "key": ".",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "toggle-hidden"
+      }
+    },
+    {
+      "chord": {
+        "key": "f",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "quick-filter"
+      }
     }
   ],
   "folders": {
@@ -1210,7 +1456,8 @@
                         "start": 0,
                         "end": 5
                       },
-                      "suggestions": []
+                      "suggestions": [],
+                      "completes": false
                     }
                   },
                   {
@@ -1379,7 +1626,8 @@
                         "start": 0,
                         "end": 5
                       },
-                      "suggestions": []
+                      "suggestions": [],
+                      "completes": false
                     }
                   },
                   {
@@ -1534,7 +1782,8 @@
                         "start": 0,
                         "end": 5
                       },
-                      "suggestions": []
+                      "suggestions": [],
+                      "completes": false
                     }
                   },
                   {
@@ -1677,7 +1926,8 @@
                         "start": 0,
                         "end": 5
                       },
-                      "suggestions": []
+                      "suggestions": [],
+                      "completes": false
                     }
                   },
                   {
@@ -1820,7 +2070,8 @@
                         "start": 0,
                         "end": 5
                       },
-                      "suggestions": []
+                      "suggestions": [],
+                      "completes": false
                     }
                   },
                   {
@@ -1985,7 +2236,8 @@
                         "start": 0,
                         "end": 5
                       },
-                      "suggestions": []
+                      "suggestions": [],
+                      "completes": false
                     }
                   },
                   {
@@ -2149,7 +2401,8 @@
                         "start": 0,
                         "end": 5
                       },
-                      "suggestions": []
+                      "suggestions": [],
+                      "completes": false
                     }
                   },
                   {
@@ -2314,7 +2567,8 @@
                         "start": 0,
                         "end": 5
                       },
-                      "suggestions": []
+                      "suggestions": [],
+                      "completes": false
                     }
                   },
                   {
@@ -2414,7 +2668,8 @@
                       },
                       "suggestions": [
                         "*"
-                      ]
+                      ],
+                      "completes": false
                     }
                   },
                   {
@@ -2590,7 +2845,8 @@
                         "start": 0,
                         "end": 5
                       },
-                      "suggestions": []
+                      "suggestions": [],
+                      "completes": false
                     }
                   },
                   {
@@ -2755,7 +3011,8 @@
                         "start": 0,
                         "end": 5
                       },
-                      "suggestions": []
+                      "suggestions": [],
+                      "completes": false
                     }
                   },
                   {
@@ -2910,7 +3167,8 @@
                         "start": 0,
                         "end": 5
                       },
-                      "suggestions": []
+                      "suggestions": [],
+                      "completes": false
                     }
                   },
                   {

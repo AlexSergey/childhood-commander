@@ -3,9 +3,11 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::ids::ActionId;
+use crate::ids::{ActionId, PanelId};
 use crate::mask_question::MaskMode;
 use crate::panel::{CursorMove, SortKey};
+use crate::picker::PickerKind;
+use crate::place::Place;
 use crate::selection::{SelectHow, SizeScope};
 use crate::user_command::UserCommandId;
 
@@ -147,6 +149,39 @@ pub enum KeyCommand {
     SwitchPanel,
     /// Lists the folder above the one the panel shows.
     OpenParent,
+    /// Lists the folder the active panel showed before, by its history.
+    GoBack,
+    /// Lists again the folder Back left.
+    GoForward,
+    /// Lists a place in the active panel.
+    OpenPlace {
+        /// Which.
+        place: Place,
+    },
+    /// Forgets both panels' back and forward and the recent folders.
+    ClearHistory,
+    /// Lists in the other panel the folder under the active panel's cursor (`..`: the parent).
+    OpenInOther,
+    /// Each panel lists the folder the other shows.
+    SwapPanels,
+    /// The other panel lists the active panel's folder.
+    MirrorPanel,
+    /// Links the panels, or unlinks them: a folder, the parent or the root opened in one opens in the other too.
+    ToggleLinked,
+    /// Asks a folder's path for the active panel and lists it.
+    GoToFolder,
+    /// Opens a picker: `list`, for `panel` (`None`: the active one).
+    ShowPicker {
+        /// The list it shows.
+        list: PickerKind,
+        /// The panel it is for; `None`: the active one.
+        panel: Option<PanelId>,
+    },
+    /// Asks a name and adds the active panel's folder to the favourites; `both`: both panels' folders as one.
+    AddFavourite {
+        /// Both panels' folders, as one favourite.
+        both: bool,
+    },
     /// The UI opens its settings screen; the engine never receives it.
     OpenSettings,
     /// Runs a module's action.
@@ -178,6 +213,14 @@ pub enum KeyCommand {
     },
     /// Lists folders before files in both panels, or sorts them together.
     ToggleFoldersFirst,
+    /// Shows or leaves out the hidden files and folders in both panels (the setting `core.panels.show-hidden`).
+    ToggleHidden,
+    /// The UI opens the active panel's quick filter and puts the focus in it; the engine never receives it.
+    QuickFilter,
+    /// Asks a mask and shows only the files of the active panel it matches.
+    FilterByMask,
+    /// Clears the active panel's quick filter and mask.
+    ClearFilters,
     /// Counts what the selection (or the cursor's entry) holds.
     CountEntries,
     /// Lists what the folder under the cursor holds, the largest first.
@@ -430,6 +473,14 @@ mod tests {
                 KeyCommand::Open,
                 KeyCommand::SwitchPanel,
                 KeyCommand::OpenParent,
+                KeyCommand::GoBack,
+                KeyCommand::GoForward,
+                KeyCommand::OpenPlace { place: Place::Home },
+                KeyCommand::OpenInOther,
+                KeyCommand::SwapPanels,
+                KeyCommand::MirrorPanel,
+                KeyCommand::ToggleLinked,
+                KeyCommand::GoToFolder,
                 KeyCommand::OpenSettings,
                 KeyCommand::RunAction { action },
                 KeyCommand::SelectByMask { mode: MaskMode::Remove },
@@ -449,6 +500,10 @@ mod tests {
                 KeyCommand::CancelSizing,
                 KeyCommand::SortBy { key: SortKey::Modified },
                 KeyCommand::ToggleFoldersFirst,
+                KeyCommand::ToggleHidden,
+                KeyCommand::QuickFilter,
+                KeyCommand::FilterByMask,
+                KeyCommand::ClearFilters,
                 KeyCommand::CountEntries,
                 KeyCommand::ShowBreakdown,
                 KeyCommand::ComparePanels,
@@ -478,6 +533,10 @@ mod tests {
             let json = |command: KeyCommand| serde_json::to_string(&command).unwrap();
             assert_eq!(json(KeyCommand::SortBy { key: SortKey::Size }), r#"{"kind":"sort-by","key":"size"}"#);
             assert_eq!(json(KeyCommand::ToggleFoldersFirst), r#"{"kind":"toggle-folders-first"}"#);
+            assert_eq!(json(KeyCommand::ToggleHidden), r#"{"kind":"toggle-hidden"}"#);
+            assert_eq!(json(KeyCommand::QuickFilter), r#"{"kind":"quick-filter"}"#);
+            assert_eq!(json(KeyCommand::FilterByMask), r#"{"kind":"filter-by-mask"}"#);
+            assert_eq!(json(KeyCommand::ClearFilters), r#"{"kind":"clear-filters"}"#);
         }
 
         #[test]

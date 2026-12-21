@@ -230,7 +230,12 @@ pub(super) fn settle(run: &mut Run<'_>, acting: &mut Acting<'_>) {
                 } else {
                     Err(ItemFailure::Fail(kept_for(REPORT_KEPT_FOLDER_NOT_REMOVED, &source, REPORT_WHY_NOT_SETTLED)))
                 };
-                (!went(run, removed, REPORT_KEPT_FOLDER_NOT_REMOVED, &source)).then_some(source)
+                if went(run, removed, REPORT_KEPT_FOLDER_NOT_REMOVED, &source) {
+                    run.report.moved_folder(&source);
+                    None
+                } else {
+                    Some(source)
+                }
             }
             Due::Top { source } => {
                 if is_whole(&source) {

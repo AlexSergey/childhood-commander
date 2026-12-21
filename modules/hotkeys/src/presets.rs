@@ -2,7 +2,7 @@
 
 use commander_core::{
     ActionId, CursorMove, DescriptorError, KeyBinding, KeyChord, KeyCommand, KeyContext, Keymap, MaskMode, Modifier,
-    Preset, SelectHow, SizeScope, SortKey,
+    PanelId, PickerKind, Place, Preset, SelectHow, SizeScope, SortKey,
 };
 
 pub(crate) const CLASSIC: &str = "classic";
@@ -17,6 +17,7 @@ const CONTROL: &[Modifier] = &[Modifier::Control];
 const SHIFT_COMMAND: &[Modifier] = &[Modifier::Shift, Modifier::Command];
 const CONTROL_COMMAND: &[Modifier] = &[Modifier::Control, Modifier::Command];
 const CONTROL_OPTION_COMMAND: &[Modifier] = &[Modifier::Control, Modifier::Option, Modifier::Command];
+const OPTION: &[Modifier] = &[Modifier::Option];
 const OPTION_COMMAND: &[Modifier] = &[Modifier::Option, Modifier::Command];
 const OPTION_SHIFT: &[Modifier] = &[Modifier::Option, Modifier::Shift];
 
@@ -37,6 +38,14 @@ fn go(to: CursorMove) -> KeyCommand {
 
 fn mask(mode: MaskMode) -> KeyCommand {
     KeyCommand::SelectByMask { mode }
+}
+
+fn place(place: Place) -> KeyCommand {
+    KeyCommand::OpenPlace { place }
+}
+
+fn picker(list: PickerKind, panel: Option<PanelId>) -> KeyCommand {
+    KeyCommand::ShowPicker { list, panel }
 }
 
 fn select(how: SelectHow) -> KeyCommand {
@@ -67,6 +76,27 @@ fn table() -> Result<Vec<Row>, DescriptorError> {
         ),
         row(KeyCommand::OpenParent, &[("Backspace", &[]), ("ArrowUp", COMMAND)], &[("ArrowUp", COMMAND)]),
         row(KeyCommand::SwitchPanel, &[("Tab", &[])], &[("Tab", &[])]),
+        row(KeyCommand::GoBack, &[("[", COMMAND)], &[("[", COMMAND)]),
+        row(KeyCommand::GoForward, &[("]", COMMAND)], &[("]", COMMAND)]),
+        row(place(Place::Root), &[("\\", COMMAND)], &[("\\", COMMAND)]),
+        row(place(Place::Home), &[("h", SHIFT_COMMAND)], &[("h", SHIFT_COMMAND)]),
+        row(place(Place::Desktop), &[("d", SHIFT_COMMAND)], &[("d", SHIFT_COMMAND)]),
+        row(place(Place::Documents), &[("o", SHIFT_COMMAND)], &[("o", SHIFT_COMMAND)]),
+        row(
+            KeyCommand::OpenInOther,
+            &[("ArrowRight", OPTION_COMMAND), ("ArrowLeft", OPTION_COMMAND)],
+            &[("ArrowRight", OPTION_COMMAND), ("ArrowLeft", OPTION_COMMAND)],
+        ),
+        row(KeyCommand::SwapPanels, &[("u", COMMAND)], &[("u", COMMAND)]),
+        row(KeyCommand::MirrorPanel, &[("ArrowDown", OPTION_COMMAND)], &[("ArrowDown", OPTION_COMMAND)]),
+        row(KeyCommand::ToggleLinked, &[("l", CONTROL_COMMAND)], &[("l", CONTROL_COMMAND)]),
+        row(KeyCommand::GoToFolder, &[("g", SHIFT_COMMAND)], &[("g", SHIFT_COMMAND)]),
+        row(picker(PickerKind::History, None), &[("ArrowDown", OPTION)], &[("ArrowDown", OPTION)]),
+        row(picker(PickerKind::Recent, None), &[("r", SHIFT_COMMAND)], &[("r", SHIFT_COMMAND)]),
+        row(picker(PickerKind::Places, Some(PanelId::Left)), &[("F1", OPTION)], &[]),
+        row(picker(PickerKind::Places, Some(PanelId::Right)), &[("F2", OPTION)], &[]),
+        row(KeyCommand::AddFavourite { both: false }, &[("t", CONTROL_COMMAND)], &[("t", CONTROL_COMMAND)]),
+        row(picker(PickerKind::Favourites, None), &[("b", COMMAND)], &[("b", COMMAND)]),
         row(KeyCommand::ToggleSelect, &[("Space", &[]), ("Insert", &[])], &[("Space", &[])]),
         row(
             mask(MaskMode::Add),
@@ -126,6 +156,8 @@ fn table() -> Result<Vec<Row>, DescriptorError> {
         row(KeyCommand::ContextMenu, &[("F10", SHIFT)], &[("Enter", CONTROL)]),
         row(KeyCommand::EjectZone, &[("e", COMMAND)], &[("e", COMMAND)]),
         row(KeyCommand::OpenPalette, &[("p", SHIFT_COMMAND)], &[("p", SHIFT_COMMAND)]),
+        row(KeyCommand::ToggleHidden, &[(".", SHIFT_COMMAND)], &[(".", SHIFT_COMMAND)]),
+        row(KeyCommand::QuickFilter, &[("f", COMMAND)], &[("f", COMMAND)]),
     ])
 }
 
@@ -244,6 +276,24 @@ mod tests {
                 pair("Backspace", &KeyCommand::OpenParent),
                 pair("⌘ArrowUp", &KeyCommand::OpenParent),
                 pair("Tab", &KeyCommand::SwitchPanel),
+                pair("⌘[", &KeyCommand::GoBack),
+                pair("⌘]", &KeyCommand::GoForward),
+                pair("⌘\\", &KeyCommand::OpenPlace { place: Place::Root }),
+                pair("⇧⌘H", &KeyCommand::OpenPlace { place: Place::Home }),
+                pair("⇧⌘D", &KeyCommand::OpenPlace { place: Place::Desktop }),
+                pair("⇧⌘O", &KeyCommand::OpenPlace { place: Place::Documents }),
+                pair("⌥⌘ArrowRight", &KeyCommand::OpenInOther),
+                pair("⌥⌘ArrowLeft", &KeyCommand::OpenInOther),
+                pair("⌘U", &KeyCommand::SwapPanels),
+                pair("⌥⌘ArrowDown", &KeyCommand::MirrorPanel),
+                pair("⌃⌘L", &KeyCommand::ToggleLinked),
+                pair("⇧⌘G", &KeyCommand::GoToFolder),
+                pair("⌥ArrowDown", &picker(PickerKind::History, None)),
+                pair("⇧⌘R", &picker(PickerKind::Recent, None)),
+                pair("⌥F1", &picker(PickerKind::Places, Some(PanelId::Left))),
+                pair("⌥F2", &picker(PickerKind::Places, Some(PanelId::Right))),
+                pair("⌃⌘T", &KeyCommand::AddFavourite { both: false }),
+                pair("⌘B", &picker(PickerKind::Favourites, None)),
                 pair("Space", &KeyCommand::ToggleSelect),
                 pair("Insert", &KeyCommand::ToggleSelect),
                 pair("⌘=", &add),
@@ -292,6 +342,8 @@ mod tests {
                 pair("⇧F10", &KeyCommand::ContextMenu),
                 pair("⌘E", &KeyCommand::EjectZone),
                 pair("⇧⌘P", &KeyCommand::OpenPalette),
+                pair("⇧⌘.", &KeyCommand::ToggleHidden),
+                pair("⌘F", &KeyCommand::QuickFilter),
             ];
             assert_eq!(pairs(&classic().unwrap()), expected);
         }
@@ -312,6 +364,22 @@ mod tests {
                 pair("⌘O", &KeyCommand::Open),
                 pair("⌘ArrowUp", &KeyCommand::OpenParent),
                 pair("Tab", &KeyCommand::SwitchPanel),
+                pair("⌘[", &KeyCommand::GoBack),
+                pair("⌘]", &KeyCommand::GoForward),
+                pair("⌘\\", &KeyCommand::OpenPlace { place: Place::Root }),
+                pair("⇧⌘H", &KeyCommand::OpenPlace { place: Place::Home }),
+                pair("⇧⌘D", &KeyCommand::OpenPlace { place: Place::Desktop }),
+                pair("⇧⌘O", &KeyCommand::OpenPlace { place: Place::Documents }),
+                pair("⌥⌘ArrowRight", &KeyCommand::OpenInOther),
+                pair("⌥⌘ArrowLeft", &KeyCommand::OpenInOther),
+                pair("⌘U", &KeyCommand::SwapPanels),
+                pair("⌥⌘ArrowDown", &KeyCommand::MirrorPanel),
+                pair("⌃⌘L", &KeyCommand::ToggleLinked),
+                pair("⇧⌘G", &KeyCommand::GoToFolder),
+                pair("⌥ArrowDown", &picker(PickerKind::History, None)),
+                pair("⇧⌘R", &picker(PickerKind::Recent, None)),
+                pair("⌃⌘T", &KeyCommand::AddFavourite { both: false }),
+                pair("⌘B", &picker(PickerKind::Favourites, None)),
                 pair("Space", &KeyCommand::ToggleSelect),
                 pair("⌘=", &add),
                 pair("+", &add),
@@ -345,6 +413,8 @@ mod tests {
                 pair("⌃Enter", &KeyCommand::ContextMenu),
                 pair("⌘E", &KeyCommand::EjectZone),
                 pair("⇧⌘P", &KeyCommand::OpenPalette),
+                pair("⇧⌘.", &KeyCommand::ToggleHidden),
+                pair("⌘F", &KeyCommand::QuickFilter),
             ];
             assert_eq!(pairs(&mac().unwrap()), expected);
         }
@@ -357,9 +427,10 @@ mod tests {
         }
 
         #[test]
-        fn every_classic_function_key_command_but_three_has_a_command_chord() {
+        fn every_classic_function_key_command_but_five_has_a_command_chord() {
             let preset = classic().unwrap();
-            let excepted = ["F9", "F10", "⇧F10"];
+            // The places of one panel are the classic layout's alone: Places… opens them for the active panel.
+            let excepted = ["F9", "F10", "⇧F10", "⌥F1", "⌥F2"];
             for binding in bindings(&preset).iter().filter(|binding| binding.chord.is_function_key()) {
                 if excepted.contains(&binding.chord.label().as_str()) {
                     continue;

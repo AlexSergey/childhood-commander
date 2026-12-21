@@ -324,7 +324,7 @@ mod negative {
         ];
 
         assert_eq!(differences(&places), Vec::<String>::new());
-        assert_eq!(handler().len(), 43);
+        assert_eq!(handler().len(), 61);
     }
 
     #[test]

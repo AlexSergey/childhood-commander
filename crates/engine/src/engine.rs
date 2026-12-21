@@ -1,21 +1,22 @@
 //! `Engine`: the ports, the state behind one lock, the listings, the zones' watch and the browsing commands.
 
-use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::fmt;
 use std::path::PathBuf;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use commander_core::{
     ActionId, AgentOutcome, AgentPlace, AgentSessionId, AnswerKey, Answerer, BreakdownRequest, CancelToken, Clock,
-    CommandError, ContentSource, CursorMove, Dictionary, EntryId, Event, FieldAnswer, Journal, JournalError,
-    JournalPage, JournalRead, KeyEditorView, KeyboardSettings, KeymapEdit, Locale, Location, MaskMode, MenuItem,
-    OperationId, Operations, PaletteEntry, PanelId, Programs, QuestionId, RecentStore, RowWindow, SelectRequest,
+    CommandError, ContentSource, CursorMove, Dictionary, EntryId, Event, FavouriteEdit, FavouriteId, FieldAnswer,
+    FilterRequest, Journal, JournalError, JournalPage, JournalRead, KeyEditorView, KeyboardSettings, KeymapEdit,
+    Locale, Location, MaskMode, MenuItem, NavigationStore, OperationId, Operations, PaletteEntry, PanelId, PickTarget,
+    PickerRequest, Place, Programs, QuestionId, RecentStore, RowWindow, SHOW_HIDDEN_SETTING, SelectRequest,
     SelectionList, SettingUpdate, SettingValue, SettingsSchema, SettingsStore, SettingsView, SizeScope, Snapshot,
     SortKey, SourceError, Structured, Text, UserCommandId, UserCommandsEdit, UserCommandsView, ViewId, ZoneAct, ZoneId,
-    ZoneOperations, Zones, core_dictionary, shipped_locales,
+    ZoneKey, ZoneOperations, Zones, core_dictionary, shipped_locales,
 };
 
 use crate::actions::start_action;
@@ -33,7 +34,9 @@ use crate::listing::{
 };
 use crate::lists::{apply_save, apply_waiting, ask_save, load_list, spawn_read};
 use crate::masks::{apply_mask, ask_mask};
-use crate::menus::{availability, check_availability, context_menu_of, menu_bar_of, zone_menu_of};
+use crate::menus::{availability, check_availability, context_menu_of, favourite_menu_of, menu_bar_of, zone_menu_of};
+use crate::navigation::saver::{self, SessionSaver};
+use crate::navigation::{self, both::Follow, history::Way, kept};
 use crate::operations;
 use crate::palette;
 use crate::panels::{Panel, Panels};
@@ -90,6 +93,8 @@ pub struct Ports {
     pub keyboard: Arc<dyn KeyboardSettings>,
     /// The remembered masks.
     pub recent: Arc<dyn RecentStore>,
+    /// The session and (07/02) the favourites, kept between launches.
+    pub navigation: Arc<dyn NavigationStore>,
     /// Reads a list file's content.
     pub content: Arc<dyn ContentSource>,
     /// The debug journal's switch and reader (`NullTrace` until plan 05 composes the file's).
@@ -102,11 +107,13 @@ impl fmt::Debug for Ports {
     }
 }
 
-/// What the app looks up once: the home folder both panels start in.
+/// What the app looks up once: the home folder both panels start in, and the Mac's Applications folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EngineConfig {
-    /// The user's home folder, on the startup disk.
+    /// The user's home folder, on the startup disk; Desktop, Documents and Downloads are its folders.
     pub home: PathBuf,
+    /// The Applications folder: `/Applications` on the Mac, the sandbox's own in a sandbox, a fixture in a test.
+    pub applications: PathBuf,
 }
 
 /// What the engine's threads share with it.
@@ -114,6 +121,7 @@ pub(crate) struct Inner {
     pub(crate) registry: Registry,
     pub(crate) ports: Ports,
     pub(crate) home: PathBuf,
+    pub(crate) applications: PathBuf,
     pub(crate) state: SharedState,
     pub(crate) bus: EventBus,
     /// Every declared setting: the core's and the modules'.
@@ -126,6 +134,11 @@ pub(crate) struct Inner {
     /// The threads that read a zone now.
     pub(crate) readers: Readers,
     pub(crate) limits: Limits,
+    /// Hands the session kept between launches to `commander-session`.
+    pub(crate) session: SessionSaver,
+    /// Held by a change of the favourites from the copy to the save and the publication, always before the state's
+    /// lock: changes run and save one at a time (`navigation::favourites::update`).
+    pub(crate) favourites_updates: Mutex<()>,
 }
 
 impl Inner {
@@ -150,6 +163,8 @@ pub struct Engine {
     inner: Arc<Inner>,
     /// `commander-zones`, until `shutdown` joined it. Not in `Inner`, which the worker may be the last to drop.
     zones_worker: Mutex<Option<JoinHandle<()>>>,
+    /// `commander-session` and the receiver of its end, until `shutdown` joined it.
+    session_worker: Mutex<Option<(Receiver<()>, JoinHandle<()>)>>,
 }
 
 impl fmt::Debug for Engine {
@@ -159,7 +174,8 @@ impl fmt::Debug for Engine {
 }
 
 impl Engine {
-    /// Reads the zones, watches them, starts both panels' listings at the home folder of the startup disk.
+    /// Reads the zones, watches them, starts both panels' listings where they were left (`session.json`: each kept
+    /// folder found now, else the home folder of the startup disk) and `commander-session`, which keeps them.
     pub fn new(registry: Registry, ports: Ports, config: EngineConfig) -> Result<Self, EngineError> {
         Self::start(registry, ports, config, LIMITS)
     }
@@ -182,25 +198,48 @@ impl Engine {
         let mut zone_ids = IdCounter::new();
         zones.refresh(ports.zones.list(), &mut zone_ids).map_err(|_| EngineError::IdsExhausted)?;
         let startup = zones.startup_disk().ok_or(EngineError::NoStartupDisk)?;
-        let disk = zones.info(startup).ok_or(EngineError::NoStartupDisk)?;
-        let (key, root) = (disk.key.clone(), disk.root.clone());
         let home = Location { zone: startup, path: config.home.clone() };
-        let loading = |panel| Panel::loading(home.clone(), root.clone()).with_order(loaded.order(panel));
-        let panels = Panels::new(loading(PanelId::Left), loading(PanelId::Right));
+        // A file that cannot be read is the default session: the store keeps a broken one aside at the next save and
+        // never writes over a newer one.
+        let session = ports.navigation.load_session().unwrap_or_default();
+        let favourites = ports.navigation.load_favourites();
+        let show_hidden = loaded.is_on(SHOW_HIDDEN_SETTING);
+        // Each panel's folder, its zone's root and key, and whether it is the kept folder.
+        let start_of = |panel| {
+            let (location, info, is_kept) = kept::start_folder(&zones, session.panel(panel), &home)?;
+            Some((location, info.root.clone(), info.key.clone(), is_kept))
+        };
+        let (Some(left), Some(right)) = (start_of(PanelId::Left), start_of(PanelId::Right)) else {
+            return Err(EngineError::NoStartupDisk);
+        };
+        let loading = |panel, (location, root, _, is_kept): &(Location, PathBuf, ZoneKey, bool)| {
+            let filter = kept::start_filter(session.panel(panel), show_hidden);
+            let loading = Panel::loading(location.clone(), root.clone());
+            // Only a kept folder walks up when it is not there; a missing home fails as ever.
+            let loading = if *is_kept { loading.restoring() } else { loading };
+            loading.with_order(loaded.order(panel)).with_filter(filter)
+        };
+        let panels = Panels::new(loading(PanelId::Left, &left), loading(PanelId::Right, &right));
         let keys = Keys { merged: keys::merged_keymap(&registry, &loaded) };
         let function_keys = ports.keyboard.function_keys();
         let mut state = State::new(zones, zone_ids, panels, config.home.clone(), loaded, keys, function_keys);
         state.recent_lists = ports.recent.load().unwrap_or_default();
+        kept::restore_history(&mut state, &session);
+        navigation::favourites::start(&mut state, favourites);
+        state.panels.set_active(session.active);
         state.menus.at = availability(&state);
-        let tokens: BTreeMap<PanelId, CancelToken> = PANELS.map(|panel| (panel, CancelToken::new())).into();
-        state.listings.clone_from(&tokens);
+        let starts = [(PanelId::Left, left, CancelToken::new()), (PanelId::Right, right, CancelToken::new())];
+        state.listings = starts.iter().map(|(panel, _, cancel)| (*panel, cancel.clone())).collect();
 
+        let (session_saver, session_end, session_thread) = saver::start(Arc::clone(&ports.navigation))
+            .map_err(|error| EngineError::Spawn { message: error.to_string() })?;
         let workers = Workers::default();
         let zone_wakes = ZoneWakes::new(&workers);
         let inner = Arc::new(Inner {
             registry,
             ports,
             home: config.home,
+            applications: config.applications,
             state: SharedState::new(state),
             bus: EventBus::new(),
             schema,
@@ -209,6 +248,8 @@ impl Engine {
             zone_wakes: zone_wakes.clone(),
             readers: Readers::default(),
             limits,
+            session: session_saver,
+            favourites_updates: Mutex::new(()),
         });
         let watched = Arc::downgrade(&inner);
         let look = move || {
@@ -216,17 +257,25 @@ impl Engine {
                 look_at_zones(&inner);
             }
         };
-        let worker = zone_worker::start(zone_wakes.clone(), look)
-            .map_err(|error| EngineError::Spawn { message: error.to_string() })?;
-        let engine = Self { inner, zones_worker: Mutex::new(Some(worker)) };
+        let worker = zone_worker::start(zone_wakes.clone(), look).map_err(|error| {
+            // The saver's thread ends with nothing written.
+            inner.session.close();
+            EngineError::Spawn { message: error.to_string() }
+        })?;
+        let engine = Self {
+            inner,
+            zones_worker: Mutex::new(Some(worker)),
+            session_worker: Mutex::new(Some((session_end, session_thread))),
+        };
         let wakes = zone_wakes.clone();
         engine.inner.ports.zones.watch(Box::new(move || wakes.wake()));
         // What changed between the first list and the watch was told to nobody.
         zone_wakes.wake();
-        for (panel, cancel) in tokens {
-            spawn_listing(&engine.inner, panel, home.path.clone(), &key, &cancel)
+        for (panel, (location, _, key, _), cancel) in starts {
+            spawn_listing(&engine.inner, panel, location.path, &key, &cancel)
                 .map_err(|error| EngineError::Spawn { message: error.to_string() })?;
         }
+        navigation::favourites::look(&engine.inner, None);
         Ok(engine)
     }
 
@@ -265,6 +314,7 @@ impl Engine {
         }
         let snapshot = sent_snapshot(&self.inner.registry, &mut state);
         let notice = keys::function_keys_notice(&self.inner.registry, &mut state);
+        navigation::favourites::notice(&mut state);
         drop(state);
         if let Some(key) = notice {
             // A failed save is ignored: the notice shows again at the next start.
@@ -341,16 +391,7 @@ impl Engine {
     /// Lists in `panel` a folder of `zone`: the other panel's folder (the one it shows, or the one it is going to)
     /// when that is in `zone`; otherwise the home folder on the startup disk, and the zone's root on another zone.
     pub fn open_zone(&self, panel: PanelId, zone: ZoneId) -> Result<(), CommandError> {
-        let location = {
-            let state = self.inner.state.lock()?;
-            let root = state.zones.info(zone).ok_or(CommandError::UnknownZone { zone })?.root.clone();
-            let other = state.panels.get(panel.other()).heading_to();
-            if other.zone == zone {
-                other.clone()
-            } else {
-                state.home().filter(|home| home.zone == zone).unwrap_or(Location { zone, path: root })
-            }
-        };
+        let location = zone_location(&*self.inner.state.lock()?, panel, zone)?;
         start_listing(&self.inner, panel, location, Arrival::Opened)
     }
 
@@ -361,7 +402,12 @@ impl Engine {
             return self.open_parent(panel);
         }
         let location = self.inner.state.lock()?.panels.get(panel).folder_of(entry)?;
-        start_listing(&self.inner, panel, location, Arrival::Opened)
+        match location.path.file_name().map(OsStr::to_os_string) {
+            Some(name) => {
+                navigation::both::start_followed(&self.inner, panel, location, Arrival::Opened, Follow::Into(name))
+            }
+            None => start_listing(&self.inner, panel, location, Arrival::Opened),
+        }
     }
 
     /// Lists the folder above the one `panel` is heading to (the folder of its pending open, else the one shown) and
@@ -370,7 +416,9 @@ impl Engine {
     pub fn open_parent(&self, panel: PanelId) -> Result<(), CommandError> {
         let parent = self.inner.state.lock()?.panels.get(panel).parent_of_heading();
         match parent {
-            Some((location, left)) => start_listing(&self.inner, panel, location, Arrival::Up { left }),
+            Some((location, left)) => {
+                navigation::both::start_followed(&self.inner, panel, location, Arrival::Up { left }, Follow::Up)
+            }
             None => Ok(()),
         }
     }
@@ -384,6 +432,123 @@ impl Engine {
             Some((location, left)) => start_listing(&self.inner, panel, location, Arrival::Up { left }),
             None => list_stale_again(&self.inner, panel, depth),
         }
+    }
+
+    /// Back in `panel`'s history: lists the folder; one found gone (`NotFound`, `NotAFolder`, `Gone`, its zone not
+    /// listed) is forgotten and the next one tried; none left: nothing moves, `OpenFailed` with `core.history.gone`.
+    /// At the end of the list: nothing. After shutdown nothing starts.
+    pub fn go_back(&self, panel: PanelId) -> Result<(), CommandError> {
+        navigation::history::go(&self.inner, panel, Way::Back)
+    }
+
+    /// Forward in `panel`'s history, as `go_back`.
+    pub fn go_forward(&self, panel: PanelId) -> Result<(), CommandError> {
+        navigation::history::go(&self.inner, panel, Way::Forward)
+    }
+
+    /// The root of the zone `panel` is heading to, or a folder of the Mac's in the zone that holds it
+    /// (`ZoneTable::zone_at`); one in no zone is `Source(NotFound)`; a missing one fails as any open (`OpenFailed`).
+    /// `Arrival::Opened`, so it is history.
+    pub fn open_place(&self, panel: PanelId, place: Place) -> Result<(), CommandError> {
+        navigation::places::open_place(&self.inner, panel, place)
+    }
+
+    /// Both panels' back and forward and the recent folders emptied, in memory and in `session.json`; an open list of
+    /// them closes (`PickerChanged`), nothing else shown changes.
+    pub fn clear_history(&self) -> Result<(), CommandError> {
+        navigation::history::clear(&mut *self.inner.state.lock()?);
+        self.inner.send_events();
+        kept::remember(&self.inner);
+        Ok(())
+    }
+
+    /// Each panel lists the folder the other is heading to (`heading_to`), both taken under one lock, then listed left
+    /// first, `Arrival::Opened` each: history of both. The active panel stays active. After shutdown nothing starts.
+    pub fn swap_panels(&self) -> Result<(), CommandError> {
+        navigation::both::swap_panels(&self.inner)
+    }
+
+    /// The other panel lists `panel`'s folder (`heading_to`), `Arrival::Opened`.
+    pub fn mirror_panel(&self, panel: PanelId) -> Result<(), CommandError> {
+        navigation::both::mirror_panel(&self.inner, panel)
+    }
+
+    /// The other panel lists the folder under `panel`'s cursor (`Arrival::Opened`); on `..`, `panel`'s parent
+    /// (`parent_of_heading`, `Arrival::Up { left }`: the other's cursor lands on `panel`'s folder; at the root
+    /// nothing); `NotAFolder` for a file or a link; no cursor: nothing.
+    pub fn open_in_other(&self, panel: PanelId) -> Result<(), CommandError> {
+        navigation::both::open_in_other(&self.inner, panel)
+    }
+
+    /// Turns the link over: `LinkedChanged { linked, reason: None }`, then `MenuChanged` (the check).
+    pub fn toggle_linked(&self) -> Result<(), CommandError> {
+        navigation::both::toggle_linked(&self.inner)
+    }
+
+    /// Asks Go to folder for `panel`, the panel's folder proposed as the field writes it. The answer, through
+    /// `answer_question`, lists the path typed (`Arrival::GoneTo`): a file's folder with the cursor on it; a path that
+    /// names nothing asks again with its text and its problem. After shutdown asks nothing.
+    pub fn go_to_folder(&self, panel: PanelId) -> Result<(), CommandError> {
+        let mut state = self.inner.state.lock()?;
+        navigation::go_to::ask_go_to(&mut state, panel, None, None)?;
+        drop(state);
+        self.inner.send_events();
+        Ok(())
+    }
+
+    /// The picker: opens, filters, picks from or closes a panel's; `PickerChanged` after each request; `NoPicker`,
+    /// `UnknownPickerItem`, `PlaceMissing`. A history or recent list asks, on a worker, whether each folder of the Mac's
+    /// disks is still there, and marks the gone ones `missing` in a second `PickerChanged`. A pick lists its item as
+    /// `Arrival::Picked`. After shutdown nothing starts.
+    #[expect(clippy::needless_pass_by_value, reason = "the public API takes the request the IPC deserialised")]
+    pub fn picker(&self, request: PickerRequest) -> Result<(), CommandError> {
+        let mut state = self.inner.state.lock()?;
+        if state.shut_down {
+            return Ok(());
+        }
+        let (look, prepared) = navigation::pickers::request(&self.inner, &mut state, &request)?;
+        drop(state);
+        self.inner.send_events();
+        if let Some(look) = look {
+            navigation::pickers::spawn_look(&self.inner, look);
+        }
+        for prepared in prepared {
+            spawn_prepared(&self.inner, prepared);
+        }
+        Ok(())
+    }
+
+    /// A favourite's tab clicked, or its menu's Open / Open in the other panel; a both-panels one sets both, whatever
+    /// `target`. `UnknownFavourite`; a group: `UnknownFavourite`; a favourite not available: `Source(NotMounted)` when
+    /// its zone is listed and not mounted, else `Source(Gone)`. `Arrival::Picked`: history. After shutdown nothing
+    /// starts.
+    pub fn open_favourite(
+        &self,
+        panel: PanelId,
+        favourite: FavouriteId,
+        target: PickTarget,
+    ) -> Result<(), CommandError> {
+        navigation::favourites::open(&self.inner, panel, favourite, target)
+    }
+
+    /// Changes the list: an edit that asks returns once asked; the others save, then `FavouritesChanged`.
+    /// `FavouritesReadOnly` for a newer file; `FavouritesUnwritable` when the save failed (nothing changed).
+    #[expect(clippy::needless_pass_by_value, reason = "the public API takes the edit the IPC deserialised")]
+    pub fn edit_favourites(&self, edit: FavouriteEdit) -> Result<(), CommandError> {
+        navigation::favourites::edit(&self.inner, &edit)
+    }
+
+    /// The tab's menu for `panel`'s row: a folder's Open in the other panel, Rename…, Remove; a both-panels one's
+    /// Rename…, Remove; a group's folders (Open each), a separator, Rename…, Remove (gap 07-9). It changes nothing.
+    pub fn favourite_menu(&self, panel: PanelId, favourite: FavouriteId) -> Result<Vec<MenuItem>, CommandError> {
+        favourite_menu_of(&self.inner, panel, favourite)
+    }
+
+    /// Lists, on a worker, the folder of `text` (what is before its last `/`) and answers `FolderCompletions`: the
+    /// folders whose name starts with the rest, case folded, in name order, at most 50, written whole with a `/`.
+    /// A later text cancels the earlier one. `UnknownQuestion` when `question` is not a shown Go to folder.
+    pub fn complete_folder(&self, question: QuestionId, text: String) -> Result<(), CommandError> {
+        navigation::go_to::complete_folder(&self.inner, question, text)
     }
 
     /// Moves the cursor of `panel` and publishes the panel.
@@ -412,6 +577,35 @@ impl Engine {
     /// starts.
     pub fn toggle_folders_first(&self) -> Result<(), CommandError> {
         sorting::toggle_folders_first(&self.inner)
+    }
+
+    /// Turns "Show hidden files" over for both panels, saved as `update_setting` saves: `SettingsReadOnly` when the
+    /// file may not be written. Both panels are published, the left one first. After shutdown nothing changes.
+    pub fn toggle_hidden(&self) -> Result<(), CommandError> {
+        navigation::toggle_hidden(&self.inner)
+    }
+
+    /// Changes `panel`'s quick filter or mask and publishes the panel; the rows follow at once, under the lock. After
+    /// shutdown nothing changes.
+    pub fn filter(&self, panel: PanelId, request: FilterRequest) -> Result<(), CommandError> {
+        navigation::filter(&self.inner, panel, request)
+    }
+
+    /// Moves `panel`'s cursor to the first shown name starting with `text`, else holding it (case folded), and
+    /// publishes the panel; `false` when none does (the cursor stays, no event). After shutdown `false`.
+    #[expect(clippy::needless_pass_by_value, reason = "a command takes its arguments as the IPC delivers them: owned")]
+    pub fn quick_search(&self, panel: PanelId, text: String) -> Result<bool, CommandError> {
+        navigation::quick_search(&self.inner, panel, &text)
+    }
+
+    /// Asks the mask for `panel`'s filter; returns once asked. The answer, through `answer_question`, sets the panel's
+    /// mask and remembers it in `recent.json`; Cancel changes nothing.
+    pub fn filter_by_mask(&self, panel: PanelId) -> Result<(), CommandError> {
+        let mut state = self.inner.state.lock()?;
+        navigation::ask_filter_mask(&mut state, panel)?;
+        drop(state);
+        self.inner.send_events();
+        Ok(())
     }
 
     /// Changes `panel`'s selection and publishes the panel (`ToggleByKey` may also start a sizing and move the
@@ -635,6 +829,10 @@ impl Engine {
         let mut state = self.inner.state.lock()?;
         let kept = agent::check_answer(&mut state, by, id, answer)?;
         let (answered, events) = state.questions.answer(id, answer, for_all, values)?;
+        // The question is closed: a completion still listing for it has nothing left to tell.
+        if let Some(running) = state.navigation.completion.take() {
+            running.cancel();
+        }
         state.agent.answered.extend(kept);
         for event in events {
             state.queue(event);
@@ -643,6 +841,8 @@ impl Engine {
         let cancelled = answer == AnswerKey::Cancel;
         let mut remembered = None;
         let mut launch = None;
+        let mut listing = None;
+        let mut named = None;
         match answered.asker() {
             Asker::Operation(id) => {
                 if cancelled {
@@ -657,6 +857,12 @@ impl Engine {
             Asker::Mask(ask) => {
                 if let Some(reply) = answered.reply() {
                     remembered = apply_mask(&mut state, ask, reply);
+                }
+            }
+            Asker::FilterMask(ask) => {
+                if let Some(reply) = answered.reply() {
+                    remembered = navigation::apply_filter_mask(&mut state, ask, reply);
+                    check_availability(&self.inner.registry, &mut state);
                 }
             }
             Asker::Compare(ask) => {
@@ -674,6 +880,14 @@ impl Engine {
                     launch = apply_save(&mut state, ask, reply);
                 }
             }
+            Asker::GoTo(ask) => {
+                if let Some(reply) = answered.reply() {
+                    listing = navigation::go_to::apply_go_to(&mut state, ask, reply);
+                }
+            }
+            Asker::Favourite(ask) => {
+                named = answered.reply().and_then(|reply| navigation::favourites::answered(ask, reply));
+            }
         }
         answered.wake();
         drop(state);
@@ -681,11 +895,18 @@ impl Engine {
         if let Some(launch) = launch {
             operations::launch(&self.inner, launch);
         }
+        if let Some(listing) = listing {
+            spawn_prepared(&self.inner, listing);
+        }
         // A failed save keeps the lists in memory and says nothing: it loses none of the user's files.
         if let Some(lists) = remembered {
             let _ = self.inner.ports.recent.save(&lists);
         }
-        Ok(())
+        // The name is saved once the dialog closed: its refusal is the answer's, for the UI to show.
+        match named {
+            Some((ask, name)) => navigation::favourites::apply_name(&self.inner, &ask, &name),
+            None => Ok(()),
+        }
     }
 
     /// Whether the agent may give `answer` to the shown question `id` in `place` (`agent_may_answer` with the
@@ -773,6 +994,8 @@ impl Engine {
             if state.shut_down {
                 return;
             }
+            // The last session, put before nothing more is remembered; it is written once the lock is released.
+            self.inner.session.put(kept::session_of(&state));
             state.shut_down = true;
             for running in std::mem::take(&mut state.listings).into_values() {
                 running.cancel();
@@ -787,6 +1010,12 @@ impl Engine {
             if let Some(open) = &state.breakdown {
                 open.cancel();
             }
+            if let Some(open) = &state.navigation.picker {
+                open.cancel();
+            }
+            if let Some(running) = state.navigation.completion.take() {
+                running.cancel();
+            }
             operations::shut_down(&mut state);
             state.questions.shut_down();
             if let Some(running) = state.action.take() {
@@ -797,14 +1026,27 @@ impl Engine {
                 running.cancel();
             }
         }
+        self.inner.session.close();
         self.inner.zone_wakes.close();
         self.inner.workers.close();
+        // One limit for every wait below: the threads and the session's last write together.
+        let deadline = Instant::now().checked_add(self.inner.limits.shutdown).unwrap_or_else(Instant::now);
         // A look that hangs is left to the process's end, and its thread with it.
         if self.inner.workers.wait(self.inner.limits.shutdown) {
             let worker = self.zones_worker.lock().unwrap_or_else(PoisonError::into_inner).take();
             if let Some(worker) = worker {
                 let _ = worker.join();
             }
+        }
+        // A write that hangs is left to the process's end, as a look at the zones is.
+        let session = self.session_worker.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some((ended, thread)) = session
+            && !matches!(
+                ended.recv_timeout(deadline.saturating_duration_since(Instant::now())),
+                Err(RecvTimeoutError::Timeout)
+            )
+        {
+            let _ = thread.join();
         }
     }
 
@@ -866,7 +1108,10 @@ fn snapshot_of(registry: &Registry, state: &State) -> Snapshot {
         menu: menu_bar_of(registry, state),
         buttons,
         breakdown: state.breakdown.as_ref().map(Breakdown::view),
+        picker: state.navigation.picker.as_ref().map(|open| open.view(state)),
+        linked: state.navigation.linked,
         agent: state.agent.session.as_ref().map(Session::view),
+        favourites: navigation::favourites::view_of(state),
     }
 }
 
@@ -877,18 +1122,22 @@ fn snapshot_of(registry: &Registry, state: &State) -> Snapshot {
 /// that does not answer any more. Called by `commander-zones` alone, with no lock held, so the newest list is the
 /// last one taken.
 fn look_at_zones(inner: &Arc<Inner>) {
-    let Some(listings) = refresh_table(inner) else {
+    let Some((listings, came)) = refresh_table(inner) else {
         return;
     };
     inner.send_events();
     for prepared in listings {
         spawn_prepared(inner, prepared);
     }
+    if !came.is_empty() {
+        navigation::favourites::look(inner, Some(&came));
+    }
 }
 
-/// Takes the list into the table under the state lock; returns the listings to start once the lock is released;
-/// `None` when the list was not taken, as after shutdown.
-fn refresh_table(inner: &Inner) -> Option<Vec<Prepared>> {
+/// Takes the list into the table under the state lock; returns the listings to start once the lock is released and
+/// the zones that came (`Refreshed.came`), for the favourites' look; `None` when the list was not taken, as after
+/// shutdown.
+fn refresh_table(inner: &Inner) -> Option<(Vec<Prepared>, Vec<ZoneId>)> {
     let listed = inner.ports.zones.list();
     let mut guard = inner.state.lock().ok()?;
     let state = &mut *guard;
@@ -896,14 +1145,17 @@ fn refresh_table(inner: &Inner) -> Option<Vec<Prepared>> {
         return None;
     }
     let spaces = PANELS.map(|panel| state.panel_space(panel));
+    let favourites = navigation::favourites::view_of(state);
     let refreshed = state.zones.refresh(listed, &mut state.zone_ids).ok()?;
-    let gone = refreshed.gone;
+    let (gone, came) = (refreshed.gone, refreshed.came);
     state.last_listings.retain(|zone, _| !gone.contains(zone));
     if refreshed.changed {
         operations::zones_gone(state, &gone);
         state.queue(Event::ZonesChanged { zones: state.zones.views() });
         breakdown::zones_changed(state);
+        navigation::pickers::zones_changed(state);
     }
+    navigation::favourites::zones_changed(state, &favourites);
     let startup = state.zones.startup_disk();
     let mut listings = Vec::new();
     for (panel, space) in PANELS.into_iter().zip(spaces) {
@@ -930,7 +1182,20 @@ fn refresh_table(inner: &Inner) -> Option<Vec<Prepared>> {
             apply_waiting(state, panel);
         }
     }
-    Some(listings)
+    Some((listings, came))
+}
+
+/// The folder `open_zone` lists for `zone` in `panel` (decision 11), under the lock; `UnknownZone`: the other panel's
+/// folder (the one it shows, or the one it is going to) when that is in `zone`; otherwise the home folder on the startup
+/// disk, and the zone's root on another zone.
+pub(crate) fn zone_location(state: &State, panel: PanelId, zone: ZoneId) -> Result<Location, CommandError> {
+    let root = state.zones.info(zone).ok_or(CommandError::UnknownZone { zone })?.root.clone();
+    let other = state.panels.get(panel.other()).heading_to();
+    if other.zone == zone {
+        Ok(other.clone())
+    } else {
+        Ok(state.home().filter(|home| home.zone == zone).unwrap_or(Location { zone, path: root }))
+    }
 }
 
 /// The journal's refusal as the engine's: a run not kept is named by its number.

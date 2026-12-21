@@ -123,7 +123,11 @@ fn resolve(
         prefix,
     };
     let decision = run.policies.conflict(&pair, more, run.questions).map_err(|_| run.cancelled())?;
-    resolution_of(decision, existing, unlock, &act.target, act.source.kind, &act.source.path)
+    let resolution = resolution_of(decision, existing, unlock, &act.target, act.source.kind, &act.source.path)?;
+    if matches!(resolution, Resolution::KeepBoth(_)) {
+        run.report.kept_beside(&act.source.path);
+    }
+    Ok(resolution)
 }
 
 /// What to do with the file `existing` a written text would take the name of: the protected question first (another

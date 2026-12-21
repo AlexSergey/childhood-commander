@@ -18,7 +18,8 @@ use commander_operations::{
     Reach, RunId, RunLogError, SandboxError, SandboxRoot, ZoneExecutor, ZoneReach, ZoneRule,
 };
 use commander_store::{
-    DataFolder, DataFolderError, FileJournal, FileRecentStore, FileSelectionList, FileSettingsStore,
+    DataFolder, DataFolderError, FileJournal, FileNavigationStore, FileRecentStore, FileSelectionList,
+    FileSettingsStore,
 };
 use commander_system::{LocalContent, LocalVolumes, LocalZones, SlowLimits, SystemClock, SystemPrograms, SystemSpace};
 use tauri::RunEvent;
@@ -68,7 +69,12 @@ pub struct Paths {
     pub data_folder: DataFolder,
     /// The home folder, where both panels start.
     pub home: PathBuf,
+    /// The Applications folder the Go menu opens.
+    pub applications: PathBuf,
 }
+
+/// The Mac's Applications folder, for the real disk and the dry run.
+const MAC_APPLICATIONS: &str = "/Applications";
 
 /// The Mac's disks, and whether they are real.
 pub enum HostDisks {
@@ -209,8 +215,9 @@ impl fmt::Debug for Composition {
 /// every start; the engine's `journal` too). The operations that touch a zone off the disk go to the
 /// `ZoneExecutor`, on the same reach and ports and the `zone_rule` of `mode` and `host.usb`. The programs' port is
 /// `GuardedPrograms` with the same reach in front of `host.programs`, and the selection's list file is
-/// `FileSelectionList` in the data folder, and the remembered masks are `FileRecentStore` (`recent.json`) in it. The
-/// composition's build names `mode`: a sandbox by its canonical folder.
+/// `FileSelectionList` in the data folder, the remembered masks are `FileRecentStore` (`recent.json`) in it, and the
+/// navigation kept between launches is `FileNavigationStore` (`session.json`) in it. The composition's build names
+/// `mode`: a sandbox by its canonical folder.
 pub fn compose(paths: Paths, host: Host, mode: Mode) -> Result<Composition, ComposeError> {
     let trash = trash_for(&mode, &host.volumes);
     let rule = zone_rule(&mode, &host.usb);
@@ -260,11 +267,12 @@ pub fn compose(paths: Paths, host: Host, mode: Mode) -> Result<Composition, Comp
         programs,
         selection_list,
         keyboard: host.keyboard,
-        recent: Arc::new(FileRecentStore::new(paths.data_folder)),
+        recent: Arc::new(FileRecentStore::new(paths.data_folder.clone())),
+        navigation: Arc::new(FileNavigationStore::new(paths.data_folder)),
         content: Arc::new(LocalContent),
         journal,
     };
-    let engine = Engine::new(registry()?, ports, EngineConfig { home: paths.home })?;
+    let engine = Engine::new(registry()?, ports, EngineConfig { home: paths.home, applications: paths.applications })?;
     Ok(Composition { engine, phones, operations, build, disks: real_disks, agent_place })
 }
 
@@ -341,14 +349,28 @@ pub(crate) fn compose_choice(choice: Choice, places: Places, host: Host) -> Resu
         #[cfg(debug_assertions)]
         Choice::Release => return Err(ComposeError::ReleaseInDebug),
         #[cfg(not(debug_assertions))]
-        Choice::Release => (Paths { data_folder: DataFolder::open(data_folder)?, home }, Mode::Release),
+        Choice::Release => (
+            Paths { data_folder: DataFolder::open(data_folder)?, home, applications: PathBuf::from(MAC_APPLICATIONS) },
+            Mode::Release,
+        ),
         Choice::DryRun => {
             let log = dev_runs.and_then(|folder| dry_run_log(&folder, host.clock.as_ref()));
-            (Paths { data_folder: DataFolder::open(data_folder)?, home }, Mode::DryRun { log })
+            (
+                Paths {
+                    data_folder: DataFolder::open(data_folder)?,
+                    home,
+                    applications: PathBuf::from(MAC_APPLICATIONS),
+                },
+                Mode::DryRun { log },
+            )
         }
         Choice::Sandbox(path) => {
             let root = SandboxRoot::open(&path)?;
-            let paths = Paths { data_folder: DataFolder::open(root.data_folder())?, home: root.home() };
+            let paths = Paths {
+                data_folder: DataFolder::open(root.data_folder())?,
+                home: root.home(),
+                applications: root.applications(),
+            };
             (paths, Mode::Sandbox { root })
         }
     };

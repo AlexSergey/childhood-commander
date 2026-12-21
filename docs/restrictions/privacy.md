@@ -47,6 +47,17 @@ A file manager sees every folder the user opens. These rules keep what it sees o
 - **Lists the user loads:** a list that selects entries is read only on the user's command, from the file the user
   points at (at most 1 MiB, never through a link), and its content stays on the Mac: only the names it matches are
   used, nothing is stored or sent.
+- **The session:** `session.json` in the same folder holds the panels' folders, their masks, which panel is active and,
+  unless "Keep the history between launches" is off, back, forward and the recent folders, on this Mac only, never sent:
+  paths and masks, each folder with the mount point of its volume and, when macOS tells it, the volume's UUID (it tells
+  two disks of one name apart), never a file's content. Clear history empties them in memory and in the file. A damaged
+  file is kept aside as `session.broken.json` (then `-2` … `-9`) as it was, the history in it too: neither Clear history
+  nor the setting changes it, and the user may remove it by hand. A connected agent can read the lists the window shows,
+  back, forward and the recent folders of earlier launches too. No navigation is written to the debug journal, which
+  holds the operations alone.
+- **The favourites:** `favourites.json` in the same folder holds the user's own list of favourite folders: their names
+  and letters, the groups, and each folder's path with its volume's mount point and UUID as in the session, on this Mac
+  only, never sent; an agent reads its tabs and never changes them.
 
 ## The dry run's log
 

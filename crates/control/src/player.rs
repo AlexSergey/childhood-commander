@@ -10,11 +10,17 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use commander_core::{
-    AgentSessionId, AnswerKey, Answerer, CommandError, CursorMove, EntryId, Event, FOLDERS_FIRST_SETTING, FieldAnswer,
-    KeyCommand, KeymapEdit, ListingState, OperationId, OperationKind, OperationOutcome, PanelId, PanelView, Phase,
-    QuestionId, Refusal, SelectRequest, SettingUpdate, Snapshot, UserCommandId, UserCommandsEdit, ZoneAct, ZoneId,
+    AgentSessionId, AnswerKey, Answerer, CommandError, CoreKey, CursorMove, EntryId, Event, FOLDERS_FIRST_SETTING,
+    FieldAnswer, FilterRequest, KeyCommand, KeymapEdit, ListingState, OperationId, OperationKind, OperationOutcome,
+    PanelId, PanelView, Phase, PickTarget, PickerItemId, PickerItemView, PickerRequest, QUESTION_COMPARE_TITLE,
+    QUESTION_FAVOURITE_ADD_TITLE, QUESTION_FAVOURITE_GROUP_TITLE, QUESTION_FAVOURITE_RENAME_TITLE,
+    QUESTION_FILTER_BY_MASK_TITLE, QUESTION_GO_TO_TITLE, QUESTION_SELECT_BY_MASK_TITLE,
+    QUESTION_UNSELECT_BY_MASK_TITLE, QuestionId, Refusal, SelectRequest, SettingUpdate, Snapshot, UserCommandId,
+    UserCommandsEdit, ZoneAct, ZoneId,
 };
 use commander_engine::{Engine, MAX_WINDOW};
+
+use crate::words::Words;
 
 pub use calls::plays;
 use end::End;
@@ -49,6 +55,12 @@ impl Witness for Silent {
     }
 }
 
+/// The item a pick names when no picker is open: the engine's ids start at 1, so none holds it, and the engine
+/// refuses `no-picker` before it looks.
+fn no_item() -> PickerItemId {
+    PickerItemId::new(0)
+}
+
 /// A command the player plays, as a person would give it.
 #[derive(Debug)]
 pub enum Call<'a> {
@@ -77,6 +89,20 @@ pub enum Call<'a> {
         panel: PanelId,
         /// The entry.
         entry: EntryId,
+    },
+    /// Sets `panel`'s quick filter to `text`; an empty one clears it.
+    Filter {
+        /// The panel.
+        panel: PanelId,
+        /// The text.
+        text: &'a str,
+    },
+    /// Picks `item` of the open picker for `target`.
+    Pick {
+        /// The item.
+        item: PickerItemId,
+        /// Where it opens.
+        target: PickTarget,
     },
     /// Makes `panel` the active one.
     Activate {
@@ -169,6 +195,9 @@ pub enum PlayError {
         /// The index of each row that shows it.
         rows: Vec<u32>,
     },
+    /// No picker is open.
+    #[error("no picker is open")]
+    NoPicker,
     /// No zone's tab shows the name.
     #[error("there is no zone `{name}`")]
     NoSuchZone {
@@ -226,8 +255,18 @@ pub enum Until {
     ZonesChanged,
 }
 
+/// What ends the wait for a panel's listing in `listed_again_from`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Listing {
+    /// Its next `Ready`: the listing may have begun before the wait (a run's end, a user command's).
+    Again,
+    /// Its `Ready`, or `Failed` for a panel without rows, after its own `Loading` among the call's events: the call
+    /// began it, so a `Ready` left from before the call ends nothing. A panel whose `Loading` is not among them (only
+    /// the state showed it) ends on its next `Ready`, as with `Again`.
+    Begun,
+}
+
 /// Plays commands on the engine as a person would and waits for each to end.
-#[expect(clippy::struct_excessive_bools, reason = "four separate facts of what was seen, none a mode of another")]
 pub struct Player<'e> {
     engine: &'e Engine,
     events: Receiver<Event>,
@@ -246,17 +285,21 @@ pub struct Player<'e> {
     deadline: Option<Instant>,
     /// The running operation told its acting phase.
     acted: bool,
-    /// The mask dialog or the compare form is shown: its answer ends when its command returns, and a refused answer
-    /// keeps the dialog.
-    own_question: bool,
     /// The panel whose save form is shown: its answer ends in the operation's question or end, or in the status
     /// line's refusal.
     saving: Option<PanelId>,
     /// A user command's run is asking or running: an answer to its question ends in the next question or the run's
     /// end.
     programming: bool,
+    /// The Go to folder dialog the player asked (no id while it waits behind another question) and its panel: an answer
+    /// to it ends in the panel listed, its failure or the dialog asked again; kept while the dialog is shown. One the
+    /// user opened is the active panel's.
+    going_to: Option<(Option<QuestionId>, PanelId)>,
     /// The last `OperationFinished` seen.
     last_report: Option<Event>,
+    /// The events a command that lists panels sent before it returned, taken to learn which panels it began to list;
+    /// told before any other while its end is waited for.
+    sent: Vec<Event>,
     /// The agent's session it plays for, if any: its `AgentDisconnected` ends every wait (`Disconnected`).
     session: Option<AgentSessionId>,
     /// The session played for ended: every later play or wait is `Disconnected` at once.
@@ -288,9 +331,10 @@ impl<'e> Player<'e> {
             unlisted: Vec::new(),
             deadline: None,
             acted: false,
-            own_question: false,
             saving: None,
+            sent: Vec::new(),
             programming: false,
+            going_to: None,
             last_report: None,
             session: None,
             gone: false,
@@ -341,6 +385,50 @@ impl<'e> Player<'e> {
         }
     }
 
+    /// The open picker's panel and the item named `name`: the one whose label, in the window's words, it is; with no
+    /// such label, the one whose detail it is. Of several, the one whose detail is `name` too (a disk's root), or the
+    /// first when all are one folder of the startup disk listed again; else `AmbiguousName`. `NotListed` for none;
+    /// `NoPicker`.
+    pub fn picker_item(&self, name: &str) -> Result<(PanelId, PickerItemId), PlayError> {
+        let picker = self.engine.peek()?.picker.ok_or(PlayError::NoPicker)?;
+        let words = Words::of(self.engine)?;
+        let items = || (0_u32..).zip(&picker.items);
+        let is_detail = |item: &PickerItemView| item.detail.as_deref() == Some(name);
+        let mut named: Vec<_> = items().filter(|(_, item)| words.text(&item.label) == name).collect();
+        if named.is_empty() {
+            named = items().filter(|(_, item)| is_detail(item)).collect();
+        }
+        let Some((_, first)) = named.first() else {
+            return Err(PlayError::NotListed { panel: picker.panel, name: name.to_owned() });
+        };
+        // Below another zone the detail starts with that zone's name, which two zones may share.
+        let is_one_path = first.detail.as_deref().is_some_and(|detail| detail.starts_with(['~', '/']));
+        if named.len() == 1 || is_one_path && named.iter().all(|(_, item)| item.detail == first.detail) {
+            return Ok((picker.panel, first.id));
+        }
+        let mut detailed = named.iter().filter(|(_, item)| is_detail(item));
+        match (detailed.next(), detailed.next()) {
+            (Some((_, item)), None) => Ok((picker.panel, item.id)),
+            _ => Err(PlayError::AmbiguousName {
+                panel: picker.panel,
+                name: name.to_owned(),
+                rows: named.iter().map(|(index, _)| *index).collect(),
+            }),
+        }
+    }
+
+    /// The call that picks the item `label` (`picker_item`) of the open picker, for the other panel when `other`. With
+    /// no picker open the call is made all the same, for an item nothing holds: the engine's refusal `no-picker` is
+    /// then told as any refusal is, and the case and the agent show the same line.
+    pub fn pick_call(&self, label: &str, other: bool) -> Result<Call<'static>, PlayError> {
+        let target = if other { PickTarget::OtherPanel } else { PickTarget::ThisPanel };
+        match self.picker_item(label) {
+            Ok((_, item)) => Ok(Call::Pick { item, target }),
+            Err(PlayError::NoPicker) => Ok(Call::Pick { item: no_item(), target }),
+            Err(error) => Err(error),
+        }
+    }
+
     /// The zone whose tab shows `name`.
     pub fn zone(&self, name: &str) -> Result<ZoneId, PlayError> {
         let zones = self.engine.peek()?.zones;
@@ -368,6 +456,14 @@ impl<'e> Player<'e> {
             Call::Toggle { panel, entry } => {
                 let result = self.engine.select(panel, SelectRequest::Toggle { entry });
                 self.finish(result, &End::Nothing, witness)
+            }
+            Call::Filter { panel, text } => {
+                let result = self.engine.filter(panel, FilterRequest::Quick { text: text.to_owned() });
+                self.finish(result, &End::Nothing, witness)
+            }
+            Call::Pick { item, target } => {
+                let result = self.engine.picker(PickerRequest::Pick { item, target });
+                self.arrived(result, witness)
             }
             Call::Activate { panel } => {
                 let result = self.engine.activate_panel(panel);
@@ -484,22 +580,53 @@ impl<'e> Player<'e> {
         self.ended.take().unwrap_or_default()
     }
 
-    /// Lists the folder `entry` of `panel`.
+    /// Lists the folder `entry` of `panel`; while the panels are linked, as `arrived`: the other may follow.
     fn open(&mut self, panel: PanelId, entry: EntryId, witness: &mut dyn Witness) -> Result<Played, PlayError> {
         let from = self.folder(panel)?;
+        let linked = self.engine.peek()?.linked;
         let result = self.engine.open_entry(panel, entry);
+        if linked {
+            return self.arrived(result, witness);
+        }
         self.finish(result, &End::Listed { panel, from }, witness)
     }
 
+    /// Goes up from `panel`'s folder; while the panels are linked, as `arrived`: the other may follow.
     fn open_parent(&mut self, panel: PanelId, witness: &mut dyn Witness) -> Result<Played, PlayError> {
         let from = self.folder(panel)?;
-        let end = if from.is_empty() { End::Nothing } else { End::Listed { panel, from } };
+        let linked = self.engine.peek()?.linked;
         let result = self.engine.open_parent(panel);
+        if linked {
+            return self.arrived(result, witness);
+        }
+        let end = if from.is_empty() { End::Nothing } else { End::Listed { panel, from } };
         self.finish(result, &end, witness)
     }
 
-    /// Answers as `by`; its end follows what the question is: a dialog's own, a saved list's form, an operation's
-    /// (a Cancel ends the operation too) or a user command's.
+    /// A command that lists one or both panels without a name typed ends with each panel it began to list `Ready`
+    /// again (none: at once). A panel is begun when it is `Loading` right after the call, or when the events the call
+    /// sent before it returned show it `Loading`: a listing may end before the state is read.
+    fn arrived(&mut self, result: Result<(), CommandError>, witness: &mut dyn Witness) -> Result<Played, PlayError> {
+        let mut panels = Vec::new();
+        if result.is_ok() {
+            self.sent = self.events.try_iter().collect();
+            let shown = self.engine.peek()?;
+            for panel in [PanelId::Left, PanelId::Right] {
+                let began = self.sent.iter().any(|event| {
+                    matches!(event, Event::PanelChanged { panel: changed, view }
+                        if *changed == panel && view.listing == ListingState::Loading)
+                });
+                if began || view_of(&shown, panel).listing == ListingState::Loading {
+                    panels.push(panel);
+                }
+            }
+        }
+        self.finish(result, &End::Arrived { panels }, witness)
+    }
+
+    /// Answers as `by`; its end follows what the question shown is, whoever asked it: Go to folder's, a dialog of the
+    /// panels' own (`OWN_DIALOGS`), a saved list's form, an operation's (a Cancel ends the operation too) or a user
+    /// command's. What came before the answer is told first: it is no end of it.
     fn answer(
         &mut self,
         by: Answerer,
@@ -509,23 +636,40 @@ impl<'e> Player<'e> {
         values: Vec<FieldAnswer>,
         witness: &mut dyn Witness,
     ) -> Result<Played, PlayError> {
-        let result = self.engine.answer_as(by, question, answer, for_all, values);
         let cancel = answer == AnswerKey::Cancel;
-        let end = match (&self.running, self.saving) {
-            _ if self.own_question => End::Nothing,
-            (_, Some(panel)) if !cancel => End::Saved { panel },
-            (_, Some(_)) => End::Answered { cancel },
-            (Some(_), None) if cancel => End::Operation,
+        self.catch_up(witness);
+        if self.gone {
+            return Err(PlayError::Disconnected);
+        }
+        let shown = self.engine.peek()?;
+        let going_to = go_to_shown(&shown).map(|dialog| match self.going_to {
+            Some((asked, panel)) if asked.is_none_or(|asked| asked == dialog) => panel,
+            _ => shown.active,
+        });
+        let is_own = is_titled(&shown, &OWN_DIALOGS);
+        let result = self.engine.answer_as(by, question, answer, for_all, values);
+        let accepted = result.is_ok();
+        let end = match (&self.running, self.saving, going_to) {
+            (_, _, Some(panel)) if !cancel => End::GoneTo { panel },
+            _ if is_own => End::Nothing,
+            (_, Some(panel), _) if !cancel => End::Saved { panel },
+            (_, Some(_), _) => End::Answered { cancel },
+            (Some(_), None, _) if cancel => End::Operation,
             _ if self.programming && !cancel => End::Program,
             _ => End::Answered { cancel },
         };
         // A refused answer keeps the dialog; an accepted one or a Cancel closes it.
         if result.is_ok() {
-            self.own_question = false;
             self.saving = None;
             self.programming &= !cancel;
         }
-        self.finish(result, &end, witness)
+        let played = self.finish(result, &end, witness);
+        // Asked again, the dialog is still the one the panel goes to.
+        if accepted {
+            let again = || self.engine.peek().ok().and_then(|shown| go_to_shown(&shown));
+            self.going_to = going_to.filter(|_| !cancel).and_then(|panel| Some((Some(again()?), panel)));
+        }
+        played
     }
 
     /// The entry under `panel`'s cursor, if any.
@@ -555,6 +699,10 @@ impl<'e> Player<'e> {
         let ended = match end {
             End::Nothing => true,
             End::Program => self.program_ends(witness)?,
+            End::Arrived { panels } => {
+                let sent = std::mem::take(&mut self.sent);
+                self.listed_again_from(panels.clone(), Listing::Begun, sent, witness)?.is_empty()
+            }
             End::Saved { .. } => self.saved_ends(end, witness)? && self.list_ended_again(witness)?,
             _ => {
                 if !self.ends(end, witness)? {
@@ -590,7 +738,7 @@ impl<'e> Player<'e> {
     fn list_ended_again(&mut self, witness: &mut dyn Witness) -> Result<bool, PlayError> {
         let Some(mut panels) = self.ended.take() else { return Ok(true) };
         panels.retain(|panel| self.unlisted.contains(panel));
-        let left = self.listed_again_from(panels, None, witness)?;
+        let left = self.listed_again_from(panels, Listing::Again, Vec::new(), witness)?;
         let listed = left.is_empty();
         self.ended = (!listed).then_some(left);
         Ok(listed)
@@ -626,7 +774,8 @@ impl<'e> Player<'e> {
                 }
                 Event::PanelChanged { .. } => {
                     self.programming = false;
-                    let left = self.listed_again_from(vec![PanelId::Left, PanelId::Right], Some(event), witness)?;
+                    let both = vec![PanelId::Left, PanelId::Right];
+                    let left = self.listed_again_from(both, Listing::Again, vec![event], witness)?;
                     return Ok(left.is_empty());
                 }
                 other => {
@@ -636,30 +785,57 @@ impl<'e> Player<'e> {
         }
     }
 
-    /// Receives events (`first`, when one was received already, then the rest) until a `Ready` `PanelChanged` of
-    /// each of `panels` came, `witness` told each listing; they are told the left panel's first, since the two
-    /// listings race. The panels not listed within the guard; none when all were.
+    /// Receives events (`first`, those received already, then the rest) until a `Ready` `PanelChanged` of each of
+    /// `panels` came, `witness` told each listing; they are told the left panel's first, since the two listings race.
+    /// The panels not listed within the guard; none when all were.
     fn listed_again_from(
         &mut self,
         mut panels: Vec<PanelId>,
-        mut first: Option<Event>,
+        listing: Listing,
+        first: Vec<Event>,
         witness: &mut dyn Witness,
     ) -> Result<Vec<PanelId>, PlayError> {
+        // A panel taken in only because the state showed it `Loading` (its `Loading` told before the call, or still to
+        // come from another thread's send) is not held to a `Loading` in the wait.
+        let mut loading: Vec<PanelId> = match listing {
+            Listing::Again => Vec::new(),
+            Listing::Begun => panels
+                .iter()
+                .copied()
+                .filter(|panel| {
+                    !first.iter().any(|event| {
+                        matches!(event, Event::PanelChanged { panel: changed, view }
+                            if changed == panel && view.listing == ListingState::Loading)
+                    })
+                })
+                .collect(),
+        };
+        let mut first = first.into_iter();
         let mut received = Vec::new();
-        while !panels.is_empty() {
-            let event = match first.take() {
+        loop {
+            let event = match first.next() {
                 Some(event) => event,
+                None if panels.is_empty() => break,
                 None => match self.receive(self.within())? {
                     Some(event) => event,
                     None => break,
                 },
             };
             if let Event::PanelChanged { panel, view } = &event
-                && view.listing == ListingState::Ready
                 && panels.contains(panel)
             {
-                panels.retain(|waiting| waiting != panel);
-                witness.listed_again(*panel, view);
+                let begun = listing == Listing::Again || loading.contains(panel);
+                match view.listing {
+                    ListingState::Loading => loading.push(*panel),
+                    ListingState::Ready if begun => {
+                        panels.retain(|waiting| waiting != panel);
+                        witness.listed_again(*panel, view);
+                    }
+                    ListingState::Failed if listing == Listing::Begun && begun => {
+                        panels.retain(|waiting| waiting != panel);
+                    }
+                    ListingState::Ready | ListingState::Failed => {}
+                }
             }
             let ends_session = self.ends_session(&event);
             received.push(event);
@@ -790,6 +966,28 @@ impl<'e> Player<'e> {
         };
         both.into_iter().filter(|panel| *panel == acting || folder(*panel) == folder(acting)).collect()
     }
+}
+
+/// The dialogs of the panels' own: an answer to one is over when its command returns, as it published what it changes.
+const OWN_DIALOGS: [CoreKey; 7] = [
+    QUESTION_SELECT_BY_MASK_TITLE,
+    QUESTION_UNSELECT_BY_MASK_TITLE,
+    QUESTION_FILTER_BY_MASK_TITLE,
+    QUESTION_COMPARE_TITLE,
+    QUESTION_FAVOURITE_ADD_TITLE,
+    QUESTION_FAVOURITE_RENAME_TITLE,
+    QUESTION_FAVOURITE_GROUP_TITLE,
+];
+
+/// The Go to folder dialog `shown`, if any.
+fn go_to_shown(shown: &Snapshot) -> Option<QuestionId> {
+    shown.question.as_ref().filter(|_| is_titled(shown, &[QUESTION_GO_TO_TITLE])).map(|question| question.id)
+}
+
+/// Whether the question `shown` has one of `titles`.
+fn is_titled(shown: &Snapshot, titles: &[CoreKey]) -> bool {
+    let title = shown.question.as_ref().map(|question| question.title.key().as_str());
+    titles.iter().any(|key| title == Some(key.as_str()))
 }
 
 /// Whether `until` holds in `snapshot` already; an operation's end is never known from a snapshot alone.

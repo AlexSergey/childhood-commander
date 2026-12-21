@@ -3,10 +3,10 @@
 use std::sync::{Arc, PoisonError};
 
 use commander_core::{
-    CommandError, DEFAULT_THEME, Event, FOLDERS_FIRST_SETTING, LOCALE_SETTING, Locale, ModuleId, ModuleSettings, Order,
-    PanelId, ResolvedSettings, SYSTEM_LOCALE, SectionEditor, SettingKind, SettingProblem, SettingUpdate, SettingValue,
-    SettingsFile, SettingsSchema, SettingsStore, SettingsView, Sort, StoreError, StoredSettings, THEME_SETTING,
-    always_asked_views, shipped_locales, sort_setting,
+    CommandError, DEFAULT_THEME, Event, FOLDERS_FIRST_SETTING, KEEP_HISTORY_SETTING, LOCALE_SETTING, Locale, ModuleId,
+    ModuleSettings, Order, PanelId, ResolvedSettings, SYSTEM_LOCALE, SectionEditor, SettingKind, SettingProblem,
+    SettingUpdate, SettingValue, SettingsFile, SettingsSchema, SettingsStore, SettingsView, Sort, StoreError,
+    StoredSettings, THEME_SETTING, always_asked_views, shipped_locales, sort_setting,
 };
 
 use crate::engine::Inner;
@@ -223,6 +223,7 @@ fn save_many(
         (values, stored)
     };
     inner.ports.settings.save(&stored).map_err(|_| CommandError::Internal)?;
+    let keeps_history = values.iter().any(|(key, _)| key == KEEP_HISTORY_SETTING);
     let mut state = inner.state.lock()?;
     let mut sorts = Vec::new();
     for (key, value) in values {
@@ -231,11 +232,16 @@ fn save_many(
         }
         keys::refresh_keys(&inner.registry, &mut state, &key);
         crate::menus::refresh_check(&inner.registry, &mut state, &key);
+        crate::navigation::after_setting(&inner.registry, &mut state, &key);
         sorts.extend(after_setting(&mut state, &key));
     }
     drop(state);
     inner.send_events();
     spawn_sorts(inner, sorts);
+    // Turned off, the file loses the history at once.
+    if keeps_history {
+        crate::navigation::kept::remember(inner);
+    }
     Ok(())
 }
 

@@ -228,8 +228,8 @@ mod negative {
         let ended = both.run(&copy_to_server(&["/DCIM/a.jpg"]), &questions).result;
 
         let lines = match ended {
-            Ok(report) | Err(OperationError::Cancelled { report }) => report.lines,
-            Err(OperationError::Failed { report, .. }) => report.lines,
+            Ok(report) => report.lines,
+            Err(OperationError::Cancelled { report } | OperationError::Failed { report, .. }) => report.lines,
             other => unreachable!("{other:?}"),
         };
         assert_eq!((zone.acts(), questions.refused()), (Vec::new(), Vec::new()));
@@ -778,7 +778,11 @@ mod negative {
                 let replies = if retried { vec![key(AnswerKey::Skip)] } else { Vec::new() };
                 let (ran, asked) = copied(&zone, &["/DCIM/a.jpg"], replies);
 
-                let (Ok(report) | Err(OperationError::Cancelled { report })) = ran.result else { unreachable!() };
+                let report = match ran.result {
+                    Ok(report) => report,
+                    Err(OperationError::Cancelled { report }) => *report,
+                    other => unreachable!("{other:?}"),
+                };
                 let named = report.lines.contains(&left("a.jpg", TARGET));
                 assert_eq!(named, behind == LeftBehind::TheItem, "{error:?}");
                 assert_eq!(report.lines.len(), usize::from(named) + usize::from(error != ZoneError::Cancelled));

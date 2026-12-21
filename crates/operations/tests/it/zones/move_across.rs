@@ -925,8 +925,7 @@ mod negative {
                         assert!(report.items_done == 1 || !report.lines.is_empty(), "{what}: in silence");
                         report
                     }
-                    Err(OperationError::Cancelled { report }) => report,
-                    Err(OperationError::Failed { report, .. }) => *report,
+                    Err(OperationError::Cancelled { report } | OperationError::Failed { report, .. }) => *report,
                     Err(other) => unreachable!("{what}: {other:?}"),
                 };
 
@@ -1121,6 +1120,21 @@ mod positive {
         assert_eq!(sides.phone.files().len(), 0);
         assert_eq!(on_the_mac(&sides, "DCIM/in/deep/c.jpg"), Some(b"c".to_vec()));
         assert!(sides.sandbox.home("dst/DCIM/in/empty").is_dir());
+    }
+
+    #[test]
+    fn a_folder_moved_whole_inside_one_that_stays_is_named() {
+        let zone = Arc::new(renaming(&[("/dst/DCIM/a.jpg", b"old")]));
+        let phone = pictures().with_node("/DCIM/in/deep/c.jpg", file(b"c")).with_node("/z/d.jpg", file(b"d"));
+        let sides = beside(phone, &zone);
+
+        let ran = sides.run(&to_server(&["/DCIM", "/z"]), &answers(vec![key(AnswerKey::Skip)]));
+
+        let report = ran.result.unwrap();
+        assert_eq!(report.done, [PathBuf::from("/z")]);
+        assert_eq!(report.moved_inside, [PathBuf::from("/DCIM/in")], "the outermost alone, and none of `z`");
+        assert_eq!(bytes_at(&sides.phone, A), Some(b"abc".to_vec()));
+        assert_eq!(bytes_at(&zone, "/dst/DCIM/in/deep/c.jpg"), Some(b"c".to_vec()));
     }
 
     #[test]

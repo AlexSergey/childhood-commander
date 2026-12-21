@@ -3,6 +3,7 @@ import { type ReactElement, useEffect, useId, useRef } from 'react';
 import type { DialogProps } from '../../kit';
 
 import { useI18n } from '../../i18n';
+import { isComposing } from '../../kit';
 import { Icon, type IconName } from './icons';
 
 /**
@@ -53,7 +54,7 @@ export function Dialog({
       }}
       onKeyDown={(event) => {
         onKeyDown?.(event.nativeEvent);
-        if (event.key === 'Escape' && !event.nativeEvent.defaultPrevented) {
+        if (event.key === 'Escape' && !event.nativeEvent.defaultPrevented && !isComposing(event.nativeEvent)) {
           event.preventDefault();
           onClose();
         }

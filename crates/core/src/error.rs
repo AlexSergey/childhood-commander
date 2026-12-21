@@ -4,8 +4,9 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::disks::ZoneAct;
+use crate::favourites::FavouriteId;
 use crate::form::{AnswerError, FieldProblem};
-use crate::ids::{ActionId, EntryId, OperationId, QuestionId, ViewId, ZoneId};
+use crate::ids::{ActionId, EntryId, OperationId, PickerItemId, QuestionId, ViewId, ZoneId};
 use crate::keymap::KeyChord;
 use crate::settings::SettingProblem;
 use crate::source::SourceError;
@@ -186,6 +187,45 @@ pub enum CommandError {
         /// What failed.
         detail: String,
     },
+    /// No picker is open.
+    #[error("no picker is open")]
+    NoPicker,
+    /// The open picker has no such item.
+    #[error("unknown picker item {item:?}")]
+    UnknownPickerItem {
+        /// The item.
+        item: PickerItemId,
+    },
+    /// The item's folder was found gone, or its zone is not here.
+    #[error("the place is missing")]
+    PlaceMissing,
+    /// No favourite or group of that id, or a group where a folder is needed.
+    #[error("no favourite {favourite:?}")]
+    UnknownFavourite {
+        /// The id asked for.
+        favourite: FavouriteId,
+    },
+    /// The favourites file is of a newer version, or could not be read: the list cannot change.
+    #[error("the favourites are read-only")]
+    FavouritesReadOnly,
+    /// The favourites could not be saved; nothing changed.
+    #[error("the favourites could not be saved: {detail}")]
+    FavouritesUnwritable {
+        /// What the store said.
+        detail: String,
+    },
+    /// Another favourite of the same level has the letter.
+    #[error("the letter {letter} is taken")]
+    FavouriteLetterTaken {
+        /// The letter.
+        letter: char,
+    },
+    /// A letter that is whitespace or a control was given to a favourite.
+    #[error("a space or a control is no letter")]
+    FavouriteLetterInvalid,
+    /// A group was put into a group.
+    #[error("a group cannot hold a group")]
+    GroupInGroup,
 }
 
 /// What the UI gets when a command is refused: the code for tests and logic, the core's text to show.
@@ -236,6 +276,15 @@ impl CommandError {
         "control-off",
         "control-unavailable",
         "journal-unreadable",
+        "no-picker",
+        "unknown-picker-item",
+        "place-missing",
+        "unknown-favourite",
+        "favourites-read-only",
+        "favourites-unwritable",
+        "favourite-letter-taken",
+        "favourite-letter-invalid",
+        "group-in-group",
     ];
 
     /// The kebab-case code of the refusal.
@@ -274,6 +323,15 @@ impl CommandError {
             Self::ControlOff => "control-off",
             Self::ControlUnavailable { .. } => "control-unavailable",
             Self::JournalUnreadable { .. } => "journal-unreadable",
+            Self::NoPicker => "no-picker",
+            Self::UnknownPickerItem { .. } => "unknown-picker-item",
+            Self::PlaceMissing => "place-missing",
+            Self::UnknownFavourite { .. } => "unknown-favourite",
+            Self::FavouritesReadOnly => "favourites-read-only",
+            Self::FavouritesUnwritable { .. } => "favourites-unwritable",
+            Self::FavouriteLetterTaken { .. } => "favourite-letter-taken",
+            Self::FavouriteLetterInvalid => "favourite-letter-invalid",
+            Self::GroupInGroup => "group-in-group",
         }
     }
 
@@ -344,6 +402,19 @@ impl CommandError {
             Self::JournalUnreadable { detail } => {
                 texts::core_text(texts::ERROR_JOURNAL_UNREADABLE).with("detail", TextArg::Text(detail.clone()))
             }
+            Self::NoPicker => texts::core_text(texts::ERROR_NO_PICKER),
+            Self::UnknownPickerItem { .. } => texts::core_text(texts::ERROR_UNKNOWN_PICKER_ITEM),
+            Self::PlaceMissing => texts::core_text(texts::ERROR_PLACE_MISSING),
+            Self::UnknownFavourite { .. } => texts::core_text(texts::ERROR_UNKNOWN_FAVOURITE),
+            Self::FavouritesReadOnly => texts::core_text(texts::ERROR_FAVOURITES_READ_ONLY),
+            Self::FavouritesUnwritable { detail } => {
+                texts::core_text(texts::ERROR_FAVOURITES_UNWRITABLE).with("detail", TextArg::Text(detail.clone()))
+            }
+            Self::FavouriteLetterTaken { letter } => {
+                texts::core_text(texts::ERROR_FAVOURITE_LETTER_TAKEN).with("letter", TextArg::Text(letter.to_string()))
+            }
+            Self::FavouriteLetterInvalid => texts::core_text(texts::ERROR_FAVOURITE_LETTER_INVALID),
+            Self::GroupInGroup => texts::core_text(texts::ERROR_GROUP_IN_GROUP),
         }
     }
 
@@ -410,6 +481,15 @@ mod tests {
             CommandError::ControlOff,
             CommandError::ControlUnavailable { detail: "the folder is not ours".to_owned() },
             CommandError::JournalUnreadable { detail: "it is not ours".to_owned() },
+            CommandError::NoPicker,
+            CommandError::UnknownPickerItem { item: PickerItemId::new(10) },
+            CommandError::PlaceMissing,
+            CommandError::UnknownFavourite { favourite: FavouriteId::new(3) },
+            CommandError::FavouritesReadOnly,
+            CommandError::FavouritesUnwritable { detail: "disk full".to_owned() },
+            CommandError::FavouriteLetterTaken { letter: 'p' },
+            CommandError::FavouriteLetterInvalid,
+            CommandError::GroupInGroup,
         ]
     }
 

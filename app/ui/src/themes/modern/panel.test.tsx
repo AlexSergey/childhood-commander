@@ -59,6 +59,7 @@ const panelModel = (over: Partial<PanelModel>): PanelModel => ({
   failed: false,
   freeSpace: null,
   id: 'left',
+  linked: false,
   loading: false,
   moveCursorTo: vi.fn(),
   open: vi.fn(),
@@ -67,6 +68,7 @@ const panelModel = (over: Partial<PanelModel>): PanelModel => ({
     { name: 'Macintosh HD', open: vi.fn() },
     { name: 'Users', open: vi.fn() },
   ],
+  picker: null,
   rowAt: () => null,
   showRows: vi.fn(),
   stale: false,
@@ -80,7 +82,7 @@ const panelModel = (over: Partial<PanelModel>): PanelModel => ({
 const show = (panel: PanelModel): ((next: PanelModel) => void) => {
   const wrap = (model: PanelModel): React.ReactElement => (
     <I18nProvider core={dictionary} locale="en">
-      <Panel panel={model} zoneTabs={null} />
+      <Panel filterBar={null} panel={model} quickSearch={null} zoneTabs={null} />
     </I18nProvider>
   );
   const { rerender } = render(wrap(panel));
@@ -198,6 +200,13 @@ describe('the modern panel', () => {
       expect(screen.getAllByRole('option').map((row) => row.querySelector('bdi')?.textContent)).toEqual(names);
     });
 
+    it('an unlinked panel has no mark', () => {
+      show(panelModel({}));
+
+      expect(screen.queryByText(en['ui.panel.linked'])).toBeNull();
+      expect(screen.getByRole('region')).not.toHaveAttribute('data-linked');
+    });
+
     it('a current panel says nothing of it', () => {
       show(panelModel(rowsOf([entry({})])));
 
@@ -254,7 +263,9 @@ describe('the modern panel', () => {
       render(
         <I18nProvider core={dictionary} locale="en">
           <Panel
+            filterBar={null}
             panel={panel}
+            quickSearch={null}
             zoneTabs={
               <div role="tablist">
                 <button role="tab" type="button">
@@ -322,6 +333,35 @@ describe('the modern panel', () => {
 
       expect(screen.queryByRole('region', { name: 'Where the space goes' })).not.toBeInTheDocument();
       expect(screen.getAllByRole('option')).toHaveLength(3);
+    });
+
+    it('draws the picker in place of the rows and the rows come back with a fresh list', () => {
+      const picker = {
+        close: vi.fn(),
+        edits: null,
+        empty: null,
+        pick: vi.fn(),
+        placeholder: 'Type to filter',
+        rows: [],
+        title: 'Places',
+        typed: '',
+      };
+      const rerender = show(panelModel({ ...listing(3), picker }));
+
+      expect(screen.getByRole('listbox', { name: 'Places' })).toBeInTheDocument();
+      expect(screen.queryByRole('listbox', { name: 'Files' })).not.toBeInTheDocument();
+
+      rerender(panelModel(listing(3)));
+
+      expect(screen.queryByRole('listbox', { name: 'Places' })).not.toBeInTheDocument();
+      expect(screen.getAllByRole('option')).toHaveLength(3);
+    });
+
+    it('a linked panel says so in words', () => {
+      show(panelModel({ linked: true }));
+
+      expect(within(screen.getByRole('navigation')).getByText(en['ui.panel.linked'])).toBeVisible();
+      expect(screen.getByRole('region')).toHaveAttribute('data-linked');
     });
 
     it('the panel carries data-panel', () => {

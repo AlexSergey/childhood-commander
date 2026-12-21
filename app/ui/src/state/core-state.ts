@@ -7,6 +7,7 @@ import type {
   OperationOutcome,
   OperationProgress,
   OutcomeDisplay,
+  QuestionId,
   QuestionView,
   Refusal,
   SettingsView,
@@ -15,6 +16,14 @@ import type {
   ViewId,
 } from '../ipc/bindings.generated';
 
+/** What the core answered to `complete_folder` for `text`: the folders, and the start they share. */
+type Completions = {
+  readonly common: null | string;
+  readonly items: readonly string[];
+  readonly question: QuestionId;
+  readonly text: string;
+};
+
 /** The most lines a session keeps, as the core's `AGENT_LINES` keeps them. */
 export const AGENT_LINES = 500;
 
@@ -22,6 +31,8 @@ export const AGENT_LINES = 500;
 export type CoreState = {
   /** The window's title. */
   readonly appInfo: AppInfo | null;
+  /** The folders that complete the text of the shown Go to folder question, as the core last answered. */
+  readonly completions: Completions | null;
   readonly dictionary: Dictionary | null;
   /** How the last operation ended, until the next one starts. */
   readonly lastOutcome: null | OperationEnd;
@@ -63,6 +74,7 @@ type OperationEnd = {
 
 export const initialState: CoreState = {
   appInfo: null,
+  completions: null,
   dictionary: null,
   lastOutcome: null,
   notice: null,

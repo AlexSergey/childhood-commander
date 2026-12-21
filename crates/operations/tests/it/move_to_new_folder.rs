@@ -135,7 +135,7 @@ mod negative {
         let ran = run(&sandbox.executor(fakes(&sandbox).0), &into_new(&sandbox, &["a.txt", "b.txt"]), &questions);
 
         assert!(
-            matches!(ran.result, Err(OperationError::Cancelled { report }) if report == OperationReport::default())
+            matches!(ran.result, Err(OperationError::Cancelled { report }) if *report == OperationReport::default())
         );
         assert_eq!(before.diff(&snapshot(&sandbox)), "");
     }

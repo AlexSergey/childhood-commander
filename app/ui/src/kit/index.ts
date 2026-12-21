@@ -1,3 +1,4 @@
+export { isComposing } from './composing';
 export type {
   ActionBarProps,
   AgentLogProps,
@@ -7,14 +8,17 @@ export type {
   CommandsEditorProps,
   DialogProps,
   EntryRowProps,
+  FilterBarProps,
   FrameProps,
   KeyEditorProps,
   ModuleViewProps,
   OutcomeProps,
   PaletteProps,
   PanelProps,
+  PickerProps,
   ProgressProps,
   QuestionProps,
+  QuickSearchProps,
   SettingsScreenProps,
   StatusBarProps,
   ThemeKit,

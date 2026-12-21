@@ -425,7 +425,7 @@ mod tests {
             let failed = OperationError::Failed { reason: reason.clone(), report: Box::default() };
             assert_eq!(TraceEnd::of(&Err(failed)), TraceEnd::Failed);
             assert_eq!(TraceEnd::of(&Err(OperationError::Unavailable)), TraceEnd::Failed);
-            let cancelled = OperationError::Cancelled { report: OperationReport::default() };
+            let cancelled = OperationError::Cancelled { report: Box::default() };
             assert_eq!(TraceEnd::of(&Err(cancelled)), TraceEnd::Cancelled);
             assert_eq!(TraceEnd::of(&Err(OperationError::Refused { reason })), TraceEnd::Refused);
             assert_eq!(serde_json::to_value(TraceEnd::Cancelled).unwrap(), serde_json::json!("cancelled"));

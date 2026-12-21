@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { AgentLine } from '../ipc/bindings.generated';
+import type { AgentLine, PickerView } from '../ipc/bindings.generated';
 
 import { events, FILE_ENTRIES, progress, runningOperation, settingsView, snapshot, text } from '../test/fixtures';
 import { AGENT_LINES, type CoreState, initialState } from './core-state';
@@ -58,6 +58,12 @@ describe('reduce', () => {
     it('ignores a question event before the snapshot', () => {
       expect(reduce(initialState, events.questionAsked)).toBe(initialState);
       expect(reduce(initialState, events.questionClosed)).toBe(initialState);
+    });
+
+    it('the completions of another question stay when a question is closed', () => {
+      const completed = reduce(reduce(loaded, events.questionAsked), events.folderCompletions);
+
+      expect(reduce(completed, { question: 6, type: 'question-closed' }).completions).toBe(completed.completions);
     });
 
     it('a closed question that is not shown changes nothing', () => {
@@ -125,6 +131,25 @@ describe('reduce', () => {
 
     it('ignores a view-closed of an unknown view', () => {
       expect(reduce(loaded, events.viewClosed)).toBe(loaded);
+    });
+
+    it('linked-changed without a reason keeps the notice', () => {
+      const noticed = reduce(loaded, events.openFailed);
+
+      const next = reduce(noticed, { linked: true, reason: null, type: 'linked-changed' });
+
+      expect(next.snapshot?.linked).toBe(true);
+      expect(next.notice).toBe(events.openFailed.reason);
+    });
+
+    it('favourites-changed without a notice keeps the notice', () => {
+      const noticed = reduce(loaded, events.openFailed);
+      const favourites = { readOnly: false, tabs: [{ available: true, id: 1, kind: 'folder' as const, name: 'Docs' }] };
+
+      const next = reduce(noticed, { favourites, removed: null, type: 'favourites-changed' });
+
+      expect(next.snapshot?.favourites).toBe(favourites);
+      expect(next.notice).toBe(events.openFailed.reason);
     });
 
     it('an open-failed leaves the snapshot unchanged', () => {
@@ -198,6 +223,23 @@ describe('reduce', () => {
 
     it('stores the asked question', () => {
       expect(reduce(loaded, events.questionAsked).question).toBe(formQuestion);
+    });
+
+    it('keeps the completions of a folder', () => {
+      const next = reduce(loaded, events.folderCompletions);
+
+      expect(next.completions).toEqual({
+        common: '~/Do',
+        items: ['~/Documents/', '~/Downloads/'],
+        question: 5,
+        text: '~/Do',
+      });
+    });
+
+    it('drops the completions when their question is closed', () => {
+      const completed = reduce(reduce(loaded, events.questionAsked), events.folderCompletions);
+
+      expect(reduce(completed, events.questionClosed).completions).toBeNull();
     });
 
     it('clears the question when it is closed', () => {
@@ -334,6 +376,26 @@ describe('reduce', () => {
       expect(closed.snapshot?.breakdown).toBeNull();
     });
 
+    it("a picker-changed sets the snapshot's picker, and null closes it", () => {
+      const picker: PickerView = {
+        editable: false,
+        group: null,
+        groupFavourite: null,
+        items: [],
+        kind: 'places',
+        panel: 'left',
+        title: text('core.picker.places'),
+        typed: '',
+      };
+
+      const opened = reduce(loaded, { picker, type: 'picker-changed' });
+      expect(opened.snapshot?.picker).toEqual(picker);
+      expect(opened.snapshot?.left).toBe(snapshot.left);
+
+      const closed = reduce(opened, { picker: null, type: 'picker-changed' });
+      expect(closed.snapshot?.picker).toBeNull();
+    });
+
     it('buttons-changed replaces the bar', () => {
       const next = reduce(loaded, events.buttonsChanged).snapshot;
 
@@ -372,6 +434,28 @@ describe('reduce', () => {
 
     it('open-failed sets the notice to its reason', () => {
       expect(reduce(loaded, events.openFailed).notice).toBe(events.openFailed.reason);
+    });
+
+    it('linked-changed sets the link and says its reason', () => {
+      const linked = reduce(loaded, { linked: true, reason: null, type: 'linked-changed' });
+      const reason = text('core.linked.off', { name: { kind: 'text', value: 'c' } });
+
+      const next = reduce(linked, { linked: false, reason, type: 'linked-changed' });
+
+      expect(next.snapshot?.linked).toBe(false);
+      expect(next.snapshot?.left).toBe(snapshot.left);
+      expect(next.notice).toBe(reason);
+    });
+
+    it('favourites-changed sets the tabs and says its notice', () => {
+      const favourites = { readOnly: false, tabs: [] };
+      const removed = text('core.favourites.broken');
+
+      const next = reduce(loaded, { favourites, removed, type: 'favourites-changed' });
+
+      expect(next.snapshot?.favourites).toBe(favourites);
+      expect(next.snapshot?.left).toBe(snapshot.left);
+      expect(next.notice).toBe(removed);
     });
 
     it('zone-act-failed sets the notice to its reason', () => {

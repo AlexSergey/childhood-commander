@@ -10,6 +10,7 @@ use commander_core::{MarkerError, SANDBOX_MARKER, SANDBOX_MARKER_LIMIT, SandboxM
 
 const HOME: &str = "home";
 const DATA_FOLDER: &str = ".commander-data";
+const APPLICATIONS: &str = "Applications";
 const TRASH: &str = ".Trash";
 
 /// A sandbox's folder, opened once: canonical, a folder, not a link, holding a valid marker.
@@ -91,6 +92,11 @@ impl SandboxRoot {
     /// `<root>/home`, the only place the operations may act in.
     pub fn home(&self) -> PathBuf {
         self.root.join(HOME)
+    }
+
+    /// `<root>/home/Applications`, the sandbox's Applications folder (a case file makes it as `home/Applications`).
+    pub fn applications(&self) -> PathBuf {
+        self.home().join(APPLICATIONS)
     }
 
     /// `<root>/.commander-data`, the app's data folder in the sandbox.
@@ -270,6 +276,15 @@ mod tests {
             assert_eq!(root.data_folder(), canonical.join(".commander-data"));
             assert_eq!(root.trash(), canonical.join("home/.Trash"));
             assert!(root.check_marker().is_ok());
+        }
+
+        #[test]
+        fn the_applications_folder_is_in_the_sandboxs_home() {
+            let sandbox = test_sandbox();
+
+            let root = SandboxRoot::open(&sandbox.tree.root().join("sandbox")).unwrap();
+
+            assert_eq!(root.applications(), root.home().join("Applications"));
         }
 
         #[test]

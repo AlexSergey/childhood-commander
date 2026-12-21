@@ -25,9 +25,14 @@ mod disks;
 mod entry;
 mod error;
 mod event;
+mod favourites;
+mod filter;
 mod form;
+mod go_to;
+mod history;
 mod ids;
 mod joined_zones;
+mod kept;
 mod keyboard;
 mod keymap;
 mod keymaps;
@@ -47,6 +52,8 @@ mod operation;
 mod order;
 mod palette;
 mod panel;
+mod picker;
+mod place;
 mod program_question;
 mod programs;
 mod question;
@@ -111,12 +118,22 @@ pub use disks::{
 pub use entry::{Entry, EntryKind, extension_of, sort_for_panel};
 pub use error::{CommandError, Refusal};
 pub use event::Event;
+pub use favourites::{
+    FAVOURITE_NAME_LIMIT, Favourite, FavouriteEdit, FavouriteId, FavouriteItem, FavouriteKind, FavouriteName,
+    FavouritePlace, FavouriteProblem, FavouriteTabView, Favourites, FavouritesView, favourite_question, one_line_name,
+};
+pub use filter::{FilterRequest, FilterRule, FilterView, PanelFilter, filter_question};
 pub use form::{
     AnswerError, ChoiceOption, Field, FieldAnswer, FieldId, FieldKind, FieldProblem, FieldValue, FieldView,
     FieldViewKind, Reply, Selection, TextRange, TextRule, Values, form_question,
 };
-pub use ids::{ActionId, EntryId, IdError, ModuleId, OperationId, PanelId, QuestionId, ViewId, ZoneId};
+pub use go_to::{
+    COMPLETIONS, GO_TO_FIELD, GoToProblem, completion_of, expand_path, field_folder, go_to_question, split_completion,
+};
+pub use history::{HISTORY_DEPTH, History, RECENT_FOLDERS, remember_folder};
+pub use ids::{ActionId, EntryId, IdError, ModuleId, OperationId, PanelId, PickerItemId, QuestionId, ViewId, ZoneId};
 pub use joined_zones::JoinedZones;
+pub use kept::{KeptFolder, KeptPanel, KeptSession, NavigationStore};
 pub use keyboard::KeyboardSettings;
 pub use keymap::{KeyBinding, KeyChord, KeyChordError, KeyCommand, Modifier, default_keymap};
 pub use keymaps::{
@@ -131,8 +148,8 @@ pub use locale::{Locale, LocaleError, shipped_locales};
 pub use location::{Location, PathStart, PathView};
 pub use mask_question::{MASK_FIELD, MASK_FOLDERS_FIELD, MaskMode, mask_proposal, mask_question};
 pub use menu::{
-    Availability, ContextPlace, Menu, MenuBar, MenuId, MenuItem, MenuPlace, NativeItem, NativeMenu, NativeMenuBar,
-    SystemItem, context_menu, menu_bar, zone_menu,
+    Availability, ContextPlace, FavouriteAct, Menu, MenuBar, MenuId, MenuItem, MenuPlace, NativeItem, NativeMenu,
+    NativeMenuBar, SystemItem, context_menu, menu_bar, zone_menu,
 };
 pub use module::{
     ActionDescriptor, Applies, DescriptorError, Locales, Module, ModuleContext, ModuleDescriptor, ModuleError,
@@ -140,7 +157,7 @@ pub use module::{
 pub use module_texts::{TextProblem, foreign_texts, is_inside, is_own_text, module_may_ask};
 pub use name_pattern::{NamePattern, PatternProblem};
 pub use name_question::{NamePurpose, into_new_folder_question, name_field, name_question, start_name};
-pub use names::{FreeNames, NameProblem, NameSet, check_new_name, fold_name, free_name};
+pub use names::{FreeNames, NameProblem, NameSet, check_new_name, fold_name, free_name, search_key};
 pub use operation::{
     CopyOptions, DeleteMode, LineKind, Operation, OperationError, OperationKind, OperationOutcome, OperationProgress,
     OperationReport, Operations, OutcomeDisplay, Phase, ProgressSink, ReportLine,
@@ -148,6 +165,11 @@ pub use operation::{
 pub use order::{Order, RowKeys, arranged};
 pub use palette::{PaletteEntry, Ranked, rank};
 pub use panel::{CursorAt, CursorMove, EntryView, ListingState, PanelView, RowWindow, Sort, SortDirection, SortKey};
+pub use picker::{
+    PICKER_ITEMS, PickTarget, PickerItemKind, PickerItemView, PickerKind, PickerRequest, PickerView, PlaceState,
+    ZONE_LETTERS, picker_keeps,
+};
+pub use place::Place;
 pub use program_question::{asked_field, asked_question, program_question};
 pub use programs::{OUTPUT_LIMIT, ProgramEnd, ProgramError, Programs, SelectionList, listable};
 pub use question::{
@@ -169,11 +191,11 @@ pub use sandbox_marker::{
 pub use secret::Secret;
 pub use selection::{SelectHow, SelectRequest, SizeScope, Tally};
 pub use settings::{
-    CoreSection, DEFAULT_THEME, DIVIDER_SETTING, FOLDERS_FIRST_SETTING, LEFT_SORT_SETTING, LOCALE_SETTING,
-    ModuleSettings, RIGHT_SORT_SETTING, ResolvedSettings, SPACE_ADVANCES_SETTING, SPACE_SIZES_FOLDER_SETTING,
-    SYSTEM_LOCALE, SchemaError, SettingDescriptor, SettingError, SettingKey, SettingKind, SettingProblem,
-    SettingSection, SettingValue, SettingsSchema, SettingsStore, Shape, StoreError, StoredSettings, Structured,
-    THEME_SETTING, THEMES, core_settings, sort_setting,
+    CoreSection, DEFAULT_THEME, DIVIDER_SETTING, FOLDERS_FIRST_SETTING, KEEP_HISTORY_SETTING, LEFT_SORT_SETTING,
+    LOCALE_SETTING, ModuleSettings, RIGHT_SORT_SETTING, ResolvedSettings, SHOW_HIDDEN_SETTING, SPACE_ADVANCES_SETTING,
+    SPACE_SIZES_FOLDER_SETTING, SYSTEM_LOCALE, SchemaError, SettingDescriptor, SettingError, SettingKey, SettingKind,
+    SettingProblem, SettingSection, SettingValue, SettingsSchema, SettingsStore, Shape, StoreError, StoredSettings,
+    Structured, THEME_SETTING, THEMES, core_settings, sort_setting,
 };
 pub use sidecar_names::{
     SIDECAR_MARKS, file_holds_marks, is_beside_its_file, is_sidecar_name, sidecar_name_of, sidecar_owner,

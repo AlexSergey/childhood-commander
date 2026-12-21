@@ -6,6 +6,7 @@ mod zones;
 
 use std::collections::BTreeMap;
 use std::fs::{self, File, Permissions};
+use std::io::ErrorKind;
 use std::os::fd::AsFd;
 use std::os::macos::fs::MetadataExt;
 use std::os::unix::fs::PermissionsExt;
@@ -18,9 +19,9 @@ use commander_control::{Call, PlayError, Played, Player, Witness, plays, settled
 use commander_core::{
     ActionId, ActionView, Answerer, Arg, CaseRule, DestinationLimits, Dictionary, EntryKind, EntryView, Event,
     FOLDERS_FIRST_SETTING, FolderArg, FunctionKeys, KeyBinding, KeyChord, KeyCommand, KeyContext, KeymapEdit,
-    ListingState, MaskMode, Modifier, Output, PanelId, PanelView, Placeholder, QuestionView, Refusal, SettingUpdate,
-    SizeView, Snapshot, Sort, Text, TextArg, Timestamp, UserCommandDraft, UserCommandsEdit, VolumeFacts, Volumes,
-    ZoneView, core_commands,
+    ListingState, MaskMode, Modifier, Output, PanelId, PanelView, PickerKind, PlaceState, Placeholder, QuestionView,
+    Refusal, SettingUpdate, SizeView, Snapshot, Sort, Text, TextArg, Timestamp, UserCommandDraft, UserCommandsEdit,
+    VolumeFacts, Volumes, ZoneView, core_commands,
 };
 use commander_engine::Engine;
 use commander_macos::{is_locked, set_flags};
@@ -42,6 +43,9 @@ use zones::Seen;
 
 /// The sandbox's "now", the generator's and the clock's.
 pub(crate) const NOW: u64 = 1_700_000_000;
+
+/// The language the window tells: the goldens' words are its.
+const LANGUAGE: &str = "en";
 
 /// The mode a folder of the case file is given back before the temporary folder is removed.
 const RESTORED_MODE: u32 = 0o700;
@@ -428,6 +432,7 @@ pub(crate) fn compose_case(case_file: &CaseFile, case: &Case, phones: &CasePhone
     let paths = Paths {
         data_folder: DataFolder::open(root.data_folder()).map_err(|error| error.to_string())?,
         home: root.home(),
+        applications: root.applications(),
     };
     let disks = CaseDisks::of(case, &sandbox);
     let host = host_of(case, &sandbox, &disks, phones)?;
@@ -465,6 +470,8 @@ fn run_with(
         compose_case(case_file, case, phones)?;
     let engine = &composition.engine;
     let events = engine.subscribe();
+    // As the window does first: until then the names of the favourites removed wait for it.
+    engine.hello(&[LANGUAGE.to_owned()]).map_err(|error| error.to_string())?;
     let snapshot = listed_with(engine, &events, phones, &disks)?;
     let mut recorder = Recorder::new(&sandbox, &snapshot, phones, &mut disks);
     remember(&mut recorder.names, &snapshot.left);
@@ -479,7 +486,7 @@ fn run_with(
         }
     };
 
-    let before = TreeSnapshot::take(&sandbox).map_err(|error| error.to_string())?.without(&data);
+    let before = TreeSnapshot::take_without(&sandbox, &data).map_err(|error| error.to_string())?;
     let canary = TreeSnapshot::take(&outside).map_err(|error| error.to_string())?;
 
     let mut ui_steps = Vec::new();
@@ -543,7 +550,7 @@ fn run_with(
     if let Some(leak) = leaked(&answers).or_else(|| leaked(&lines.join("\n"))) {
         return Err(leak.to_owned());
     }
-    let after = TreeSnapshot::take(&sandbox).map_err(|error| error.to_string())?.without(&data);
+    let after = TreeSnapshot::take_without(&sandbox, &data).map_err(|error| error.to_string())?;
     let judged = judge(case.kind, &before.diff(&after))?;
     lines.push(format!("  {judged}"));
     if !phones.is_empty() {
@@ -598,8 +605,8 @@ pub(crate) fn listed_with(
 
 /// A step as its report line writes it: `open left photos`, `select left a, b`, `run left demo.peek`, `key left ⇧F6`
 /// (then ` unbound` or ` ui-only`), `setting hotkeys.preset mac`, `save-command <name>`, `run-command left <name>`,
-/// `command left compare-panels`, `open-zone right My phone — Internal`, `unplug My phone`, `zone-act left CARD eject`,
-/// `unplug-disk CARD`.
+/// `command left compare-panels`, `pick Home` (then ` other`), `open-zone right My phone — Internal`,
+/// `unplug My phone`, `zone-act left CARD eject`, `unplug-disk CARD`.
 fn step_words(step: &Step, question: Option<&QuestionView>, keymap: &[KeyBinding]) -> String {
     match step {
         Step::Open { panel, name } => format!("open {} {name}", side_word(*panel)),
@@ -608,6 +615,9 @@ fn step_words(step: &Step, question: Option<&QuestionView>, keymap: &[KeyBinding
         Step::Select { panel, names } => format!("select {} {}", side_word(*panel), names.join(", ")),
         Step::Activate { panel } => format!("activate {}", side_word(*panel)),
         Step::Run { panel, action } => format!("run {} {action}", side_word(*panel)),
+        Step::Filter { panel, text } => format!("filter {} {text}", side_word(*panel)),
+        Step::QuickSearch { panel, text } => format!("quick-search {} {text}", side_word(*panel)),
+        Step::Pick { label, other } => format!("pick {label}{}", if *other { " other" } else { "" }),
         Step::SelectByMask { panel } => format!("select-by-mask {}", side_word(*panel)),
         Step::UnselectByMask { panel } => format!("unselect-by-mask {}", side_word(*panel)),
         Step::Key { panel, key, modifiers } => key_words(*panel, key, modifiers, keymap),
@@ -659,13 +669,16 @@ fn step_side(step: &Step) -> Option<Side> {
         | Step::Activate { panel }
         | Step::Run { panel, .. }
         | Step::Key { panel, .. }
+        | Step::Filter { panel, .. }
+        | Step::QuickSearch { panel, .. }
         | Step::SelectByMask { panel }
         | Step::UnselectByMask { panel }
         | Step::RunCommand { panel, .. }
         | Step::Command { panel, .. }
         | Step::OpenZone { panel, .. }
         | Step::ZoneAct { panel, .. } => Some(*panel),
-        Step::Setting { .. }
+        Step::Pick { .. }
+        | Step::Setting { .. }
         | Step::Bind { .. }
         | Step::Unbind { .. }
         | Step::ResetKeys {}
@@ -865,6 +878,14 @@ fn play_step(
             play(player, recorder, Call::Keymap(edit)).map(drop)
         }
         Step::ResetKeys {} => play(player, recorder, Call::Keymap(KeymapEdit::Reset)).map(drop),
+        Step::Filter { panel, text } => {
+            play(player, recorder, Call::Filter { panel: panel_of(*panel), text }).map(drop)
+        }
+        Step::QuickSearch { panel, text } => quick_search(player, recorder, *panel, text),
+        Step::Pick { label, other } => {
+            let call = player.pick_call(label, *other).map_err(words)?;
+            play(player, recorder, call).map(drop)
+        }
         Step::SelectByMask { panel } => {
             play_command(player, recorder, panel_of(*panel), &KeyCommand::SelectByMask { mode: MaskMode::Add })
         }
@@ -914,6 +935,16 @@ fn make_active(player: &mut Player<'_>, recorder: &mut Recorder<'_>, side: Side)
     Ok(())
 }
 
+/// Types `text` in the quick search of `side`'s panel, made active first: the engine moves the cursor, the barrier
+/// brings the panel's event, then the line `quick-search found=<true|false>`.
+fn quick_search(player: &mut Player<'_>, recorder: &mut Recorder<'_>, side: Side, text: &str) -> Result<(), String> {
+    make_active(player, recorder, side)?;
+    let found = player.engine().quick_search(panel_of(side), text.to_owned()).map_err(|error| error.to_string())?;
+    player.barrier(recorder).map_err(|error| error.to_string())?;
+    recorder.lines.push(format!("    quick-search found={found}"));
+    Ok(())
+}
+
 /// Presses a chord on `side`'s panel, made active first: finds its binding in the snapshot's keymap and calls what
 /// the UI would; a chord nothing binds, and a command that is the UI's own, call nothing.
 fn press(
@@ -955,6 +986,7 @@ fn play_command(
     command: &KeyCommand,
 ) -> Result<(), String> {
     let accepted = play(player, recorder, Call::Command { panel, command })?;
+    recorder.look_ends(player, command)?;
     recorder.after_command(player.engine(), panel, command, accepted)
 }
 
@@ -973,6 +1005,35 @@ fn folder_of(engine: &Engine, panel: PanelId) -> Result<Vec<String>, String> {
 }
 
 impl Recorder<'_> {
+    /// Waits for the look of a history or recent list `command` showed: a worker marks the folders that are gone, so
+    /// their mark would else come in this step or in a later one. A folder off the startup disk is not looked at here.
+    fn look_ends(&mut self, player: &mut Player<'_>, command: &KeyCommand) -> Result<(), String> {
+        if !matches!(command, KeyCommand::ShowPicker { list: PickerKind::History | PickerKind::Recent, .. }) {
+            return Ok(());
+        }
+        while self.shows_a_gone_folder_as_here() {
+            player.next(self).map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// Whether the list the step's last `PickerChanged` shows has a folder of the home that is gone and not marked.
+    fn shows_a_gone_folder_as_here(&self) -> bool {
+        let shown = self.step_events.iter().rev().find_map(|event| match event {
+            Event::PickerChanged { picker } => Some(picker.as_ref()),
+            _ => None,
+        });
+        shown.flatten().is_some_and(|picker| {
+            picker.items.iter().filter(|item| item.state == PlaceState::Here).any(|item| {
+                let below_home = item.detail.as_deref().and_then(|detail| detail.strip_prefix("~/"));
+                below_home.is_some_and(|below| {
+                    fs::symlink_metadata(self.root.join("home").join(below))
+                        .is_err_and(|error| error.kind() == ErrorKind::NotFound)
+                })
+            })
+        })
+    }
+
     /// What follows a played `command` on `panel`: a sort's order lines, and a sizing's or a count's when the panel is
     /// sorted.
     fn after_command(

@@ -148,6 +148,8 @@ mod negative {
         assert_eq!(with("read_window", r#"{"count":"5"}"#), "count: must be a whole number from 1 to 256");
         assert_eq!(with("read_window", "[]"), "arguments: must be an object");
         assert_eq!(with("select", r#"{"panel":"left","names":[]}"#), "names: must be 1 to 1000 names");
+        let long = format!(r#"{{"panel":"left","text":"{}"}}"#, "é".repeat(1_025));
+        assert_eq!(with("filter", &long), "text: must be a text of at most 1024 characters");
         assert_eq!(with("select", r#"{"panel":"left","names":[{"name":"a"}]}"#), "names[0]: needs a name and a row");
         assert_eq!(
             with("select", r#"{"panel":"left","names":[{"name":"a","row":4294967296}]}"#),
@@ -229,6 +231,11 @@ mod positive {
         assert_eq!(actual, std::fs::read_to_string(&path).unwrap());
         let tools = listed["result"]["tools"].as_array().unwrap();
         assert_eq!(tools.len(), Tool::ALL.len());
+        let names: Vec<&str> = tools.iter().map(|tool| tool["name"].as_str().unwrap()).collect();
+        let select = names.iter().position(|name| *name == "select").unwrap();
+        assert_eq!(names.get(select + 1), Some(&"pick"));
+        assert_eq!(names.get(select + 2), Some(&"filter"));
+        assert_eq!(names.len(), 17);
         for (tool, listed) in Tool::ALL.iter().zip(tools) {
             assert_eq!(listed["name"], tool.name());
             assert_eq!(listed["inputSchema"]["additionalProperties"], false, "{}", tool.name());

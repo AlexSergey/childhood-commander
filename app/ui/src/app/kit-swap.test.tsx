@@ -150,10 +150,10 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('sends nothing for an unbound key', async () => {
+    it('sends nothing for an unbound key that is not a character', async () => {
       await show(kit);
 
-      fireEvent.keyDown(document.body, { key: 'x' });
+      fireEvent.keyDown(document.body, { key: 'F8' });
 
       expect(sent()).toEqual([]);
     });
@@ -293,7 +293,7 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
         'aria-selected',
         'true',
       );
-      expect(leftTabs).toHaveTextContent('400 kB free of 1 MB');
+      expect(screen.getByRole('region', { name: 'Left panel' })).toHaveTextContent('400 kB free of 1 MB');
       const phone = within(leftTabs as HTMLElement).getByRole('tab', { name: 'My phone' });
       expect(phone).toHaveAccessibleDescription(dictionary['core.source.locked']);
       expect(phone).toBeEnabled();

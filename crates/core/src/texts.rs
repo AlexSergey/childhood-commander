@@ -39,6 +39,12 @@ catalog! {
     /// The status line with a selection holding a folder whose size is not whole: `{count}` items, `{selected}`
     /// selected, at least `{size}` (plural on `count`).
     PANEL_SUMMARY_AT_LEAST = "core.panel.summary.at-least";
+    /// `PANEL_SUMMARY` while the filter leaves rows out: `{left_out}` not shown (plural on `count`).
+    PANEL_SUMMARY_FILTERED = "core.panel.summary.filtered";
+    /// `PANEL_SUMMARY_SIZED` while the filter leaves rows out: `{left_out}` not shown (plural on `count`).
+    PANEL_SUMMARY_SIZED_FILTERED = "core.panel.summary.sized.filtered";
+    /// `PANEL_SUMMARY_AT_LEAST` while the filter leaves rows out: `{left_out}` not shown (plural on `count`).
+    PANEL_SUMMARY_AT_LEAST_FILTERED = "core.panel.summary.at-least.filtered";
     /// The status line while a count runs: `{size}` so far.
     PANEL_COUNTING = "core.panel.counting";
     /// The status line after a count: `{files}`, `{folders}`, `{links}` and `{size}` in all.
@@ -48,6 +54,10 @@ catalog! {
     PANEL_COUNTED_PARTIAL = "core.panel.counted.partial";
     /// A panel was moved to the home folder because its place is gone.
     PANEL_ZONE_GONE = "core.panel.zone-gone";
+    /// Back or forward found every folder left on its way gone: nothing moves.
+    HISTORY_GONE = "core.history.gone";
+    /// The link of the panels turned itself off: the other panel has no folder `{name}`.
+    LINKED_OFF = "core.linked.off";
     /// A module's action failed.
     MODULE_FAILED = "core.module.failed";
     /// The operation is not available yet.
@@ -171,6 +181,94 @@ catalog! {
     COMMAND_SWITCH_PANEL_NAME = "core.command.switch-panel.name";
     /// The description of the core command `switch-panel`.
     COMMAND_SWITCH_PANEL_DESCRIPTION = "core.command.switch-panel.description";
+    /// The name of the core command `go-back`.
+    COMMAND_GO_BACK_NAME = "core.command.go-back.name";
+    /// The description of the core command `go-back`.
+    COMMAND_GO_BACK_DESCRIPTION = "core.command.go-back.description";
+    /// The name of the core command `go-forward`.
+    COMMAND_GO_FORWARD_NAME = "core.command.go-forward.name";
+    /// The description of the core command `go-forward`.
+    COMMAND_GO_FORWARD_DESCRIPTION = "core.command.go-forward.description";
+    /// The name of the core command `open-home`.
+    COMMAND_OPEN_HOME_NAME = "core.command.open-home.name";
+    /// The description of the core command `open-home`.
+    COMMAND_OPEN_HOME_DESCRIPTION = "core.command.open-home.description";
+    /// The name of the core command `open-desktop`.
+    COMMAND_OPEN_DESKTOP_NAME = "core.command.open-desktop.name";
+    /// The description of the core command `open-desktop`.
+    COMMAND_OPEN_DESKTOP_DESCRIPTION = "core.command.open-desktop.description";
+    /// The name of the core command `open-documents`.
+    COMMAND_OPEN_DOCUMENTS_NAME = "core.command.open-documents.name";
+    /// The description of the core command `open-documents`.
+    COMMAND_OPEN_DOCUMENTS_DESCRIPTION = "core.command.open-documents.description";
+    /// The name of the core command `open-downloads`.
+    COMMAND_OPEN_DOWNLOADS_NAME = "core.command.open-downloads.name";
+    /// The description of the core command `open-downloads`.
+    COMMAND_OPEN_DOWNLOADS_DESCRIPTION = "core.command.open-downloads.description";
+    /// The name of the core command `open-applications`.
+    COMMAND_OPEN_APPLICATIONS_NAME = "core.command.open-applications.name";
+    /// The description of the core command `open-applications`.
+    COMMAND_OPEN_APPLICATIONS_DESCRIPTION = "core.command.open-applications.description";
+    /// The name of the core command `open-root`.
+    COMMAND_OPEN_ROOT_NAME = "core.command.open-root.name";
+    /// The description of the core command `open-root`.
+    COMMAND_OPEN_ROOT_DESCRIPTION = "core.command.open-root.description";
+    /// The name of the core command `clear-history`.
+    COMMAND_CLEAR_HISTORY_NAME = "core.command.clear-history.name";
+    /// The description of the core command `clear-history`.
+    COMMAND_CLEAR_HISTORY_DESCRIPTION = "core.command.clear-history.description";
+    /// The name of the core command `open-in-other`.
+    COMMAND_OPEN_IN_OTHER_NAME = "core.command.open-in-other.name";
+    /// The description of the core command `open-in-other`.
+    COMMAND_OPEN_IN_OTHER_DESCRIPTION = "core.command.open-in-other.description";
+    /// The name of the core command `swap-panels`.
+    COMMAND_SWAP_PANELS_NAME = "core.command.swap-panels.name";
+    /// The description of the core command `swap-panels`.
+    COMMAND_SWAP_PANELS_DESCRIPTION = "core.command.swap-panels.description";
+    /// The name of the core command `mirror-panel`.
+    COMMAND_MIRROR_PANEL_NAME = "core.command.mirror-panel.name";
+    /// The description of the core command `mirror-panel`.
+    COMMAND_MIRROR_PANEL_DESCRIPTION = "core.command.mirror-panel.description";
+    /// The name of the core command `toggle-linked`.
+    COMMAND_TOGGLE_LINKED_NAME = "core.command.toggle-linked.name";
+    /// The description of the core command `toggle-linked`.
+    COMMAND_TOGGLE_LINKED_DESCRIPTION = "core.command.toggle-linked.description";
+    /// The name of the core command `go-to-folder`.
+    COMMAND_GO_TO_FOLDER_NAME = "core.command.go-to-folder.name";
+    /// The description of the core command `go-to-folder`.
+    COMMAND_GO_TO_FOLDER_DESCRIPTION = "core.command.go-to-folder.description";
+    /// The name of the core command `show-history`.
+    COMMAND_SHOW_HISTORY_NAME = "core.command.show-history.name";
+    /// The description of the core command `show-history`.
+    COMMAND_SHOW_HISTORY_DESCRIPTION = "core.command.show-history.description";
+    /// The name of the core command `show-recent`.
+    COMMAND_SHOW_RECENT_NAME = "core.command.show-recent.name";
+    /// The description of the core command `show-recent`.
+    COMMAND_SHOW_RECENT_DESCRIPTION = "core.command.show-recent.description";
+    /// The name of the core command `show-places`.
+    COMMAND_SHOW_PLACES_NAME = "core.command.show-places.name";
+    /// The description of the core command `show-places`.
+    COMMAND_SHOW_PLACES_DESCRIPTION = "core.command.show-places.description";
+    /// The name of the core command `show-places-left`.
+    COMMAND_SHOW_PLACES_LEFT_NAME = "core.command.show-places-left.name";
+    /// The description of the core command `show-places-left`.
+    COMMAND_SHOW_PLACES_LEFT_DESCRIPTION = "core.command.show-places-left.description";
+    /// The name of the core command `show-places-right`.
+    COMMAND_SHOW_PLACES_RIGHT_NAME = "core.command.show-places-right.name";
+    /// The description of the core command `show-places-right`.
+    COMMAND_SHOW_PLACES_RIGHT_DESCRIPTION = "core.command.show-places-right.description";
+    /// The name of the command that adds the panel's folder to the favourites.
+    COMMAND_ADD_FAVOURITE_NAME = "core.command.add-favourite.name";
+    /// Its description.
+    COMMAND_ADD_FAVOURITE_DESCRIPTION = "core.command.add-favourite.description";
+    /// The name of the command that adds both panels' folders as one favourite.
+    COMMAND_ADD_FAVOURITE_BOTH_NAME = "core.command.add-favourite-both.name";
+    /// Its description.
+    COMMAND_ADD_FAVOURITE_BOTH_DESCRIPTION = "core.command.add-favourite-both.description";
+    /// The name of the core command `show-favourites`.
+    COMMAND_SHOW_FAVOURITES_NAME = "core.command.show-favourites.name";
+    /// Its description.
+    COMMAND_SHOW_FAVOURITES_DESCRIPTION = "core.command.show-favourites.description";
     /// The name of the core command `toggle-select`.
     COMMAND_TOGGLE_SELECT_NAME = "core.command.toggle-select.name";
     /// The description of the core command `toggle-select`.
@@ -267,6 +365,22 @@ catalog! {
     COMMAND_TOGGLE_FOLDERS_FIRST_NAME = "core.command.toggle-folders-first.name";
     /// The description of the core command `toggle-folders-first`.
     COMMAND_TOGGLE_FOLDERS_FIRST_DESCRIPTION = "core.command.toggle-folders-first.description";
+    /// The name of the core command `toggle-hidden`.
+    COMMAND_TOGGLE_HIDDEN_NAME = "core.command.toggle-hidden.name";
+    /// The description of the core command `toggle-hidden`.
+    COMMAND_TOGGLE_HIDDEN_DESCRIPTION = "core.command.toggle-hidden.description";
+    /// The name of the core command `quick-filter`.
+    COMMAND_QUICK_FILTER_NAME = "core.command.quick-filter.name";
+    /// The description of the core command `quick-filter`.
+    COMMAND_QUICK_FILTER_DESCRIPTION = "core.command.quick-filter.description";
+    /// The name of the core command `filter-by-mask`.
+    COMMAND_FILTER_BY_MASK_NAME = "core.command.filter-by-mask.name";
+    /// The description of the core command `filter-by-mask`.
+    COMMAND_FILTER_BY_MASK_DESCRIPTION = "core.command.filter-by-mask.description";
+    /// The name of the core command `clear-filters`.
+    COMMAND_CLEAR_FILTERS_NAME = "core.command.clear-filters.name";
+    /// The description of the core command `clear-filters`.
+    COMMAND_CLEAR_FILTERS_DESCRIPTION = "core.command.clear-filters.description";
     /// The name of the core command `open-settings`.
     COMMAND_OPEN_SETTINGS_NAME = "core.command.open-settings.name";
     /// The description of the core command `open-settings`.
@@ -473,6 +587,8 @@ catalog! {
     AGENT_REFUSED_NO_QUESTION = "core.agent.refused.no-question";
     /// An agent cancelled when no operation is running.
     AGENT_REFUSED_NO_OPERATION = "core.agent.refused.no-operation";
+    /// An agent picked when no list is open.
+    AGENT_REFUSED_NO_PICKER = "core.agent.refused.no-picker";
     /// An agent's call after its session ended.
     AGENT_REFUSED_DISCONNECTED = "core.agent.refused.disconnected";
     /// The agent's command that read the window.
@@ -499,6 +615,10 @@ catalog! {
     AGENT_TOOL_PUT_CURSOR = "core.agent.tool.put-cursor";
     /// The agent's command that selected entries.
     AGENT_TOOL_SELECT = "core.agent.tool.select";
+    /// The agent's command that filtered a panel.
+    AGENT_TOOL_FILTER = "core.agent.tool.filter";
+    /// The agent's command that picked an item of the open list.
+    AGENT_TOOL_PICK = "core.agent.tool.pick";
     /// The agent's command that answered the question.
     AGENT_TOOL_ANSWER = "core.agent.tool.answer";
     /// The agent's command that cancelled an operation.
@@ -862,6 +982,16 @@ catalog! {
     FIELD_PROBLEM_DESTINATION_NOT_A_FOLDER = "core.field.problem.destination.not-a-folder";
     /// `DestinationProblem::Missing`.
     FIELD_PROBLEM_DESTINATION_MISSING = "core.field.problem.destination.missing";
+    /// `GoToProblem::Empty`.
+    FIELD_PROBLEM_GO_TO_EMPTY = "core.field.problem.go-to.empty";
+    /// `GoToProblem::OtherUser`.
+    FIELD_PROBLEM_GO_TO_OTHER_USER = "core.field.problem.go-to.other-user";
+    /// `GoToProblem::Url`.
+    FIELD_PROBLEM_GO_TO_URL = "core.field.problem.go-to.url";
+    /// `GoToProblem::OutsideZones`.
+    FIELD_PROBLEM_GO_TO_OUTSIDE_ZONES = "core.field.problem.go-to.outside-zones";
+    /// Go to folder asked again: nothing is at the path typed.
+    FIELD_PROBLEM_GO_TO_MISSING = "core.field.problem.go-to.missing";
     /// The label of the transfer's destination field.
     FIELD_DESTINATION_LABEL = "core.field.destination.label";
     /// The label of the transfer's "Verify" check box.
@@ -892,6 +1022,16 @@ catalog! {
     ANSWER_RENAME_LABEL = "core.answer.rename.label";
     /// The letter of a rename's confirm.
     ANSWER_RENAME_KEY = "core.answer.rename.key";
+    /// The title of the favourites' name dialog that adds a favourite.
+    QUESTION_FAVOURITE_ADD_TITLE = "core.question.favourite.add.title";
+    /// The title of the favourites' name dialog that renames one.
+    QUESTION_FAVOURITE_RENAME_TITLE = "core.question.favourite.rename.title";
+    /// The title of the favourites' name dialog of a new group.
+    QUESTION_FAVOURITE_GROUP_TITLE = "core.question.favourite.group.title";
+    /// The label of an addition's confirm.
+    ANSWER_ADD_LABEL = "core.answer.add.label";
+    /// The letter of an addition's confirm.
+    ANSWER_ADD_KEY = "core.answer.add.key";
     /// The title of the mask dialog that adds matches to the selection.
     QUESTION_SELECT_BY_MASK_TITLE = "core.question.select-by-mask.title";
     /// The title of the mask dialog that removes matches from the selection.
@@ -906,6 +1046,18 @@ catalog! {
     ANSWER_SELECT_LABEL = "core.answer.select.label";
     /// The label of the confirm that removes matches from the selection.
     ANSWER_UNSELECT_LABEL = "core.answer.unselect.label";
+    /// The title of the mask filter's dialog.
+    QUESTION_FILTER_BY_MASK_TITLE = "core.question.filter-by-mask.title";
+    /// The label of the mask filter dialog's confirm.
+    ANSWER_FILTER_LABEL = "core.answer.filter.label";
+    /// The title of the Go to folder dialog.
+    QUESTION_GO_TO_TITLE = "core.question.go-to.title";
+    /// The label of the Go to folder dialog's field.
+    FIELD_GO_TO_LABEL = "core.field.go-to.label";
+    /// The placeholder of the Go to folder dialog's field.
+    FIELD_GO_TO_PLACEHOLDER = "core.field.go-to.placeholder";
+    /// The label of the Go to folder dialog's confirm.
+    ANSWER_GO_LABEL = "core.answer.go.label";
     /// The label of the mask dialog's field.
     FIELD_MASK_LABEL = "core.field.mask.label";
     /// The label of the mask dialog's check box that takes folders too.
@@ -1001,6 +1153,58 @@ catalog! {
     PROGRAM_DRY_RUN = "core.program.dry-run";
     /// `CommandError::CommandNotApplicable`; argument `name`.
     ERROR_COMMAND_NOT_APPLICABLE = "core.error.command-not-applicable";
+    /// The favourites picker's title.
+    PICKER_FAVOURITES = "core.picker.favourites";
+    /// The favourites picker's title in a group; argument `group`, its name.
+    PICKER_FAVOURITES_GROUP = "core.picker.favourites-group";
+    /// The history picker's title.
+    PICKER_HISTORY = "core.picker.history";
+    /// The recent folders picker's title.
+    PICKER_RECENT = "core.picker.recent";
+    /// The places picker's title.
+    PICKER_PLACES = "core.picker.places";
+    /// A picker's item named by a folder or a zone; argument `name`.
+    PICKER_NAME = "core.picker.name";
+    /// The place `home`.
+    PLACE_HOME = "core.place.home";
+    /// The place `desktop`.
+    PLACE_DESKTOP = "core.place.desktop";
+    /// The place `documents`.
+    PLACE_DOCUMENTS = "core.place.documents";
+    /// The place `downloads`.
+    PLACE_DOWNLOADS = "core.place.downloads";
+    /// The place `applications`.
+    PLACE_APPLICATIONS = "core.place.applications";
+    /// The place `root`.
+    PLACE_ROOT = "core.place.root";
+    /// `CommandError::NoPicker`.
+    ERROR_NO_PICKER = "core.error.no-picker";
+    /// `CommandError::UnknownPickerItem`.
+    ERROR_UNKNOWN_PICKER_ITEM = "core.error.unknown-picker-item";
+    /// `CommandError::PlaceMissing`.
+    ERROR_PLACE_MISSING = "core.error.place-missing";
+    /// A favourite's menu: opens it in the other panel.
+    MENU_FAVOURITE_OPEN_IN_OTHER = "core.menu.favourite.open-in-other";
+    /// A favourite's menu: renames it.
+    MENU_FAVOURITE_RENAME = "core.menu.favourite.rename";
+    /// A favourite's menu: removes it.
+    MENU_FAVOURITE_REMOVE = "core.menu.favourite.remove";
+    /// The favourites file did not read; the next save keeps it aside.
+    FAVOURITES_BROKEN = "core.favourites.broken";
+    /// Favourites removed as their folders are gone; argument `names`, a list of `core.picker.name` texts.
+    FAVOURITES_REMOVED = "core.favourites.removed";
+    /// `CommandError::UnknownFavourite`.
+    ERROR_UNKNOWN_FAVOURITE = "core.error.unknown-favourite";
+    /// `CommandError::FavouritesReadOnly`.
+    ERROR_FAVOURITES_READ_ONLY = "core.error.favourites-read-only";
+    /// `CommandError::FavouritesUnwritable`; argument `detail`.
+    ERROR_FAVOURITES_UNWRITABLE = "core.error.favourites-unwritable";
+    /// `CommandError::FavouriteLetterTaken`; argument `letter`.
+    ERROR_FAVOURITE_LETTER_TAKEN = "core.error.favourite-letter-taken";
+    /// `CommandError::FavouriteLetterInvalid`.
+    ERROR_FAVOURITE_LETTER_INVALID = "core.error.favourite-letter-invalid";
+    /// `CommandError::GroupInGroup`.
+    ERROR_GROUP_IN_GROUP = "core.error.group-in-group";
     /// The breakdown's title; argument `name`, the folder shown.
     BREAKDOWN_TITLE = "core.breakdown.title";
     /// The breakdown's line of the lines past the 500th (plural on `count`).

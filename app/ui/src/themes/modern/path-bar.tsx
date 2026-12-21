@@ -9,27 +9,28 @@ type Measures = { readonly available: number; readonly more: number; readonly wi
 
 const UNMEASURED: Measures = { available: Infinity, more: 0, widths: [] };
 
-type Props = { readonly path: readonly PathSegmentModel[]; readonly stale: boolean };
+type Props = { readonly linked: boolean; readonly path: readonly PathSegmentModel[]; readonly stale: boolean };
 
 /**
  * The panel's path: the folders as buttons, the current one last, a button only when the panel is stale, to list it
- * again; the middle collapses when the row does not fit.
+ * again; the middle collapses when the row does not fit. While the panels are linked, the row ends with a mark in words.
  */
-export function PathBar({ path, stale }: Props): ReactElement {
+export function PathBar({ linked, path, stale }: Props): ReactElement {
   const { t } = useI18n();
-  const barRef = useRef<HTMLElement>(null);
+  const pathRef = useRef<HTMLOListElement>(null);
   const copyRef = useRef<HTMLOListElement>(null);
   const [measures, setMeasures] = useState<Measures>(UNMEASURED);
   const names = JSON.stringify(path.map((segment) => segment.name));
 
   const measure = useCallback((): void => {
-    const bar = barRef.current;
+    const shown = pathRef.current;
     const items = copyRef.current?.children;
-    if (bar === null || items === undefined || items.length === 0) {
+    if (shown === null || items === undefined || items.length === 0) {
       return;
     }
     const sizes = Array.from(items, (item) => (item instanceof HTMLElement ? item.offsetWidth : 0));
-    const next = { available: bar.clientWidth, more: sizes.pop() ?? 0, widths: sizes };
+    // The path's own width: the bar's, less the link's mark when there is one.
+    const next = { available: shown.clientWidth, more: sizes.pop() ?? 0, widths: sizes };
     setMeasures((previous) =>
       previous.available === next.available &&
       previous.more === next.more &&
@@ -42,16 +43,16 @@ export function PathBar({ path, stale }: Props): ReactElement {
 
   useLayoutEffect(() => {
     measure();
-    const bar = barRef.current;
-    const observer = typeof ResizeObserver === 'undefined' || bar === null ? null : new ResizeObserver(measure);
-    if (bar !== null) {
-      observer?.observe(bar);
+    const shown = pathRef.current;
+    const observer = typeof ResizeObserver === 'undefined' || shown === null ? null : new ResizeObserver(measure);
+    if (shown !== null) {
+      observer?.observe(shown);
     }
 
     return (): void => {
       observer?.disconnect();
     };
-  }, [measure, names]);
+  }, [measure, names, linked]);
 
   const parts =
     measures.widths.length === path.length
@@ -64,8 +65,8 @@ export function PathBar({ path, stale }: Props): ReactElement {
   const last = path.length - 1;
 
   return (
-    <nav aria-label={t('ui.kit.path')} className="mk-path-bar" ref={barRef}>
-      <ol className="mk-path">
+    <nav aria-label={t('ui.kit.path')} className="mk-path-bar">
+      <ol className="mk-path" ref={pathRef}>
         {parts.map((part) => {
           if (part.kind === 'more') {
             return (
@@ -106,6 +107,7 @@ export function PathBar({ path, stale }: Props): ReactElement {
           );
         })}
       </ol>
+      {linked ? <span className="mk-path-linked">{t('ui.panel.linked')}</span> : null}
       <ol aria-hidden className="mk-path mk-path-copy" ref={copyRef}>
         {path.map((segment, index) => (
           // eslint-disable-next-line @eslint-react/no-array-index-key -- a path may repeat a name

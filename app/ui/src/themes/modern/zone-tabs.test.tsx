@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { VolumeModel, ZoneTabModel } from '../../logic/models';
+import type { FavouriteTabModel, VolumeModel, ZoneTabModel } from '../../logic/models';
 
 import { I18nProvider } from '../../i18n';
 import { dictionary } from '../../test/fixtures';
@@ -22,13 +22,22 @@ const tab = (id: number, name: string, over: Partial<ZoneTabModel> = {}): ZoneTa
   ...over,
 });
 
+// No favourites: the places alone, then `+`.
+const NO_FAVOURITES = {
+  addLabel: 'Add',
+  favourites: [],
+  favouritesReadOnly: false,
+  onAdd: vi.fn(),
+  onMove: vi.fn(),
+} as const;
+
 const TABS = [tab(1, 'Macintosh HD', { kind: 'startup-disk' }), tab(2, 'Backup', { current: true }), tab(3, 'Photos')];
 
 const show = (freeSpace: null | string = null, onWindowKey = vi.fn()): void => {
   window.addEventListener('keydown', onWindowKey, { once: true });
   render(
     <I18nProvider core={dictionary} locale="en">
-      <ZoneTabs freeSpace={freeSpace} tabs={TABS} />
+      <ZoneTabs {...NO_FAVOURITES} freeSpace={freeSpace} tabs={TABS} />
     </I18nProvider>,
   );
 };
@@ -40,7 +49,7 @@ const showPhone = (notice: null | string = LOCKED): ZoneTabModel => {
   const phone = tab(4, 'My phone', { kind: 'phone', notice });
   render(
     <I18nProvider core={dictionary} locale="en">
-      <ZoneTabs freeSpace={null} tabs={[...TABS, phone]} />
+      <ZoneTabs {...NO_FAVOURITES} freeSpace={null} tabs={[...TABS, phone]} />
     </I18nProvider>,
   );
 
@@ -54,7 +63,7 @@ const showStorage = (): void => {
   const parts = { device: 'My phone', storage: 'Card' };
   render(
     <I18nProvider core={dictionary} locale="en">
-      <ZoneTabs freeSpace={null} tabs={[...TABS, tab(5, STORAGE, { kind: 'phone', parts })]} />
+      <ZoneTabs {...NO_FAVOURITES} freeSpace={null} tabs={[...TABS, tab(5, STORAGE, { kind: 'phone', parts })]} />
     </I18nProvider>,
   );
 };
@@ -70,6 +79,7 @@ const showEjectable = (run = vi.fn(), open = vi.fn()): void => {
   render(
     <I18nProvider core={dictionary} locale="en">
       <ZoneTabs
+        {...NO_FAVOURITES}
         freeSpace={null}
         tabs={[
           tab(1, 'Macintosh HD', { kind: 'startup-disk' }),
@@ -80,6 +90,43 @@ const showEjectable = (run = vi.fn(), open = vi.fn()): void => {
     </I18nProvider>,
   );
 };
+
+const favourite = (id: number, name: string, over: Partial<FavouriteTabModel> = {}): FavouriteTabModel => ({
+  available: true,
+  current: false,
+  id,
+  kind: 'folder',
+  menu: vi.fn(),
+  name,
+  open: vi.fn(),
+  ...over,
+});
+
+// The places, then the favourites `Docs` (current), `Pictures` (greyed) and the group `Work`.
+const showFavourites = (onAdd = vi.fn(), onMove = vi.fn(), readOnly = false): readonly FavouriteTabModel[] => {
+  const favourites = [
+    favourite(11, 'Docs', { current: true }),
+    favourite(12, 'Pictures', { available: false }),
+    favourite(13, 'Work', { kind: 'group' }),
+  ];
+  render(
+    <I18nProvider core={dictionary} locale="en">
+      <ZoneTabs
+        addLabel="Add the folder to favourites"
+        favourites={favourites}
+        favouritesReadOnly={readOnly}
+        freeSpace={null}
+        onAdd={onAdd}
+        onMove={onMove}
+        tabs={TABS}
+      />
+    </I18nProvider>,
+  );
+
+  return favourites;
+};
+
+const favouriteTab = (name: string): HTMLElement => screen.getByRole('tab', { name });
 
 const CARD: VolumeModel = { kind: 'removable', mounted: true, readOnly: true, what: 'Removable disk' };
 
@@ -92,6 +139,7 @@ const showVolume = (volume: VolumeModel, notice: null | string = null): HTMLElem
   render(
     <I18nProvider core={dictionary} locale="en">
       <ZoneTabs
+        {...NO_FAVOURITES}
         freeSpace={null}
         tabs={[tab(1, 'Macintosh HD', { kind: 'startup-disk' }), tab(6, 'CARD', { notice, volume })]}
       />
@@ -111,10 +159,49 @@ const tabs = (): readonly HTMLElement[] => screen.getAllByRole('tab');
 
 describe('ZoneTabs', () => {
   describe('negative cases', () => {
+    it('a drop of a tab on itself moves nothing, nor a drop that was not dragged from a favourite', () => {
+      const onMove = vi.fn();
+      showFavourites(vi.fn(), onMove);
+
+      fireEvent.dragStart(favouriteTab('Docs'));
+      fireEvent.drop(favouriteTab('Docs'));
+      fireEvent.drop(favouriteTab('Work'));
+
+      expect(onMove).not.toHaveBeenCalled();
+    });
+
+    it('a read-only list disables `+` and drags no tab', () => {
+      const onAdd = vi.fn();
+      showFavourites(onAdd, vi.fn(), true);
+
+      const add = screen.getByRole('button', { name: 'Add the folder to favourites' });
+      expect(add).toHaveAttribute('aria-disabled', 'true');
+      // Not `disabled`, which would drop the focus it has.
+      expect(add).toBeEnabled();
+      expect(favouriteTab('Docs')).toHaveAttribute('draggable', 'false');
+      fireEvent.click(add);
+      expect(onAdd).not.toHaveBeenCalled();
+    });
+
+    it('`+` is no tab of the row, and two tabs are never both selected', () => {
+      showFavourites();
+
+      const add = screen.getByRole('button', { name: 'Add the folder to favourites' });
+      expect(screen.getByRole('tablist')).not.toContainElement(add);
+      expect(screen.getAllByRole('tab', { selected: true })).toEqual([screen.getByRole('tab', { name: 'Backup' })]);
+    });
+
+    it('a greyed favourite is drawn greyed and says it is not usable', () => {
+      showFavourites();
+
+      expect(favouriteTab('Pictures')).toHaveClass('mk-favourite-greyed');
+      expect(favouriteTab('Pictures')).toHaveAttribute('aria-disabled', 'true');
+      expect(favouriteTab('Docs')).not.toHaveAttribute('aria-disabled');
+    });
     it('shows no button for a place that cannot be ejected', () => {
       show();
 
-      expect(screen.queryByRole('button', { hidden: true })).toBeNull();
+      expect(screen.queryByTitle(/^Eject/u)).toBeNull();
     });
 
     it('the button is not in the tab order', () => {
@@ -128,7 +215,7 @@ describe('ZoneTabs', () => {
 
       expect(screen.getByTitle('Eject CARD')).toHaveAttribute('aria-hidden', 'true');
       expect(screen.queryByRole('button', { name: 'Eject CARD' })).toBeNull();
-      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Add']);
     });
 
     it('a tab does not say it is current twice', () => {
@@ -143,7 +230,7 @@ describe('ZoneTabs', () => {
       render(
         <I18nProvider core={dictionary} locale="en">
           <div onContextMenu={panelMenu}>
-            <ZoneTabs freeSpace={null} tabs={[tab(1, 'Macintosh HD', { menu })]} />
+            <ZoneTabs {...NO_FAVOURITES} freeSpace={null} tabs={[tab(1, 'Macintosh HD', { menu })]} />
           </div>
         </I18nProvider>,
       );
@@ -349,6 +436,76 @@ describe('ZoneTabs', () => {
   });
 
   describe('positive cases', () => {
+    it('draws the favourites after the places, `+` last, the current one marked', () => {
+      showFavourites();
+
+      const names = screen.getAllByRole('tab').map((one) => one.textContent);
+      expect(names).toEqual(['Macintosh HD', 'Backup', 'Photos', 'Docs', 'Pictures', 'Work']);
+      expect(favouriteTab('Docs')).toHaveAttribute('aria-current', 'true');
+      expect(favouriteTab('Work')).not.toHaveAttribute('aria-current');
+      const add = screen.getByRole('button', { name: 'Add the folder to favourites' });
+      expect(add).toHaveAttribute('title', 'Add the folder to favourites');
+      expect(add.tabIndex).toBe(0);
+      const buttons = screen.getAllByRole('button', { hidden: true });
+      expect(buttons.at(-1)).toBe(add);
+    });
+
+    it('a click opens a favourite, a right-click pops its menu, `+` adds', () => {
+      const onAdd = vi.fn();
+      const [docs, , work] = showFavourites(onAdd);
+
+      fireEvent.click(favouriteTab('Docs'));
+      fireEvent.click(favouriteTab('Work'));
+      fireEvent.contextMenu(favouriteTab('Docs'), { clientX: 3, clientY: 4 });
+      fireEvent.click(screen.getByRole('button', { name: 'Add the folder to favourites' }));
+
+      expect(docs?.open).toHaveBeenCalledTimes(1);
+      expect(work?.open).toHaveBeenCalledTimes(1);
+      expect(docs?.menu).toHaveBeenCalledWith({ x: 3, y: 4 });
+      expect(onAdd).toHaveBeenCalledTimes(1);
+    });
+
+    it('a tab dragged onto another moves to its place among the favourites', () => {
+      const onMove = vi.fn();
+      showFavourites(vi.fn(), onMove);
+
+      const setData = vi.fn();
+      fireEvent.dragStart(favouriteTab('Work'), { dataTransfer: { effectAllowed: 'none', setData } });
+      fireEvent.dragOver(favouriteTab('Docs'));
+      fireEvent.drop(favouriteTab('Docs'));
+
+      expect(onMove).toHaveBeenCalledWith(13, 0);
+      expect(setData).toHaveBeenCalledWith('text/plain', '13');
+    });
+
+    it('an end of the row with more behind it is marked, and only that one', () => {
+      showFavourites();
+      const row = screen.getByRole('tablist');
+      expect(row).not.toHaveAttribute('data-more');
+      Object.defineProperty(row, 'scrollWidth', { value: 100 });
+      Object.defineProperty(row, 'clientWidth', { value: 40 });
+
+      const marks = [0, 30, 60].map((at) => {
+        row.scrollLeft = at;
+        fireEvent.scroll(row);
+
+        return row.dataset.more;
+      });
+
+      expect(marks).toEqual(['end', 'start end', 'start']);
+    });
+
+    it('the arrows go on from the places to the favourites', () => {
+      showFavourites();
+      act(() => {
+        screen.getByRole('tab', { name: 'Photos' }).focus();
+      });
+
+      fireEvent.keyDown(screen.getByRole('tab', { name: 'Photos' }), { key: 'ArrowRight' });
+      expect(favouriteTab('Docs')).toHaveFocus();
+      fireEvent.keyDown(favouriteTab('Docs'), { key: 'End' });
+      expect(favouriteTab('Work')).toHaveFocus();
+    });
     it('a read-only volume has a lock and is described by it', () => {
       const card = showVolume(CARD);
 
@@ -495,7 +652,11 @@ describe('ZoneTabs', () => {
       const menu = vi.fn();
       render(
         <I18nProvider core={dictionary} locale="en">
-          <ZoneTabs freeSpace={null} tabs={[tab(1, 'Macintosh HD', { menu }), tab(6, 'CARD', { menu: vi.fn() })]} />
+          <ZoneTabs
+            {...NO_FAVOURITES}
+            freeSpace={null}
+            tabs={[tab(1, 'Macintosh HD', { menu }), tab(6, 'CARD', { menu: vi.fn() })]}
+          />
         </I18nProvider>,
       );
 
@@ -578,12 +739,14 @@ describe('ZoneTabs', () => {
       }
     });
 
-    it('the free space is drawn after the tabs', () => {
+    it('the free space is drawn after the tabs, outside the part that scrolls', () => {
       show('400 kB free of 1 MB');
 
-      const order = screen.getByRole('tablist').textContent;
+      const space = screen.getByText('400 kB free of 1 MB');
 
-      expect(order).toBe('Macintosh HDBackupPhotos400 kB free of 1 MB');
+      expect(screen.getByRole('tablist')).toHaveTextContent('Macintosh HDBackupPhotos');
+      expect(screen.getByRole('tablist').nextElementSibling).toBe(space);
+      expect(space.nextElementSibling).toBe(screen.getByRole('button', { name: 'Add' }));
     });
   });
 });

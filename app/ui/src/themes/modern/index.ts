@@ -12,6 +12,7 @@ import { ButtonBar } from './button-bar';
 import { CommandsEditor } from './commands-editor';
 import { Dialog } from './dialog';
 import { EntryRow } from './entry-row';
+import { FilterBar } from './filter-bar';
 import { Frame } from './frame';
 import { KeyEditor } from './key-editor';
 import './modern.css';
@@ -23,13 +24,16 @@ import './key-editor.css';
 import './operation.css';
 import './button-bar.css';
 import './breakdown.css';
+import './picker.css';
 import { ModuleView } from './module-view';
 import { Outcome } from './outcome';
 import { OutcomeDialog } from './outcome-dialog';
 import { Palette } from './palette';
 import { Panel } from './panel';
+import { Picker } from './picker';
 import { Progress } from './progress';
 import { Question } from './question';
+import { QuickSearch } from './quick-search';
 import { SettingsScreen } from './settings-screen';
 import { StatusBar } from './status-bar';
 import { ZoneTabs } from './zone-tabs';
@@ -44,6 +48,7 @@ export const modernKit = {
   CommandsEditor,
   Dialog,
   EntryRow,
+  FilterBar,
   Frame,
   KeyEditor,
   ModuleView,
@@ -52,8 +57,10 @@ export const modernKit = {
   OutcomeDialog,
   Palette,
   Panel,
+  Picker,
   Progress,
   Question,
+  QuickSearch,
   SettingsScreen,
   StatusBar,
   ZoneTabs,

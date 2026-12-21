@@ -422,6 +422,11 @@ entry: EntryId,
 index: number, };
 
 /**
+ * A favourite's or a group's id, kept in the file: one more than the highest ever given, never reused.
+ */
+export type FavouriteId = number;
+
+/**
  * Everything a theme needs to draw a panel; the core owns all of it.
  */
 export type PanelView = { 
@@ -468,7 +473,15 @@ status: Text,
 /**
  * The rows may be out of date: the zone does not answer.
  */
-stale: boolean, };
+stale: boolean, 
+/**
+ * What the panel leaves out: the quick text, the mask and how many rows are not shown.
+ */
+filter: FilterView, 
+/**
+ * The top-level folder favourite whose folder the panel shows, for its tab's mark.
+ */
+favourite: FavouriteId | null, };
 
 /**
  * Where the cursor goes.
@@ -494,6 +507,224 @@ export type KeyChord = { key: string, modifiers: Array<Modifier>, };
  * What the matches do to the selection.
  */
 export type MaskMode = "add" | "remove";
+
+/**
+ * A place a command opens: the root of the panel's zone, or a standard folder of the Mac.
+ */
+export type Place = "root" | "home" | "desktop" | "documents" | "downloads" | "applications";
+
+/**
+ * Which list a picker shows.
+ */
+export type PickerKind = "favourites" | "history" | "recent" | "places";
+
+/**
+ * Where a pick opens its item.
+ */
+export type PickTarget = "this-panel" | "other-panel";
+
+/**
+ * An item of the open picker; valid while that picker is open.
+ */
+export type PickerItemId = number;
+
+/**
+ * What a picker's item is.
+ */
+export type PickerItemKind = "folder" | "both" | "group" | "zone" | "place";
+
+/**
+ * Shown, never removed silently: `Missing` once a look found nothing at all there (`is_folder` answered
+ * `NotFound`), `ZoneAbsent` while its zone is not listed or not mounted.
+ */
+export type PlaceState = "here" | "missing" | "zone-absent";
+
+/**
+ * One item of the open picker.
+ */
+export type PickerItemView = { 
+/**
+ * The item, valid while its picker is open.
+ */
+id: PickerItemId, 
+/**
+ * What it is.
+ */
+kind: PickerItemKind, 
+/**
+ * A folder's or a zone's name as `core.picker.name` (`{name}`), a place's own text (`core.place.<place>`).
+ */
+label: Text, 
+/**
+ * Where it leads: `~/Documents/Work`, `/Library`, `STICK/Photos`; `None` for a zone and a group.
+ */
+detail: string | null, 
+/**
+ * The letter that picks it.
+ */
+letter: string | null, 
+/**
+ * Whether it can be opened now.
+ */
+state: PlaceState, 
+/**
+ * The folder (a zone: the zone) the panel shows.
+ */
+current: boolean, 
+/**
+ * The favourite (or group) the item is, for the edits; `None` in the other lists.
+ */
+favourite: FavouriteId | null, };
+
+/**
+ * The open picker as the UI draws it.
+ */
+export type PickerView = { 
+/**
+ * Which list.
+ */
+kind: PickerKind, 
+/**
+ * The panel it is for.
+ */
+panel: PanelId, 
+/**
+ * `core.picker.<kind>`.
+ */
+title: Text, 
+/**
+ * The group shown, its name; `None` at the top level.
+ */
+group: string | null, 
+/**
+ * The group shown, its favourite's id, for the edits made in it; `None` at the top level.
+ */
+groupFavourite: FavouriteId | null, 
+/**
+ * The text typed.
+ */
+typed: string, 
+/**
+ * After the filter, in order; at most `PICKER_ITEMS`.
+ */
+items: Array<PickerItemView>, 
+/**
+ * The favourites picker while its file may be written: the UI offers the edits.
+ */
+editable: boolean, };
+
+/**
+ * What `picker` does.
+ */
+export type PickerRequest = { "kind": "open", 
+/**
+ * The panel the picker is for.
+ */
+panel: PanelId, 
+/**
+ * The list it shows.
+ */
+list: PickerKind, } | { "kind": "typed", 
+/**
+ * The text typed.
+ */
+text: string, 
+/**
+ * Where a letter's item opens.
+ */
+target: PickTarget, } | { "kind": "enter", 
+/**
+ * The group.
+ */
+group: PickerItemId | null, } | { "kind": "pick", 
+/**
+ * The item.
+ */
+item: PickerItemId, 
+/**
+ * Where it opens.
+ */
+target: PickTarget, } | { "kind": "close" };
+
+/**
+ * What a tab opens.
+ */
+export type FavouriteKind = "folder" | "both" | "group";
+
+/**
+ * A tab of the row: a folder, both panels' folders, or a group (its menu).
+ */
+export type FavouriteTabView = { 
+/**
+ * The favourite's or the group's id.
+ */
+id: FavouriteId, 
+/**
+ * Its name.
+ */
+name: string, 
+/**
+ * What it opens.
+ */
+kind: FavouriteKind, 
+/**
+ * Whether its folder (both, for a both-panels one) is on a zone listed and mounted; a group always is.
+ */
+available: boolean, };
+
+/**
+ * The favourites' tabs and whether the list may be changed.
+ */
+export type FavouritesView = { 
+/**
+ * The top level, in order.
+ */
+tabs: Array<FavouriteTabView>, 
+/**
+ * Saved by a newer version, or not read: nothing may change.
+ */
+readOnly: boolean, };
+
+/**
+ * A change of the list the UI asks for.
+ */
+export type FavouriteEdit = { "kind": "add", 
+/**
+ * The panel whose folder is added.
+ */
+panel: PanelId, 
+/**
+ * Both panels' folders, as one favourite.
+ */
+both: boolean, } | { "kind": "rename", 
+/**
+ * The favourite or the group renamed.
+ */
+favourite: FavouriteId, } | { "kind": "set-letter", 
+/**
+ * The favourite or the group.
+ */
+favourite: FavouriteId, 
+/**
+ * Its letter; `None`: none.
+ */
+letter: string | null, } | { "kind": "move", 
+/**
+ * The favourite or the group moved.
+ */
+favourite: FavouriteId, 
+/**
+ * The group it goes into; `None`: the top level.
+ */
+group: FavouriteId | null, 
+/**
+ * Its place there.
+ */
+index: number, } | { "kind": "new-group" } | { "kind": "remove", 
+/**
+ * The favourite or the group removed.
+ */
+favourite: FavouriteId, };
 
 /**
  * The selection commands a key can run: `SelectRequest` without an entry, the same tags on the wire, so the UI
@@ -539,7 +770,23 @@ export type KeyCommand = { "kind": "move-cursor",
 /**
  * Where it goes.
  */
-to: CursorMove, } | { "kind": "toggle-select" } | { "kind": "open" } | { "kind": "switch-panel" } | { "kind": "open-parent" } | { "kind": "open-settings" } | { "kind": "run-action", 
+to: CursorMove, } | { "kind": "toggle-select" } | { "kind": "open" } | { "kind": "switch-panel" } | { "kind": "open-parent" } | { "kind": "go-back" } | { "kind": "go-forward" } | { "kind": "open-place", 
+/**
+ * Which.
+ */
+place: Place, } | { "kind": "clear-history" } | { "kind": "open-in-other" } | { "kind": "swap-panels" } | { "kind": "mirror-panel" } | { "kind": "toggle-linked" } | { "kind": "go-to-folder" } | { "kind": "show-picker", 
+/**
+ * The list it shows.
+ */
+list: PickerKind, 
+/**
+ * The panel it is for; `None`: the active one.
+ */
+panel: PanelId | null, } | { "kind": "add-favourite", 
+/**
+ * Both panels' folders, as one favourite.
+ */
+both: boolean, } | { "kind": "open-settings" } | { "kind": "run-action", 
 /**
  * The action to run.
  */
@@ -559,7 +806,7 @@ which: SizeScope, } | { "kind": "cancel-sizing" } | { "kind": "sort-by",
 /**
  * The column.
  */
-key: SortKey, } | { "kind": "toggle-folders-first" } | { "kind": "count-entries" } | { "kind": "show-breakdown" } | { "kind": "compare-panels" } | { "kind": "save-selection" } | { "kind": "load-selection" } | { "kind": "run-user-command", 
+key: SortKey, } | { "kind": "toggle-folders-first" } | { "kind": "toggle-hidden" } | { "kind": "quick-filter" } | { "kind": "filter-by-mask" } | { "kind": "clear-filters" } | { "kind": "count-entries" } | { "kind": "show-breakdown" } | { "kind": "compare-panels" } | { "kind": "save-selection" } | { "kind": "load-selection" } | { "kind": "run-user-command", 
 /**
  * The command to run.
  */
@@ -949,7 +1196,11 @@ selection: TextRange,
 /**
  * Texts the user may pick instead of typing, in order.
  */
-suggestions: Array<string>, } | { "kind": "choice", 
+suggestions: Array<string>, 
+/**
+ * The field completes a folder's path as typed (`complete_folder`): true for `TextRule::Folder` alone.
+ */
+completes: boolean, } | { "kind": "choice", 
 /**
  * The options, in order.
  */
@@ -962,6 +1213,32 @@ selected: string, } | { "kind": "secret" } | { "kind": "check",
  * Whether it is checked first.
  */
 on: boolean, };
+
+/**
+ * The filter as the panel's view carries it.
+ */
+export type FilterView = { 
+/**
+ * The quick filter's text, while one is typed.
+ */
+quick: string | null, 
+/**
+ * The mask's text, while one filters.
+ */
+mask: string | null, 
+/**
+ * The rows the filter or the hidden setting leaves out; never `..`.
+ */
+leftOut: number, };
+
+/**
+ * A change to a panel's filter, as the UI and the agent ask it.
+ */
+export type FilterRequest = { "kind": "quick", 
+/**
+ * The text typed.
+ */
+text: string, } | { "kind": "clear-quick" } | { "kind": "clear-mask" } | { "kind": "clear-all" };
 
 /**
  * The field as the UI draws it: a secret has no value, a rule is not sent.
@@ -1913,6 +2190,11 @@ marks: Array<[number, number]>, };
 export type SystemItem = "about" | "services" | "hide" | "hide-others" | "show-all" | "quit" | "undo" | "redo" | "cut" | "copy" | "paste" | "select-all" | "minimise" | "zoom" | "bring-all-to-front" | "enter-full-screen";
 
 /**
+ * What a favourite's menu item does.
+ */
+export type FavouriteAct = "open" | "open-in-other" | "rename" | "remove";
+
+/**
  * An item of a menu.
  */
 export type MenuItem = { "kind": "command", 
@@ -1962,6 +2244,26 @@ zone: ZoneId,
 title: Text, 
 /**
  * Whether it can be asked now.
+ */
+enabled: boolean, } | { "kind": "favourite", 
+/**
+ * The act.
+ */
+act: FavouriteAct, 
+/**
+ * The panel whose tab row the menu was opened in: the native popup's choice comes back without one.
+ */
+panel: PanelId, 
+/**
+ * The favourite it is done to.
+ */
+favourite: FavouriteId, 
+/**
+ * Its title.
+ */
+title: Text, 
+/**
+ * Whether it can be done now.
  */
 enabled: boolean, };
 
@@ -2119,9 +2421,21 @@ buttons: ButtonBarView,
  */
 breakdown: BreakdownView | null, 
 /**
+ * The picker open now, if any.
+ */
+picker: PickerView | null, 
+/**
+ * Whether the panels are linked.
+ */
+linked: boolean, 
+/**
  * The agent's session, while one is open.
  */
-agent: AgentView | null, };
+agent: AgentView | null, 
+/**
+ * The favourites' tabs, and whether the list may be changed.
+ */
+favourites: FavouritesView, };
 
 /**
  * Everything that goes up, through one channel.
@@ -2262,11 +2576,47 @@ question: QuestionView, } | { "type": "question-closed",
 /**
  * The question.
  */
-question: QuestionId, } | { "type": "breakdown-changed", 
+question: QuestionId, } | { "type": "folder-completions", 
+/**
+ * The question.
+ */
+question: QuestionId, 
+/**
+ * The text the folders complete.
+ */
+text: string, 
+/**
+ * The folders, each written whole with a `/`.
+ */
+items: Array<string>, 
+/**
+ * The longest start they share, when it is longer than the text.
+ */
+common: string | null, } | { "type": "breakdown-changed", 
 /**
  * The breakdown now.
  */
-breakdown: BreakdownView | null, } | { "type": "function-keys-changed", 
+breakdown: BreakdownView | null, } | { "type": "picker-changed", 
+/**
+ * The picker now.
+ */
+picker: PickerView | null, } | { "type": "linked-changed", 
+/**
+ * Linked now.
+ */
+linked: boolean, 
+/**
+ * Why it turned off by itself.
+ */
+reason: Text | null, } | { "type": "favourites-changed", 
+/**
+ * The tabs now.
+ */
+favourites: FavouritesView, 
+/**
+ * The notice, when the change says something.
+ */
+removed: Text | null, } | { "type": "function-keys-changed", 
 /**
  * The preference now.
  */

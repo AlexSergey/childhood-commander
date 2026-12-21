@@ -88,7 +88,8 @@ mod helpers {
     pub(crate) fn plug_card(setup: &Setup) -> ZoneId {
         let root = Path::new("/Volumes/CARD");
         let acts = VolumeKind::Removable.acts().to_vec();
-        let volume = VolumeInfo { kind: VolumeKind::Removable, read_only: false, device: "disk4".to_owned(), acts };
+        let volume =
+            VolumeInfo { kind: VolumeKind::Removable, read_only: false, device: "disk4".to_owned(), acts, uuid: None };
         let info = ZoneInfo {
             key: ZoneKey::new(root.to_string_lossy()),
             kind: ZoneKind::Volume,

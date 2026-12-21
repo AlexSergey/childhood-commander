@@ -17,6 +17,7 @@ use commander_core::{
 use crate::agent;
 use crate::engine::{Inner, Ports};
 use crate::listing::{Keep, Refresh, prepare_refresh, spawn_prepared};
+use crate::navigation::favourites;
 use crate::questions::{Asker, EngineQuestions};
 use crate::selection;
 use crate::state::State;
@@ -338,20 +339,21 @@ fn end(inner: &Arc<Inner>, launch: &Launch, ended: Ended, result: Result<Operati
     let id = *id;
     let mut guard = inner.state.lock_lenient();
     let state = &mut *guard;
-    let (zone_gone, requester) = match state.operation.take_if(|running| running.id == id) {
-        Some(running) => (running.zone_gone, running.panel),
-        // `shutdown` took it: no one is told.
-        None => return,
-    };
-    if state.shut_down {
+    let running = state.operation.take_if(|running| running.id == id);
+    let Some(running) = running.filter(|_| !state.shut_down) else {
+        // `shutdown` took it: no one is told, but the favourites follow what it moved.
+        let followed = favourites::followed(state, operation, &OperationOutcome::from(result));
+        drop(guard);
+        favourites::follow(inner, &followed);
         return;
-    }
+    };
+    let (zone_gone, requester) = (running.zone_gone, running.panel);
     if let Some(progress) = unsent {
         state.queue(Event::OperationProgress { operation: id, progress });
     }
     let mut outcome = match result {
         Err(OperationError::Cancelled { report }) if zone_gone => {
-            OperationOutcome::Failed { reason: core_text(OPERATION_ZONE_GONE), report }
+            OperationOutcome::Failed { reason: core_text(OPERATION_ZONE_GONE), report: *report }
         }
         Err(OperationError::Failed { report, .. }) if zone_gone => {
             OperationOutcome::Failed { reason: core_text(OPERATION_ZONE_GONE), report: *report }
@@ -379,10 +381,12 @@ fn end(inner: &Arc<Inner>, launch: &Launch, ended: Ended, result: Result<Operati
         }
         OperationOutcome::Refused { .. } => (false, Vec::new()),
     };
+    let followed = favourites::followed(state, operation, &outcome);
     state.queue(Event::operation_finished(id, operation.kind(), outcome));
     if unchanged {
         drop(guard);
         inner.send_events();
+        favourites::follow(inner, &followed);
         return;
     }
     let touched = touched_folders(operation);
@@ -409,6 +413,8 @@ fn end(inner: &Arc<Inner>, launch: &Launch, ended: Ended, result: Result<Operati
     }
     drop(guard);
     inner.send_events();
+    // Its `FavouritesChanged` comes right after `OperationFinished`, before the panels are listed again.
+    favourites::follow(inner, &followed);
     // No panel may show them, and then no listing asks for their space.
     for place in places.values() {
         inner.ports.zones.look_again(&place.key);
@@ -731,7 +737,7 @@ mod tests {
         let finished = OperationReport { done: vec![crate::testing::home().join("a.txt")], ..report(1) };
         let operations = RecordingOperations::new()
             .with_progress(vec![step(0)])
-            .answering(Err(OperationError::Cancelled { report: finished }));
+            .answering(Err(OperationError::Cancelled { report: Box::new(finished) }));
         let setup = ready(delete_selection(), Arc::new(operations));
         select_docs_and_a(&setup);
         run_and_list_again(&setup);
@@ -913,7 +919,7 @@ mod tests {
             if Gate::new().wait_or_cancel(cancel) {
                 Ok(report(2))
             } else {
-                Err(OperationError::Cancelled { report: report(2) })
+                Err(OperationError::Cancelled { report: Box::new(report(2)) })
             }
         }
     }
@@ -1080,8 +1086,13 @@ mod tests {
 
     /// The card, its files at the very paths of the startup disk's, so only its zone tells them apart.
     fn card(read_only: bool) -> ZoneInfo {
-        let volume =
-            VolumeInfo { kind: VolumeKind::Removable, read_only, device: "disk4".to_owned(), acts: Vec::new() };
+        let volume = VolumeInfo {
+            kind: VolumeKind::Removable,
+            read_only,
+            device: "disk4".to_owned(),
+            acts: Vec::new(),
+            uuid: None,
+        };
         ZoneInfo { volume: Some(volume), ..zone_info("CARD", ZoneKind::Volume, crate::testing::root()) }
     }
 
@@ -1313,7 +1324,8 @@ mod tests {
         }
 
         /// A folder is made in the phone's `home`, which the right panel shows, while that panel opens `docs`, held by
-        /// the gate and then refused when `is_denied`; the report names `written_to`. Returns once the run ended.
+        /// the gate and then refused when `is_denied`; the report names `written_to`. Returns once the listing of
+        /// `docs` waits at the gate, so it is counted, and the run ended.
         fn opening_while_a_run_ends(
             is_denied: bool,
             written_to: Option<PathBuf>,
@@ -1337,6 +1349,7 @@ mod tests {
             let docs = setup.engine.snapshot().unwrap().right.rows.entries[1].clone();
             assert_eq!(docs.name, "docs");
             setup.engine.open_entry(PanelId::Right, docs.id).unwrap();
+            assert!(gate.wait_until_reached());
 
             setup.engine.run_action(&go(), PanelId::Left).unwrap();
             next_finished(&setup.events);
@@ -1476,7 +1489,7 @@ mod tests {
 
         #[test]
         fn a_cancel_before_any_act_lists_nothing_again() {
-            let cancelled = Err(OperationError::Cancelled { report: report(0) });
+            let cancelled = Err(OperationError::Cancelled { report: Box::new(report(0)) });
             let setup = ready(delete_cursor(), Arc::new(RecordingOperations::new().answering(cancelled)));
             let before = setup.source.listings();
 

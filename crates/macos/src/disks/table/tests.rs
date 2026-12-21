@@ -37,12 +37,20 @@ fn described(id: &str, whole: &str, path: Option<&str>) -> Described {
         content: Some("Windows_FAT_32".to_owned()),
         file_system: Some("msdos".to_owned()),
         on_device: None,
+        uuid: None,
     }
 }
 
 fn there(id: &str, whole: &str, path: Option<&str>) -> Notice {
     Notice::There(described(id, whole, path))
 }
+
+/// A stick's volume that says its UUID.
+fn with_uuid(id: &str, path: Option<&str>, uuid: &str) -> Notice {
+    Notice::There(Described { uuid: Some(uuid.to_owned()), ..described(id, "disk4", path) })
+}
+
+const UUID: &str = "6F9619FF-8B86-D011-B42D-00C04FC964FF";
 
 fn left(id: &str) -> Notice {
     Notice::Left { id: id.to_owned() }
@@ -425,6 +433,30 @@ mod negative {
         table.look(vec![startup()], origin);
         assert_eq!(table.wait(origin), Some(SETTLE));
     }
+
+    #[test]
+    fn the_startup_disk_has_no_uuid() {
+        let mut table = table(&[]);
+        table.hear(Notice::There(Described {
+            uuid: Some(UUID.to_owned()),
+            description: DiskDescription { internal: Some(true), ..DiskDescription::default() },
+            ..described("disk3s1s1", "disk3", Some("/"))
+        }));
+
+        look(&mut table, &[]);
+
+        assert_eq!(at(&table, "/").uuid, None);
+    }
+
+    #[test]
+    fn a_mount_without_a_description_has_no_uuid() {
+        let mut table = table(&[mount("/Volumes/CARD", "disk4s1", 4)]);
+        table.hear(with_uuid("disk5s1", Some("/Volumes/OTHER"), UUID));
+
+        look(&mut table, &[mount("/Volumes/CARD", "disk4s1", 4)]);
+
+        assert_eq!(at(&table, "/Volumes/CARD").uuid, None);
+    }
 }
 
 mod positive {
@@ -684,5 +716,27 @@ mod positive {
         table.hear(there("disk4s1", "disk4", None));
         table.look(vec![startup()], origin);
         assert_eq!(roots(&table), [Some("/")], "once mounted again, the next unmount waits");
+    }
+
+    #[test]
+    fn a_mounted_volume_has_its_descriptions_uuid() {
+        let card = mount("/Volumes/CARD", "disk4s1", 4);
+        let mut table = table(std::slice::from_ref(&card));
+        assert_eq!(at(&table, "/Volumes/CARD").uuid, None, "not described yet");
+        table.hear(with_uuid("disk4s1", Some("/Volumes/CARD"), UUID));
+
+        assert!(look(&mut table, &[card]), "a UUID that comes later changes the list");
+
+        assert_eq!(at(&table, "/Volumes/CARD").uuid.as_deref(), Some(UUID));
+    }
+
+    #[test]
+    fn a_volume_not_mounted_keeps_its_uuid() {
+        let mut table = table(&[]);
+        table.hear(with_uuid("disk4s1", None, UUID));
+
+        look(&mut table, &[]);
+
+        assert_eq!(not_mounted(&table)[0].uuid.as_deref(), Some(UUID));
     }
 }

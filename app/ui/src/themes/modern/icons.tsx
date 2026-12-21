@@ -27,6 +27,7 @@ export type IconName =
   | 'parent'
   | 'phone'
   | 'play'
+  | 'plus'
   | 'search'
   | 'star'
   | 'startup-disk'
@@ -108,6 +109,7 @@ const shapes: Record<IconName, ReactElement> = {
     </>
   ),
   play: <path d="M5 3.25v9.5l7.5-4.75z" />,
+  plus: <path d="M8 3.5v9M3.5 8h9" />,
   search: (
     <>
       <circle cx="7" cy="7" r="4.25" />

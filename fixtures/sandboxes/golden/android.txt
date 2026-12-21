@@ -58,7 +58,7 @@ case 5 negative: a cancelled delete deletes nothing
 case 6 negative: a program gets no file of a phone
   step 1 save-command Open
     SettingChanged { key: "commands.list", value: Structured(Structured(Array [Object {"args": Array [Object {"kind": String("placeholder"), "placeholder": Object {"kind": String("cursor-path")}}], "folder": Object {"kind": String("active-folder")}, "group": Null, "id": Number(1), "name": String("Open"), "output": String("hidden"), "program": String("/sandbox/home/n6/run.sh")}])) }
-    keymap-changed bindings=59 actions=11
+    keymap-changed bindings=79 actions=11
   step 2 open-zone right My phone — Internal
     panel-changed panel=Right folder=/home total=20 rows=0..20 [.. .. p18] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
     panel-changed panel=Right zone=My phone — Internal folder=/ total=1 rows=0..1 [DCIM .. DCIM] cursor=DCIM@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)

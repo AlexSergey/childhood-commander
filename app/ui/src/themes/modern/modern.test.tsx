@@ -61,7 +61,17 @@ describe('modern kit', () => {
     });
 
     it('the zone tabs draw no free space when there is none', () => {
-      show(<ZoneTabs freeSpace={null} tabs={[]} />);
+      show(
+        <ZoneTabs
+          addLabel="Add"
+          favourites={[]}
+          favouritesReadOnly={false}
+          freeSpace={null}
+          onAdd={vi.fn()}
+          onMove={vi.fn()}
+          tabs={[]}
+        />,
+      );
 
       expect(screen.getByRole('tablist', { name: 'Places' })).toHaveTextContent('');
     });
@@ -498,7 +508,17 @@ describe('modern kit', () => {
         parts: null,
         volume: null,
       });
-      show(<ZoneTabs freeSpace="1 GB free" tabs={[tab(1, true), tab(2, false)]} />);
+      show(
+        <ZoneTabs
+          addLabel="Add"
+          favourites={[]}
+          favouritesReadOnly={false}
+          freeSpace="1 GB free"
+          onAdd={vi.fn()}
+          onMove={vi.fn()}
+          tabs={[tab(1, true), tab(2, false)]}
+        />,
+      );
       const tabs = within(screen.getByRole('tablist', { name: 'Places' })).getAllByRole('tab');
 
       expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false']);

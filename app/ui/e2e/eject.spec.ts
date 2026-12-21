@@ -166,6 +166,15 @@ test.describe('positive cases', () => {
     await expect.poll(() => argsOf(page, 'act_on_zone')).toEqual([{ act: 'unmount', zone: CARD.id }]);
   });
 
+  test("a right-click on a tab's name marks no word of it", async ({ page }) => {
+    await openBrowse(page, { zoneMenu: answering(cardMenu(), []) }, { snapshot: onTheCard() });
+
+    await tab(page, 'left', CARD.name).getByText(CARD.name).click({ button: 'right' });
+
+    await expect.poll(async () => (await popups(page)).length).toBe(1);
+    expect(await page.evaluate(() => getSelection()?.toString())).toBe('');
+  });
+
   test("Mount in the tab's menu asks the core", async ({ page }) => {
     const mount: MenuItem = {
       act: 'mount',

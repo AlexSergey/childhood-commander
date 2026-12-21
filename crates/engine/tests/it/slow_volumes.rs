@@ -37,7 +37,8 @@ mod helpers {
 
     /// The share, its files at the very paths of the startup disk's.
     fn share(read_only: bool) -> ZoneInfo {
-        let volume = VolumeInfo { kind: VolumeKind::Network, read_only, device: NAME.to_owned(), acts: Vec::new() };
+        let volume =
+            VolumeInfo { kind: VolumeKind::Network, read_only, device: NAME.to_owned(), acts: Vec::new(), uuid: None };
         ZoneInfo { key: key(), kind: ZoneKind::Volume, volume: Some(volume), ..startup_disk(&root(), NAME) }
     }
 

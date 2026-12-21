@@ -299,6 +299,51 @@
       "name": "select"
     },
     {
+      "description": "Picks an item of the open list (history, recent folders, places, favourites) by its label as read_window words it, or by its detail when two share a label; other opens it in the other panel; a group of favourites is entered.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "other": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "item"
+        ],
+        "type": "object"
+      },
+      "name": "pick"
+    },
+    {
+      "description": "Filters a panel's rows as its quick filter does: the names holding the text, or those a mask matches when it has * or ?; folders are filtered too. An empty text clears it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "panel": {
+            "enum": [
+              "left",
+              "right"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
+        "required": [
+          "panel",
+          "text"
+        ],
+        "type": "object"
+      },
+      "name": "filter"
+    },
+    {
       "description": "Answers the question the window shows with one of its answers; one that only the user may give is refused and the question stays for the user.",
       "inputSchema": {
         "additionalProperties": false,

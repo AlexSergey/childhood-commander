@@ -4,7 +4,7 @@ import type { QuestionProps } from '../../kit';
 import type { AnswerModel, QuestionBodyModel } from '../../logic/models';
 
 import { useI18n } from '../../i18n';
-import { nextFocus, noteIds } from '../../kit';
+import { isComposing, nextFocus, noteIds } from '../../kit';
 import { Dialog } from './dialog';
 import { Icon, type IconName } from './icons';
 import { QuestionBody } from './question-body';
@@ -65,8 +65,14 @@ export function Question({ question }: QuestionProps): ReactElement {
       {...(icon === null ? {} : { icon })}
       onClose={question.cancel}
       onKeyDown={(event) => {
+        if (isComposing(event)) {
+          return;
+        }
         if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
-          trapTab(event, ref.current);
+          // A field that took the key (Tab completes a path) has had its say: the focus stays where it is.
+          if (!event.defaultPrevented) {
+            trapTab(event, ref.current);
+          }
 
           return;
         }

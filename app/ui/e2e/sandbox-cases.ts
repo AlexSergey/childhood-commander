@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import type { CommandKey } from '../src/ipc';
 import type {
   ActionView,
   AnswerKey,
@@ -8,6 +9,7 @@ import type {
   Event,
   KeyBinding,
   KeyChord,
+  KeyCommand,
   Modifier,
   PanelId,
   PanelView,
@@ -46,10 +48,12 @@ export type SandboxStep = (
   | (PanelStep & { readonly command: string; readonly do: 'command' })
   | (PanelStep & { readonly do: 'activate' })
   | (PanelStep & { readonly do: 'cursor'; readonly name: string })
+  | (PanelStep & { readonly do: 'filter'; readonly text: string })
   | (PanelStep & { readonly do: 'key'; readonly key: string; readonly modifiers: readonly Modifier[] })
   | (PanelStep & { readonly do: 'open'; readonly name: string })
   | (PanelStep & { readonly do: 'open-zone'; readonly zone: string })
   | (PanelStep & { readonly do: 'parent' })
+  | (PanelStep & { readonly do: 'quick-search'; readonly text: string })
   | (PanelStep & { readonly do: 'run-command'; readonly name: string })
   | (PanelStep & { readonly do: 'select'; readonly names: readonly string[] })
   | (PanelStep & { readonly do: 'select-by-mask' })
@@ -73,6 +77,7 @@ export type SandboxStep = (
   | { readonly chord: KeyChord; readonly do: 'unbind' }
   | { readonly disk: string; readonly do: 'plug-disk' | 'unplug-disk' }
   | { readonly do: 'allow-access' | 'plug' | 'unlock' | 'unplug'; readonly phone: string }
+  | { readonly do: 'pick'; readonly label: string; readonly other: boolean }
   | { readonly do: 'reset-keys' }
   | { readonly do: 'setting'; readonly key: string; readonly value: SettingValue }
 ) &
@@ -117,14 +122,19 @@ type StepCore = {
  * The steps only the core's runner plays: they change the keymap or the settings under the replay's fixed snapshot,
  * run a program of the sandbox (the flow of the user commands on screen is `user-commands.spec.ts`), play a core
  * command from the menu, which is native, or are done to a phone or a disk and its cable, not to the screen. An
- * unmount and a mount are in the native menu of a tab alone: their flow is `eject.spec.ts`.
+ * unmount and a mount are in the native menu of a tab alone: their flow is `eject.spec.ts`. A text typed in the
+ * quick filter or the quick search is on the screen, but its flow is `filters.spec.ts` (plan 010, 08/01). A pick of
+ * a picker's item is one too: it follows a command that opens the picker, and its flow on screen is `pickers.spec.ts`.
  */
 const CORE_ONLY_STEPS: ReadonlySet<SandboxStep['do']> = new Set([
   'allow-access',
   'bind',
   'command',
+  'filter',
+  'pick',
   'plug',
   'plug-disk',
+  'quick-search',
   'reset-keys',
   'run-command',
   'save-command',
@@ -134,10 +144,6 @@ const CORE_ONLY_STEPS: ReadonlySet<SandboxStep['do']> = new Set([
   'unplug',
   'unplug-disk',
 ]);
-
-/** Whether the case holds a step only the core's runner plays: the UI does not replay it. */
-export const coreOnly = (sandboxCase: SandboxCase): boolean =>
-  sandboxCase.steps.some((step) => CORE_ONLY_STEPS.has(step.do) || (step.do === 'zone-act' && step.act !== 'eject'));
 
 const GOLDEN = fileURLToPath(new URL('../../../fixtures/sandboxes/golden/', import.meta.url));
 
@@ -172,18 +178,20 @@ export const sandboxCases = (): readonly SandboxCases[] => {
  * rows with ids by position (1, 2, …), the cursor on the first row, `parent: false` (the JSON's rows already hold
  * the parent row).
  */
-const folderView = (sandboxCase: SandboxCase, folder: string, zone?: string): PanelView => {
-  const rows = sandboxCase.folders[folderKey(folder, zone)];
+const folderView = (sandboxCase: SandboxCase, folder: string): PanelView =>
+  rowsView(sandboxCase, { folder, rows: rowsIn(sandboxCase, folder) });
+
+/** The rows `folder` had when a panel first showed it; off the startup disk `<zone>:` begins its key. */
+export const rowsIn = (sandboxCase: SandboxCase, folder: string, zone?: string): readonly SandboxEntry[] => {
+  const key = zone === undefined ? folder : `${zone}:${folder}`;
+  const rows = sandboxCase.folders[key];
 
   if (rows === undefined) {
-    throw new Error(`The case "${sandboxCase.name}" lists no folder "${folderKey(folder, zone)}"`);
+    throw new Error(`The case "${sandboxCase.name}" lists no folder "${key}"`);
   }
 
-  return rowsView(sandboxCase, { folder, rows, ...(zone === undefined ? {} : { zone }) });
+  return rows;
 };
-
-/** The key of `folder` among the case's folders. */
-export const folderKey = (folder: string, zone?: string): string => (zone === undefined ? folder : `${zone}:${folder}`);
 
 /** The zone of the case named `name`, as the core showed it at the start. */
 export const zoneNamed = (sandboxCase: SandboxCase, name: string): ZoneView => {
@@ -245,10 +253,34 @@ export const caseSnapshot = (sandboxCase: SandboxCase): Snapshot => ({
 const scripted = (step: SandboxStep, events: readonly Event[]): Scripted =>
   step.refusal === null ? answering(null, events) : refusing(step.refusal);
 
+/**
+ * The rows of the folder a step's panel shows after it: those an earlier operation listed again there, the last of
+ * them, else the ones the folder had when a panel first showed it.
+ */
+export const rowsAfter = (sandboxCase: SandboxCase, step: SandboxPanelStep): readonly SandboxEntry[] => {
+  // A step of `effective` is another object than the case's own: its events are the same.
+  const at = sandboxCase.steps.findIndex((candidate) => candidate.events === step.events);
+
+  if (at < 0) {
+    throw new Error('a step of a case is not among the steps of its case');
+  }
+
+  const again = sandboxCase.steps
+    .slice(0, at)
+    .flatMap((earlier) => listedAgain(earlier))
+    .findLast(([, listing]) => listing.folder === step.folder && listing.zone === step.folderZone);
+
+  return again === undefined ? rowsIn(sandboxCase, step.folder, step.folderZone) : again[1].rows;
+};
+
 const listed = (sandboxCase: SandboxCase, step: SandboxPanelStep): Event => ({
   panel: step.panel,
   type: 'panel-changed',
-  view: folderView(sandboxCase, step.folder, step.folderZone),
+  view: rowsView(sandboxCase, {
+    folder: step.folder,
+    rows: rowsAfter(sandboxCase, step),
+    ...(step.folderZone === undefined ? {} : { zone: step.folderZone }),
+  }),
 });
 
 /**
@@ -295,6 +327,57 @@ const sameChord = (chord: KeyChord, key: string, modifiers: readonly Modifier[])
   modifiers.every((modifier) => chord.modifiers.includes(modifier));
 
 /**
+ * What the screen calls for a key whose command has no step of its own (`effective` answers `null`): each is scripted by
+ * its step (`caseAnswers`) and looked for by the replay.
+ */
+const KEY_CALLS = {
+  'add-favourite': 'editFavourites',
+  'go-back': 'goBack',
+  'go-forward': 'goForward',
+  'mirror-panel': 'mirrorPanel',
+  'open-in-other': 'openInOther',
+  'open-place': 'openPlace',
+  'swap-panels': 'swapPanels',
+  'toggle-linked': 'toggleLinked',
+} as const satisfies Partial<Record<KeyCommand['kind'], CommandKey>>;
+
+type KeyCall = (typeof KEY_CALLS)[keyof typeof KEY_CALLS];
+
+/** The calls that list a folder in the step's own panel. */
+const LISTING_CALLS: ReadonlySet<KeyCall> = new Set(['goBack', 'goForward', 'openPlace']);
+
+/** What the screen calls for a `key` step by `KEY_CALLS`, and whether it lists the step's panel; else nothing. */
+export const keyCall = (
+  sandboxCase: SandboxCase,
+  step: SandboxStep,
+): undefined | { readonly call: KeyCall; readonly lists: boolean } => {
+  const kind = boundTo(sandboxCase, step)?.kind;
+  const call = kind !== undefined && kind in KEY_CALLS ? KEY_CALLS[kind as keyof typeof KEY_CALLS] : undefined;
+
+  return call === undefined ? undefined : { call, lists: LISTING_CALLS.has(call) };
+};
+
+/** The command a `key` step's chord is bound to in the case's keymap; none for another step or an unbound chord. */
+const boundTo = (sandboxCase: SandboxCase, step: SandboxStep): KeyCommand | undefined =>
+  step.do === 'key'
+    ? sandboxCase.keymap.find((binding) => sameChord(binding.chord, step.key, step.modifiers))?.command
+    : undefined;
+
+/**
+ * Whether the case holds a step only the core's runner plays: the UI does not replay it. A key bound to Go to folder
+ * or to a picker is one too: its dialog's flow on screen is `go-to-folder.spec.ts`, and what a picker lists is the
+ * core's.
+ */
+export const coreOnly = (sandboxCase: SandboxCase): boolean =>
+  sandboxCase.steps.some(
+    (step) =>
+      CORE_ONLY_STEPS.has(step.do) ||
+      (step.do === 'zone-act' && step.act !== 'eject') ||
+      boundTo(sandboxCase, step)?.kind === 'go-to-folder' ||
+      boundTo(sandboxCase, step)?.kind === 'show-picker',
+  );
+
+/**
  * The step a `key` step stands for: the step of the command its chord is bound to in the case's keymap, with the
  * `key` step's own folder, events, listings and refusal; `null` when no binding has the chord or its command is one
  * only the UI handles. Any other step is its own.
@@ -304,29 +387,44 @@ export const effective = (sandboxCase: SandboxCase, step: SandboxStep): null | S
     return step;
   }
 
-  const command = sandboxCase.keymap.find((binding) => sameChord(binding.chord, step.key, step.modifiers))?.command;
+  const command = boundTo(sandboxCase, step);
 
   switch (command?.kind) {
+    case 'add-favourite':
     case 'cancel-sizing':
+    case 'clear-filters':
+    case 'clear-history':
     case 'compare-panels':
     case 'context-menu':
     case 'count-entries':
     case 'eject-zone':
+    case 'filter-by-mask':
+    case 'go-back':
+    case 'go-forward':
+    case 'go-to-folder':
     case 'load-selection':
+    case 'mirror-panel':
+    case 'open-in-other':
     case 'open-palette':
+    case 'open-place':
     case 'open-settings':
+    case 'quick-filter':
     case 'quit':
     case 'run-user-command':
     case 'save-selection':
     case 'show-breakdown':
     case 'show-keys':
     case 'show-menu':
+    case 'show-picker':
     case 'size-folders':
     case 'sort-by':
+    case 'swap-panels':
     case 'toggle-agent-control':
     case 'toggle-button-bar':
     case 'toggle-debug-journal':
     case 'toggle-folders-first':
+    case 'toggle-hidden':
+    case 'toggle-linked':
     case undefined:
     case 'user-menu': {
       return null;
@@ -365,7 +463,9 @@ export const effective = (sandboxCase: SandboxCase, step: SandboxStep): null | S
  * `selectByMask` (`select-by-mask` and `unselect-by-mask`, in step order) answers as `run` does: the question it asks.
  * `actOnZone` (`zone-act`) answers as `run` does, but for a zone act the shown question forbids, which no one can give.
  * `moveCursor` and `activatePanel` are answered `null` every time: a click on a row also sends both. A `key` step
- * answers as the step of its binding's command (`effective`).
+ * answers as the step of its binding's command (`effective`); one of `KEY_CALLS` with its own events, and with its
+ * panel listed when it lists that one. What the two panels' commands list in the other panel is the core's: the golden's
+ * JSON does not hold it, and the screen does not replay it.
  */
 export const caseAnswers = (sandboxCase: SandboxCase): Parameters<typeof mockCore>[1] => {
   const opened = (step: SandboxStep): Scripted[] =>
@@ -383,6 +483,14 @@ export const caseAnswers = (sandboxCase: SandboxCase): Parameters<typeof mockCor
     return scripts.length === 0 ? undefined : inSequence(...scripts);
   };
 
+  const called = (call: KeyCall): Sequenced | undefined => {
+    const scripts = sandboxCase.steps
+      .filter((step) => keyCall(sandboxCase, step)?.call === call)
+      .flatMap((step) => (LISTING_CALLS.has(call) ? opened(step) : [scripted(step, step.events)]));
+
+    return scripts.length === 0 ? undefined : inSequence(...scripts);
+  };
+
   const effects = sandboxCase.steps.flatMap((step) => effective(sandboxCase, step) ?? []);
   const answered: Parameters<typeof mockCore>[1][] = [];
 
@@ -395,6 +503,7 @@ export const caseAnswers = (sandboxCase: SandboxCase): Parameters<typeof mockCor
     ['select', turns(['select'], selected)],
     ['selectByMask', turns(['select-by-mask', 'unselect-by-mask'], ran)],
     ['actOnZone', turns(['zone-act'], ran)],
+    ...Object.values(KEY_CALLS).map((call) => [call, called(call)] as const),
   ] as const) {
     if (sequenced !== undefined) {
       answered.push({ [command]: sequenced });

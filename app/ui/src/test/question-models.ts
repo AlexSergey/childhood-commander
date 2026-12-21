@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 
 import type { Dictionary, QuestionView } from '../ipc/bindings.generated';
-import type { QuestionModel } from '../logic/models';
+import type { Completions, QuestionModel } from '../logic/models';
 
 import { type Args, translate, translateText } from '../i18n/translate';
 import { initialValues, type QuestionActions, type QuestionLocal, questionModel } from '../logic/question-model';
@@ -36,4 +36,5 @@ export const modelOf = (
   view: QuestionView,
   over: Partial<QuestionLocal> = {},
   actions: QuestionActions = recordedActions(),
-): QuestionModel => questionModel(view, localOf(view, over), actions, i18n);
+  completions?: Completions,
+): QuestionModel => questionModel(view, localOf(view, over), actions, i18n, completions);

@@ -914,6 +914,7 @@ mod negative {
             assert_eq!(report.lines, [line(LineKind::Skipped, REPORT_SKIPPED_ANSWERED, "b")]);
             let acts = [move_to("/A/trip/a", "/B/trip/a"), move_to("/A/trip/in", "/B/trip/in")];
             assert_eq!(zone.acts(), acts);
+            assert_eq!((report.done, report.moved_inside), (Vec::new(), vec![PathBuf::from("/A/trip/in")]));
             holds(&zone, "/A/trip/b", b"b");
             holds(&zone, "/B/trip/b", OLDER);
         }
@@ -1011,6 +1012,15 @@ mod negative {
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn keep_both_names_the_item_kept_beside() {
+        let zone = Arc::new(over(true));
+
+        let report = report(&zone, vec![key(AnswerKey::KeepBoth)]);
+
+        assert_eq!(report.kept_both, [PathBuf::from(S)]);
+    }
 
     #[test]
     fn a_move_is_one_act() {

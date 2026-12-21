@@ -4,16 +4,20 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use commander_core::{
-    CancelToken, CommandError, Event, Location, Order, PanelId, SortKey, SourceError, Text, ZoneKey, ZoneState,
+    CancelToken, CommandError, Event, HISTORY_GONE, Location, Order, PanelId, SortKey, SourceError, Text, ZoneKey,
+    ZoneState, core_text,
 };
 
 use crate::engine::Inner;
 use crate::last_listing::LastListing;
 use crate::lists::apply_waiting;
+use crate::navigation;
+use crate::navigation::go_to::{GoneToFailure, Typed};
+use crate::navigation::history::Missed;
 use crate::panels::{Panel, Pending, SortedListing};
 use crate::sizes::cancel_sizings;
 use crate::sorting::{SortJob, finish_sort, prepare_sort};
@@ -33,6 +37,26 @@ pub(crate) enum Arrival {
         /// The name of the folder that was left.
         left: OsString,
     },
+    /// Back along the panel's history; the cursor lands on `land_on` (the folder left, when it is in this one).
+    Back {
+        /// The name the cursor lands on; none: as `Opened`.
+        land_on: Option<OsString>,
+    },
+    /// Forward along the panel's history; as `Back`.
+    Forward {
+        /// The name the cursor lands on; none: as `Opened`.
+        land_on: Option<OsString>,
+    },
+    /// The other panel follows a linked open: as `Opened` everywhere (history, the user's asker).
+    Linked,
+    /// A picker's item is opened: as `Opened` everywhere (history, the recent folders, the user's asker).
+    Picked,
+    /// Go to folder lists the path typed as `text`: as `Opened` everywhere; a failure may list the parent or ask again
+    /// (`navigation::go_to::gone_to_failed`).
+    GoneTo {
+        /// What was typed, shown again when the dialog is asked again.
+        text: String,
+    },
     /// The panel's zone is gone and the panel is moved home.
     ZoneGone,
     /// An operation's or a program's end lists the folder again: the cursor stays on its entry's name (unless the
@@ -51,12 +75,25 @@ pub(crate) enum Arrival {
     },
     /// The user lists the stale folder again: as `AnswersAgain`, but the one try by itself is neither used nor given.
     AskedAgain,
+    /// The start lists a panel's kept folder: a folder that is not there (`NotFound`, `NotAFolder`) tries its parent,
+    /// up to the zone's root, then the home folder. Not the user's: no history.
+    Restored,
 }
 
 impl Arrival {
     /// Whether a command of the user's began it.
     pub(crate) fn is_users(&self) -> bool {
-        matches!(self, Self::Opened | Self::Up { .. } | Self::AskedAgain)
+        matches!(
+            self,
+            Self::Opened
+                | Self::Linked
+                | Self::Picked
+                | Self::GoneTo { .. }
+                | Self::Up { .. }
+                | Self::Back { .. }
+                | Self::Forward { .. }
+                | Self::AskedAgain
+        )
     }
 
     /// Whether it lists the folder that the panel shows already.
@@ -110,18 +147,42 @@ pub(crate) struct Prepared {
     folder: PathBuf,
     key: ZoneKey,
     cancel: CancelToken,
+    /// The text of a path that the user typed: the disk is asked what the folder really is before it is listed.
+    typed: Option<String>,
+}
+
+impl Prepared {
+    /// Of a path that is the real one: the disk was asked already.
+    pub(crate) fn resolved(self) -> Self {
+        Self { typed: None, ..self }
+    }
 }
 
 /// `prepare_listing` with what `spawn_prepared` needs; `None` when the zone is gone.
 pub(crate) fn prepare(state: &mut State, panel: PanelId, location: Location, arrival: Arrival) -> Option<Prepared> {
-    let (key, cancel) = prepare_listing(state, panel, &location, arrival).ok()?;
-    Some(Prepared { panel, folder: location.path, key, cancel })
+    try_prepare(state, panel, location, arrival).ok()
 }
 
-/// Starts a prepared listing. One that cannot start shows its panel failed.
+/// `prepare`, with `prepare_listing`'s refusal.
+pub(crate) fn try_prepare(
+    state: &mut State,
+    panel: PanelId,
+    location: Location,
+    arrival: Arrival,
+) -> Result<Prepared, CommandError> {
+    let typed = if let Arrival::GoneTo { text } = &arrival { Some(text.clone()) } else { None };
+    let (key, cancel) = prepare_listing(state, panel, &location, arrival)?;
+    Ok(Prepared { panel, folder: location.path, key, cancel, typed })
+}
+
+/// Starts a prepared listing, of a typed path once the disk said its real one (`navigation::go_to::spawn_typed`). One
+/// that cannot start shows its panel failed.
 pub(crate) fn spawn_prepared(inner: &Arc<Inner>, prepared: Prepared) {
-    let Prepared { panel, folder, key, cancel } = prepared;
-    let _ = spawn_listing(inner, panel, folder, &key, &cancel);
+    let Prepared { panel, folder, key, cancel, typed } = prepared;
+    match typed {
+        Some(text) => navigation::go_to::spawn_typed(inner, Typed { panel, folder, key, cancel, text }),
+        None => drop(spawn_listing(inner, panel, folder, &key, &cancel)),
+    }
 }
 
 /// Under the state lock, at the end of a run that may have changed the folders `is_changed` says: `panel` lists its
@@ -222,6 +283,16 @@ pub(crate) fn start_listing(
     spawn_listing(inner, panel, location.path, &key, &cancel).map_err(|_| CommandError::Internal)
 }
 
+/// The key and the root of the zone `location` is in, when an open may start there: `UnknownZone` for a zone that is
+/// gone, `Source(Leaving)` and the like for one that is closed.
+pub(crate) fn zone_to_open(state: &State, location: &Location) -> Result<(ZoneKey, PathBuf), CommandError> {
+    let info = state.zones.info(location.zone).ok_or(CommandError::UnknownZone { zone: location.zone })?;
+    if let Some(error) = state.zones.closed(location.zone) {
+        return Err(CommandError::Source(error));
+    }
+    Ok((info.key.clone(), info.root.clone()))
+}
+
 /// Under the state lock: once the zone is known (`UnknownZone` changes nothing) and not leaving (`Source(Leaving)`
 /// changes nothing either), cancels the panel's sizings (their sizes go with the rows) and its running listing,
 /// registers a new one and shows the panel `Loading` (`PanelChanged` queued): over its old listing when it has one and
@@ -233,37 +304,44 @@ pub(crate) fn prepare_listing(
     location: &Location,
     arrival: Arrival,
 ) -> Result<(ZoneKey, CancelToken), CommandError> {
-    let info = state.zones.info(location.zone).ok_or(CommandError::UnknownZone { zone: location.zone })?;
-    if let Some(error) = state.zones.closed(location.zone) {
-        return Err(CommandError::Source(error));
-    }
-    let (key, root) = (info.key.clone(), info.root.clone());
+    let (key, root) = zone_to_open(state, location)?;
     cancel_sizings(state, panel);
     let cancel = CancelToken::new();
     if let Some(running) = state.listings.insert(panel, cancel.clone()) {
         running.cancel();
     }
+    navigation::history::replaced(state, panel, &arrival);
     let shown = state.panels.get_mut(panel);
     if shown.is_ready() && arrival != Arrival::ZoneGone {
         shown.begin(Pending { location: location.clone(), root, arrival });
     } else {
         let (kept, asked, by) = (shown.window().count, shown.asked(), shown.asker_of(&arrival));
         let replaced = match arrival {
-            Arrival::Opened | Arrival::Refreshed { .. } | Arrival::AskedAgain => Panel::loading(location.clone(), root),
+            Arrival::Opened
+            | Arrival::Linked
+            | Arrival::Picked
+            | Arrival::GoneTo { .. }
+            | Arrival::Refreshed { .. }
+            | Arrival::AskedAgain
+            | Arrival::Back { land_on: None }
+            | Arrival::Forward { land_on: None } => Panel::loading(location.clone(), root),
             Arrival::AnswersAgain | Arrival::AnswersAsked { .. } => {
                 // The panel is made anew, with no open pending to tell why when this fails.
                 let mut loading = Panel::loading(location.clone(), root);
                 loading.give_up();
                 loading
             }
-            Arrival::Up { left } => {
+            Arrival::Up { left: land_on }
+            | Arrival::Back { land_on: Some(land_on) }
+            | Arrival::Forward { land_on: Some(land_on) } => {
                 let mut loading = Panel::loading(location.clone(), root);
-                loading.land_on(left);
+                loading.land_on(land_on);
                 loading
             }
             Arrival::ZoneGone => Panel::moved_home(location.clone(), root),
+            Arrival::Restored => Panel::loading(location.clone(), root).restoring(),
         };
-        *shown = replaced.with_order(asked).listed_for(by);
+        *shown = replaced.with_order(asked).with_filter(shown.filter_for(location)).listed_for(by);
         shown.show_rows(0, kept);
     }
     state.queue_panel(panel);
@@ -282,7 +360,7 @@ pub(crate) fn spawn_listing(
 ) -> io::Result<()> {
     let source = inner.ports.zones.source(key);
     let worker = Arc::clone(inner);
-    let (zone, token) = (key.clone(), cancel.clone());
+    let (zone, token, opened) = (key.clone(), cancel.clone(), folder.clone());
     let spawned = inner.workers.spawn(THREAD_NAME, move || {
         let listed = match source {
             Some(source) => {
@@ -300,7 +378,8 @@ pub(crate) fn spawn_listing(
                         let shown = state.panels.get(panel);
                         (shown.asked(), shown.kept_sizes(), state.zones.is_network(shown.heading_to().zone))
                     };
-                    let last = is_network.then(|| Arc::new(LastListing { folder, entries: entries.clone() }));
+                    let last =
+                        is_network.then(|| Arc::new(LastListing { folder: folder.clone(), entries: entries.clone() }));
                     Ok((SortedListing::with_sizes(entries, asked, sizes), last))
                 }))
                 .unwrap_or(Err(SourceError::Failed))
@@ -311,10 +390,10 @@ pub(crate) fn spawn_listing(
             Ok((listing, last)) => (Ok(listing), last),
             Err(error) => (Err(error), None),
         };
-        finish(&worker, panel, &zone, &token, listed, last.as_ref());
+        finish(&worker, panel, &folder, &zone, &token, listed, last.as_ref());
     });
     if spawned.is_err() {
-        finish(inner, panel, key, cancel, Err(SourceError::Failed), None);
+        finish(inner, panel, &opened, key, cancel, Err(SourceError::Failed), None);
     }
     spawned
 }
@@ -344,20 +423,27 @@ enum Compared {
     Last(Arc<LastListing>, SortedListing),
 }
 
-/// Stores the result of a listing of `zone` in its panel, unless the listing was cancelled, and sends it; then asks for
-/// a look at the zones and for the zone's space, neither of which the panel waits for. Every order is compared with the
-/// lock released, before the result is stored. `last` is the same listing as its zone is to keep it.
-fn finish(
+/// Stores the result of a listing of `folder` of `zone` in its panel, unless the listing was cancelled, and sends it;
+/// then asks for a look at the zones and for the zone's space, neither of which the panel waits for. Every order is
+/// compared with the lock released, before the result is stored. `last` is the same listing as its zone is to keep it.
+/// A phone's folder that is not there (`NotFound`) takes its favourites with it, once the listing settled.
+pub(crate) fn finish(
     inner: &Arc<Inner>,
     panel: PanelId,
+    folder: &Path,
     zone: &ZoneKey,
     cancel: &CancelToken,
     listed: Result<SortedListing, SourceError>,
     last: Option<&Arc<LastListing>>,
 ) {
+    let found_nothing = matches!(listed, Err(SourceError::NotFound));
     let Settled::Ended(again) = settle(inner, panel, cancel, listed, last) else {
         return;
     };
+    if found_nothing {
+        navigation::favourites::open_failed(inner, zone, folder);
+    }
+    navigation::kept::remember(inner);
     inner.zone_wakes.wake();
     inner.ports.zones.look_again(zone);
     if let Some(again) = again {
@@ -393,7 +479,11 @@ fn settle(
 ) -> Settled {
     let mut compared = Compared::Nothing;
     let again = loop {
-        let step = end_listing(&mut inner.state.lock_lenient(), panel, cancel, listed, compared, last);
+        let mut state = inner.state.lock_lenient();
+        let was_linked = state.navigation.linked;
+        let step = end_listing(&mut state, panel, cancel, listed, compared, last);
+        navigation::both::menu_after(inner, &mut state, was_linked);
+        drop(state);
         (listed, compared) = match step {
             Step::Ended(again) => break again,
             Step::Cancelled => return Settled::Cancelled,
@@ -466,7 +556,11 @@ fn end_listing(
     }
     match listed {
         Ok(listing) => {
-            shown.arrive();
+            if let Some(arrived) = shown.arrive() {
+                navigation::filters::arrived(shown, &arrived);
+                navigation::history::arrived(state, panel, &arrived);
+            }
+            let shown = state.panels.get_mut(panel);
             let land_on = shown.take_land_on();
             if shown.listed(listing, &mut state.entry_ids, land_on.as_deref()).is_err() {
                 shown.failed(SourceError::Failed);
@@ -477,28 +571,79 @@ fn end_listing(
             }
             state.queue_panel(panel);
         }
-        Err(error) if shown.abandon() => {
-            if !sorted.is_some_and(|(job, places)| finish_sort(state, &job, &places)) {
+        Err(error) => {
+            if let Some(pending) = shown.abandon() {
+                let unlinked = pending.arrival == Arrival::Linked
+                    && navigation::both::follow_failed(state, &pending.location, error);
+                let gone_to = match &pending.arrival {
+                    Arrival::GoneTo { text } if matches!(error, SourceError::NotAFolder | SourceError::NotFound) => {
+                        navigation::go_to::gone_to_failed(state, panel, &pending.location, text, error)
+                    }
+                    _ => None,
+                };
+                let reason = match &gone_to {
+                    Some(_) => None,
+                    None if unlinked => None,
+                    None => Some(match navigation::history::missed(state, panel, &pending, error) {
+                        // The next folder's listing ends the open.
+                        Missed::Next(prepared) => return Step::Ended(Some(prepared)),
+                        Missed::NoneLeft => core_text(HISTORY_GONE),
+                        Missed::Other | Missed::Kept => Text::new(error.text()),
+                    }),
+                };
+                if !sorted.is_some_and(|(job, places)| finish_sort(state, &job, &places)) {
+                    state.queue_panel(panel);
+                }
+                // The parent's listing is the newer one: it wins over a refresh put off.
+                if let Some(GoneToFailure::Parent(prepared)) = gone_to {
+                    return Step::Ended(prepared);
+                }
+                if let Some(reason) = reason {
+                    state.queue(Event::OpenFailed { panel, reason });
+                }
+                // A run ended meanwhile, and the folder the panel is left in may not be as it shows it.
+                let shown = state.panels.get_mut(panel);
+                let folder = shown.location().clone();
+                if let Some(refresh) = shown.take_put_off()
+                    && let Some(again) = list_again(state, panel, folder, refresh)
+                {
+                    // A list that waits is applied when that listing ends.
+                    return Step::Ended(Some(again));
+                }
+            } else if let Some(next) = restored_next(state, panel, error) {
+                // The next folder's listing ends the start's: the panel stays `Loading` until one is listed.
+                return Step::Ended(Some(next));
+            } else {
+                let shown = state.panels.get_mut(panel);
+                shown.failed(error);
                 state.queue_panel(panel);
             }
-            state.queue(Event::OpenFailed { panel, reason: Text::new(error.text()) });
-            // A run ended meanwhile, and the folder the panel is left in may not be as it shows it.
-            let shown = state.panels.get_mut(panel);
-            let folder = shown.location().clone();
-            if let Some(refresh) = shown.take_put_off()
-                && let Some(again) = list_again(state, panel, folder, refresh)
-            {
-                // A list that waits is applied when that listing ends.
-                return Step::Ended(Some(again));
-            }
-        }
-        Err(error) => {
-            shown.failed(error);
-            state.queue_panel(panel);
         }
     }
     apply_waiting(state, panel);
     Step::Ended(None)
+}
+
+/// Under the state lock, as the start's listing of a kept folder failed with `error`: a folder that is not there
+/// (`NotFound`, `NotAFolder`) gives way to its parent, up to its zone's root, then to the home folder on the startup
+/// disk, unless that is the one that failed; each try is a listing of its own. `None`: the panel fails as today.
+fn restored_next(state: &mut State, panel: PanelId, error: SourceError) -> Option<Prepared> {
+    let shown = state.panels.get(panel);
+    if !shown.is_restoring() || !matches!(error, SourceError::NotFound | SourceError::NotAFolder) {
+        return None;
+    }
+    let failed = shown.location();
+    // The home folder is the walk's end: a missing one fails as ever.
+    if state.home().as_ref() == Some(failed) {
+        return None;
+    }
+    let is_root = state.zones.info(failed.zone).is_none_or(|info| failed.path == info.root);
+    let parent = failed.path.parent().filter(|_| !is_root);
+    let next = match parent {
+        Some(parent) => Location { zone: failed.zone, path: parent.to_path_buf() },
+        None => state.home()?,
+    };
+    prepare(state, panel, next, Arrival::Restored)
 }
 
 /// Under the state lock: `panel`, whose open was not answered, shows `last`, sorted as `listing`, in the zone it was
@@ -610,8 +755,13 @@ mod tests {
     }
 
     fn share() -> ZoneInfo {
-        let volume =
-            VolumeInfo { kind: VolumeKind::Network, read_only: false, device: "SHARE".to_owned(), acts: Vec::new() };
+        let volume = VolumeInfo {
+            kind: VolumeKind::Network,
+            read_only: false,
+            device: "SHARE".to_owned(),
+            acts: Vec::new(),
+            uuid: None,
+        };
         ZoneInfo { volume: Some(volume), ..zone_info("SHARE", ZoneKind::Volume, "/share".into()) }
     }
 
@@ -775,7 +925,8 @@ mod tests {
             setup.engine.inner().state.lock_lenient().panels.get_mut(PanelId::Left).ask_sort(SortKey::Size);
 
             let disk = ZoneKey::new(root().to_string_lossy());
-            finish(setup.engine.inner(), PanelId::Left, &disk, &CancelToken::new(), Ok(listing), None);
+            let home = root().join("home");
+            finish(setup.engine.inner(), PanelId::Left, &home, &disk, &CancelToken::new(), Ok(listing), None);
             let view = setup.engine.snapshot().unwrap().left;
             let names: Vec<_> = view.rows.entries.iter().map(|entry| entry.name.as_str()).collect();
             assert_eq!((view.sort.key, names), (SortKey::Size, vec!["..", "b", "c", "a"]));

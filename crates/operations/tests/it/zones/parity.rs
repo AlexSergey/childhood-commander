@@ -329,7 +329,7 @@ mod negative {
                         "a folder onto a file",
                         &[("src/a.txt", "a"), ("dst/src", "old one")],
                         &["src"],
-                        "done, 1 items, 1 bytes, whole ~/src",
+                        "done, 1 items, 1 bytes, whole ~/src, kept beside ~/src",
                     )
                 },
                 &["- ~/dst/src (2): date 1600000000.000000000", "+ ~/dst/src (2): date now"],
@@ -780,7 +780,11 @@ mod positive {
                     "done, 1 items, 5 bytes, Skipped report.skipped.not-older b.txt, whole ~/a.txt",
                 )
             },
-            conflict("keep both", vec![key(AnswerKey::KeepBoth)], "done, 1 items, 3 bytes, whole ~/a.txt"),
+            conflict(
+                "keep both",
+                vec![key(AnswerKey::KeepBoth)],
+                "done, 1 items, 3 bytes, whole ~/a.txt, kept beside ~/a.txt",
+            ),
             conflict(
                 "rename the existing",
                 vec![key(AnswerKey::RenameExisting)],
@@ -826,7 +830,7 @@ mod positive {
                     "a name taken before the write",
                     &[("a.txt", "a")],
                     &["a.txt"],
-                    "done, 1 items, 1 bytes, whole ~/a.txt",
+                    "done, 1 items, 1 bytes, whole ~/a.txt, kept beside ~/a.txt",
                 )
             },
             Row {
@@ -857,7 +861,7 @@ mod positive {
                         ("dst/\u{438}\u{306} (2)", "older"),
                     ],
                     &["\u{439}", "b"],
-                    "done, 2 items, 4 bytes, whole ~/\u{439} ~/b",
+                    "done, 2 items, 4 bytes, whole ~/\u{439} ~/b, kept beside ~/\u{439}",
                 )
             },
             Row {

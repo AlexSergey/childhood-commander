@@ -1,7 +1,7 @@
 //! Operations as data and their port: a module describes what it wants, the engine hands it to `Operations`.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use ts_rs::TS;
@@ -270,6 +270,45 @@ pub struct OperationReport {
     #[serde(skip)]
     #[ts(skip)]
     pub done: Vec<PathBuf>,
+    /// The items, the operation's own or inside them, that a Keep both answer put beside the one already at their
+    /// destination, under another name no report gives, as their source paths; never sent.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub kept_both: Vec<PathBuf>,
+    /// The folders moved whole inside an item of a move that did not finish whole (something of it was skipped, failed
+    /// or cancelled), as their source paths, the outermost alone; never sent.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub moved_inside: Vec<PathBuf>,
+}
+
+impl OperationReport {
+    /// Names `source` in `kept_both`, once: a Keep both put it beside the item already at its destination.
+    pub fn kept_beside(&mut self, source: &Path) {
+        if !self.kept_both.iter().any(|kept| kept == source) {
+            self.kept_both.push(source.to_path_buf());
+        }
+    }
+
+    /// The operation's own item `source` is finished whole: counted and named in `done`, and the folders named inside
+    /// it are not told apart any more.
+    pub fn finished(&mut self, source: PathBuf) {
+        self.forget_inside(&source);
+        self.items_done += 1;
+        self.done.push(source);
+    }
+
+    /// The folder `source`, inside an item of a move, was moved whole: named in `moved_inside`, until its item is
+    /// `finished`.
+    pub fn moved_folder(&mut self, source: &Path) {
+        self.forget_inside(source);
+        self.moved_inside.push(source.to_path_buf());
+    }
+
+    /// `source` stands for the folders named inside it. A run goes through its items one by one, so they are the last.
+    fn forget_inside(&mut self, source: &Path) {
+        while self.moved_inside.pop_if(|inside| inside.starts_with(source)).is_some() {}
+    }
 }
 
 /// One line of a report: what became of one item, in the core's words.
@@ -306,8 +345,8 @@ pub enum OperationError {
     /// Stopped between items; the report says what was done.
     #[error("the operation was cancelled")]
     Cancelled {
-        /// What was done before it stopped.
-        report: OperationReport,
+        /// What was done before it stopped; boxed, as `Failed`'s, so a `Result` of a run stays small.
+        report: Box<OperationReport>,
     },
     /// No adapter can run it.
     #[error("no adapter can run the operation")]
@@ -360,7 +399,7 @@ impl From<Result<OperationReport, OperationError>> for OperationOutcome {
     fn from(result: Result<OperationReport, OperationError>) -> Self {
         match result {
             Ok(report) => Self::Done { report },
-            Err(OperationError::Cancelled { report }) => Self::Cancelled { report },
+            Err(OperationError::Cancelled { report }) => Self::Cancelled { report: *report },
             Err(OperationError::Failed { reason, report }) => Self::Failed { reason, report: *report },
             Err(OperationError::Refused { reason }) => Self::Refused { reason },
             Err(OperationError::Unavailable) => {
@@ -519,7 +558,7 @@ mod tests {
 
         #[test]
         fn a_cancelled_run_keeps_its_report() {
-            let outcome = OperationOutcome::from(Err(OperationError::Cancelled { report: report(3) }));
+            let outcome = OperationOutcome::from(Err(OperationError::Cancelled { report: Box::new(report(3)) }));
             assert_eq!(outcome, OperationOutcome::Cancelled { report: report(3) });
         }
 

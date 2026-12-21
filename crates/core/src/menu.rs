@@ -5,7 +5,8 @@ use ts_rs::TS;
 
 use crate::commands::Described;
 use crate::disks::ZoneAct;
-use crate::ids::ZoneId;
+use crate::favourites::FavouriteId;
+use crate::ids::{PanelId, ZoneId};
 use crate::keymap::{KeyBinding, KeyChord, KeyCommand};
 use crate::module::Applies;
 use crate::text::Text;
@@ -179,6 +180,33 @@ pub enum MenuItem {
         /// Whether it can be asked now.
         enabled: bool,
     },
+    /// An act on a favourite, in the menu of its tab: a command of the keymap cannot name a favourite.
+    Favourite {
+        /// The act.
+        act: FavouriteAct,
+        /// The panel whose tab row the menu was opened in: the native popup's choice comes back without one.
+        panel: PanelId,
+        /// The favourite it is done to.
+        favourite: FavouriteId,
+        /// Its title.
+        title: Text,
+        /// Whether it can be done now.
+        enabled: bool,
+    },
+}
+
+/// What a favourite's menu item does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum FavouriteAct {
+    /// Opens it in the panel (a group's folder).
+    Open,
+    /// Opens it in the other panel.
+    OpenInOther,
+    /// Asks its new name.
+    Rename,
+    /// Removes it.
+    Remove,
 }
 
 /// A menu of the bar.
@@ -464,7 +492,7 @@ mod tests {
                 MenuItem::Submenu { title, .. } => format!(">{}", title.key().as_str()),
                 MenuItem::Separator => "-".to_owned(),
                 MenuItem::System { item } => format!("sys:{}", serde_json::to_value(item).unwrap().as_str().unwrap()),
-                MenuItem::ZoneAct { title, .. } => title.key().as_str().to_owned(),
+                MenuItem::ZoneAct { title, .. } | MenuItem::Favourite { title, .. } => title.key().as_str().to_owned(),
             })
             .collect()
     }

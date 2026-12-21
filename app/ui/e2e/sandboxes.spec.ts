@@ -15,7 +15,9 @@ import type {
 
 import { formatDateTime } from '../src/i18n/format';
 import { translate, translateText } from '../src/i18n/translate';
+import { COMMANDS } from '../src/ipc';
 import { sizeText } from '../src/logic/size-text';
+import { unansweredCalls } from './core-mock';
 import { dictionary } from './fixtures/browse';
 import { argsOf, commandNames, openBrowse } from './open-browse';
 import {
@@ -23,10 +25,12 @@ import {
   caseSnapshot,
   coreOnly,
   effective,
-  folderKey,
+  keyCall,
   listedAgain,
   playable,
   questionBefore,
+  rowsAfter,
+  rowsIn,
   type SandboxCase,
   sandboxCases,
   type SandboxPanelStep,
@@ -40,7 +44,7 @@ import {
 process.env.TZ = 'UTC';
 
 // Tall enough for every row of a case file's `home` (one folder per case) to be drawn and compared.
-test.use({ viewport: { height: 1200, width: 1200 } });
+test.use({ viewport: { height: 1600, width: 1200 } });
 
 const words = dictionary();
 const ui = JSON.parse(
@@ -71,16 +75,6 @@ type Row = SandboxCase['folders'][string][number];
 const expectFolder = (page: Page, sandboxCase: SandboxCase, panel: PanelId, folder: string): Promise<void> =>
   expectShown(page, panel, rowsIn(sandboxCase, folder));
 
-const rowsIn = (sandboxCase: SandboxCase, folder: string): readonly Row[] => {
-  const rows = sandboxCase.folders[folder];
-
-  if (rows === undefined) {
-    throw new Error(`The case "${sandboxCase.name}" lists no folder "${folder}"`);
-  }
-
-  return rows;
-};
-
 const expectShown = async (page: Page, panel: PanelId, rows: readonly Row[]): Promise<void> => {
   const rowLocator = rowsOf(page, panel);
 
@@ -93,26 +87,9 @@ const expectShown = async (page: Page, panel: PanelId, rows: readonly Row[]): Pr
   );
 };
 
-// The rows a step's panel shows: those an earlier operation listed again in that folder, the last of them, else the
-// ones the folder had when the panel first showed it.
-const expectRows = (page: Page, sandboxCase: SandboxCase, step: SandboxPanelStep): Promise<void> => {
-  const at = sandboxCase.steps.findIndex((candidate) => candidate.events === step.events);
-
-  if (at < 0) {
-    throw new Error('a step of a case is not among the steps of its case');
-  }
-
-  const before = sandboxCase.steps.slice(0, at);
-  const again = before
-    .flatMap((earlier) => listedAgain(earlier))
-    .findLast(
-      ([panel, listing]) => panel === step.panel && listing.folder === step.folder && listing.zone === step.folderZone,
-    );
-
-  return again === undefined
-    ? expectFolder(page, sandboxCase, step.panel, folderKey(step.folder, step.folderZone))
-    : expectShown(page, step.panel, again[1].rows);
-};
+// The rows a step's panel shows after it.
+const expectRows = (page: Page, sandboxCase: SandboxCase, step: SandboxPanelStep): Promise<void> =>
+  expectShown(page, step.panel, rowsAfter(sandboxCase, step));
 
 // A command the page sent after the `before` ones: an earlier click's command cannot satisfy it.
 const expectSent = async (page: Page, before: number, command: string): Promise<void> => {
@@ -153,8 +130,8 @@ const expectView = async (page: Page, content: ModuleView): Promise<void> => {
   }
 };
 
-// The core's words for why the step failed: its refusal, or the reason of an `open-failed`, `action-failed` or
-// `zone-act-failed` event.
+// The core's words for why the step failed: its refusal, or the reason of an `open-failed`, `action-failed`,
+// `zone-act-failed` or `linked-changed` event.
 const failureOf = (step: SandboxStep): null | Text => {
   if (step.refusal !== null) {
     return step.refusal.text;
@@ -163,14 +140,18 @@ const failureOf = (step: SandboxStep): null | Text => {
     if (event.type === 'open-failed' || event.type === 'action-failed' || event.type === 'zone-act-failed') {
       return event.reason;
     }
+    if (event.type === 'linked-changed' && event.reason !== null) {
+      return event.reason;
+    }
   }
 
   return null;
 };
 
-const expectNotice = async (page: Page, failure: null | Text): Promise<void> => {
-  if (failure !== null) {
-    await expect(page.getByRole('status')).toContainText(translateText(words, 'en', failure));
+const expectNotice = async (page: Page, said: null | Text): Promise<void> => {
+  if (said !== null) {
+    // Beside the outcome of an operation that ended, which is a status too.
+    await expect(page.getByRole('status').filter({ hasText: translateText(words, 'en', said) })).toBeVisible();
   }
 };
 
@@ -238,7 +219,7 @@ const expectZones = async (page: Page, step: SandboxStep): Promise<void> => {
     return;
   }
   for (const panel of ['left', 'right'] as const) {
-    const tabs = regionOf(page, panel).getByRole('tab');
+    const tabs = regionOf(page, panel).getByRole('tab').and(page.locator('[data-zone]'));
 
     await expect(tabs).toHaveCount(changed.zones.length);
     for (const [index, zone] of changed.zones.entries()) {
@@ -246,6 +227,21 @@ const expectZones = async (page: Page, step: SandboxStep): Promise<void> => {
       await expect(tabs.nth(index)).toHaveAccessibleDescription(describedBy(zone));
     }
   }
+};
+
+// The favourites' tabs of both panels after a step that changed them, and the notice that names the ones removed.
+const expectFavourites = async (page: Page, step: SandboxStep): Promise<void> => {
+  const changed = step.events.findLast((event) => event.type === 'favourites-changed');
+
+  if (changed === undefined) {
+    return;
+  }
+  for (const panel of ['left', 'right'] as const) {
+    const tabs = regionOf(page, panel).getByRole('tab').and(page.locator('[data-favourite]'));
+
+    await expect(tabs).toHaveText(changed.favourites.tabs.map((tab) => tab.name));
+  }
+  await expectNotice(page, changed.removed);
 };
 
 // The tab of the place each panel shows: the one named `zone`, or the startup disk, the first.
@@ -268,6 +264,7 @@ const expectEnded = async (page: Page, step: SandboxStep): Promise<void> => {
     await expectOutcome(page, finished);
   }
   await expectZones(page, step);
+  await expectFavourites(page, step);
   for (const [panel, listing] of listedAgain(step)) {
     await expectShown(page, panel, listing.rows);
     await expectCurrent(page, panel, listing.zone);
@@ -474,14 +471,53 @@ const MODIFIER_KEYS: Readonly<Record<Modifier, string>> = {
 const chordOf = (key: string, modifiers: readonly Modifier[]): string =>
   [...modifiers.map((modifier) => MODIFIER_KEYS[modifier]), key].join('+');
 
+// What the core answered to a chord whose command has no step of its own: the call was sent, and its folder, its
+// question, its link or its failure is on the screen.
+const expectKeyCall = async (
+  page: Page,
+  sandboxCase: SandboxCase,
+  step: Extract<SandboxStep, { readonly do: 'key' }>,
+  before: number,
+): Promise<void> => {
+  const called = keyCall(sandboxCase, step);
+
+  if (called === undefined) {
+    return;
+  }
+
+  await expectSent(page, before, COMMANDS[called.call]);
+  await expectNotice(page, failureOf(step));
+  if (called.lists) {
+    await expectRows(page, sandboxCase, step);
+  }
+  const asked = askedIn(step);
+
+  if (asked !== null) {
+    await expectQuestion(page, asked);
+  }
+  const link = step.events.findLast((event) => event.type === 'linked-changed');
+
+  if (link !== undefined) {
+    for (const panel of ['left', 'right'] as const) {
+      await expect(regionOf(page, panel).getByText(ui['ui.panel.linked'] ?? 'ui.panel.linked')).toHaveCount(
+        link.linked ? 1 : 0,
+      );
+    }
+  }
+};
+
 // What the core answered to the chord, as the screen shows it, by the step of the command the chord is bound to.
 const expectKey = async (
   page: Page,
   sandboxCase: SandboxCase,
-  effect: null | SandboxStep,
+  step: Extract<SandboxStep, { readonly do: 'key' }>,
   before: number,
 ): Promise<void> => {
+  const effect = effective(sandboxCase, step);
+
   if (effect === null) {
+    await expectKeyCall(page, sandboxCase, step, before);
+
     return;
   }
 
@@ -494,10 +530,13 @@ const expectKey = async (
     case 'answer':
     case 'bind':
     case 'command':
+    case 'filter':
     case 'key':
     case 'open-zone':
+    case 'pick':
     case 'plug':
     case 'plug-disk':
+    case 'quick-search':
     case 'reset-keys':
     case 'run-command':
     case 'save-command':
@@ -584,8 +623,11 @@ const play = async (page: Page, sandboxCase: SandboxCase, step: SandboxStep): Pr
     case 'allow-access':
     case 'bind':
     case 'command':
+    case 'filter':
+    case 'pick':
     case 'plug':
     case 'plug-disk':
+    case 'quick-search':
     case 'reset-keys':
     case 'run-command':
     case 'save-command':
@@ -612,7 +654,7 @@ const play = async (page: Page, sandboxCase: SandboxCase, step: SandboxStep): Pr
     }
     case 'key': {
       await page.keyboard.press(chordOf(step.key, step.modifiers));
-      await expectKey(page, sandboxCase, effective(sandboxCase, step), before);
+      await expectKey(page, sandboxCase, step, before);
       break;
     }
     case 'open': {
@@ -689,6 +731,8 @@ for (const { cases, feature } of sandboxCases()) {
           for (const step of sandboxCase.steps) {
             await play(page, sandboxCase, step);
           }
+          // A call with no answer is refused quietly: the case would else pass on a core that never answered.
+          expect(await unansweredCalls(page)).toEqual([]);
         });
       }
     });

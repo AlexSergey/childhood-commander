@@ -188,14 +188,14 @@ case 14 positive: the keys of both layouts sort
     panel-changed panel=Left folder=/home/s14 total=3 rows=0..3 [.. .. b.bin] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
   step 2 setting hotkeys.preset mac
     SettingChanged { key: "hotkeys.preset", value: Text("mac") }
-    keymap-changed bindings=45 actions=11
+    keymap-changed bindings=63 actions=11
   step 3 key left ⌃⌥⌘6
     SettingChanged { key: "core.panels.left-sort", value: Text("size-descending") }
     panel-changed panel=Left folder=/home/s14 total=3 rows=0..3 [.. .. a.bin] cursor=..@0 selected=0 sort=size-descending listing=Ready status=core.panel.summary(count=2, selected=0)
     order left .., b.bin, a.bin
   step 4 setting hotkeys.preset classic
     SettingChanged { key: "hotkeys.preset", value: Text("classic") }
-    keymap-changed bindings=59 actions=11
+    keymap-changed bindings=79 actions=11
   step 5 key left ⌃⌥⌘6
     SettingChanged { key: "core.panels.left-sort", value: Text("size-ascending") }
     panel-changed panel=Left folder=/home/s14 total=3 rows=0..3 [.. .. b.bin] cursor=..@0 selected=0 sort=size-ascending listing=Ready status=core.panel.summary(count=2, selected=0)

@@ -1,7 +1,7 @@
-use commander_core::{Dictionary, Text, TextArg, TextKey};
+use commander_core::{Dictionary, PanelId, PickerItemKind, PickerKind, PlaceState, Text, TextArg, TextKey};
 use serde_json::json;
 
-use super::Words;
+use super::{FilterRead, PickerItemRead, PickerRead, Words};
 
 /// A small English: a plain text, a text with a name, and one with plural forms only.
 fn words() -> Words {
@@ -45,6 +45,51 @@ mod negative {
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn a_panels_filter_is_read_in_its_own_words() {
+        let filter = FilterRead { quick: Some("rep".to_owned()), mask: None, left_out: 12 };
+
+        assert_eq!(serde_json::to_value(filter).unwrap(), json!({ "quick": "rep", "mask": null, "leftOut": 12 }));
+    }
+
+    #[test]
+    fn a_picker_is_read_with_its_items_in_words() {
+        let picker = PickerRead {
+            kind: PickerKind::Places,
+            panel: PanelId::Left,
+            title: "Places".to_owned(),
+            group: None,
+            typed: "h".to_owned(),
+            items: vec![PickerItemRead {
+                label: "Home".to_owned(),
+                detail: Some("~".to_owned()),
+                letter: Some('h'),
+                state: PlaceState::ZoneAbsent,
+                kind: PickerItemKind::Place,
+                current: true,
+            }],
+        };
+
+        assert_eq!(
+            serde_json::to_value(picker).unwrap(),
+            json!({
+                "kind": "places",
+                "panel": "left",
+                "title": "Places",
+                "group": null,
+                "typed": "h",
+                "items": [{
+                    "label": "Home",
+                    "detail": "~",
+                    "letter": "h",
+                    "state": "zone-absent",
+                    "kind": "place",
+                    "current": true,
+                }],
+            })
+        );
+    }
 
     #[test]
     fn a_plural_key_takes_the_form_of_its_count() {

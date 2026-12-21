@@ -132,6 +132,13 @@ fn step_line(step: &Step) -> String {
         }
         Step::Activate { panel } => format!("Make the {} panel active.", side(*panel)),
         Step::Run { panel, action } => format!("In the {} panel, run `{action}`.", side(*panel)),
+        Step::Filter { panel, text } if text.is_empty() => {
+            format!("In the {} panel, clear the quick filter.", side(*panel))
+        }
+        Step::Filter { panel, text } => format!("In the {} panel, type `{text}` in the quick filter.", side(*panel)),
+        Step::QuickSearch { panel, text } => format!("In the {} panel, type `{text}` (quick search).", side(*panel)),
+        Step::Pick { label, other: false } => format!("Pick “{label}”."),
+        Step::Pick { label, other: true } => format!("Pick “{label}” (in the other panel)."),
         Step::SelectByMask { panel } => format!("In the {} panel, press `+` (select by mask).", side(*panel)),
         Step::UnselectByMask { panel } => format!("In the {} panel, press `-` (unselect by mask).", side(*panel)),
         Step::Key { panel, key, modifiers } => {

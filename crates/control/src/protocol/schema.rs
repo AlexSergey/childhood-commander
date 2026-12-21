@@ -5,6 +5,8 @@ use serde_json::{Map, Value, json};
 
 /// The most names `select` takes in one call.
 const MOST_NAMES: usize = 1_000;
+/// The longest text a tool types, in characters: it is kept whole, and as a mask it is matched against every row.
+const MOST_TYPED: usize = 1_024;
 
 /// A row of a listing: a whole number of 32 bits.
 pub(crate) const ROW: Kind = Kind::Integer { min: 0, max: u32::MAX as u64 };
@@ -34,6 +36,8 @@ pub(crate) enum Kind {
     Panel,
     /// A text that is not empty.
     Text,
+    /// A text typed into a field, empty or not: at most `MOST_TYPED` characters.
+    Typed,
     /// A whole number from `min` to `max`.
     Integer { min: u64, max: u64 },
     /// `true` or `false`.
@@ -71,6 +75,7 @@ impl Kind {
         match self {
             Self::Panel => json!({ "type": "string", "enum": ["left", "right"] }),
             Self::Text => json!({ "type": "string", "minLength": 1 }),
+            Self::Typed => json!({ "type": "string", "maxLength": MOST_TYPED }),
             Self::Integer { min, max } => json!({ "type": "integer", "minimum": min, "maximum": max }),
             Self::Flag => json!({ "type": "boolean" }),
             Self::Answer => json!({ "type": "string", "enum": ANSWERS }),
@@ -101,6 +106,7 @@ impl Kind {
         let fits = match self {
             Self::Panel => value.as_str().is_some_and(|panel| panel == "left" || panel == "right"),
             Self::Text => is_text(value),
+            Self::Typed => value.as_str().is_some_and(|text| text.chars().count() <= MOST_TYPED),
             Self::Integer { min, max } => value.as_u64().is_some_and(|number| (min..=max).contains(&number)),
             Self::Flag => value.is_boolean(),
             Self::Answer => in_list(value, &ANSWERS),
@@ -117,6 +123,7 @@ impl Kind {
         match self {
             Self::Panel => "must be left or right".to_owned(),
             Self::Text => "must be a text that is not empty".to_owned(),
+            Self::Typed => format!("must be a text of at most {MOST_TYPED} characters"),
             Self::Integer { min, max } => format!("must be a whole number from {min} to {max}"),
             Self::Flag => "must be true or false".to_owned(),
             Self::Answer => format!("must be one of {}", ANSWERS.join(", ")),

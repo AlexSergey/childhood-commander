@@ -31,15 +31,16 @@ impl TreeSnapshot {
     /// Records the tree under `root`; paths are relative to it, the root itself is "".
     pub fn take(root: &Path) -> Result<TreeSnapshot, ReportError> {
         let mut entries = BTreeMap::new();
-        record(root, PathBuf::new(), &mut entries)?;
+        record(root, PathBuf::new(), None, &mut entries)?;
         Ok(TreeSnapshot(entries))
     }
 
-    /// The snapshot without `folder` (relative to the recorded root) and everything under it.
-    #[must_use]
-    pub fn without(mut self, folder: &Path) -> TreeSnapshot {
-        self.0.retain(|path, _| !path.starts_with(folder));
-        self
+    /// `take`, but `skipped` (relative to `root`) and everything under it are never looked at: neither recorded nor
+    /// walked, so what another thread writes there meanwhile (the app's own data folder) cannot fail the walk.
+    pub fn take_without(root: &Path, skipped: &Path) -> Result<TreeSnapshot, ReportError> {
+        let mut entries = BTreeMap::new();
+        record(root, PathBuf::new(), Some(skipped), &mut entries)?;
+        Ok(TreeSnapshot(entries))
     }
 
     /// The paths that differ, one per line, `+`, `-` or `~` first, a space, the path; sorted; empty when equal.
@@ -63,8 +64,16 @@ impl TreeSnapshot {
     }
 }
 
-/// Records the entry at `root/relative` and, for a folder it can read, everything below it.
-fn record(root: &Path, relative: PathBuf, entries: &mut BTreeMap<PathBuf, EntryState>) -> Result<(), ReportError> {
+/// Records the entry at `root/relative` and, for a folder it can read, everything below it; nothing at `skipped`.
+fn record(
+    root: &Path,
+    relative: PathBuf,
+    skipped: Option<&Path>,
+    entries: &mut BTreeMap<PathBuf, EntryState>,
+) -> Result<(), ReportError> {
+    if skipped.is_some_and(|skipped| relative == skipped) {
+        return Ok(());
+    }
     let path = root.join(&relative);
     let read = |source| ReportError::Read { path: path.clone(), source };
     let metadata = fs::symlink_metadata(&path).map_err(read)?;
@@ -76,7 +85,7 @@ fn record(root: &Path, relative: PathBuf, entries: &mut BTreeMap<PathBuf, EntryS
         match fs::read_dir(&path) {
             Ok(children) => {
                 for child in children {
-                    record(root, relative.join(child.map_err(read)?.file_name()), entries)?;
+                    record(root, relative.join(child.map_err(read)?.file_name()), skipped, entries)?;
                 }
                 EntryState::Folder { mode, modified }
             }
@@ -210,14 +219,14 @@ mod tests {
         }
 
         #[test]
-        fn without_leaves_a_folder_out() {
+        fn take_without_never_looks_into_the_folder_skipped() {
             let tree = tree();
-            let before = take(tree.root());
+            let skipped = Path::new("inner");
+            let before = TreeSnapshot::take_without(tree.root(), skipped).unwrap();
 
             fs::write(tree.root().join("inner/b.txt"), b"b").unwrap();
-            let after = take(tree.root());
+            let after = TreeSnapshot::take_without(tree.root(), skipped).unwrap();
 
-            let (before, after) = (before.without(Path::new("inner")), after.without(Path::new("inner")));
             assert_eq!(before.diff(&after), "");
             assert!(!format!("{after:?}").contains("inner"), "{after:?}");
             assert!(format!("{after:?}").contains("a.txt"), "{after:?}");

@@ -5,7 +5,7 @@ use crate::settings::StoreError;
 /// How many masks are kept.
 pub const RECENT_MASKS: usize = 10;
 
-/// The lists the app remembers between sessions; plans 010 and 012 add theirs.
+/// The lists the app remembers between sessions; plan 012 adds its own, plan 010 keeps its lists in `session.json`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RecentLists {
     /// The masks applied, newest first, at most `RECENT_MASKS`.

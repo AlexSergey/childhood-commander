@@ -5,10 +5,14 @@ import type {
   DeleteMode,
   EntryId,
   EntryKind,
+  FavouriteId,
+  FavouriteKind,
   LineKind,
   OutcomeDisplay,
   Output,
   PanelId,
+  PickerItemId,
+  PlaceState,
   SectionEditor,
   SortDirection,
   SortKey,
@@ -231,6 +235,15 @@ export type CommandDraftModel = {
   readonly setOutput: (output: Output) => void;
 };
 
+/** What the core answered to a completion of the field's current text. */
+export type Completions = {
+  /** The start the folders share, when it is longer than the text. */
+  readonly common: null | string;
+  readonly items: readonly string[];
+  /** Asked for the current text and not answered yet. */
+  readonly pending: boolean;
+};
+
 export type DividerModel = {
   /** Writes the place once, when the drag or the key is released. */
   readonly commit: (fraction: number) => void;
@@ -265,12 +278,45 @@ export type EntryModel = {
   readonly size: string;
 };
 
+/** A favourite's tab: a folder, both panels' folders, or a group (its menu). */
+export type FavouriteTabModel = {
+  /** Its folder (both, for a both-panels one) is on a place listed and mounted; a group always is. */
+  readonly available: boolean;
+  /** The panel shows its folder. */
+  readonly current: boolean;
+  readonly id: FavouriteId;
+  readonly kind: FavouriteKind;
+  /** Pops its own menu up at the point. */
+  readonly menu: (point: MenuPoint) => void;
+  readonly name: string;
+  /** Opens it in the panel; a group pops its folders up; a tab not available does nothing. */
+  readonly open: (point: MenuPoint) => void;
+};
+
+/** The favourites of a panel's tab row: the tabs, `+` and a tab's drop. */
+export type FavouriteTabsModel = {
+  /** Adds the panel's folder, asking its name. */
+  readonly add: () => void;
+  /** `+`'s title. */
+  readonly addLabel: string;
+  /** Moves `favourite` to `index` among the favourites. */
+  readonly move: (favourite: FavouriteId, index: number) => void;
+  /** The list cannot be changed here: `add` and `move` do nothing. */
+  readonly readOnly: boolean;
+  readonly tabs: readonly FavouriteTabModel[];
+};
+
 /** One field of the shown question, with what is typed or chosen so far. */
 export type FieldModel = FieldCore &
   (
-    | { readonly change: (value: string) => void; readonly kind: 'secret'; readonly value: string }
     | {
         readonly change: (value: string) => void;
+        /** Tab: the field's value becomes the start every folder in `completions` shares; null without one. */
+        readonly complete: (() => void) | null;
+        /** The folders for the text typed are still asked for: Tab waits for them. */
+        readonly completing: boolean;
+        /** The folders that complete the text, as the core wrote them whole, in its order. */
+        readonly completions: readonly string[];
         readonly kind: 'text';
         readonly placeholder: null | string;
         /** What is selected when the dialog opens: the core's `selection` as `[start, end]`; the UI computes none. */
@@ -279,6 +325,7 @@ export type FieldModel = FieldCore &
         readonly suggestions: readonly string[];
         readonly value: string;
       }
+    | { readonly change: (value: string) => void; readonly kind: 'secret'; readonly value: string }
     | {
         readonly choose: (value: string) => void;
         readonly kind: 'choice';
@@ -287,6 +334,26 @@ export type FieldModel = FieldCore &
       }
     | { readonly kind: 'check'; readonly on: boolean; readonly toggle: () => void }
   );
+
+/** The filter bar over a panel's rows: the quick filter's field, the mask's chip and how many rows are not shown. */
+export type FilterBarModel = {
+  /** The bar's ×: clears the quick text and the mask (`clear-all`) and closes the bar. */
+  readonly clear: () => void;
+  /** `ui.filter.clear`. */
+  readonly clearLabel: string;
+  /** The mask chip's ×: `clear-mask`. */
+  readonly clearMask: () => void;
+  /** `ui.filter.field`. */
+  readonly fieldLabel: string;
+  /** `ui.filter.left-out` of the rows not shown; null when none is left out. */
+  readonly leftOut: null | string;
+  /** The mask's chip; null without one. */
+  readonly mask: null | string;
+  /** Every key typed in the field: the cursor's keys and Enter go to the panel, Escape closes. */
+  readonly onKeyDown: (event: KeyboardEvent) => void;
+  readonly setText: (text: string) => void;
+  readonly text: string;
+};
 
 export type FolderChoice = 'active-folder' | 'fixed' | 'other-folder';
 
@@ -408,6 +475,8 @@ export type PanelModel = {
   /** The zone's space as `ui.panel.free-space`, when the zone knows it. */
   readonly freeSpace: null | string;
   readonly id: PanelId;
+  /** The panels are linked: an open in one opens the same in the other. A kit says so in words. */
+  readonly linked: boolean;
   readonly loading: boolean;
   /** A click on the row of `entry`; every click is told, a double click's two as well. */
   readonly moveCursorTo: (entry: number) => void;
@@ -416,6 +485,8 @@ export type PanelModel = {
   readonly openParent: () => void;
   /** The zone's name and each folder below its root, or the home folder and each folder below it; each opens it. */
   readonly path: readonly PathSegmentModel[];
+  /** The picker open over this panel; `null` when none is. */
+  readonly picker: null | PickerModel;
   /** The row at `index` of the listing; `null` outside the window the core sent. */
   readonly rowAt: (index: number) => EntryModel | null;
   /** Asks the core for `count` rows from `first`. */
@@ -432,6 +503,48 @@ export type PathSegmentModel = {
   readonly name: string;
   /** Lists this folder of the path in the panel; the last one only lists a stale panel again, else it does nothing. */
   readonly open: () => void;
+};
+
+/** The edits of the favourites picker while its list may be written; their keys are `usePicker`'s. */
+export type PickerEditsModel = {
+  /** A row dropped on another: into it when it is a group, else nothing. */
+  readonly drop: (dragged: PickerItemId, on: PickerItemId) => void;
+  /** `ui.picker.favourites-hint`: the edit keys, one line under the rows. */
+  readonly hint: string;
+  /** A right-click on a row: its favourite's menu popped up at the point. */
+  readonly menu: (item: PickerItemId, point: MenuPoint) => void;
+};
+
+/** The picker open over a panel; its keys are taken by `usePicker` on the window: a kit binds no key. */
+export type PickerModel = {
+  readonly close: () => void;
+  /** The favourites' edits while their list may be written; `null` otherwise. */
+  readonly edits: null | PickerEditsModel;
+  /** `ui.picker.empty` when no item is shown; `null` otherwise. */
+  readonly empty: null | string;
+  /** Picks the item for this panel (a click). */
+  readonly pick: (id: PickerItemId) => void;
+  /** `ui.picker.filter`, the field's placeholder and label. */
+  readonly placeholder: string;
+  readonly rows: readonly PickerRowModel[];
+  /** The core's title, resolved. */
+  readonly title: string;
+  readonly typed: string;
+};
+
+/** One row of the open picker. */
+export type PickerRowModel = {
+  readonly current: boolean;
+  /** Where it leads; `null` for a zone. */
+  readonly detail: null | string;
+  readonly highlighted: boolean;
+  readonly id: PickerItemId;
+  readonly label: string;
+  /** The letter that picks it, drawn in a key cap. */
+  readonly letter: null | string;
+  readonly state: PlaceState;
+  /** `ui.picker.state.missing` / `.zone-absent`; `null` for `here`. */
+  readonly stateText: null | string;
 };
 
 /** What the question is about; the size is in the question's `message`, `more` is the core's text resolved. */
@@ -497,6 +610,16 @@ export type QuestionModel = {
   /** An answer was sent and not yet settled: the answers and fields are disabled. */
   readonly pending: boolean;
   readonly title: string;
+};
+
+/** The quick search's text over a panel's foot, and whether a shown name holds it. */
+export type QuickSearchModel = {
+  readonly found: boolean;
+  /** `ui.quick-search.label`. */
+  readonly label: string;
+  /** `ui.quick-search.not-found` while no name holds the text; null while one does. */
+  readonly notFound: null | string;
+  readonly text: string;
 };
 
 /** An item the destination refuses, with its reason resolved. */

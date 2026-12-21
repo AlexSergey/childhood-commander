@@ -90,6 +90,17 @@ pub(super) fn select(
     acted(session, played, before)
 }
 
+/// `pick`: the item `label` of the open picker, for the other panel when `other`.
+pub(super) fn pick(session: &mut Session<'_>, label: &str, other: bool, witness: &mut dyn Witness) -> Answered {
+    let call = session.player_ref().pick_call(label, other).map_err(|error| of_play(&error))?;
+    play(session, call, witness)
+}
+
+/// `filter`: the panel's quick filter set to `text`; an empty one clears it.
+pub(super) fn filter(session: &mut Session<'_>, panel: PanelId, text: &str, witness: &mut dyn Witness) -> Answered {
+    play(session, Call::Filter { panel, text }, witness)
+}
+
 /// `cancel_operation`: the running operation, if one runs.
 pub(super) fn cancel_operation(session: &mut Session<'_>, witness: &mut dyn Witness) -> Answered {
     let snapshot = session.engine().peek().map_err(|error| ToolRefusal::of_error(&error))?;

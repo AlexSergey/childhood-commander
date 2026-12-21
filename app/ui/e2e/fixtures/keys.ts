@@ -105,6 +105,8 @@ export const panelsSettings = (): SettingsView => {
       toggle('core.panels.space-advances'),
       toggle('core.panels.space-sizes-folder'),
       toggle('core.panels.folders-first'),
+      toggle('core.panels.show-hidden'),
+      toggle('core.panels.keep-history'),
     ],
   };
 };

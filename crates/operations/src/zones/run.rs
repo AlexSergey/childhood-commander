@@ -160,7 +160,7 @@ impl ZoneRun<'_> {
     pub(crate) fn ended(&self, end: ItemEnd) -> OperationError {
         let report = self.report.clone();
         match end {
-            ItemEnd::Cancelled => OperationError::Cancelled { report },
+            ItemEnd::Cancelled => OperationError::Cancelled { report: Box::new(report) },
             ItemEnd::Refused(reason) if !self.acted => OperationError::Refused { reason },
             ItemEnd::Refused(reason)
             | ItemEnd::Lost(reason)

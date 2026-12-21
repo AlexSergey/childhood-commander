@@ -16,8 +16,8 @@ use commander_module_file_operations::FileOperationsModule;
 use commander_store::{DataFolder, FileSettingsStore};
 use commander_system::{LocalContent, LocalFolderSource, SlowLimits};
 use commander_testing::{
-    FakeClock, FakeFolderSource, FakePrograms, FakeSpace, FakeZones, FixedKeyboard, MemoryRecent, MemorySelectionList,
-    MemorySettingsStore, RecordingOperations, startup_disk,
+    FakeClock, FakeFolderSource, FakePrograms, FakeSpace, FakeZones, FixedKeyboard, MemoryNavigation, MemoryRecent,
+    MemorySelectionList, MemorySettingsStore, RecordingOperations, startup_disk,
 };
 
 /// How long a wait for an event may take before the test fails: a guard, never a timing assumption.
@@ -78,10 +78,12 @@ fn engine_of(
         selection_list: Arc::new(MemorySelectionList::new()),
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
         recent: Arc::new(MemoryRecent::new()),
+        navigation: Arc::new(MemoryNavigation::new()),
         content: Arc::new(LocalContent),
         journal: Arc::new(NullTrace),
     };
-    Engine::new(registry, ports, EngineConfig { home: home.to_path_buf() }).expect("an engine")
+    Engine::new(registry, ports, EngineConfig { home: home.to_path_buf(), applications: home.join("Applications") })
+        .expect("an engine")
 }
 
 /// The root of the startup disk `engine_over_source` lists: both panels start there.
@@ -117,10 +119,12 @@ fn engine_of_source(source: FakeFolderSource, registry: Registry, operations: Ar
         selection_list: Arc::new(MemorySelectionList::new()),
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
         recent: Arc::new(MemoryRecent::new()),
+        navigation: Arc::new(MemoryNavigation::new()),
         content: Arc::new(LocalContent),
         journal: Arc::new(NullTrace),
     };
-    Engine::new(registry, ports, EngineConfig { home: root.to_path_buf() }).expect("an engine")
+    Engine::new(registry, ports, EngineConfig { home: root.to_path_buf(), applications: root.join("Applications") })
+        .expect("an engine")
 }
 
 /// Waits until both panels are `Ready` and everything published so far has been received. The two listings run on

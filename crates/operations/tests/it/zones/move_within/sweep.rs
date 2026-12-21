@@ -228,8 +228,8 @@ fn judge(
     ended: &Result<OperationReport, OperationError>,
 ) {
     let report = match ended {
-        Ok(report) | Err(OperationError::Cancelled { report }) => report.clone(),
-        Err(OperationError::Failed { report, .. }) => (**report).clone(),
+        Ok(report) => report.clone(),
+        Err(OperationError::Cancelled { report } | OperationError::Failed { report, .. }) => (**report).clone(),
         // Nothing was done then.
         Err(OperationError::Refused { .. }) => {
             assert_eq!((after.acts(), after.files()), (Vec::new(), before.files()), "{what}");
@@ -328,8 +328,10 @@ mod negative {
                             let is_whole =
                                 ended.as_ref().is_ok_and(|report| report.items_done == way.items.len() as u64);
                             let report = match &ended {
-                                Ok(report) | Err(OperationError::Cancelled { report }) => Some(report),
-                                Err(OperationError::Failed { report, .. }) => Some(&**report),
+                                Ok(report) => Some(report),
+                                Err(OperationError::Cancelled { report } | OperationError::Failed { report, .. }) => {
+                                    Some(&**report)
+                                }
                                 Err(_) => None,
                             };
                             // A run that ends on a question says why itself; what an act left has a line.

@@ -88,7 +88,7 @@ mod negative {
         let ran = run(&sandbox.executor(fakes(&sandbox).0), &make_folder(&sandbox, "", "New folder"), &questions);
 
         assert!(
-            matches!(ran.result, Err(OperationError::Cancelled { report }) if report == OperationReport::default())
+            matches!(ran.result, Err(OperationError::Cancelled { report }) if *report == OperationReport::default())
         );
         assert_eq!(before.diff(&snapshot(&sandbox)), "");
     }

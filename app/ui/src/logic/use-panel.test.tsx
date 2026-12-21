@@ -7,7 +7,16 @@ import type { EntryModel, PanelModel } from './models';
 import { calls, mockCore, refuse } from '../ipc/mock';
 import { createCoreStore } from '../state/store';
 import { coreWrapper, storeWith } from '../test/core-wrapper';
-import { breakdownView, events, FILE_ENTRIES, FOLDER_ENTRY, leftPanel, PARENT_ENTRY, snapshot } from '../test/fixtures';
+import {
+  breakdownView,
+  events,
+  FILE_ENTRIES,
+  FOLDER_ENTRY,
+  leftPanel,
+  PARENT_ENTRY,
+  pickerView,
+  snapshot,
+} from '../test/fixtures';
 import { usePanel } from './use-panel';
 
 const rows = (model: null | PanelModel): readonly (EntryModel | null | undefined)[] =>
@@ -29,6 +38,14 @@ const doubleClick = (model: null | PanelModel, first: number, second: number): v
 
 describe('usePanel', () => {
   describe('negative cases', () => {
+    it('carries no picker when none is open', () => {
+      const { result } = renderHook(() => usePanel('left', popup, false), {
+        wrapper: coreWrapper(storeWith(snapshot)),
+      });
+
+      expect(result.current?.picker).toBeNull();
+    });
+
     it("carries no breakdown when none is open or it is the other panel's", () => {
       const view = renderHook(() => usePanel('right', popup, false), {
         wrapper: coreWrapper(storeWith({ ...snapshot, breakdown: breakdownView })),
@@ -80,6 +97,14 @@ describe('usePanel', () => {
       });
 
       expect(result.current?.freeSpace).toBeNull();
+    });
+
+    it('a panel is not linked while the panels are not', () => {
+      const { result } = renderHook(() => usePanel('left', popup, false), {
+        wrapper: coreWrapper(storeWith(snapshot)),
+      });
+
+      expect(result.current?.linked).toBe(false);
     });
 
     it('a panel whose zone answers is current', () => {
@@ -205,6 +230,16 @@ describe('usePanel', () => {
   });
 
   describe('positive cases', () => {
+    it('both panels are linked while the snapshot says so', () => {
+      for (const panel of ['left', 'right'] as const) {
+        const { result } = renderHook(() => usePanel(panel, popup, false), {
+          wrapper: coreWrapper(storeWith({ ...snapshot, linked: true })),
+        });
+
+        expect(result.current?.linked).toBe(true);
+      }
+    });
+
     it('a panel the core calls stale is stale, its rows and its status as they were', () => {
       const { result } = renderHook(() => usePanel('left', popup, false), {
         wrapper: coreWrapper(storeWith({ ...snapshot, left: { ...leftPanel, stale: true } })),
@@ -442,6 +477,20 @@ describe('usePanel', () => {
           command: 'move_cursor',
         });
       });
+    });
+
+    it('the picker is the panel of its own and only while it is open over it', () => {
+      const wrapper = coreWrapper(storeWith({ ...snapshot, picker: pickerView }));
+      const view = renderHook(() => usePanel('left', popup, false), { wrapper });
+      const utils = renderHook(() => usePanel('right', popup, false), { wrapper });
+
+      expect(view.result.current?.picker?.rows.map((row) => row.label)).toEqual([
+        'Macintosh HD',
+        'Home',
+        'Documents',
+        'Stick',
+      ]);
+      expect(utils.result.current?.picker).toBeNull();
     });
 
     it('the panel carries the breakdown open over it', () => {

@@ -3,6 +3,7 @@ import {
   type MouseEvent,
   type ReactElement,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -13,7 +14,9 @@ import type { ZoneTabsProps } from '../../kit';
 import type { ZoneTabModel } from '../../logic/models';
 
 import { useI18n } from '../../i18n';
+import { AddFavourite, FavouriteTabs } from './favourite-tabs';
 import { Icon, iconForZone } from './icons';
+import { useRowEnds } from './use-row-ends';
 import { ZoneNotice, type ZoneNoticeProps } from './zone-notice';
 
 // The press of the button leaves the focus where it was: the keyboard's place is the tab.
@@ -85,6 +88,14 @@ const saidOf = (tabs: ZoneTabsProps['tabs'], at: null | Pointed, readOnly: strin
     : { lines, name, warning: tab.notice !== null && !isUnmounted(tab) };
 };
 
+// Scrolls the row until the tab's item, its button with it, is whole and clear of the faded ends.
+const reveal = (button: HTMLElement | null | undefined): void => {
+  const slot = button?.parentElement;
+  if (typeof slot?.scrollIntoView === 'function') {
+    slot.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+};
+
 // Puts the bubble under the tab `at`, moved in to stay whole inside the row. The inset it keeps from the row's edges
 // is the stylesheet's `inset-inline-start`, read with the bubble's own place cleared; one that is no length leaves it
 // where the stylesheet puts it.
@@ -102,12 +113,22 @@ const placeUnder = (bubble: HTMLElement, at: HTMLElement): void => {
 };
 
 /**
- * The panel's places as tabs, the current one marked and alone in the tab order, with the free space. A place that
- * cannot be used now has an exclamation mark, a read-only volume a lock; a volume that is not mounted is muted and
+ * The panel's places as tabs, the current one marked and alone in the tab order, then the favourites; the free space and
+ * `+` after them, outside the part that scrolls. The arrows move along the places and the favourites; the place or the
+ * favourite the panel goes to is scrolled into view, and an end with more behind it fades. A place that cannot be used
+ * now has an exclamation mark, a read-only volume a lock; a volume that is not mounted is muted and
  * dashed instead. Why, what a volume is on and a name that is cut show under the tabs on hover and on the keyboard's
  * focus. Of a storage's name the device's half is cut first.
  */
-export function ZoneTabs({ freeSpace, tabs }: ZoneTabsProps): ReactElement {
+export function ZoneTabs({
+  addLabel,
+  favourites,
+  favouritesReadOnly,
+  freeSpace,
+  onAdd,
+  onMove,
+  tabs,
+}: ZoneTabsProps): ReactElement {
   const { t } = useI18n();
   const tabsRef = useRef<(HTMLButtonElement | null)[]>([]);
   const noticeId = useId();
@@ -129,17 +150,36 @@ export function ZoneTabs({ freeSpace, tabs }: ZoneTabsProps): ReactElement {
   const spoken = saidOf(tabs, hovered, readOnly) === null ? focused : hovered;
   const said = saidOf(tabs, spoken, readOnly);
   const bubbleRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const { more, onScroll } = useRowEnds(rowRef);
   // Again on each drawing, and when the row of tabs scrolls under it.
-  const place = (): void => {
+  const placeBubble = (): void => {
     if (bubbleRef.current !== null && spoken !== null) {
       placeUnder(bubbleRef.current, spoken.button);
     }
   };
-  useLayoutEffect(place);
+  useLayoutEffect(placeBubble);
   const current = Math.max(
     0,
     tabs.findIndex((tab) => tab.current),
   );
+  const place = tabs[current]?.id;
+  const favourite = favourites.find((tab) => tab.current)?.id;
+  const reachPlace = useEffectEvent((): void => {
+    reveal(tabsRef.current[current]);
+  });
+  const reachFavourite = useEffectEvent((): void => {
+    reveal(tabsRef.current[tabs.length + favourites.findIndex((tab) => tab.current)]);
+  });
+  useEffect(() => {
+    reachPlace();
+  }, [place]);
+  // After the place's: the favourite is what the panel shows. One left leaves the row where it is.
+  useEffect(() => {
+    if (favourite !== undefined) {
+      reachFavourite();
+    }
+  }, [favourite]);
 
   const onKeyDown = (event: KeyboardEvent): void => {
     // Space never presses a tab: it goes on to the keymap, whose select it is. Enter opens the tab.
@@ -155,25 +195,32 @@ export function ZoneTabs({ freeSpace, tabs }: ZoneTabsProps): ReactElement {
       return;
     }
     const from = tabsRef.current.findIndex((button) => button === event.target);
-    const to = from < 0 ? null : targetOf(event.key, from, tabs.length);
+    // The places and the favourites: one row of tabs for the keys.
+    const to = from < 0 ? null : targetOf(event.key, from, tabs.length + favourites.length);
     if (to === null) {
       return;
     }
     // The core's keymap listens on the window: a key the tabs handled is theirs alone.
     event.preventDefault();
     event.stopPropagation();
-    tabsRef.current[to]?.focus();
+    tabsRef.current[to]?.focus({ preventScroll: true });
+    reveal(tabsRef.current[to]);
   };
 
   return (
-    <div className="mk-zones-row">
+    <div className="mk-zones-row" data-favourites={favourites.length === 0 ? undefined : ''}>
       {/* eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- the focus is on the tabs, the list only routes their keys */}
       <div
         aria-label={t('ui.kit.zones')}
         className="mk-zones"
+        data-more={more}
         onKeyDown={onKeyDown}
         onKeyUp={refuseSpace}
-        onScroll={place}
+        onScroll={() => {
+          placeBubble();
+          onScroll();
+        }}
+        ref={rowRef}
         role="tablist"
       >
         <div className="mk-track">
@@ -255,9 +302,18 @@ export function ZoneTabs({ freeSpace, tabs }: ZoneTabsProps): ReactElement {
               )}
             </span>
           ))}
+          <FavouriteTabs
+            favourites={favourites}
+            favouritesReadOnly={favouritesReadOnly}
+            onMove={onMove}
+            register={(index, button) => {
+              tabsRef.current[tabs.length + index] = button;
+            }}
+          />
         </div>
-        {freeSpace === null ? null : <span className="mk-zones-space">{freeSpace}</span>}
       </div>
+      {freeSpace === null ? null : <span className="mk-zones-space">{freeSpace}</span>}
+      <AddFavourite addLabel={addLabel} favouritesReadOnly={favouritesReadOnly} onAdd={onAdd} />
       {tabs.map((tab) => (
         <span hidden id={`${noticeId}-${tab.id}`} key={tab.id}>
           {linesOf(tab, readOnly).join(' ')}

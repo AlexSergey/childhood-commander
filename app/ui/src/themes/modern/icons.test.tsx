@@ -29,6 +29,7 @@ const names: readonly IconName[] = [
   'network',
   'parent',
   'phone',
+  'plus',
   'search',
   'startup-disk',
   'volume',
@@ -163,7 +164,12 @@ describe('icons', () => {
     it("a zone tab shows its kind's icon", () => {
       show(
         <modernKit.ZoneTabs
+          addLabel="Add"
+          favourites={[]}
+          favouritesReadOnly={false}
           freeSpace={null}
+          onAdd={vi.fn()}
+          onMove={vi.fn()}
           tabs={[
             {
               current: true,

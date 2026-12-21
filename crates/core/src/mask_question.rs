@@ -213,7 +213,8 @@ mod tests {
                     value: "*.jpg".to_owned(),
                     placeholder: None,
                     selection: TextRange { start: 0, end: 5 },
-                    suggestions: Vec::new()
+                    suggestions: Vec::new(),
+                    completes: false,
                 }
             );
             let keys: Vec<AnswerKey> = view.answers.iter().map(|answer| answer.key).collect();

@@ -8,6 +8,13 @@ pub(crate) struct IdCounter {
     next: u32,
 }
 
+/// A counter whose first number is 1, as `new`.
+impl Default for IdCounter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl IdCounter {
     /// A counter whose first number is 1.
     pub(crate) fn new() -> Self {

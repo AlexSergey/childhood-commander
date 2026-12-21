@@ -10,6 +10,7 @@ import {
   copyRefusedQuestion,
   errorQuestion,
   formQuestion,
+  goToQuestion,
   maskQuestion,
   notedNameQuestion,
   oneFileQuestion,
@@ -230,8 +231,40 @@ describe('questionModel', () => {
       expect(modelOf(view).fields[0]).toMatchObject({ kind: 'text', suggestions: ['*.md', '*.jpg'] });
     });
 
+    it('a text field that does not complete has no completions and no Tab', () => {
+      expect(modelOf(maskQuestion('add', '*.txt')).fields[0]).toMatchObject({ complete: null, completions: [] });
+    });
+
+    it('a completing field without a common start has no Tab', () => {
+      const model = modelOf(goToQuestion('~/d'), {}, actionsOf(), {
+        common: null,
+        items: ['~/dev/', '~/Docs/'],
+        pending: false,
+      });
+
+      expect(model.fields[0]).toMatchObject({ complete: null, completions: ['~/dev/', '~/Docs/'] });
+    });
+
+    it('Tab sets the field to the common start', () => {
+      const actions = actionsOf();
+      const model = modelOf(goToQuestion('~/D'), {}, actions, {
+        common: '~/Do',
+        items: ['~/Documents/'],
+        pending: false,
+      });
+      const field = model.fields[0];
+
+      if (field?.kind !== 'text') {
+        throw new Error('a text field');
+      }
+      field.complete?.();
+
+      expect(actions.setValue).toHaveBeenCalledExactlyOnceWith('folder', '~/Do');
+    });
+
     it("a text field takes the core's selection", () => {
       const view = withText(formQuestion(), {
+        completes: false,
         kind: 'text',
         placeholder: null,
         selection: { end: 5, start: 0 },

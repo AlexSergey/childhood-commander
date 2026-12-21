@@ -17,7 +17,7 @@ use commander_store::DataFolder;
 use commander_system::LocalVolumes;
 use commander_testing::{
     FakeClock, FakeDisks, FakePhone, FakePrograms, FakeUsbBus, FixedKeyboard, FixtureTree, Node, PhoneCall,
-    PhoneOperation, startup_volume,
+    PhoneOperation, TreeSnapshot, startup_volume,
 };
 
 use crate::support::{GUARD, NO_LIMIT, settle_with_space, spaces, view_of};
@@ -55,6 +55,8 @@ pub(crate) struct App {
     pub(crate) programs: Arc<FakePrograms>,
     /// The sandbox's home on this Mac.
     pub(crate) home: PathBuf,
+    /// The sandbox's data folder, relative to the tree's root.
+    data: PathBuf,
     tree: FixtureTree,
 }
 
@@ -77,7 +79,12 @@ impl App {
         std::fs::write(folder.join(SANDBOX_MARKER), marker).unwrap();
         let root = SandboxRoot::open(&folder).unwrap();
         let home = root.home();
-        let paths = Paths { data_folder: DataFolder::open(root.data_folder()).unwrap(), home: home.clone() };
+        let data = Path::new("sandbox").join(root.data_folder().strip_prefix(root.path()).unwrap());
+        let paths = Paths {
+            data_folder: DataFolder::open(root.data_folder()).unwrap(),
+            home: home.clone(),
+            applications: home.join("Applications"),
+        };
         let bus = FakeUsbBus::new();
         let programs = Arc::new(FakePrograms::new());
         let disks = FakeDisks::new().with(startup_volume(root.path(), "Disk"));
@@ -95,7 +102,7 @@ impl App {
         let composition = compose(paths, host, Mode::Sandbox { root }).unwrap();
         let events = composition.engine.subscribe();
         let start = settle_with_space(&composition.engine, &events);
-        Self { bus, composition, events, seen: Vec::new(), start, programs, home, tree }
+        Self { bus, composition, events, seen: Vec::new(), start, programs, home, data, tree }
     }
 
     pub(crate) fn snapshot(&self) -> Snapshot {
@@ -114,6 +121,12 @@ impl App {
     /// Everything on this Mac that the app could reach.
     pub(crate) fn root(&self) -> &Path {
         self.tree.root()
+    }
+
+    /// The tree of `root`, without the app's own data folder: the session it writes after each landing, on a thread of
+    /// its own, is no change of the tree.
+    pub(crate) fn files(&self) -> TreeSnapshot {
+        TreeSnapshot::take_without(self.root(), &self.data).unwrap()
     }
 
     /// Waits until `panel` shows the folder of these names in `zone`, listed.

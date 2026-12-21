@@ -178,6 +178,8 @@ pub struct VolumeInfo {
     pub device: String,
     /// What can be done to it as a whole.
     pub acts: Vec<ZoneAct>,
+    /// The volume's UUID, as `DiskInfo.uuid`; a not-mounted volume keeps it.
+    pub uuid: Option<String>,
 }
 
 /// Called by a `Zones` adapter when its list may have changed; the engine reads `list()` again.

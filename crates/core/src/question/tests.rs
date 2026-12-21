@@ -586,7 +586,8 @@ mod positive {
                 value: "/Users/me/to".to_owned(),
                 placeholder: None,
                 selection: end,
-                suggestions: Vec::new()
+                suggestions: Vec::new(),
+                completes: false,
             }
         );
         assert_eq!(fields[1].kind, FieldViewKind::Check { on: false });

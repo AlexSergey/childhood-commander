@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::entry::EntryKind;
+use crate::favourites::FavouriteId;
+use crate::filter::FilterView;
 use crate::ids::{EntryId, ZoneId};
 use crate::location::PathView;
 use crate::size::Timestamp;
@@ -195,6 +197,10 @@ pub struct PanelView {
     pub status: Text,
     /// The rows may be out of date: the zone does not answer.
     pub stale: bool,
+    /// What the panel leaves out: the quick text, the mask and how many rows are not shown.
+    pub filter: FilterView,
+    /// The top-level folder favourite whose folder the panel shows, for its tab's mark.
+    pub favourite: Option<FavouriteId>,
 }
 
 /// Where the cursor goes.
@@ -358,6 +364,8 @@ mod tests {
                 listing: ListingState::Ready,
                 status: Text::new(TextKey::new("core.panel.status").unwrap()),
                 stale: true,
+                filter: FilterView::default(),
+                favourite: Some(FavouriteId::new(3)),
             };
             let json = serde_json::to_value(&view).unwrap();
             assert_eq!(json["zone"], 1);
@@ -375,6 +383,8 @@ mod tests {
             assert_eq!(json["listing"], "ready");
             assert_eq!(json["status"]["key"], "core.panel.status");
             assert_eq!(json["stale"], true);
+            assert_eq!(json["filter"], serde_json::json!({"quick": null, "mask": null, "leftOut": 0}));
+            assert_eq!(json["favourite"], 3);
         }
     }
 }

@@ -13,6 +13,7 @@ license = "MIT OR Apache-2.0"
 blake3 = { version = "=1.8.9", default-features = false, features = ["std"] }
 block2 = { version = "=0.6.2", default-features = false }
 futures-core = { version = "=0.3.34", default-features = false }
+icu_normalizer = { version = "=2.4.0", default-features = false, features = ["compiled_data"] }
 libc = "=0.2.191"
 nusb = "=0.2.9"
 objc2 = "=0.6.5"
@@ -25,6 +26,7 @@ objc2-core-foundation = { version = "=0.3.2", default-features = false, features
   "CFRunLoop",
   "CFString",
   "CFURL",
+  "CFUUID",
   "block2",
 ] }
 objc2-disk-arbitration = { version = "=0.3.2", default-features = false, features = [

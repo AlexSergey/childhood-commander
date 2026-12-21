@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { cursorAnchor, panelAnchor, zoneTabAt } from './panel-anchor';
+import { cursorAnchor, favouriteTabAt, panelAnchor, zoneTabAt } from './panel-anchor';
 
 const attached: HTMLElement[] = [];
 
@@ -103,6 +103,45 @@ describe('zoneTabAt', () => {
   describe('positive cases', () => {
     it("gives the zone and the tab's bottom-left corner, also for a zone 0", () => {
       expect(zoneTabAt(tabOf('0', 12, 40))).toEqual({ point: { x: 12, y: 40 }, zone: 0 });
+    });
+  });
+});
+
+// A favourite's tab marked `favourite` inside a panel marked `panel`, its box at the given corner.
+const favouriteIn = (panel: string, favourite: string, left: number, top: number): HTMLElement => {
+  const element = document.createElement('section');
+  const tab = document.createElement('button');
+
+  element.dataset.panel = panel;
+  tab.dataset.favourite = favourite;
+  tab.getBoundingClientRect = (): DOMRect => new DOMRect(left, top - 20, 60, 20);
+  element.append(tab);
+  document.body.append(element);
+  attached.push(element);
+
+  return tab;
+};
+
+describe('favouriteTabAt', () => {
+  describe('negative cases', () => {
+    it.each(['', '-1', '1.5', 'x'])('a tab marked "%s" is no favourite', (favourite) => {
+      expect(favouriteTabAt(favouriteIn('left', favourite, 0, 0))).toBeNull();
+    });
+
+    it('a tab in no panel, an element outside any tab and no element are no favourite', () => {
+      expect(favouriteTabAt(favouriteIn('middle', '3', 0, 0))).toBeNull();
+      expect(favouriteTabAt(document.body)).toBeNull();
+      expect(favouriteTabAt(null)).toBeNull();
+    });
+  });
+
+  describe('positive cases', () => {
+    it("gives the panel, the favourite and the tab's bottom-left corner", () => {
+      expect(favouriteTabAt(favouriteIn('right', '3', 12, 40))).toEqual({
+        favourite: 3,
+        panel: 'right',
+        point: { x: 12, y: 40 },
+      });
     });
   });
 });

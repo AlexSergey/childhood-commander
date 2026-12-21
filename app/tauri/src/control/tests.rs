@@ -131,7 +131,11 @@ fn home_tree() -> FixtureTree {
 /// The engine of a dry run over `tree`, held in an `Arc` so that a serve may own it, and its events.
 fn engine(tree: &FixtureTree) -> (Arc<Engine>, Receiver<Event>) {
     let root = fs::canonicalize(tree.root()).unwrap();
-    let paths = Paths { data_folder: DataFolder::open(root.join("data")).unwrap(), home: root.join("home") };
+    let paths = Paths {
+        data_folder: DataFolder::open(root.join("data")).unwrap(),
+        home: root.join("home"),
+        applications: root.join("Applications"),
+    };
     let engine = compose(paths, test_host(&root), Mode::DryRun { log: None }).unwrap().engine;
     let events = engine.subscribe();
     (Arc::new(engine), events)

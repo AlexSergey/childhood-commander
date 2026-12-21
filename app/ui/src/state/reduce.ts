@@ -3,6 +3,7 @@ import type {
   AppInfo,
   Dictionary,
   Event,
+  QuestionId,
   Refusal,
   SettingsView,
   SettingValue,
@@ -69,6 +70,21 @@ const withSetting = (state: CoreState, key: string, value: SettingValue): CoreSt
   };
 };
 
+/** The completions of a question, once the snapshot is in. */
+const withCompletions = (state: CoreState, action: Extract<Action, { type: 'folder-completions' }>): CoreState =>
+  state.snapshot === null
+    ? state
+    : {
+        ...state,
+        completions: { common: action.common, items: action.items, question: action.question, text: action.text },
+      };
+
+/** The shown question closed with its completions; any other question changes nothing. */
+const withoutQuestion = (state: CoreState, question: QuestionId): CoreState =>
+  state.question?.id === question
+    ? { ...state, completions: state.completions?.question === question ? null : state.completions, question: null }
+    : state;
+
 /** The next state after an action; pure. An event before the snapshot is ignored: the snapshot that follows holds it. */
 export const reduce = (state: CoreState, action: Action): CoreState => {
   switch (action.type) {
@@ -101,6 +117,13 @@ export const reduce = (state: CoreState, action: Action): CoreState => {
       };
     case 'dictionary-loaded':
       return { ...state, dictionary: action.dictionary };
+    case 'favourites-changed': {
+      const changed = withSnapshot(state, (snapshot) => ({ ...snapshot, favourites: action.favourites }));
+
+      return action.removed === null ? changed : { ...changed, notice: action.removed };
+    }
+    case 'folder-completions':
+      return withCompletions(state, action);
     case 'function-keys-changed':
       return withSnapshot(state, (snapshot) => ({ ...snapshot, functionKeys: action.functionKeys }));
     case 'keymap-changed':
@@ -110,6 +133,11 @@ export const reduce = (state: CoreState, action: Action): CoreState => {
         keymap: action.keymap,
         menu: action.menu,
       }));
+    case 'linked-changed': {
+      const linked = withSnapshot(state, (snapshot) => ({ ...snapshot, linked: action.linked }));
+
+      return action.reason === null ? linked : { ...linked, notice: action.reason };
+    }
     case 'locale-changed':
       return withSnapshot(state, (snapshot) => ({ ...snapshot, locale: action.locale }));
     case 'menu-activated':
@@ -149,12 +177,14 @@ export const reduce = (state: CoreState, action: Action): CoreState => {
       };
     case 'panel-changed':
       return withSnapshot(state, (snapshot) => ({ ...snapshot, [action.panel]: action.view }));
+    case 'picker-changed':
+      return withSnapshot(state, (snapshot) => ({ ...snapshot, picker: action.picker }));
     case 'program-failed':
       return { ...state, notice: action.reason };
     case 'question-asked':
       return state.snapshot === null ? state : { ...state, question: action.question };
     case 'question-closed':
-      return state.question?.id === action.question ? { ...state, question: null } : state;
+      return withoutQuestion(state, action.question);
     case 'quit-confirmed':
       // The shell ends the app on it; nothing to show.
       return state;

@@ -506,7 +506,8 @@ mod negative {
                 let (ran, _) = copied(&zone, &["/DCIM/a.jpg"], replies.clone());
 
                 let report = match ran.result {
-                    Ok(report) | Err(OperationError::Cancelled { report }) => report,
+                    Ok(report) => report,
+                    Err(OperationError::Cancelled { report }) => *report,
                     other => unreachable!("{other:?}"),
                 };
                 let named = report.lines.contains(&left("a.jpg", HIDDEN));

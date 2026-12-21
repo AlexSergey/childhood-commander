@@ -42,6 +42,14 @@ pub(super) enum End {
     /// mounted or not otherwise than `was_mounted`, as it was before the act. An unmount or a mount makes another zone
     /// of the volume, so the one acted on is gone; a change of another zone ends nothing.
     ZoneActed { zone: ZoneId, was_mounted: bool },
+    /// Each of `panels` `Ready` again (a failed open is `Ready` over its old rows, before its `OpenFailed`), or
+    /// `Failed` when it had no rows; waited for by `finish` through `listed_again_from`, after each panel's own
+    /// `Loading`, so the left panel's lines come first. `reached` names the same ends to a reader of one event: the
+    /// `OpenFailed` arm never ends `finish`'s wait, as the panel's `Ready` always comes first.
+    Arrived { panels: Vec<PanelId> },
+    /// An answer to Go to folder: the panel listed (`Ready`, or `Failed` when it had no rows), its `OpenFailed`, or the
+    /// dialog asked again (`QuestionAsked`). The panel's `Loading` comes first, so a `Ready` is the listing's own.
+    GoneTo { panel: PanelId },
 }
 
 impl End {
@@ -100,6 +108,21 @@ impl End {
                 Event::ZonesChanged { zones } => {
                     zones.iter().find(|shown| shown.id == *zone).is_none_or(|shown| is_mounted(shown) != *was_mounted)
                 }
+                _ => false,
+            },
+            End::Arrived { panels } => match event {
+                Event::PanelChanged { panel, view } => {
+                    panels.contains(panel) && matches!(view.listing, ListingState::Ready | ListingState::Failed)
+                }
+                Event::OpenFailed { panel, .. } => panels.contains(panel),
+                _ => false,
+            },
+            End::GoneTo { panel } => match event {
+                Event::PanelChanged { panel: changed, view } => {
+                    changed == panel && matches!(view.listing, ListingState::Ready | ListingState::Failed)
+                }
+                Event::OpenFailed { panel: failed, .. } => failed == panel,
+                Event::QuestionAsked { .. } => true,
                 _ => false,
             },
         }

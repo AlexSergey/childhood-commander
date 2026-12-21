@@ -2,12 +2,14 @@
 
 use std::borrow::Borrow;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::answer::{Answer, AnswerKey, cancel_answer};
 use crate::entry::{EntryKind, split_extension};
+use crate::go_to::{GoToProblem, check_folder};
 use crate::ids::{IdError, check_kebab};
 use crate::name_pattern::{NamePattern, PatternProblem};
 use crate::names::{NameSet, check_new_name};
@@ -174,6 +176,16 @@ pub enum TextRule {
     },
     /// A name pattern (the mask dialog's field): refused as `NamePattern::parse` refuses it.
     Pattern,
+    /// A folder's path (Go to folder): `expand_path(text, folder, home)`, then `OutsideZones` unless a root of `roots`
+    /// is above the path (`Path::starts_with`); each problem is `GoToProblem::text`.
+    Folder {
+        /// The folder a relative path starts from.
+        folder: PathBuf,
+        /// The home folder `~` stands for.
+        home: PathBuf,
+        /// The roots of the disk zones when asked.
+        roots: Vec<PathBuf>,
+    },
 }
 
 /// The field as the UI draws it: a secret has no value, a rule is not sent.
@@ -204,6 +216,8 @@ pub enum FieldViewKind {
         selection: TextRange,
         /// Texts the user may pick instead of typing, in order.
         suggestions: Vec<String>,
+        /// The field completes a folder's path as typed (`complete_folder`): true for `TextRule::Folder` alone.
+        completes: bool,
     },
     /// One of a few options.
     Choice {
@@ -225,11 +239,12 @@ impl Field {
     /// What the UI draws.
     pub(crate) fn view(&self) -> FieldView {
         let kind = match &self.kind {
-            FieldKind::Text { value, placeholder, select, suggestions, .. } => FieldViewKind::Text {
+            FieldKind::Text { value, placeholder, select, suggestions, rule } => FieldViewKind::Text {
                 value: value.clone(),
                 placeholder: placeholder.clone(),
                 selection: select.range(value),
                 suggestions: suggestions.clone(),
+                completes: matches!(rule, TextRule::Folder { .. }),
             },
             FieldKind::Choice { options, selected } => {
                 FieldViewKind::Choice { options: options.clone(), selected: selected.clone() }
@@ -307,6 +322,9 @@ impl Field {
             TextRule::Required => text.trim().is_empty().then(|| core_text(FIELD_PROBLEM_EMPTY)),
             TextRule::NewName { taken } => check_new_name(text, taken).err().map(|problem| problem.text(text)),
             TextRule::Pattern => NamePattern::parse(text).err().map(PatternProblem::text),
+            TextRule::Folder { folder, home, roots } => {
+                check_folder(text, folder, home, roots).err().map(GoToProblem::text)
+            }
         }
     }
 }
@@ -477,6 +495,31 @@ mod tests {
         Text::new(TextKey::new(key).unwrap())
     }
 
+    /// A Go to folder field from `/r/home/work`, home `/r/home`, over `roots`.
+    fn folder_field(roots: &[&str]) -> Field {
+        let rule = TextRule::Folder {
+            folder: PathBuf::from("/r/home/work"),
+            home: PathBuf::from("/r/home"),
+            roots: roots.iter().map(PathBuf::from).collect(),
+        };
+        Field {
+            id: FieldId::new("folder").unwrap(),
+            label: text("core.field.go-to.label"),
+            hint: None,
+            kind: FieldKind::Text {
+                value: String::new(),
+                placeholder: None,
+                select: Selection::All,
+                rule,
+                suggestions: Vec::new(),
+            },
+        }
+    }
+
+    fn folder_sent(typed: &str) -> Vec<FieldAnswer> {
+        vec![FieldAnswer { field: FieldId::new("folder").unwrap(), value: FieldValue::Text(typed.to_owned()) }]
+    }
+
     mod negative {
         use super::*;
 
@@ -502,6 +545,31 @@ mod tests {
         }
 
         #[test]
+        fn a_folder_rule_refuses_a_path_outside_every_root() {
+            let fields = [folder_field(&["/r"])];
+            let refused = check_values(&fields, folder_sent("/etc")).unwrap_err();
+            let AnswerError::Fields { problems } = refused else { unreachable!("{refused:?}") };
+            assert_eq!(
+                problems,
+                [FieldProblem { field: fields[0].id.clone(), text: text("core.field.problem.go-to.outside-zones") }]
+            );
+        }
+
+        #[test]
+        fn a_folder_rule_says_each_problem_under_the_field() {
+            let fields = [folder_field(&["/"])];
+            for (typed, key) in [
+                (" ", "core.field.problem.go-to.empty"),
+                ("~root", "core.field.problem.go-to.other-user"),
+                ("smb://s/x", "core.field.problem.go-to.url"),
+            ] {
+                let refused = check_values(&fields, folder_sent(typed)).unwrap_err();
+                let AnswerError::Fields { problems } = refused else { unreachable!("{refused:?}") };
+                assert_eq!(problems, [FieldProblem { field: fields[0].id.clone(), text: text(key) }], "{typed:?}");
+            }
+        }
+
+        #[test]
         fn a_dot_file_has_no_extension_to_leave_out() {
             let range = Selection::Stem(EntryKind::File).range(".profile");
             assert_eq!(range, TextRange { start: 0, end: 8 });
@@ -510,6 +578,15 @@ mod tests {
 
     mod positive {
         use super::*;
+
+        #[test]
+        fn a_folder_rule_takes_a_path_below_a_root() {
+            let fields = [folder_field(&["/r", "/Volumes/Stick"])];
+            for typed in ["/r", "~/docs", "../x", "/Volumes/Stick/a/"] {
+                let values = check_values(&fields, folder_sent(typed)).unwrap();
+                assert_eq!(values.text("folder"), Some(typed), "{typed:?}");
+            }
+        }
 
         #[test]
         fn a_text_view_carries_its_suggestions() {
@@ -538,11 +615,35 @@ mod tests {
                 placeholder: None,
                 selection: TextRange { start: 0, end: 1 },
                 suggestions: vec!["*.md".to_owned()],
+                completes: false,
             };
             assert_eq!(
                 serde_json::to_string(&kind).unwrap(),
-                r#"{"kind":"text","value":"a","placeholder":null,"selection":{"start":0,"end":1},"suggestions":["*.md"]}"#
+                r#"{"kind":"text","value":"a","placeholder":null,"selection":{"start":0,"end":1},"suggestions":["*.md"],"completes":false}"#
             );
+        }
+
+        #[test]
+        fn only_a_folder_field_completes() {
+            let field = |rule| Field {
+                id: FieldId::new("f").unwrap(),
+                label: text("demo.field.label"),
+                hint: None,
+                kind: FieldKind::Text {
+                    value: String::new(),
+                    placeholder: None,
+                    select: Selection::All,
+                    rule,
+                    suggestions: Vec::new(),
+                },
+            };
+            let completes = |rule| match field(rule).view().kind {
+                FieldViewKind::Text { completes, .. } => completes,
+                other => unreachable!("{other:?}"),
+            };
+            let folder = TextRule::Folder { folder: "/a".into(), home: "/h".into(), roots: vec!["/".into()] };
+            assert!(!completes(TextRule::Any));
+            assert!(completes(folder));
         }
 
         #[test]

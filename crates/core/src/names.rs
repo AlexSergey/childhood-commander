@@ -1,6 +1,9 @@
 //! The names a new item may take: the check for a typed name and the number "keep both" adds.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+
+use icu_normalizer::ComposingNormalizerBorrowed;
 
 use crate::entry::{EntryKind, split_extension};
 use crate::text::{Text, TextArg};
@@ -14,10 +17,22 @@ const NAME_LIMIT: usize = 255;
 /// The last number `free_name` tries.
 const LAST_NUMBER: u32 = 9999;
 
-/// A name or a mask with its case ignored, as the startup disk does (`str::to_lowercase`, no Unicode normalization);
-/// the one rule every comparison of names uses.
+/// A name with its case ignored, as the startup disk does (`str::to_lowercase`, no Unicode normalization); the one rule
+/// by which two names are one.
 pub fn fold_name(name: &str) -> String {
     name.to_lowercase()
+}
+
+/// `name` with each letter and its marks as one character where there is one (NFC); a name is stored in either form.
+pub(crate) fn composed(name: &str) -> Cow<'_, str> {
+    ComposingNormalizerBorrowed::new_nfc().normalize(name)
+}
+
+/// What a text typed to find a name, and that name, are compared by: `composed`, then `fold_name`, so `й` is found
+/// whether it is stored as one character or as `и` and its mark. For finding alone: whether a name is taken is
+/// `fold_name`'s to say.
+pub fn search_key(name: &str) -> String {
+    fold_name(&composed(name))
 }
 
 /// The names already in a folder, compared with case ignored (`fold_name`).

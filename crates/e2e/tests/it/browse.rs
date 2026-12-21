@@ -22,8 +22,8 @@ use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_store::{DataFolder, FileSettingsStore};
 use commander_system::{LocalContent, LocalZones};
 use commander_testing::{
-    FakeClock, FakeDisks, FakePrograms, FakeSpace, FixedKeyboard, FixtureTree, MemoryRecent, MemorySelectionList, Node,
-    RecordingOperations, disk, startup_volume,
+    FakeClock, FakeDisks, FakePrograms, FakeSpace, FixedKeyboard, FixtureTree, MemoryNavigation, MemoryRecent,
+    MemorySelectionList, Node, RecordingOperations, disk, startup_volume,
 };
 
 /// The engine on the startup disk "Disk" at `root` and the volume "USB" at `usb`, both panels in `home`, the real
@@ -40,11 +40,13 @@ fn browse_engine(root: &Path, home: &Path, usb: &Path, data: &Path, spaces: Arc<
         selection_list: Arc::new(MemorySelectionList::new()),
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
         recent: Arc::new(MemoryRecent::new()),
+        navigation: Arc::new(MemoryNavigation::new()),
         content: Arc::new(LocalContent),
         journal: Arc::new(NullTrace),
     };
     let registry = Registry::new().expect("a registry");
-    Engine::new(registry, ports, EngineConfig { home: home.to_path_buf() }).expect("an engine")
+    Engine::new(registry, ports, EngineConfig { home: home.to_path_buf(), applications: home.join("Applications") })
+        .expect("an engine")
 }
 
 /// The fixture's files: `big` holds a thousand of them, so one window shows a part of the listing.

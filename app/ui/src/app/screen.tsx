@@ -1,16 +1,20 @@
 import { type ReactElement, useCallback, useEffect, useRef, useState } from 'react';
 
 import type { KeyCommand, PanelId, SectionEditor } from '../ipc/bindings.generated';
+import type { QuickSearchModel } from '../logic/models';
 import type { NativeMenuApi } from '../logic/use-native-menu';
 
 import { useI18n } from '../i18n';
 import { useKit } from '../kit';
 import {
+  focusFilterField,
   useActionBar,
   useAgent,
   useBuildBanner,
   useButtonBar,
   useDivider,
+  useFavouriteTabs,
+  useFilter,
   useKeyEditor,
   useKeymap,
   useModuleViews,
@@ -21,6 +25,7 @@ import {
   usePalette,
   usePanel,
   useQuestion,
+  useQuickSearch,
   useSettingsModel,
   useUserCommands,
   useZoneTabs,
@@ -74,6 +79,18 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
   const choose = useCallback((command: KeyCommand): void => {
     chosenRef.current = command;
   }, []);
+  // The panel whose filter bar was asked for (`quick-filter`), until it is closed.
+  const [filterAsked, setFilterAsked] = useState<null | PanelId>(null);
+  const askFilter = useCallback((panel: PanelId): void => {
+    setFilterAsked(panel);
+    // Asked again while its bar is shown: the field takes the focus back.
+    focusFilterField(panel);
+  }, []);
+  const active = useCore((state) => state.snapshot?.active ?? 'left');
+  const quickSearch = useQuickSearch(active);
+  const closeFilter = useCallback((): void => {
+    setFilterAsked(null);
+  }, []);
   const openPalette = useCallback((): void => {
     setPaletteOpen(true);
   }, []);
@@ -84,6 +101,8 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
     menu,
     onOpenPalette: openPalette,
     onOpenSettings: settings.show,
+    onQuickFilter: askFilter,
+    onQuickSearchKey: quickSearch.key,
     onShowKeys: showKeys,
     paused: keysPaused,
   });
@@ -122,7 +141,16 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
       banner={banner}
       buttonBar={bar === null ? null : <kit.ButtonBar model={bar} />}
       divider={divider}
-      left={<PanelSlot id="left" paused={keysPaused} popup={menu.popup} />}
+      left={
+        <PanelSlot
+          filterAsked={filterAsked === 'left'}
+          id="left"
+          onFilterClosed={closeFilter}
+          paused={keysPaused}
+          popup={menu.popup}
+          quickSearch={active === 'left' ? quickSearch.model : null}
+        />
+      }
       notice={notice}
       operation={
         operation === null ? (
@@ -153,7 +181,16 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
           <kit.Question question={question} />
         )
       }
-      right={<PanelSlot id="right" paused={keysPaused} popup={menu.popup} />}
+      right={
+        <PanelSlot
+          filterAsked={filterAsked === 'right'}
+          id="right"
+          onFilterClosed={closeFilter}
+          paused={keysPaused}
+          popup={menu.popup}
+          quickSearch={active === 'right' ? quickSearch.model : null}
+        />
+      }
       settings={
         settings.open ? <SettingsSlot close={settings.close} key={settings.opening} section={settings.section} /> : null
       }
@@ -202,23 +239,48 @@ function KeyEditorSlot(): null | ReactElement {
 }
 
 function PanelSlot({
+  filterAsked,
   id,
+  onFilterClosed,
   paused,
   popup,
+  quickSearch,
 }: {
+  readonly filterAsked: boolean;
   readonly id: PanelId;
+  readonly onFilterClosed: () => void;
   readonly paused: boolean;
   readonly popup: NativeMenuApi['popup'];
+  readonly quickSearch: null | QuickSearchModel;
 }): null | ReactElement {
   const kit = useKit();
   const panel = usePanel(id, popup, paused);
   const tabs = useZoneTabs(id, popup);
+  const favourites = useFavouriteTabs(id, popup);
+  const filter = useFilter(id, filterAsked, onFilterClosed);
 
   if (panel === null) {
     return null;
   }
 
-  return <kit.Panel panel={panel} zoneTabs={<kit.ZoneTabs freeSpace={panel.freeSpace} tabs={tabs} />} />;
+  return (
+    <kit.Panel
+      filterBar={filter === null ? null : <kit.FilterBar model={filter} />}
+      panel={panel}
+      quickSearch={quickSearch === null ? null : <kit.QuickSearch model={quickSearch} />}
+      zoneTabs={
+        <kit.ZoneTabs
+          addLabel={favourites.addLabel}
+          favourites={favourites.tabs}
+          favouritesReadOnly={favourites.readOnly}
+          freeSpace={panel.freeSpace}
+          onAdd={favourites.add}
+          onMove={favourites.move}
+          tabs={tabs}
+        />
+      }
+    />
+  );
 }
 
 // Mounted on each opening, so the screen starts on the first section with an empty query.

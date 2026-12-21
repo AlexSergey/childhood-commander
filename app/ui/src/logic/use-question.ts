@@ -7,7 +7,8 @@ import { useI18n } from '../i18n';
 import { answerQuestion } from '../ipc';
 import { send } from '../state/connect';
 import { useCore } from '../state/store';
-import { fieldAnswers, initialValues, type QuestionLocal, questionModel } from './question-model';
+import { completingField, fieldAnswers, initialValues, type QuestionLocal, questionModel } from './question-model';
+import { useCompletions } from './use-completions';
 import { useCoreStore } from './use-send';
 
 /** The state of one question: dropped when it closes, started again whenever the shown question's id changes. */
@@ -35,10 +36,12 @@ export const useQuestion = (): null | QuestionModel => {
   if (held !== null && held.id !== view?.id) {
     setHeld(null);
   }
-  if (view === null) {
+  const local = view === null ? null : held?.id === view.id ? held : freshFor(view);
+  const completions = useCompletions(completingField(view, local), view?.id ?? null);
+
+  if (view === null || local === null) {
     return null;
   }
-  const local = held?.id === view.id ? held : freshFor(view);
   const update = (change: (current: Held) => Held): void => {
     setHeld((before) => change(before?.id === view.id ? before : freshFor(view)));
   };
@@ -84,5 +87,6 @@ export const useQuestion = (): null | QuestionModel => {
       },
     },
     i18n,
+    completions,
   );
 };

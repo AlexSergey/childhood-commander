@@ -1,8 +1,10 @@
 //! The compare form: a question of the engine's own, asked for both panels and answered under the lock.
 
+use std::collections::BTreeSet;
+
 use commander_core::{
-    CommandError, Location, PANEL_COMPARED, PANEL_COMPARED_NONE, PanelId, QuestionId, Reply, TextArg, compare_listings,
-    compare_options, compare_question, core_text,
+    CommandError, EntryId, Location, PANEL_COMPARED, PANEL_COMPARED_NONE, PanelId, QuestionId, Reply, TextArg,
+    compare_listings, compare_options, compare_question, core_text,
 };
 
 use crate::questions::{Asker, Pending};
@@ -33,7 +35,8 @@ pub(crate) fn ask_compare(state: &mut State) -> Result<(), CommandError> {
 }
 
 /// Keeps the answered options, then, when both panels still show `ask`'s folders and are `Ready`, replaces both
-/// selections and statuses and queues both panels.
+/// selections and statuses and queues both panels. Every row of both is compared, so a file the other panel's filter
+/// hides is not missing there; of those found, only the rows shown are selected and counted.
 pub(crate) fn apply_compare(state: &mut State, ask: &CompareAsk, reply: &Reply) {
     let Some(options) = compare_options(&reply.values) else {
         return;
@@ -46,8 +49,10 @@ pub(crate) fn apply_compare(state: &mut State, ask: &CompareAsk, reply: &Reply) 
     let views = |rows: &[(commander_core::EntryView, std::path::PathBuf)]| {
         rows.iter().map(|(view, _)| view.clone()).collect::<Vec<_>>()
     };
-    let (on_left, on_right) = compare_listings(&views(left.listed_rows()), &views(right.listed_rows()), options);
-    for (panel, ids) in [(PanelId::Left, on_left), (PanelId::Right, on_right)] {
+    let (on_left, on_right) = compare_listings(&views(left.all_rows()), &views(right.all_rows()), options);
+    for (panel, mut ids) in [(PanelId::Left, on_left), (PanelId::Right, on_right)] {
+        let shown: BTreeSet<EntryId> = state.panels.get(panel).listed_rows().iter().map(|(view, _)| view.id).collect();
+        ids.retain(|id| shown.contains(id));
         let status = if ids.is_empty() {
             core_text(PANEL_COMPARED_NONE)
         } else {

@@ -4,8 +4,11 @@ What every part is tested with, and the bars it must pass. Set up by plan
 [001](./plans/001-repository-setup/readme.md), ported from the reference project's setup; this page grows with each
 plan that adds tests.
 
-Measured on 2026-12-08 at the last commit of plan [005](./plans/005-first-operations/readme.md): 1439 Rust tests (40
-of them in `commander-e2e`), Rust line coverage 96.1 %; 662 UI unit tests in 55 files, 99.2 % lines, 94.9 % branches,
+Measured on 2026-12-21 at the end of plan [010](./plans/010-navigation/readme.md): 6134 Rust tests (298 of them in
+`commander-e2e`), Rust line coverage 96.1 %; 1417 UI unit tests in 83 files, 98.0 % lines, 94.1 % branches, 97.9 %
+functions, 98.1 % statements; 1134 Playwright tests in 2 browsers, 156 of them skipped (cases only the core plays); 139
+tests of the repository scripts. At the last commit of plan [005](./plans/005-first-operations/readme.md): 1439 Rust
+tests (40 of them in `commander-e2e`), Rust line coverage 96.1 %; 662 UI unit tests in 55 files, 99.2 % lines, 94.9 % branches,
 100 % functions, 99.2 % statements; 344 Playwright tests (172 tests in each of 2 browsers); 93 tests of the repository
 scripts. At the end of plan [006](./plans/006-dialogs/readme.md): 1035 Rust tests, 609 UI unit tests, 238 Playwright
 tests, 85 tests of the scripts; at the end of plan [004](./plans/004-sandbox/readme.md): 817 Rust tests, 504 UI unit
@@ -258,7 +261,8 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
     also wakes on a cancel; `wait_until_reached()` waits for the fake to come to it, `wait_until_left()` for it
     to stop waiting (behind a closed gate only a cancel does that).
   - `FakeFolderSource::new(root, &nodes)` — an in-memory `FolderSource` built from the same `Node`s (pages, links,
-    capabilities, `held()`, `disappear()`, a count of listings).
+    capabilities, `held()`, `disappear()`, `remove(path)`, a count of listings); `is_folder` answers from its tree, a
+    link as no folder, nothing there as `NotFound`.
   - `FakeZones` and `startup_disk(root, name)` — an in-memory `Zones` that calls its watcher on `add`, `remove` and
     `set_state(key, state)`, which makes a volume stop answering for the engine's tests, with no limit in play;
     `looks()` are the zones whose space was asked for (`look_again`), in order; `with_files(key, files)` and `set_files`
@@ -268,12 +272,12 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   - `FakeDisks`, `disk(root, label, kind)` and `startup_volume(root, label)` — a `Disks` in memory: `with(disk)` without
     a call, `plug`, `unplug` and `remount(id)` (the same path, another epoch) call the watcher, with no lock held. An
     act that succeeds does to the list what macOS would and calls the watcher before it returns: an eject takes every
-    volume of the device, an unmount sets `root` to `None`, a mount gives back the path it had with the next epoch
-    (one that never had a path is `Unsupported`, an id not listed `Gone`). `refusing(act, error)` answers the next such
-    act with `error` once and changes nothing; `held(act)` gives a `Gate` at which every such act waits, or until its
-    token is set (`Cancelled`); `acts()` are the acts asked, in order, the refused ones too; `assert_kept` fails a
-    test whose refusal was never asked for. `disk` makes the id and the device from the label, so a test with two
-    volumes of one label gives them ids of their own.
+    volume of the device, an unmount sets `root` to `None`, a mount gives back the path it had with the next epoch (one
+    that never had a path is `Unsupported`, an id not listed `Gone`). `refusing(act, error)` answers the next such act
+    with `error` once and changes nothing; `held(act)` gives a `Gate` at which every such act waits, or until its token
+    is set (`Cancelled`); `acts()` are the acts asked, in order, the refused ones too; `assert_kept` fails a test whose
+    refusal was never asked for. `disk` makes the id and the device from the label, so a test with two volumes of one
+    label gives them ids of their own. Its `uuid` is `None` until the test sets one, as a volume's in `FakeZones` is.
   - `FakeSpace` — a `SpaceProbe` by prefix: `with(prefix, space)`, the longest prefix wins, no space outside every one.
     `set(prefix, space)` changes it later (`None`: it cannot be read); `held(prefix)` gives a `Gate` at which every
     answer under the prefix waits, for a volume that hangs.
@@ -341,6 +345,10 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   - `FixedKeyboard::new(keys)` — a `KeyboardSettings` that answers the function keys the test set (`set(keys)`).
   - `MemorySelectionList` — a `SelectionList` in memory: it keeps the paths of each write (`writes()`, `current()`,
     empty after a `clear`) and answers `MEMORY_SELECTION_LIST`; `failing(error)` refuses every write.
+  - `MemoryNavigation` — a `NavigationStore` in memory, the session and the favourites apart: `with_session(session)`
+    and `with_favourites(list)` answer the load until the first save, `answering(error)` and
+    `answering_favourites(error)` fail it, `failing(error)` and `failing_favourites(error)` refuse every save;
+    `sessions()` and `favourites_saves()` are what was saved, in order.
   - `MemorySettingsStore` — a `SettingsStore` in memory: `new()`, `with(settings)`, `failing_load(error)`,
     `failing_save(error)`, and `saved()` for every successful save.
   - `RecordingTrace::new(on)` — a `Trace` and a `Journal` in memory (`crates/testing/src/recording_trace.rs`): off, it
@@ -525,7 +533,15 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   `screens`, `settings` and `demo` are the release's mockups ([`mockups/`](./mockups/README.md)). Screenshots live in
   `e2e/screenshots/<spec>/<theme>/<name>-<project>.png` (`demo.spec.ts/modern/`); the smoke spec, which draws no theme
   of its own, omits the theme's folder. The agent's mark and list are in `agent.spec.ts/modern/` (`agent-mark*`,
-  `agent-log*`). At most 50 pixels may differ, which absorbs anti-aliasing, not a changed word.
+  `agent-log*`). The navigation has six specs, negative cases first, on the snapshot of `e2e/fixtures/navigation.ts`:
+  `filters` (the quick filter's bar, the mask's dialog and chip, the quick search over the status line), `history` (`⌘[`
+  and `⌘]`, nothing behind, every folder gone), `both-panels` (swap, mirror, open in the other, the link's mark and the
+  reason it went), `go-to-folder` (a refused path, a late completion, Tab), `pickers` (the history, the places, a
+  letter, a missing item, a favourite dragged onto a group) and `favourites` (the tabs by the pointer and the keyboard:
+  a click, the menu, a drag, the name's dialog, one greyed, a list that cannot be changed, a crowded row at both ends,
+  in a narrow panel and under increased contrast). `pressTab` (`e2e/open-browse.ts`) reaches a button with ⌥Tab in
+  WebKit, whose Tab stops at buttons only when the Mac's "Keyboard navigation" is on. At most 50
+  pixels may differ, which absorbs anti-aliasing, not a changed word.
 
 ## Sandboxes
 
@@ -549,7 +565,8 @@ Development only; the app never depends on it.
   follow the sandbox's `EXPECTED.md`. A folder path works too when it holds the marker.
 - **Every case, run**: `crates/e2e/tests/it/sandboxes.rs` runs every case of every case file, each in its own temporary
   folder holding the sandbox and an outside canary (`outside/canary.txt`). The case file is generated into it, the app
-  is composed by `commander_app::compose` in sandbox mode on the fixed `Probe` of the e2e tests and a `FakeClock`, and
+  is composed by `commander_app::compose` in sandbox mode on the fixed `Probe` of the e2e tests and a `FakeClock`, the
+  engine hears the window's first call (`hello`, for which the notice of the favourites removed waits), and
   the steps are played through the engine's commands by `commander_control::Player`, the player an agent's session uses
   too, each entry found by its name in the panel's whole listing; the runner writes its lines as the player's `Witness`.
   After each step the player waits for the step's end, then for a barrier (the active panel activated again,
@@ -579,7 +596,11 @@ Development only; the app never depends on it.
   reads these files and turns each case into the answers of the mocked core (`inSequence` in `core-mock.ts` answers a
   command by each answer in turn); `app/ui/e2e/sandboxes.spec.ts` plays every case as a person would (a click, a
   double click, `Backspace`, `Space`, the action bar's button) and checks that what the core answered is on the screen.
-  One set of cases for the core and the screen, with no TOML reader in Node.
+  One set of cases for the core and the screen, with no TOML reader in Node. A key whose command has no step of its own
+  (back, forward, a place, swap, mirror, open in the other, the link, a new favourite: `KEY_CALLS`) is answered by its
+  own step, and the replay looks for its call and for its rows, question, link mark or notice. Each replayed case ends
+  by checking that no call went unanswered (`unansweredCalls` in `core-mock.ts`): the app takes the mock's refusal
+  quietly, so the case would else pass on a core that never answered.
 - **A volume, locked files and FIFOs**: `[case.volume]` simulates a volume for every path of the case; each key is
   optional and a key left out takes the sandbox's own volume: `file-system` (`msdos`, `exfat`, `ntfs`, `apfs`, a
   driver's name), `case-sensitive`, `name-max` (1 to 1024), `file-size-bits` (32 to 64), `read-only` and `trash`. The
@@ -615,7 +636,10 @@ Development only; the app never depends on it.
   (every secret value of the step is replaced); a golden or report holding a value the case gave a secret field fails
   the case. In the UI the answer is played by the keyboard: each field found by its label, a text typed after its text
   was selected, a choice's option and a switch chosen with `Space`, then `Escape` for Cancel or `Enter` on the default
-  answer's button; a refusal leaves the dialog with `aria-invalid` and the problem under each refused field.
+  answer's button; a refusal leaves the dialog with `aria-invalid` and the problem under each refused field. A dialog of
+  the engine's own is answered the same way: Go to folder's by `values = { folder = "~/x" }` after the `key` step that
+  asks it (`g` with `shift` and `command`); its answer ends at the panel listed, its `open-failed` or the dialog asked
+  again. The UI's replay skips a case with that key (its flow on screen is `go-to-folder.spec.ts`).
 - **The key and setting steps**: `do = "key"` (`panel`, `key` as `KeyboardEvent.key` names it, `modifiers`) presses a
   chord on a panel, made active first: the runner looks the chord up in the snapshot's keymap and calls what the UI
   would (`move_cursor`, `open_entry`, `open_parent`, `activate_panel`, `select`, `select_by_mask`, `size_folders`,
@@ -653,6 +677,38 @@ Development only; the app never depends on it.
   (`program="..." args=<a> | <b> folder="..."`, the sandbox's root as `/sandbox`, a line break as `\n`). The UI does not
   replay these steps (core only). `commands.toml` proves it with the fixture script `write-args.sh`, which writes each
   argument and a `--` line to `args.txt` beside it and prints no path.
+- **The filter steps**: `do = "filter"` (`panel`, `text`; an empty text clears) types in the quick filter and plays
+  `Call::Filter` (an agent's run sends the tool `filter`), `do = "quick-search"` (`panel`, `text`, the whole text at
+  once) makes the panel active, calls `Engine::quick_search` and writes the line `quick-search found=<true|false>` after
+  the panel's event (an agent's run plays it on the session's player: no tool does it). The checklist says
+  `In the left panel, type `rep` in the quick filter.` and `In the left panel, type `re` (quick search).` The UI does
+  not replay them (core only; their screen flow is `filters.spec.ts`).
+- **The pick step**: `do = "pick"` (`label`, `other`, false unless given) picks the item `label` of the open picker, in
+  the words the window shows it in, for the other panel when `other`; it has no panel, as the open picker names its own,
+  and plays `Player::pick_call` (an agent's run sends the tool `pick`, `{ "item": label, "other": other }`). The
+  runner's words are `pick <label>` and ` other`, the checklist says `Pick “Home”.` or
+  `Pick “Home” (in the other panel).`, and every change of a picker is the line `picker-changed list=<kind>
+  panel=<Left|Right> typed="<typed>" items=[..]`, an item written `<name>[(<letter>)][:missing|:zone-absent][*]` (or
+  `picker-changed closed`). A step that shows the history or the recent folders ends once the folders that are gone are
+  marked (`Recorder::look_ends`): the look is a worker's, and its line would else fall into this step or a later one.
+  The UI does not replay the step (core only; the screen flow is `pickers.spec.ts`).
+- **The navigation**: `navigation.toml`, 13 negative and 24 positive cases, each in its own folder. The filters, by the
+  `filter=<quick>|<mask>|<left out>` part and the `core.panel.summary.filtered` status of the `panel-changed` lines: a
+  broken mask keeps only the parent row, hidden files off stay out of the count and the selection, a copy of a filtered
+  panel takes only the shown files (positive, as it changes the tree), the quick text clears on leaving, the mask stays
+  and keeps every folder; a quick search finds a start, then a part, or leaves the cursor. History: back with nothing
+  behind and after Clear history, back and forward, a folder gone said or skipped and forgotten. The places, one missing
+  and each opened. Both panels: a file refused by "Open in the other panel", swap, mirror, open in the other, the link
+  walking and turning itself off. Go to folder: every refusal in the dialog, a missing path asked again, a path, a
+  file's path and a relative one. The pickers: a pick with no list open, a place that is missing, the places with a
+  disk, the history with a gone folder shown missing and refused, the recent folders with one picked for the other
+  panel. The favourites: one on a volume taken away greyed until it is back, one added and picked, one of both panels,
+  one removed with its folder and a notice, one carried by a rename, and a move of two folders by the real executor with
+  one answered Keep both, which carries the favourite of the other alone. A favourite's name is the user's to answer, so
+  the agent's run leaves it to the user. The UI replays nine of them (back with nothing behind, back and forward, back
+  over a gone folder and past one, swap, mirror, open in the other, the link, the favourite removed); the others hold a
+  step or a key only the core's runner plays. For swap, mirror and open in the other the replay checks the call, not the
+  other panel's rows, which the golden's JSON does not hold.
 - **The mask steps**: `do = "select-by-mask"` and `do = "unselect-by-mask"` (`panel`) ask for a mask. The runner calls
   `Engine::select_by_mask` (add or remove) and the UI presses `+` or `-`. The dialog's answer is an `answer` step that
   ends when its command returns (the selection is published before it does), a Cancel too; a refused answer keeps the
@@ -778,10 +834,10 @@ Development only; the app never depends on it.
   by `⌘E` when the left panel shows the zone, else by the tab's button "Eject CARD", and sends `act_on_zone` with the
   zone's id; a zone act while a question is shown is passed over, its dialog being modal (n4, n5).
 - **The rule**: every module the app registers (`commander_app::module_ids()`) and every feature of the core with
-  behaviour a person can try (`CORE_FEATURES` in `sandboxes.rs`, now `android`, `panels`, `select-by-mask`, `selection`,
-  `sorting` and `volumes`) has its case file. `missing_case_files` lists the registered modules without one,
-  `unknown_case_files` the case files of a feature that is neither a module nor in `CORE_FEATURES`; the test
-  `every_registered_module_has_a_case_file` fails for either.
+  behaviour a person can try (`CORE_FEATURES` in `sandboxes.rs`, now `android`, `navigation`, `panels`,
+  `select-by-mask`, `selection`, `sorting` and `volumes`) has its case file. `missing_case_files` lists the registered
+  modules without one, `unknown_case_files` the case files of a feature that is neither a module nor in `CORE_FEATURES`;
+  the test `every_registered_module_has_a_case_file` fails for either.
 
 ## Checks by hand
 

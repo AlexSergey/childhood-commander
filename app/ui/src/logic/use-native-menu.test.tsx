@@ -305,6 +305,26 @@ describe('useNativeMenu', () => {
       }
     });
 
+    it('names no favourite act for another prefix, an unknown act, a panel that is not one or a negative id', () => {
+      const { api } = mount();
+
+      for (const id of [
+        'z:{"act":"open","favourite":2,"panel":"left"}',
+        'p:{"act":"open","favourite":2,"panel":"left"}',
+        'f:{"act":"delete","favourite":2,"panel":"left"}',
+        'f:{"act":"open","favourite":2,"panel":"middle"}',
+        'f:{"act":"open","favourite":-1,"panel":"left"}',
+        'f:{"act":"open","favourite":1.5,"panel":"left"}',
+        'f:{"act":"open","favourite":"2","panel":"left"}',
+        'f:{"act":"open","panel":"left"}',
+        'f:{not json',
+      ]) {
+        expect(api().favouriteActOf(id)).toBeNull();
+      }
+      expect(api().zoneActOf('f:{"act":"open","favourite":2,"panel":"left"}')).toBeNull();
+      expect(api().commandOf('f:{"act":"open","favourite":2,"panel":"left"}')).toBeNull();
+    });
+
     it('commandOf of an unknown id is null', async () => {
       const { api } = mount();
       await waitFor(() => {
@@ -415,6 +435,41 @@ describe('useNativeMenu', () => {
       expect(api().zoneActOf('z:{"act":"eject","zone":4}')).toEqual({ act: 'eject', zone: 4 });
       expect(api().zoneActOf('z:{"act":"unmount","zone":0}')).toEqual({ act: 'unmount', zone: 0 });
       expect(api().zoneActOf('z:{"act":"mount","zone":12}')).toEqual({ act: 'mount', zone: 12 });
+    });
+
+    it("a favourite's item is named by its act, its panel and its favourite", async () => {
+      const { api } = mount();
+      const item = {
+        act: 'open-in-other',
+        enabled: true,
+        favourite: 3,
+        kind: 'favourite',
+        panel: 'right',
+        title: text('core.zone-act.unmount'),
+      } as const;
+
+      api().popup([item], { x: 1, y: 2 });
+
+      const id = 'f:{"act":"open-in-other","favourite":3,"panel":"right"}';
+      await waitFor(() => {
+        expect(popups()).toEqual([
+          {
+            menu: {
+              id: 'commands',
+              items: [{ checked: null, chord: null, enabled: true, id, kind: 'command', title: 'Unmount' }],
+              title: '',
+            },
+            x: 1,
+            y: 2,
+          },
+        ]);
+      });
+      expect(api().favouriteActOf(id)).toEqual({ act: 'open-in-other', favourite: 3, panel: 'right' });
+      expect(api().favouriteActOf('f:{"act":"remove","panel":"left","favourite":0}')).toEqual({
+        act: 'remove',
+        favourite: 0,
+        panel: 'left',
+      });
     });
 
     it('a popup names its items by their commands', async () => {

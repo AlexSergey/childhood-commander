@@ -1,4 +1,4 @@
-//! The fifteen tools an agent calls: their names, descriptions and fields, in the order `tools/list` gives them; the
+//! The seventeen tools an agent calls: their names, descriptions and fields, in the order `tools/list` gives them; the
 //! answer to a call and its line in the window.
 
 mod acts;
@@ -8,10 +8,11 @@ mod refused;
 mod wait;
 
 use commander_core::{
-    AGENT_TOOL_ACTIVATE_PANEL, AGENT_TOOL_ANSWER, AGENT_TOOL_CANCEL_OPERATION, AGENT_TOOL_LIST_COMMANDS,
-    AGENT_TOOL_OPEN, AGENT_TOOL_OPEN_PARENT, AGENT_TOOL_OPEN_ZONE, AGENT_TOOL_PUT_CURSOR, AGENT_TOOL_READ_LOG,
-    AGENT_TOOL_READ_REPORT, AGENT_TOOL_READ_TRACE, AGENT_TOOL_READ_WINDOW, AGENT_TOOL_RUN_COMMAND, AGENT_TOOL_SELECT,
-    AGENT_TOOL_WAIT_UNTIL, AgentOutcome, CoreKey, JournalRead, PanelId, Refusal, core_text,
+    AGENT_TOOL_ACTIVATE_PANEL, AGENT_TOOL_ANSWER, AGENT_TOOL_CANCEL_OPERATION, AGENT_TOOL_FILTER,
+    AGENT_TOOL_LIST_COMMANDS, AGENT_TOOL_OPEN, AGENT_TOOL_OPEN_PARENT, AGENT_TOOL_OPEN_ZONE, AGENT_TOOL_PICK,
+    AGENT_TOOL_PUT_CURSOR, AGENT_TOOL_READ_LOG, AGENT_TOOL_READ_REPORT, AGENT_TOOL_READ_TRACE, AGENT_TOOL_READ_WINDOW,
+    AGENT_TOOL_RUN_COMMAND, AGENT_TOOL_SELECT, AGENT_TOOL_WAIT_UNTIL, AgentOutcome, CoreKey, JournalRead, PanelId,
+    Refusal, core_text,
 };
 use commander_engine::Engine;
 use serde_json::{Map, Value, json};
@@ -23,7 +24,8 @@ use crate::words::Words;
 use refused::ToolRefusal;
 
 /// The core commands an agent never runs: the window's own, the stored settings, the quit, and (added by the steps
-/// that make them, ruling C8) the two switches. Looked at before any id is looked up.
+/// that make them, ruling C8) the two switches, and the user's own state (the history, the favourites). Looked at
+/// before any id is looked up.
 pub const NOT_EXPOSED: &[&str] = &[
     "open-settings",
     "show-keys",
@@ -35,6 +37,10 @@ pub const NOT_EXPOSED: &[&str] = &[
     "open-palette",
     "toggle-button-bar",
     "toggle-folders-first",
+    "toggle-hidden",
+    "clear-history",
+    "add-favourite",
+    "add-favourite-both",
     "quit",
 ];
 
@@ -64,6 +70,8 @@ const OPEN: [Field; 3] = [PANEL, Field::required("name", Kind::Text), ROW];
 const PANEL_ONLY: [Field; 1] = [PANEL];
 const PUT_CURSOR: [Field; 3] = [PANEL, Field::required("name", Kind::Text), ROW];
 const SELECT: [Field; 2] = [PANEL, Field::required("names", Kind::Names)];
+const PICK: [Field; 2] = [Field::required("item", Kind::Text), Field::optional("other", Kind::Flag)];
+const FILTER: [Field; 2] = [PANEL, Field::required("text", Kind::Typed)];
 const ANSWER: [Field; 4] = [
     Field::required("question", Kind::Integer { min: 1, max: MAX }),
     Field::required("answer", Kind::Answer),
@@ -92,13 +100,15 @@ pub(crate) enum Tool {
     ActivatePanel,
     PutCursor,
     Select,
+    Pick,
+    Filter,
     Answer,
     CancelOperation,
     WaitUntil,
 }
 
 impl Tool {
-    pub(crate) const ALL: [Tool; 15] = [
+    pub(crate) const ALL: [Tool; 17] = [
         Self::ReadWindow,
         Self::ReadReport,
         Self::ReadLog,
@@ -111,6 +121,8 @@ impl Tool {
         Self::ActivatePanel,
         Self::PutCursor,
         Self::Select,
+        Self::Pick,
+        Self::Filter,
         Self::Answer,
         Self::CancelOperation,
         Self::WaitUntil,
@@ -131,6 +143,8 @@ impl Tool {
             Self::ActivatePanel => "activate_panel",
             Self::PutCursor => "put_cursor",
             Self::Select => "select",
+            Self::Pick => "pick",
+            Self::Filter => "filter",
             Self::Answer => "answer",
             Self::CancelOperation => "cancel_operation",
             Self::WaitUntil => "wait_until",
@@ -163,6 +177,12 @@ impl Tool {
                 "Puts a panel's cursor on the entry of this name; row tells apart two rows that show the same name."
             }
             Self::Select => "Toggles the selection of each named entry, as a click does.",
+            Self::Pick => {
+                "Picks an item of the open list (history, recent folders, places, favourites) by its label as read_window words it, or by its detail when two share a label; other opens it in the other panel; a group of favourites is entered."
+            }
+            Self::Filter => {
+                "Filters a panel's rows as its quick filter does: the names holding the text, or those a mask matches when it has * or ?; folders are filtered too. An empty text clears it."
+            }
             Self::Answer => {
                 "Answers the question the window shows with one of its answers; one that only the user may give is refused and the question stays for the user."
             }
@@ -186,6 +206,8 @@ impl Tool {
             Self::OpenParent | Self::ActivatePanel => &PANEL_ONLY,
             Self::PutCursor => &PUT_CURSOR,
             Self::Select => &SELECT,
+            Self::Pick => &PICK,
+            Self::Filter => &FILTER,
             Self::Answer => &ANSWER,
             Self::WaitUntil => &WAIT_UNTIL,
         }
@@ -210,6 +232,8 @@ impl Tool {
             Self::ActivatePanel => AGENT_TOOL_ACTIVATE_PANEL,
             Self::PutCursor => AGENT_TOOL_PUT_CURSOR,
             Self::Select => AGENT_TOOL_SELECT,
+            Self::Pick => AGENT_TOOL_PICK,
+            Self::Filter => AGENT_TOOL_FILTER,
             Self::Answer => AGENT_TOOL_ANSWER,
             Self::CancelOperation => AGENT_TOOL_CANCEL_OPERATION,
             Self::WaitUntil => AGENT_TOOL_WAIT_UNTIL,
@@ -292,6 +316,8 @@ fn answered(
             acts::put_cursor(session, given_panel(arguments)?, given_text(arguments, "name")?, row, witness)
         }
         Tool::Select => acts::select(session, given_panel(arguments)?, &acts::names(arguments.get("names")), witness),
+        Tool::Pick => acts::pick(session, given_text(arguments, "item")?, flag(arguments, "other"), witness),
+        Tool::Filter => acts::filter(session, given_panel(arguments)?, given_text(arguments, "text")?, witness),
         Tool::Answer => answer::answer(session, arguments, witness),
         Tool::CancelOperation => acts::cancel_operation(session, witness),
         Tool::WaitUntil => wait::wait_until(
@@ -325,6 +351,7 @@ fn details(session: &Session<'_>, tool: Tool, arguments: &Map<String, Value>) ->
             .filter_map(|field| match arguments.get(field.name)? {
                 Value::String(text) => Some(text.clone()),
                 Value::Number(number) => Some(number.to_string()),
+                Value::Bool(true) => Some(field.name.to_owned()),
                 _ => None,
             })
             .collect(),
@@ -358,6 +385,11 @@ fn given_text<'a>(arguments: &'a Map<String, Value>, name: &str) -> Result<&'a s
 /// An argument the schema requires is missing: never, since the protocol checks it first.
 fn missing() -> ToolRefusal {
     ToolRefusal::of_error(&commander_core::CommandError::Internal)
+}
+
+/// A flag argument: `false` unless given `true`.
+fn flag(arguments: &Map<String, Value>, name: &str) -> bool {
+    arguments.get(name).and_then(Value::as_bool).unwrap_or(false)
 }
 
 /// A whole-number argument, when given; the schema keeps it within `u32`.

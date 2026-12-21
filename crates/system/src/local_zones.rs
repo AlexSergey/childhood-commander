@@ -103,7 +103,13 @@ fn key_of_disk(disk: &DiskInfo) -> ZoneKey {
 /// The zone of a volume that is not mounted: an empty root, no space, Mount alone.
 fn not_mounted_zone(disk: DiskInfo, name: String) -> ZoneInfo {
     let key = key_of_disk(&disk);
-    let volume = VolumeInfo { kind: disk.kind, read_only: false, device: disk.device, acts: vec![ZoneAct::Mount] };
+    let volume = VolumeInfo {
+        kind: disk.kind,
+        read_only: false,
+        device: disk.device,
+        acts: vec![ZoneAct::Mount],
+        uuid: disk.uuid,
+    };
     ZoneInfo {
         key,
         kind: ZoneKind::Volume,
@@ -144,6 +150,7 @@ impl Zones for LocalZones {
                 read_only: disk.read_only,
                 device: disk.device,
                 acts: disk.kind.acts().to_vec(),
+                uuid: disk.uuid,
             };
             Some(ZoneInfo {
                 key: key_of(&root),
@@ -682,13 +689,29 @@ mod tests {
             let volumes: Vec<_> = zones.list().into_iter().map(|zone| zone.volume).collect();
 
             let volume = |kind, device: &str, acts: &[ZoneAct]| {
-                Some(VolumeInfo { kind, read_only: false, device: device.to_owned(), acts: acts.to_vec() })
+                Some(VolumeInfo { kind, read_only: false, device: device.to_owned(), acts: acts.to_vec(), uuid: None })
             };
             let expected = [
                 volume(VolumeKind::Removable, "disk5", &[ZoneAct::Eject, ZoneAct::Unmount]),
                 volume(VolumeKind::Internal, "disk4", &[]),
             ];
             assert_eq!(volumes, expected);
+        }
+
+        #[test]
+        fn a_volumes_zone_carries_its_uuid() {
+            let uuid = |text: &str| Some(text.to_owned());
+            let stick = DiskInfo { uuid: uuid("6F9619FF-8B86-D011-B42D-00C04FC964FF"), ..stick() };
+            let card =
+                DiskInfo { uuid: uuid("0E984725-C51C-4BF4-9960-E1C80E27ABA0"), ..not_mounted("disk5s1", "CARD") };
+            let (zones, _) = zones_of(FakeDisks::new().with(startup()).with(stick).with(card));
+
+            let uuids: Vec<_> =
+                zones.list().into_iter().map(|zone| zone.volume.and_then(|volume| volume.uuid)).collect();
+
+            let expected =
+                [None, uuid("6F9619FF-8B86-D011-B42D-00C04FC964FF"), uuid("0E984725-C51C-4BF4-9960-E1C80E27ABA0")];
+            assert_eq!(uuids, expected);
         }
 
         #[test]
@@ -753,6 +776,7 @@ mod tests {
                 read_only: false,
                 device: "disk4".to_owned(),
                 acts: vec![ZoneAct::Mount],
+                uuid: None,
             };
             let expected = ZoneInfo {
                 key: ZoneKey::new("unmounted:disk4s1"),

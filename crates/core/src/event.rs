@@ -6,6 +6,7 @@ use ts_rs::TS;
 use crate::agent::{AgentLine, AgentSessionId, AgentView};
 use crate::breakdown::BreakdownView;
 use crate::command::{ActionView, ButtonBarView};
+use crate::favourites::FavouritesView;
 use crate::ids::{ActionId, ModuleId, OperationId, PanelId, QuestionId, ViewId, ZoneId};
 use crate::keymap::KeyBinding;
 use crate::keymaps::FunctionKeys;
@@ -13,6 +14,7 @@ use crate::locale::Locale;
 use crate::menu::MenuBar;
 use crate::operation::{OperationKind, OperationOutcome, OperationProgress, OutcomeDisplay};
 use crate::panel::PanelView;
+use crate::picker::PickerView;
 use crate::question::QuestionView;
 use crate::settings::SettingValue;
 use crate::text::Text;
@@ -170,11 +172,46 @@ pub enum Event {
         /// The question.
         question: QuestionId,
     },
+    /// The answer to `complete_folder` for `text` (a later text overtakes it: the UI drops one whose `text` is not
+    /// the field's).
+    #[serde(rename_all = "camelCase")]
+    FolderCompletions {
+        /// The question.
+        question: QuestionId,
+        /// The text the folders complete.
+        text: String,
+        /// The folders, each written whole with a `/`.
+        items: Vec<String>,
+        /// The longest start they share, when it is longer than the text.
+        common: Option<String>,
+    },
     /// The breakdown opened, changed or closed (`None`).
     #[serde(rename_all = "camelCase")]
     BreakdownChanged {
         /// The breakdown now.
         breakdown: Option<BreakdownView>,
+    },
+    /// The picker opened, changed or closed (`None`).
+    #[serde(rename_all = "camelCase")]
+    PickerChanged {
+        /// The picker now.
+        picker: Option<PickerView>,
+    },
+    /// The panels were linked or unlinked; `reason` is `core.linked.off` when the link turned itself off.
+    #[serde(rename_all = "camelCase")]
+    LinkedChanged {
+        /// Linked now.
+        linked: bool,
+        /// Why it turned off by itself.
+        reason: Option<Text>,
+    },
+    /// The favourites changed; `removed`: a notice the UI shows (`core.favourites.removed`, `core.favourites.broken`).
+    #[serde(rename_all = "camelCase")]
+    FavouritesChanged {
+        /// The tabs now.
+        favourites: FavouritesView,
+        /// The notice, when the change says something.
+        removed: Option<Text>,
     },
     /// The function-key preference changed (read on activation).
     #[serde(rename_all = "camelCase")]
@@ -432,9 +469,48 @@ mod tests {
         }
 
         #[test]
+        fn folder_completions_serialize_tagged() {
+            let event = Event::FolderCompletions {
+                question: QuestionId::new(4),
+                text: "~/Do".to_owned(),
+                items: vec!["~/Documents/".to_owned(), "~/Downloads/".to_owned()],
+                common: Some("~/Do".to_owned()),
+            };
+            assert_eq!(
+                serde_json::to_string(&event).unwrap(),
+                r#"{"type":"folder-completions","question":4,"text":"~/Do","items":["~/Documents/","~/Downloads/"],"common":"~/Do"}"#
+            );
+        }
+
+        #[test]
+        fn favourites_changed_is_tagged() {
+            let favourites = FavouritesView { tabs: Vec::new(), read_only: false };
+            let event = Event::FavouritesChanged { favourites, removed: None };
+            assert_eq!(
+                serde_json::to_string(&event).unwrap(),
+                r#"{"type":"favourites-changed","favourites":{"tabs":[],"readOnly":false},"removed":null}"#
+            );
+        }
+
+        #[test]
+        fn linked_changed_is_tagged() {
+            let event = Event::LinkedChanged { linked: false, reason: None };
+            assert_eq!(
+                serde_json::to_string(&event).unwrap(),
+                r#"{"type":"linked-changed","linked":false,"reason":null}"#
+            );
+        }
+
+        #[test]
         fn breakdown_changed_is_tagged() {
             let event = Event::BreakdownChanged { breakdown: None };
             assert_eq!(serde_json::to_string(&event).unwrap(), r#"{"type":"breakdown-changed","breakdown":null}"#);
+        }
+
+        #[test]
+        fn a_closed_picker_is_null_on_the_wire() {
+            let event = Event::PickerChanged { picker: None };
+            assert_eq!(serde_json::to_string(&event).unwrap(), r#"{"type":"picker-changed","picker":null}"#);
         }
 
         #[test]

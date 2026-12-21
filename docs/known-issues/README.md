@@ -8,7 +8,7 @@ fix yet.
 ## Format
 
 One file per issue, named `<part>-<name>.md` (`core-`, `engine-`, `macos-`, `operations-`, `system-`, `store-`,
-`modules-`, `app-`, `ui-`, `repo-`). Each opens with a status line and the date it was last updated:
+`modules-`, `control-`, `app-`, `ui-`, `repo-`). Each opens with a status line and the date it was last updated:
 
 ```markdown
 # <Issue>
@@ -48,7 +48,16 @@ moves to the table of fixed issues below. Links to it are updated in the same ch
 | [A lock that cannot be set back after a Replace stopped is not said](./operations-lock-not-set-back-is-silent.md) | operations | open | `relock` and the zones' `lock` of an old file aside do not answer; the file is whole where the report says |
 | [A file `._x` alone on a FAT or exFAT disk is lost when `x` is made](./operations-lone-sidecar-is-lost-on-fat-and-exfat.md) | operations | parked | macOS removes it or takes it for the marks of `x`, as with Finder; the user's decision 13 of plan 022 |
 | [The agent's socket may be removed by macOS's cleaning of the temporary folder](./app-agent-socket-removed-by-the-temp-cleaning.md) | app | open | a socket unused for days is removed while the switch is on: no agent connects; turn the switch off and on |
-| [An engine test of a folder a run changed while it was opened failed once under load](./engine-run-changed-folder-test-flaked-under-load.md) | engine | open | `a_folder_that_a_run_changed_while_it_was_opened_is_read_from_its_start` failed once under parallel load; watch |
+| [An engine test of an eject under an open question ran out of its time once](./engine-run-changed-folder-test-flaked-under-load.md) | engine | open | once in many runs under load; its three siblings that counted listings are fixed; watch |
+| [A favourite is not carried by a move answered Keep both or Rename the existing](./engine-favourite-not-carried-by-a-conflicts-answer.md) | engine | open | the kept-both folder's favourite looks available and fails with "not found" until the next look removes it; the report does not say the new name |
+| [A favourite of a folder that is gone may stay until the next start](./engine-favourite-of-a-gone-folder-may-stay.md) | engine | open | the look removes nothing while an operation runs, nor on a zone that comes not ready, and is not made again |
+| [After nine broken files kept aside, the next broken one stops the saves](./store-nine-broken-files-kept-aside-stop-the-saves.md) | store | open | no name is free, so nothing is written over: the session fails quietly, the favourites with a refusal |
+| [Two quick Backs over a folder that is gone go back one folder too few](./engine-second-back-over-a-gone-folder-lands-short.md) | engine | open | the skip counts from the folder shown; nothing is lost, one more press goes there |
+| [A network volume shown from its last listing is not in the history](./engine-last-listing-writes-no-history.md) | engine | open | `show_last` moves the panel without an arrival, so Back does not return to the folder left |
+| [An open in a panel without rows is not an arrival](./engine-open-in-a-panel-without-rows-is-no-arrival.md) | engine | open | after a start in a folder that may not be read, a wrong Go to folder path fails the panel, and the first open is in no history |
+| [A volume's folders leave the history when it is away](./engine-history-of-a-volume-ends-with-its-absence.md) | engine | open | one start without a stick, or an eject and a plug-in, drops its folders from back, forward and recent |
+| [Go to folder: a corrected text may count from another folder, a link to a file may get no cursor](./engine-go-to-folder-two-rare-misses.md) | engine | open | a mistyped relative path while a folder is opening; a link to a file typed in another case |
+| [An agent's command that lists a panel may be told done before the panel is listed](./control-player-may-end-before-a-panel-lists.md) | control | open | when another thread sends the events at that instant and the listing has ended; not seen |
 
 ## Fixed
 

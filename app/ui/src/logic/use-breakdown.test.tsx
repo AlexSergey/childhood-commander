@@ -102,6 +102,38 @@ describe('useBreakdown', () => {
       expect(calls()).toEqual([]);
     });
 
+    it("a file command's key is swallowed: neither the menu nor the panel gets it", () => {
+      mockCore({ breakdown: () => null });
+      const store = storeWith({
+        ...snapshot,
+        breakdown: breakdownView,
+        keymap: [
+          { chord: { key: 'F8', modifiers: [] }, command: { action: 'file-operations.trash', kind: 'run-action' } },
+        ],
+      });
+      renderHook(() => useBreakdown('left', false), { wrapper: coreWrapper(store) });
+      const trash = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'F8' });
+      const other = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'F9' });
+
+      act(() => {
+        document.body.dispatchEvent(trash);
+        document.body.dispatchEvent(other);
+      });
+
+      expect([trash.defaultPrevented, other.defaultPrevented]).toEqual([true, false]);
+      expect(calls()).toEqual([]);
+    });
+
+    it('a key of an input method composing is left to it', () => {
+      mockCore({ breakdown: () => null });
+      mounted(breakdownView);
+
+      press('Escape', { isComposing: true });
+      press('Escape', { keyCode: 229 });
+
+      expect(calls()).toEqual([]);
+    });
+
     it('a line still counted shows no share', () => {
       const counting = breakdownView.lines.map((line) =>
         line.kind === 'folder' ? { ...line, share: 0, size: { kind: 'counting' as const } } : line,

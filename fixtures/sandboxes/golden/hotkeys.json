@@ -381,6 +381,229 @@
     },
     {
       "chord": {
+        "key": "[",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "go-back"
+      }
+    },
+    {
+      "chord": {
+        "key": "]",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "go-forward"
+      }
+    },
+    {
+      "chord": {
+        "key": "\\",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "open-place",
+        "place": "root"
+      }
+    },
+    {
+      "chord": {
+        "key": "h",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "open-place",
+        "place": "home"
+      }
+    },
+    {
+      "chord": {
+        "key": "d",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "open-place",
+        "place": "desktop"
+      }
+    },
+    {
+      "chord": {
+        "key": "o",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "open-place",
+        "place": "documents"
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowRight",
+        "modifiers": [
+          "option",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "open-in-other"
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowLeft",
+        "modifiers": [
+          "option",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "open-in-other"
+      }
+    },
+    {
+      "chord": {
+        "key": "u",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "swap-panels"
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowDown",
+        "modifiers": [
+          "option",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "mirror-panel"
+      }
+    },
+    {
+      "chord": {
+        "key": "l",
+        "modifiers": [
+          "control",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "toggle-linked"
+      }
+    },
+    {
+      "chord": {
+        "key": "g",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "go-to-folder"
+      }
+    },
+    {
+      "chord": {
+        "key": "ArrowDown",
+        "modifiers": [
+          "option"
+        ]
+      },
+      "command": {
+        "kind": "show-picker",
+        "list": "history",
+        "panel": null
+      }
+    },
+    {
+      "chord": {
+        "key": "r",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "show-picker",
+        "list": "recent",
+        "panel": null
+      }
+    },
+    {
+      "chord": {
+        "key": "F1",
+        "modifiers": [
+          "option"
+        ]
+      },
+      "command": {
+        "kind": "show-picker",
+        "list": "places",
+        "panel": "left"
+      }
+    },
+    {
+      "chord": {
+        "key": "F2",
+        "modifiers": [
+          "option"
+        ]
+      },
+      "command": {
+        "kind": "show-picker",
+        "list": "places",
+        "panel": "right"
+      }
+    },
+    {
+      "chord": {
+        "key": "t",
+        "modifiers": [
+          "control",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "add-favourite",
+        "both": false
+      }
+    },
+    {
+      "chord": {
+        "key": "b",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "show-picker",
+        "list": "favourites",
+        "panel": null
+      }
+    },
+    {
+      "chord": {
         "key": "Space",
         "modifiers": []
       },
@@ -957,6 +1180,29 @@
       "command": {
         "kind": "open-palette"
       }
+    },
+    {
+      "chord": {
+        "key": ".",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "toggle-hidden"
+      }
+    },
+    {
+      "chord": {
+        "key": "f",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "quick-filter"
+      }
     }
   ],
   "folders": {
@@ -1235,6 +1481,203 @@
                   },
                   "command": {
                     "kind": "switch-panel"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "[",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-back"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "]",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-forward"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "\\",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "root"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "h",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "home"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "d",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "desktop"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "o",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "documents"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowRight",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-in-other"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowLeft",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-in-other"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "u",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "swap-panels"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "mirror-panel"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "l",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "toggle-linked"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "g",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-to-folder"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "option"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "history",
+                    "panel": null
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "r",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "recent",
+                    "panel": null
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "t",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "add-favourite",
+                    "both": false
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "b",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "favourites",
+                    "panel": null
                   }
                 },
                 {
@@ -1656,6 +2099,29 @@
                   },
                   "command": {
                     "kind": "open-palette"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": ".",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "toggle-hidden"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "f",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "quick-filter"
                   }
                 },
                 {
@@ -2474,6 +2940,46 @@
                         },
                         "enabled": true,
                         "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "swap-panels"
+                        },
+                        "title": {
+                          "key": "core.command.swap-panels.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "u",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "mirror-panel"
+                        },
+                        "title": {
+                          "key": "core.command.mirror-panel.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowDown",
+                          "modifiers": [
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
                       }
                     ]
                   },
@@ -2664,6 +3170,72 @@
                         "kind": "separator"
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-hidden"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-hidden.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": ".",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": true
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "quick-filter"
+                        },
+                        "title": {
+                          "key": "core.command.quick-filter.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "f",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "filter-by-mask"
+                        },
+                        "title": {
+                          "key": "core.command.filter-by-mask.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "clear-filters"
+                        },
+                        "title": {
+                          "key": "core.command.clear-filters.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
                         "kind": "system",
                         "item": "enter-full-screen"
                       }
@@ -2709,6 +3281,344 @@
                         },
                         "enabled": true,
                         "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-back"
+                        },
+                        "title": {
+                          "key": "core.command.go-back.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "[",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-forward"
+                        },
+                        "title": {
+                          "key": "core.command.go-forward.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "]",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "history",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-history.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowDown",
+                          "modifiers": [
+                            "option"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "recent",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-recent.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "r",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "clear-history"
+                        },
+                        "title": {
+                          "key": "core.command.clear-history.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "home"
+                        },
+                        "title": {
+                          "key": "core.command.open-home.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "h",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "desktop"
+                        },
+                        "title": {
+                          "key": "core.command.open-desktop.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "d",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "documents"
+                        },
+                        "title": {
+                          "key": "core.command.open-documents.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "o",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "downloads"
+                        },
+                        "title": {
+                          "key": "core.command.open-downloads.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "applications"
+                        },
+                        "title": {
+                          "key": "core.command.open-applications.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "root"
+                        },
+                        "title": {
+                          "key": "core.command.open-root.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "\\",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "places",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-places.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-to-folder"
+                        },
+                        "title": {
+                          "key": "core.command.go-to-folder.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "g",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "favourites",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-favourites.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "b",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "add-favourite",
+                          "both": false
+                        },
+                        "title": {
+                          "key": "core.command.add-favourite.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "t",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "add-favourite",
+                          "both": true
+                        },
+                        "title": {
+                          "key": "core.command.add-favourite-both.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-in-other"
+                        },
+                        "title": {
+                          "key": "core.command.open-in-other.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowRight",
+                          "modifiers": [
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-linked"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-linked.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "l",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": false
                       }
                     ]
                   },
@@ -3007,7 +3917,8 @@
                         "start": 80,
                         "end": 80
                       },
-                      "suggestions": []
+                      "suggestions": [],
+                      "completes": false
                     }
                   },
                   {
@@ -3261,6 +4172,229 @@
                   },
                   "command": {
                     "kind": "switch-panel"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "[",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-back"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "]",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-forward"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "\\",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "root"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "h",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "home"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "d",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "desktop"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "o",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "documents"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowRight",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-in-other"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowLeft",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-in-other"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "u",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "swap-panels"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "mirror-panel"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "l",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "toggle-linked"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "g",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-to-folder"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "option"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "history",
+                    "panel": null
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "r",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "recent",
+                    "panel": null
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "F1",
+                    "modifiers": [
+                      "option"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "places",
+                    "panel": "left"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "F2",
+                    "modifiers": [
+                      "option"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "places",
+                    "panel": "right"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "t",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "add-favourite",
+                    "both": false
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "b",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "favourites",
+                    "panel": null
                   }
                 },
                 {
@@ -3830,6 +4964,29 @@
                   },
                   "command": {
                     "kind": "open-palette"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": ".",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "toggle-hidden"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "f",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "quick-filter"
                   }
                 }
               ],
@@ -4663,6 +5820,46 @@
                         },
                         "enabled": true,
                         "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "swap-panels"
+                        },
+                        "title": {
+                          "key": "core.command.swap-panels.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "u",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "mirror-panel"
+                        },
+                        "title": {
+                          "key": "core.command.mirror-panel.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowDown",
+                          "modifiers": [
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
                       }
                     ]
                   },
@@ -4853,6 +6050,72 @@
                         "kind": "separator"
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-hidden"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-hidden.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": ".",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": true
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "quick-filter"
+                        },
+                        "title": {
+                          "key": "core.command.quick-filter.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "f",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "filter-by-mask"
+                        },
+                        "title": {
+                          "key": "core.command.filter-by-mask.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "clear-filters"
+                        },
+                        "title": {
+                          "key": "core.command.clear-filters.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
                         "kind": "system",
                         "item": "enter-full-screen"
                       }
@@ -4896,6 +6159,344 @@
                         },
                         "enabled": true,
                         "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-back"
+                        },
+                        "title": {
+                          "key": "core.command.go-back.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "[",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-forward"
+                        },
+                        "title": {
+                          "key": "core.command.go-forward.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "]",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "history",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-history.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowDown",
+                          "modifiers": [
+                            "option"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "recent",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-recent.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "r",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "clear-history"
+                        },
+                        "title": {
+                          "key": "core.command.clear-history.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "home"
+                        },
+                        "title": {
+                          "key": "core.command.open-home.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "h",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "desktop"
+                        },
+                        "title": {
+                          "key": "core.command.open-desktop.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "d",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "documents"
+                        },
+                        "title": {
+                          "key": "core.command.open-documents.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "o",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "downloads"
+                        },
+                        "title": {
+                          "key": "core.command.open-downloads.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "applications"
+                        },
+                        "title": {
+                          "key": "core.command.open-applications.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "root"
+                        },
+                        "title": {
+                          "key": "core.command.open-root.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "\\",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "places",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-places.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-to-folder"
+                        },
+                        "title": {
+                          "key": "core.command.go-to-folder.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "g",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "favourites",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-favourites.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "b",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "add-favourite",
+                          "both": false
+                        },
+                        "title": {
+                          "key": "core.command.add-favourite.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "t",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "add-favourite",
+                          "both": true
+                        },
+                        "title": {
+                          "key": "core.command.add-favourite-both.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-in-other"
+                        },
+                        "title": {
+                          "key": "core.command.open-in-other.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowRight",
+                          "modifiers": [
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-linked"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-linked.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "l",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": false
                       }
                     ]
                   },
@@ -5170,6 +6771,229 @@
                   },
                   "command": {
                     "kind": "switch-panel"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "[",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-back"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "]",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-forward"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "\\",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "root"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "h",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "home"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "d",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "desktop"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "o",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "documents"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowRight",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-in-other"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowLeft",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-in-other"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "u",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "swap-panels"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "mirror-panel"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "l",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "toggle-linked"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "g",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-to-folder"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "option"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "history",
+                    "panel": null
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "r",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "recent",
+                    "panel": null
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "F1",
+                    "modifiers": [
+                      "option"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "places",
+                    "panel": "left"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "F2",
+                    "modifiers": [
+                      "option"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "places",
+                    "panel": "right"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "t",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "add-favourite",
+                    "both": false
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "b",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "favourites",
+                    "panel": null
                   }
                 },
                 {
@@ -5749,6 +7573,29 @@
                   },
                   "command": {
                     "kind": "open-palette"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": ".",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "toggle-hidden"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "f",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "quick-filter"
                   }
                 },
                 {
@@ -6604,6 +8451,46 @@
                         },
                         "enabled": true,
                         "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "swap-panels"
+                        },
+                        "title": {
+                          "key": "core.command.swap-panels.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "u",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "mirror-panel"
+                        },
+                        "title": {
+                          "key": "core.command.mirror-panel.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowDown",
+                          "modifiers": [
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
                       }
                     ]
                   },
@@ -6794,6 +8681,72 @@
                         "kind": "separator"
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-hidden"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-hidden.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": ".",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": true
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "quick-filter"
+                        },
+                        "title": {
+                          "key": "core.command.quick-filter.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "f",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "filter-by-mask"
+                        },
+                        "title": {
+                          "key": "core.command.filter-by-mask.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "clear-filters"
+                        },
+                        "title": {
+                          "key": "core.command.clear-filters.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
                         "kind": "system",
                         "item": "enter-full-screen"
                       }
@@ -6837,6 +8790,344 @@
                         },
                         "enabled": true,
                         "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-back"
+                        },
+                        "title": {
+                          "key": "core.command.go-back.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "[",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-forward"
+                        },
+                        "title": {
+                          "key": "core.command.go-forward.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "]",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "history",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-history.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowDown",
+                          "modifiers": [
+                            "option"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "recent",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-recent.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "r",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "clear-history"
+                        },
+                        "title": {
+                          "key": "core.command.clear-history.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "home"
+                        },
+                        "title": {
+                          "key": "core.command.open-home.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "h",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "desktop"
+                        },
+                        "title": {
+                          "key": "core.command.open-desktop.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "d",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "documents"
+                        },
+                        "title": {
+                          "key": "core.command.open-documents.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "o",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "downloads"
+                        },
+                        "title": {
+                          "key": "core.command.open-downloads.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "applications"
+                        },
+                        "title": {
+                          "key": "core.command.open-applications.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "root"
+                        },
+                        "title": {
+                          "key": "core.command.open-root.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "\\",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "places",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-places.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-to-folder"
+                        },
+                        "title": {
+                          "key": "core.command.go-to-folder.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "g",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "favourites",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-favourites.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "b",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "add-favourite",
+                          "both": false
+                        },
+                        "title": {
+                          "key": "core.command.add-favourite.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "t",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "add-favourite",
+                          "both": true
+                        },
+                        "title": {
+                          "key": "core.command.add-favourite-both.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-in-other"
+                        },
+                        "title": {
+                          "key": "core.command.open-in-other.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowRight",
+                          "modifiers": [
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-linked"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-linked.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "l",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": false
                       }
                     ]
                   },
@@ -7052,7 +9343,8 @@
                         "start": 0,
                         "end": 10
                       },
-                      "suggestions": []
+                      "suggestions": [],
+                      "completes": false
                     }
                   }
                 ],
@@ -7296,7 +9588,8 @@
                         "start": 0,
                         "end": 5
                       },
-                      "suggestions": []
+                      "suggestions": [],
+                      "completes": false
                     }
                   }
                 ],
@@ -7553,6 +9846,203 @@
                   },
                   "command": {
                     "kind": "switch-panel"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "[",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-back"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "]",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-forward"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "\\",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "root"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "h",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "home"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "d",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "desktop"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "o",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "documents"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowRight",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-in-other"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowLeft",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-in-other"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "u",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "swap-panels"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "mirror-panel"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "l",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "toggle-linked"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "g",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-to-folder"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "option"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "history",
+                    "panel": null
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "r",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "recent",
+                    "panel": null
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "t",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "add-favourite",
+                    "both": false
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "b",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "favourites",
+                    "panel": null
                   }
                 },
                 {
@@ -7974,6 +10464,29 @@
                   },
                   "command": {
                     "kind": "open-palette"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": ".",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "toggle-hidden"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "f",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "quick-filter"
                   }
                 },
                 {
@@ -8792,6 +11305,46 @@
                         },
                         "enabled": true,
                         "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "swap-panels"
+                        },
+                        "title": {
+                          "key": "core.command.swap-panels.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "u",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "mirror-panel"
+                        },
+                        "title": {
+                          "key": "core.command.mirror-panel.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowDown",
+                          "modifiers": [
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
                       }
                     ]
                   },
@@ -8982,6 +11535,72 @@
                         "kind": "separator"
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-hidden"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-hidden.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": ".",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": true
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "quick-filter"
+                        },
+                        "title": {
+                          "key": "core.command.quick-filter.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "f",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "filter-by-mask"
+                        },
+                        "title": {
+                          "key": "core.command.filter-by-mask.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "clear-filters"
+                        },
+                        "title": {
+                          "key": "core.command.clear-filters.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
                         "kind": "system",
                         "item": "enter-full-screen"
                       }
@@ -9027,6 +11646,344 @@
                         },
                         "enabled": true,
                         "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-back"
+                        },
+                        "title": {
+                          "key": "core.command.go-back.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "[",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-forward"
+                        },
+                        "title": {
+                          "key": "core.command.go-forward.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "]",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "history",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-history.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowDown",
+                          "modifiers": [
+                            "option"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "recent",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-recent.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "r",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "clear-history"
+                        },
+                        "title": {
+                          "key": "core.command.clear-history.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "home"
+                        },
+                        "title": {
+                          "key": "core.command.open-home.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "h",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "desktop"
+                        },
+                        "title": {
+                          "key": "core.command.open-desktop.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "d",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "documents"
+                        },
+                        "title": {
+                          "key": "core.command.open-documents.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "o",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "downloads"
+                        },
+                        "title": {
+                          "key": "core.command.open-downloads.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "applications"
+                        },
+                        "title": {
+                          "key": "core.command.open-applications.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "root"
+                        },
+                        "title": {
+                          "key": "core.command.open-root.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "\\",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "places",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-places.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-to-folder"
+                        },
+                        "title": {
+                          "key": "core.command.go-to-folder.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "g",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "favourites",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-favourites.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "b",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "add-favourite",
+                          "both": false
+                        },
+                        "title": {
+                          "key": "core.command.add-favourite.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "t",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "add-favourite",
+                          "both": true
+                        },
+                        "title": {
+                          "key": "core.command.add-favourite-both.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-in-other"
+                        },
+                        "title": {
+                          "key": "core.command.open-in-other.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowRight",
+                          "modifiers": [
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-linked"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-linked.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "l",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": false
                       }
                     ]
                   },
@@ -9217,7 +12174,8 @@
                         "start": 0,
                         "end": 10
                       },
-                      "suggestions": []
+                      "suggestions": [],
+                      "completes": false
                     }
                   }
                 ],
@@ -9492,6 +12450,229 @@
                   },
                   "command": {
                     "kind": "switch-panel"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "[",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-back"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "]",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-forward"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "\\",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "root"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "h",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "home"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "d",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "desktop"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "o",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "documents"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowRight",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-in-other"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowLeft",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-in-other"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "u",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "swap-panels"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "mirror-panel"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "l",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "toggle-linked"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "g",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-to-folder"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "option"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "history",
+                    "panel": null
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "r",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "recent",
+                    "panel": null
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "F1",
+                    "modifiers": [
+                      "option"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "places",
+                    "panel": "left"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "F2",
+                    "modifiers": [
+                      "option"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "places",
+                    "panel": "right"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "t",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "add-favourite",
+                    "both": false
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "b",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "favourites",
+                    "panel": null
                   }
                 },
                 {
@@ -10071,6 +13252,29 @@
                   },
                   "command": {
                     "kind": "open-palette"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": ".",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "toggle-hidden"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "f",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "quick-filter"
                   }
                 },
                 {
@@ -10928,6 +14132,46 @@
                         },
                         "enabled": true,
                         "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "swap-panels"
+                        },
+                        "title": {
+                          "key": "core.command.swap-panels.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "u",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "mirror-panel"
+                        },
+                        "title": {
+                          "key": "core.command.mirror-panel.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowDown",
+                          "modifiers": [
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
                       }
                     ]
                   },
@@ -11118,6 +14362,72 @@
                         "kind": "separator"
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-hidden"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-hidden.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": ".",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": true
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "quick-filter"
+                        },
+                        "title": {
+                          "key": "core.command.quick-filter.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "f",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "filter-by-mask"
+                        },
+                        "title": {
+                          "key": "core.command.filter-by-mask.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "clear-filters"
+                        },
+                        "title": {
+                          "key": "core.command.clear-filters.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
                         "kind": "system",
                         "item": "enter-full-screen"
                       }
@@ -11161,6 +14471,344 @@
                         },
                         "enabled": true,
                         "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-back"
+                        },
+                        "title": {
+                          "key": "core.command.go-back.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "[",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-forward"
+                        },
+                        "title": {
+                          "key": "core.command.go-forward.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "]",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "history",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-history.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowDown",
+                          "modifiers": [
+                            "option"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "recent",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-recent.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "r",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "clear-history"
+                        },
+                        "title": {
+                          "key": "core.command.clear-history.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "home"
+                        },
+                        "title": {
+                          "key": "core.command.open-home.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "h",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "desktop"
+                        },
+                        "title": {
+                          "key": "core.command.open-desktop.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "d",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "documents"
+                        },
+                        "title": {
+                          "key": "core.command.open-documents.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "o",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "downloads"
+                        },
+                        "title": {
+                          "key": "core.command.open-downloads.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "applications"
+                        },
+                        "title": {
+                          "key": "core.command.open-applications.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "root"
+                        },
+                        "title": {
+                          "key": "core.command.open-root.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "\\",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "places",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-places.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-to-folder"
+                        },
+                        "title": {
+                          "key": "core.command.go-to-folder.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "g",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "favourites",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-favourites.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "b",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "add-favourite",
+                          "both": false
+                        },
+                        "title": {
+                          "key": "core.command.add-favourite.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "t",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "add-favourite",
+                          "both": true
+                        },
+                        "title": {
+                          "key": "core.command.add-favourite-both.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-in-other"
+                        },
+                        "title": {
+                          "key": "core.command.open-in-other.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowRight",
+                          "modifiers": [
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-linked"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-linked.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "l",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": false
                       }
                     ]
                   },
@@ -11351,7 +14999,8 @@
                         "start": 0,
                         "end": 10
                       },
-                      "suggestions": []
+                      "suggestions": [],
+                      "completes": false
                     }
                   }
                 ],
@@ -11616,6 +15265,229 @@
                   },
                   "command": {
                     "kind": "switch-panel"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "[",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-back"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "]",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-forward"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "\\",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "root"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "h",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "home"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "d",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "desktop"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "o",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "documents"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowRight",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-in-other"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowLeft",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-in-other"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "u",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "swap-panels"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "mirror-panel"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "l",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "toggle-linked"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "g",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-to-folder"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "option"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "history",
+                    "panel": null
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "r",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "recent",
+                    "panel": null
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "F1",
+                    "modifiers": [
+                      "option"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "places",
+                    "panel": "left"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "F2",
+                    "modifiers": [
+                      "option"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "places",
+                    "panel": "right"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "t",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "add-favourite",
+                    "both": false
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "b",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "favourites",
+                    "panel": null
                   }
                 },
                 {
@@ -12185,6 +16057,29 @@
                   },
                   "command": {
                     "kind": "open-palette"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": ".",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "toggle-hidden"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "f",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "quick-filter"
                   }
                 }
               ],
@@ -13021,6 +16916,46 @@
                         },
                         "enabled": true,
                         "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "swap-panels"
+                        },
+                        "title": {
+                          "key": "core.command.swap-panels.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "u",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "mirror-panel"
+                        },
+                        "title": {
+                          "key": "core.command.mirror-panel.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowDown",
+                          "modifiers": [
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
                       }
                     ]
                   },
@@ -13211,6 +17146,72 @@
                         "kind": "separator"
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-hidden"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-hidden.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": ".",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": true
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "quick-filter"
+                        },
+                        "title": {
+                          "key": "core.command.quick-filter.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "f",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "filter-by-mask"
+                        },
+                        "title": {
+                          "key": "core.command.filter-by-mask.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "clear-filters"
+                        },
+                        "title": {
+                          "key": "core.command.clear-filters.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
                         "kind": "system",
                         "item": "enter-full-screen"
                       }
@@ -13254,6 +17255,344 @@
                         },
                         "enabled": true,
                         "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-back"
+                        },
+                        "title": {
+                          "key": "core.command.go-back.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "[",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-forward"
+                        },
+                        "title": {
+                          "key": "core.command.go-forward.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "]",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "history",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-history.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowDown",
+                          "modifiers": [
+                            "option"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "recent",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-recent.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "r",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "clear-history"
+                        },
+                        "title": {
+                          "key": "core.command.clear-history.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "home"
+                        },
+                        "title": {
+                          "key": "core.command.open-home.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "h",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "desktop"
+                        },
+                        "title": {
+                          "key": "core.command.open-desktop.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "d",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "documents"
+                        },
+                        "title": {
+                          "key": "core.command.open-documents.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "o",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "downloads"
+                        },
+                        "title": {
+                          "key": "core.command.open-downloads.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "applications"
+                        },
+                        "title": {
+                          "key": "core.command.open-applications.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "root"
+                        },
+                        "title": {
+                          "key": "core.command.open-root.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "\\",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "places",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-places.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-to-folder"
+                        },
+                        "title": {
+                          "key": "core.command.go-to-folder.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "g",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "favourites",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-favourites.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "b",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "add-favourite",
+                          "both": false
+                        },
+                        "title": {
+                          "key": "core.command.add-favourite.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "t",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "add-favourite",
+                          "both": true
+                        },
+                        "title": {
+                          "key": "core.command.add-favourite-both.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-in-other"
+                        },
+                        "title": {
+                          "key": "core.command.open-in-other.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowRight",
+                          "modifiers": [
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-linked"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-linked.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "l",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": false
                       }
                     ]
                   },
@@ -13470,6 +17809,229 @@
                   },
                   "command": {
                     "kind": "switch-panel"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "[",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-back"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "]",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-forward"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "\\",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "root"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "h",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "home"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "d",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "desktop"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "o",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-place",
+                    "place": "documents"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowRight",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-in-other"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowLeft",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "open-in-other"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "u",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "swap-panels"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "option",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "mirror-panel"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "l",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "toggle-linked"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "g",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "go-to-folder"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "ArrowDown",
+                    "modifiers": [
+                      "option"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "history",
+                    "panel": null
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "r",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "recent",
+                    "panel": null
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "F1",
+                    "modifiers": [
+                      "option"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "places",
+                    "panel": "left"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "F2",
+                    "modifiers": [
+                      "option"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "places",
+                    "panel": "right"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "t",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "add-favourite",
+                    "both": false
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "b",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "show-picker",
+                    "list": "favourites",
+                    "panel": null
                   }
                 },
                 {
@@ -14049,6 +18611,29 @@
                   },
                   "command": {
                     "kind": "open-palette"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": ".",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "toggle-hidden"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "f",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "quick-filter"
                   }
                 }
               ],
@@ -14886,6 +19471,46 @@
                         },
                         "enabled": true,
                         "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "swap-panels"
+                        },
+                        "title": {
+                          "key": "core.command.swap-panels.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "u",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "mirror-panel"
+                        },
+                        "title": {
+                          "key": "core.command.mirror-panel.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowDown",
+                          "modifiers": [
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
                       }
                     ]
                   },
@@ -15076,6 +19701,72 @@
                         "kind": "separator"
                       },
                       {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-hidden"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-hidden.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": ".",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": true
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "quick-filter"
+                        },
+                        "title": {
+                          "key": "core.command.quick-filter.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "f",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "filter-by-mask"
+                        },
+                        "title": {
+                          "key": "core.command.filter-by-mask.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "clear-filters"
+                        },
+                        "title": {
+                          "key": "core.command.clear-filters.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
                         "kind": "system",
                         "item": "enter-full-screen"
                       }
@@ -15119,6 +19810,344 @@
                         },
                         "enabled": true,
                         "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-back"
+                        },
+                        "title": {
+                          "key": "core.command.go-back.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "[",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-forward"
+                        },
+                        "title": {
+                          "key": "core.command.go-forward.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "]",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "history",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-history.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowDown",
+                          "modifiers": [
+                            "option"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "recent",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-recent.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "r",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "clear-history"
+                        },
+                        "title": {
+                          "key": "core.command.clear-history.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "home"
+                        },
+                        "title": {
+                          "key": "core.command.open-home.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "h",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "desktop"
+                        },
+                        "title": {
+                          "key": "core.command.open-desktop.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "d",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "documents"
+                        },
+                        "title": {
+                          "key": "core.command.open-documents.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "o",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "downloads"
+                        },
+                        "title": {
+                          "key": "core.command.open-downloads.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "applications"
+                        },
+                        "title": {
+                          "key": "core.command.open-applications.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-place",
+                          "place": "root"
+                        },
+                        "title": {
+                          "key": "core.command.open-root.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "\\",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "places",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-places.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "go-to-folder"
+                        },
+                        "title": {
+                          "key": "core.command.go-to-folder.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "g",
+                          "modifiers": [
+                            "shift",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "show-picker",
+                          "list": "favourites",
+                          "panel": null
+                        },
+                        "title": {
+                          "key": "core.command.show-favourites.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "b",
+                          "modifiers": [
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "add-favourite",
+                          "both": false
+                        },
+                        "title": {
+                          "key": "core.command.add-favourite.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "t",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "add-favourite",
+                          "both": true
+                        },
+                        "title": {
+                          "key": "core.command.add-favourite-both.name",
+                          "args": {}
+                        },
+                        "chord": null,
+                        "enabled": true,
+                        "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "open-in-other"
+                        },
+                        "title": {
+                          "key": "core.command.open-in-other.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "ArrowRight",
+                          "modifiers": [
+                            "option",
+                            "command"
+                          ]
+                        },
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "toggle-linked"
+                        },
+                        "title": {
+                          "key": "core.command.toggle-linked.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "l",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": false
                       }
                     ]
                   },
@@ -15306,7 +20335,8 @@
                         "start": 0,
                         "end": 10
                       },
-                      "suggestions": []
+                      "suggestions": [],
+                      "completes": false
                     }
                   }
                 ],

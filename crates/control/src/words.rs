@@ -4,8 +4,8 @@
 mod tests;
 
 use commander_core::{
-    AgentPlace, AgentSessionId, AnswerKey, CommandError, Dictionary, EntryKind, FieldId, LineKind, OperationId,
-    PanelId, Phase, QuestionId, Text, TextArg, TextKey, ZoneKind,
+    AgentPlace, AgentSessionId, AnswerKey, CommandError, Dictionary, EntryKind, FavouriteKind, FieldId, LineKind,
+    OperationId, PanelId, Phase, PickerItemKind, PickerKind, PlaceState, QuestionId, Text, TextArg, TextKey, ZoneKind,
 };
 use commander_engine::Engine;
 use serde::Serialize;
@@ -88,9 +88,14 @@ pub(crate) struct WindowRead {
     pub(crate) active: PanelId,
     pub(crate) panels: PanelsRead,
     pub(crate) zones: Vec<ZoneRead>,
+    /// The favourites' tabs, in order.
+    pub(crate) favourites: Vec<FavouriteRead>,
     pub(crate) question: Option<QuestionRead>,
+    /// The picker open now, worded; `null` without one.
+    pub(crate) picker: Option<PickerRead>,
     pub(crate) operation: Option<OperationRead>,
     pub(crate) agent: Option<AgentRead>,
+    pub(crate) linked: bool,
 }
 
 /// Both panels; with `panel` given, the other is `None`.
@@ -113,6 +118,16 @@ pub(crate) struct PanelRead {
     pub(crate) status: String,
     pub(crate) notice: Option<String>,
     pub(crate) stale: bool,
+    pub(crate) filter: FilterRead,
+}
+
+/// A panel's filter as the window shows it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FilterRead {
+    pub(crate) quick: Option<String>,
+    pub(crate) mask: Option<String>,
+    pub(crate) left_out: u32,
 }
 
 /// The rows read from `first`, of `total`.
@@ -154,6 +169,15 @@ pub(crate) struct ZoneRead {
     pub(crate) notice: Option<String>,
     pub(crate) read_only: bool,
     pub(crate) mounted: bool,
+}
+
+/// One favourite's tab: the agent reads the list and never edits it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FavouriteRead {
+    pub(crate) name: String,
+    pub(crate) kind: FavouriteKind,
+    pub(crate) available: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -210,6 +234,30 @@ pub(crate) struct OptionRead {
 pub(crate) struct ProblemRead {
     pub(crate) field: FieldId,
     pub(crate) text: String,
+}
+
+/// The open picker: its list, its panel, its title and group in words, the text typed and the items it shows.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PickerRead {
+    pub(crate) kind: PickerKind,
+    pub(crate) panel: PanelId,
+    pub(crate) title: String,
+    pub(crate) group: Option<String>,
+    pub(crate) typed: String,
+    pub(crate) items: Vec<PickerItemRead>,
+}
+
+/// One item of the open picker; `label` is what `pick` is given.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PickerItemRead {
+    pub(crate) label: String,
+    pub(crate) detail: Option<String>,
+    pub(crate) letter: Option<char>,
+    pub(crate) state: PlaceState,
+    pub(crate) kind: PickerItemKind,
+    pub(crate) current: bool,
 }
 
 /// The running operation; `phase` is `None` before its first progress.

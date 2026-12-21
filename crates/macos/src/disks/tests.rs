@@ -129,6 +129,7 @@ fn there(id: &str, name: &str, root: &str) -> Notice {
         content: None,
         file_system: None,
         on_device: None,
+        uuid: None,
     })
 }
 
@@ -155,6 +156,7 @@ fn unmounted(id: &str, whole: &str) -> Notice {
         content: None,
         file_system: Some("msdos".to_owned()),
         on_device: None,
+        uuid: None,
     };
     Notice::There(described)
 }

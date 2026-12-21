@@ -66,6 +66,10 @@ session_id!(
     /// A question the engine shows; never reused within a session.
     QuestionId
 );
+session_id!(
+    /// An item of the open picker; valid while that picker is open.
+    PickerItemId
+);
 
 /// Why an id was refused.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]

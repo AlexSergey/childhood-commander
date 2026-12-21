@@ -616,7 +616,7 @@ describe('findDeletionPointViolations', () => {
         { path: 'crates/engine/src/b.rs', text: '#![allow(clippy::all)]\n' },
         { path: 'crates/engine/src/c.rs', text: '#[allow(warnings)]\nfn c() {}\n' },
         { path: 'crates/operations/src/deletion.rs', text: '#[expect(clippy::all, reason = "x")]\nfn d() {}\n' },
-        { path: 'crates/store/src/settings_file.rs', text: '#[cfg_attr(test, expect(clippy::style))]\nfn e() {}\n' },
+        { path: 'crates/store/src/aside.rs', text: '#[cfg_attr(test, expect(clippy::style))]\nfn e() {}\n' },
       ];
 
       assert.deepEqual(
@@ -642,7 +642,7 @@ describe('findDeletionPointViolations', () => {
     it('fails on more expects of the lint than an allowlisted file holds', () => {
       const one = '#[expect(clippy::disallowed_methods, reason = "x")]\nlet r = f();\n';
       const files: SourceFile[] = [
-        { path: 'crates/store/src/settings_file.rs', text: one.repeat(2) },
+        { path: 'crates/store/src/aside.rs', text: one.repeat(2) },
         { path: 'crates/testing/src/zone_acts.rs', text: one.repeat(5) },
       ];
 
@@ -716,7 +716,7 @@ describe('findDeletionPointViolations', () => {
         'crates/operations/src/deletion.rs',
         'crates/macos/src/trash.rs',
         'crates/testing/src/fixture_tree.rs',
-        'crates/store/src/settings_file.rs',
+        'crates/store/src/aside.rs',
         'app/tauri/src/lib.rs',
       ].map((path) => ({ path, text }));
 

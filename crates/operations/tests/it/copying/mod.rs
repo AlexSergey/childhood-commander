@@ -61,7 +61,7 @@ pub(crate) fn line(kind: LineKind, key: CoreKey, name: &str) -> ReportLine {
 
 pub(crate) fn cancelled(result: Result<OperationReport, OperationError>) -> OperationReport {
     match result {
-        Err(OperationError::Cancelled { report }) => report,
+        Err(OperationError::Cancelled { report }) => *report,
         other => unreachable!("{other:?}"),
     }
 }

@@ -9,6 +9,7 @@ import { ColumnHeaders } from './column-headers';
 import { EntryRow } from './entry-row';
 import { ROW_HEIGHT } from './list-metrics';
 import { PathBar } from './path-bar';
+import { Picker } from './picker';
 import { StatusBar } from './status-bar';
 import { useVirtualRows } from './use-virtual-rows';
 
@@ -51,10 +52,10 @@ const rowsOf = (panel: PanelModel, first: number, count: number): readonly React
   });
 
 /**
- * A panel: zone tabs, path, then the rows or the breakdown open over them, and status; the active panel carries
- * `data-active`.
+ * A panel: zone tabs, path, the filter bar, then the rows or the breakdown or the picker open over them, and status,
+ * the quick search over its foot; the active panel carries `data-active`.
  */
-export function Panel({ panel, zoneTabs }: PanelProps): ReactElement {
+export function Panel({ filterBar, panel, quickSearch, zoneTabs }: PanelProps): ReactElement {
   const { t } = useI18n();
 
   return (
@@ -64,6 +65,7 @@ export function Panel({ panel, zoneTabs }: PanelProps): ReactElement {
       aria-label={t(panel.id === 'left' ? 'ui.kit.panel-left' : 'ui.kit.panel-right')}
       className="mk-panel"
       data-active={panel.active ? '' : undefined}
+      data-linked={panel.linked ? '' : undefined}
       data-panel={panel.id}
       data-stale={panel.stale ? '' : undefined}
       onClick={(event) => {
@@ -76,14 +78,25 @@ export function Panel({ panel, zoneTabs }: PanelProps): ReactElement {
       }}
     >
       {zoneTabs}
-      <PathBar path={panel.path} stale={panel.stale} />
-      {panel.breakdown === null ? <Rows panel={panel} /> : <Breakdown model={panel.breakdown} />}
+      <PathBar linked={panel.linked} path={panel.path} stale={panel.stale} />
+      {filterBar}
+      <Over panel={panel} />
       <StatusBar stale={panel.stale} text={panel.status} />
+      {quickSearch}
     </section>
   );
 }
 
-/** The column headers, the loading bar and the virtual list; mounted afresh when the breakdown gives them back. */
+/** What the panel shows below its path: the breakdown or the picker open over it, else the rows. */
+function Over({ panel }: { readonly panel: PanelModel }): ReactElement {
+  if (panel.breakdown !== null) {
+    return <Breakdown model={panel.breakdown} />;
+  }
+
+  return panel.picker === null ? <Rows panel={panel} /> : <Picker model={panel.picker} />;
+}
+
+/** The column headers, the loading bar and the list; mounted afresh when a breakdown or picker gives them up. */
 function Rows({ panel }: { readonly panel: PanelModel }): ReactElement {
   const { t } = useI18n();
   const scrollerRef = useRef<HTMLDivElement>(null);

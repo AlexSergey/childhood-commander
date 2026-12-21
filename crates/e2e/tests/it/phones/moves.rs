@@ -18,9 +18,7 @@ use commander_core::{
     REPORT_KEPT_SOURCE_NOT_REMOVED, REPORT_ONE_FILE_TAKEN, REPORT_UNKNOWN, REPORT_WHY_GONE, ReportLine, SelectRequest,
     SettingUpdate, SettingValue, TextArg, ZoneError, core_text,
 };
-use commander_testing::{
-    Ability, FakePhone, Fault, Leftover, LeftoverActs, Node, PhoneCall, PhoneOperation as Op, TreeSnapshot,
-};
+use commander_testing::{Ability, FakePhone, Fault, Leftover, LeftoverActs, Node, PhoneCall, PhoneOperation as Op};
 
 use super::support::{App, file_calls};
 
@@ -158,7 +156,7 @@ mod negative {
         app.bus.plug(&phone);
         let zone = app.until_phones(&[FIRST_ZONE]).remove(0);
         app.open(RIGHT, &zone, &[]);
-        let (objects, before) = (phone.objects("Internal"), TreeSnapshot::take(app.root()).unwrap());
+        let (objects, before) = (phone.objects("Internal"), app.files());
 
         for (panel, name) in [(RIGHT, "his.jpg"), (LEFT, "a.txt")] {
             app.point_at(panel, name);
@@ -172,7 +170,7 @@ mod negative {
         assert!(!app.seen.iter().any(|event| matches!(event, Event::QuestionAsked { .. })));
         assert!(phone.calls().iter().all(|call| call.operation != Op::GetPartialObject64));
         assert_eq!((phone.objects("Internal"), deletes(&phone)), (objects, Vec::new()));
-        assert_eq!(before.diff(&TreeSnapshot::take(app.root()).unwrap()), "");
+        assert_eq!(before.diff(&app.files()), "");
         app.end(&phone);
     }
 

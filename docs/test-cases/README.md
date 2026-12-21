@@ -18,6 +18,7 @@ as `CP-01`), the steps, what must happen. A case an agent runs is written in the
 | File                     | Area                                                                                                         |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------ |
 | [`volumes.md`](./volumes.md) | Disks, memory cards and disk images: the acts an agent runs through the tools, with the user at the Mac |
+| [`navigation.md`](./navigation.md) | Filters, history, places, go to folder, both panels, favourites: the acts an agent runs, with the user at the Mac |
 
 ## Results
 
@@ -42,3 +43,13 @@ known issue · — not run.
 | VO-22 | [`volumes.md`](./volumes.md): two images of one name |
 | VO-23 | [`volumes.md`](./volumes.md): an image mounted inside a folder is left alone |
 | VO-SP | [`volumes.md`](./volumes.md): the speeds beside `cp` |
+| NV-01 | [`navigation.md`](./navigation.md): hidden files shown and left out |
+| NV-02 | [`navigation.md`](./navigation.md): the quick filter, the filter by mask, both cleared |
+| NV-03 | [`navigation.md`](./navigation.md): quick search typed on the keyboard |
+| NV-04 | [`navigation.md`](./navigation.md): back and forward, a folder gone from the history |
+| NV-05 | [`navigation.md`](./navigation.md): the Mac's folders and the list of places |
+| NV-06 | [`navigation.md`](./navigation.md): go to a folder by its path, its refusals and its completion |
+| NV-07 | [`navigation.md`](./navigation.md): swap, mirror, open in the other panel, the linked panels |
+| NV-08 | [`navigation.md`](./navigation.md): the panels and the history kept between launches, and not |
+| NV-09 | [`navigation.md`](./navigation.md): favourites added, grouped, carried and removed with their folder |
+| NV-10 | [`navigation.md`](./navigation.md): a favourite on a disk taken away, and a disk of the same name |

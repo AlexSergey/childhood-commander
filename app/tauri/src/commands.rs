@@ -4,9 +4,10 @@
 
 use commander_core::{
     ActionId, AnswerKey, AppInfo, BreakdownRequest, BuildMode, CommandError, CursorMove, Dictionary, EntryId, Event,
-    FieldAnswer, KeyEditorView, KeymapEdit, MaskMode, MenuItem, OperationId, PaletteEntry, PanelId, QuestionId,
-    Refusal, SelectRequest, SettingUpdate, SettingsView, SizeScope, Snapshot, SortKey, UserCommandId, UserCommandsEdit,
-    UserCommandsView, ViewId, ZoneAct, ZoneId,
+    FavouriteEdit, FavouriteId, FieldAnswer, FilterRequest, KeyEditorView, KeymapEdit, MaskMode, MenuItem, OperationId,
+    PaletteEntry, PanelId, PickTarget, PickerRequest, Place, QuestionId, Refusal, SelectRequest, SettingUpdate,
+    SettingsView, SizeScope, Snapshot, SortKey, UserCommandId, UserCommandsEdit, UserCommandsView, ViewId, ZoneAct,
+    ZoneId,
 };
 use std::sync::Arc;
 
@@ -86,6 +87,99 @@ pub(crate) fn open_ancestor(engine: State<'_, Engine>, panel: PanelId, depth: u3
     engine.open_ancestor(panel, depth).map_err(|error| error.refusal())
 }
 
+/// Goes back in `panel`'s history.
+#[tauri::command(async)]
+pub(crate) fn go_back(engine: State<'_, Engine>, panel: PanelId) -> Result<(), Refusal> {
+    engine.go_back(panel).map_err(|error| error.refusal())
+}
+
+/// Goes forward in `panel`'s history.
+#[tauri::command(async)]
+pub(crate) fn go_forward(engine: State<'_, Engine>, panel: PanelId) -> Result<(), Refusal> {
+    engine.go_forward(panel).map_err(|error| error.refusal())
+}
+
+/// Lists `place` in `panel`.
+#[tauri::command(async)]
+pub(crate) fn open_place(engine: State<'_, Engine>, panel: PanelId, place: Place) -> Result<(), Refusal> {
+    engine.open_place(panel, place).map_err(|error| error.refusal())
+}
+
+/// Forgets both panels' back and forward and the recent folders.
+#[tauri::command(async)]
+pub(crate) fn clear_history(engine: State<'_, Engine>) -> Result<(), Refusal> {
+    engine.clear_history().map_err(|error| error.refusal())
+}
+
+/// Lists in the other panel the folder under `panel`'s cursor (`..`: the parent).
+#[tauri::command(async)]
+pub(crate) fn open_in_other(engine: State<'_, Engine>, panel: PanelId) -> Result<(), Refusal> {
+    engine.open_in_other(panel).map_err(|error| error.refusal())
+}
+
+/// Each panel lists the folder the other shows.
+#[tauri::command(async)]
+pub(crate) fn swap_panels(engine: State<'_, Engine>) -> Result<(), Refusal> {
+    engine.swap_panels().map_err(|error| error.refusal())
+}
+
+/// The other panel lists `panel`'s folder.
+#[tauri::command(async)]
+pub(crate) fn mirror_panel(engine: State<'_, Engine>, panel: PanelId) -> Result<(), Refusal> {
+    engine.mirror_panel(panel).map_err(|error| error.refusal())
+}
+
+/// Links the panels, or unlinks them.
+#[tauri::command(async)]
+pub(crate) fn toggle_linked(engine: State<'_, Engine>) -> Result<(), Refusal> {
+    engine.toggle_linked().map_err(|error| error.refusal())
+}
+
+/// Asks Go to folder for `panel`; the dialog is a question of the engine's own, answered through `answer_question`.
+#[tauri::command(async)]
+pub(crate) fn go_to_folder(engine: State<'_, Engine>, panel: PanelId) -> Result<(), Refusal> {
+    engine.go_to_folder(panel).map_err(|error| error.refusal())
+}
+
+/// Completes the typed path of the Go to folder question `question`: the folders come back as `FolderCompletions`.
+#[tauri::command(async)]
+pub(crate) fn complete_folder(engine: State<'_, Engine>, question: QuestionId, text: String) -> Result<(), Refusal> {
+    engine.complete_folder(question, text).map_err(|error| error.refusal())
+}
+
+/// Opens, filters, picks from or closes the picker; the view comes by `PickerChanged`.
+#[tauri::command(async)]
+pub(crate) fn picker(engine: State<'_, Engine>, request: PickerRequest) -> Result<(), Refusal> {
+    engine.picker(request).map_err(|error| error.refusal())
+}
+
+/// Opens the favourite `favourite` from `panel`'s tab row: in that panel or in the other; a both-panels one sets both.
+#[tauri::command(async)]
+pub(crate) fn open_favourite(
+    engine: State<'_, Engine>,
+    panel: PanelId,
+    favourite: FavouriteId,
+    target: PickTarget,
+) -> Result<(), Refusal> {
+    engine.open_favourite(panel, favourite, target).map_err(|error| error.refusal())
+}
+
+/// Changes the favourites: an add or a rename asks the name; the tabs come by `FavouritesChanged`.
+#[tauri::command(async)]
+pub(crate) fn edit_favourites(engine: State<'_, Engine>, edit: FavouriteEdit) -> Result<(), Refusal> {
+    engine.edit_favourites(edit).map_err(|error| error.refusal())
+}
+
+/// The menu of a favourite's tab in `panel`'s row. Nothing moves.
+#[tauri::command(async)]
+pub(crate) fn favourite_menu(
+    engine: State<'_, Engine>,
+    panel: PanelId,
+    favourite: FavouriteId,
+) -> Result<Vec<MenuItem>, Refusal> {
+    engine.favourite_menu(panel, favourite).map_err(|error| error.refusal())
+}
+
 /// Moves the cursor of `panel`.
 #[tauri::command(async)]
 pub(crate) fn move_cursor(engine: State<'_, Engine>, panel: PanelId, to: CursorMove) -> Result<(), Refusal> {
@@ -158,6 +252,31 @@ pub(crate) fn sort_by(engine: State<'_, Engine>, panel: PanelId, key: SortKey) -
 #[tauri::command(async)]
 pub(crate) fn toggle_folders_first(engine: State<'_, Engine>) -> Result<(), Refusal> {
     engine.toggle_folders_first().map_err(|error| error.refusal())
+}
+
+/// Turns "Show hidden files" over for both panels; the panels arrive as events. Off the main thread: it saves the
+/// settings file.
+#[tauri::command(async)]
+pub(crate) fn toggle_hidden(engine: State<'_, Engine>) -> Result<(), Refusal> {
+    engine.toggle_hidden().map_err(|error| error.refusal())
+}
+
+/// Changes `panel`'s quick filter or mask; the panel arrives as an event.
+#[tauri::command(async)]
+pub(crate) fn filter(engine: State<'_, Engine>, panel: PanelId, request: FilterRequest) -> Result<(), Refusal> {
+    engine.filter(panel, request).map_err(|error| error.refusal())
+}
+
+/// Moves `panel`'s cursor to the first shown name that starts with, else holds, `text`; says whether one did.
+#[tauri::command(async)]
+pub(crate) fn quick_search(engine: State<'_, Engine>, panel: PanelId, text: String) -> Result<bool, Refusal> {
+    engine.quick_search(panel, text).map_err(|error| error.refusal())
+}
+
+/// Asks for a mask and shows only the files of `panel` it matches.
+#[tauri::command(async)]
+pub(crate) fn filter_by_mask(engine: State<'_, Engine>, panel: PanelId) -> Result<(), Refusal> {
+    engine.filter_by_mask(panel).map_err(|error| error.refusal())
 }
 
 /// Counts what `panel`'s selection, or its cursor's entry, holds.
@@ -332,8 +451,11 @@ mod tests {
         let data = FixtureTree::build(&[]).unwrap();
         // The home folder is below the startup disk's root, as a real one is: its listing starts with `..`.
         let disk = FixtureTree::build(&[Node::Folder("home/projects"), Node::File("home/notes.txt", 3)]).unwrap();
-        let paths =
-            Paths { data_folder: DataFolder::open(data.root().join("data")).unwrap(), home: disk.root().join("home") };
+        let paths = Paths {
+            data_folder: DataFolder::open(data.root().join("data")).unwrap(),
+            home: disk.root().join("home"),
+            applications: disk.root().join("Applications"),
+        };
         let app = mock_app();
         app.manage(compose(paths, test_host(disk.root()), Mode::DryRun { log: None }).unwrap().engine);
         Setup { app, data, _disk: disk }
@@ -385,6 +507,32 @@ mod tests {
             answer_question, cancel_operation, close_view, edit_keymap, edit_user_commands, get_dictionary,
             move_cursor, open_entry, run_action, run_user_command, select, update_setting,
         };
+
+        #[test]
+        fn filter_clear_all_without_a_filter_is_ok() {
+            use commander_core::{FilterRequest, FilterView};
+
+            use crate::commands::filter;
+
+            let setup = setup();
+            ready_snapshot(&setup);
+
+            assert_eq!(filter(setup.app.state::<Engine>(), PanelId::Left, FilterRequest::ClearAll), Ok(()));
+
+            let snapshot = hello(setup.app.state::<Engine>(), english()).unwrap();
+            assert_eq!(snapshot.left.filter, FilterView::default());
+        }
+
+        #[test]
+        fn quick_search_for_a_name_nothing_holds_says_no() {
+            use crate::commands::quick_search;
+
+            let setup = setup();
+            ready_snapshot(&setup);
+
+            let found = quick_search(setup.app.state::<Engine>(), PanelId::Left, "no such name anywhere".to_owned());
+            assert_eq!(found, Ok(false));
+        }
 
         #[test]
         fn breakdown_into_without_one_is_refused_unknown_line() {
@@ -485,6 +633,21 @@ mod tests {
                 context_menu(setup.app.state::<Engine>(), PanelId::Left, Some(EntryId::new(u32::MAX))).unwrap_err();
 
             assert_eq!(refusal.code, "unknown-entry");
+        }
+
+        #[test]
+        fn favourite_menu_refuses_an_unknown_favourite() {
+            use commander_core::FavouriteId;
+
+            use crate::commands::favourite_menu;
+
+            let setup = setup();
+            ready_snapshot(&setup);
+
+            let refusal =
+                favourite_menu(setup.app.state::<Engine>(), PanelId::Left, FavouriteId::new(9_999)).unwrap_err();
+
+            assert_eq!(refusal.code, "unknown-favourite");
         }
 
         #[test]
@@ -651,6 +814,21 @@ mod tests {
             let settings = get_settings(setup.app.state::<Engine>()).unwrap();
             let folders_first = settings.settings.iter().find(|setting| setting.key == FOLDERS_FIRST_SETTING).unwrap();
             assert_eq!(folders_first.value, SettingValue::Toggle(false));
+        }
+
+        #[test]
+        fn toggle_hidden_saves_the_setting() {
+            use crate::commands::toggle_hidden;
+            use commander_core::{SHOW_HIDDEN_SETTING, SettingValue};
+
+            let setup = setup();
+            ready_snapshot(&setup);
+
+            toggle_hidden(setup.app.state::<Engine>()).unwrap();
+
+            let settings = get_settings(setup.app.state::<Engine>()).unwrap();
+            let show_hidden = settings.settings.iter().find(|setting| setting.key == SHOW_HIDDEN_SETTING).unwrap();
+            assert_eq!(show_hidden.value, SettingValue::Toggle(false));
         }
 
         #[test]
@@ -957,6 +1135,24 @@ mod tests {
             let fields: Vec<&FieldId> = question.fields.iter().map(|field| &field.id).collect();
             let (mask, folders) = (FieldId::new(MASK_FIELD).unwrap(), FieldId::new(MASK_FOLDERS_FIELD).unwrap());
             assert_eq!(fields, [&mask, &folders]);
+        }
+
+        #[test]
+        fn filter_by_mask_asks_the_dialog() {
+            use commander_core::{MASK_FIELD, QUESTION_FILTER_BY_MASK_TITLE, core_text};
+
+            use crate::commands::filter_by_mask;
+
+            let setup = setup();
+            ready_snapshot(&setup);
+
+            filter_by_mask(setup.app.state::<Engine>(), PanelId::Left).unwrap();
+
+            let snapshot = hello(setup.app.state::<Engine>(), english()).unwrap();
+            let question = snapshot.question.unwrap();
+            let fields: Vec<&str> = question.fields.iter().map(|field| field.id.as_str()).collect();
+            assert_eq!(fields, [MASK_FIELD]);
+            assert_eq!(question.title, core_text(QUESTION_FILTER_BY_MASK_TITLE));
         }
 
         #[test]

@@ -64,7 +64,7 @@ the draft 029 (an agent drives the running app) next after 022.
 | 022 | [Volumes: disks, memory cards and disk images](./022-volumes/readme.md) | 🔨 in progress | 0.1.0 | core, engine, system, macos, modules, operations, testing, sandbox, e2e, app, ui, scripts, docs |
 | 029 | [An agent drives the running app](./029-agent-control/readme.md) | 🔨 in progress | 0.1.0 | core, engine, control, operations, store, testing, e2e, app, ui, scripts, docs |
 | 009 | [Selection and folder sizes](./009-selection-and-folder-sizes/readme.md) | 🔨 in progress | 0.1.0 | core, engine, store, operations, system, testing, sandbox, e2e, app, ui, docs |
-| 010 | [Navigation: favourites, history, go to folder, quick filter](./010-navigation/readme.md) | 📝 draft | 0.1.0 | core, engine, store, system, app, ui, testing, sandbox, docs |
+| 010 | [Navigation: favourites, history, go to folder, quick filter](./010-navigation/readme.md) | 🔨 in progress | 0.1.0 | core, engine, store, system, app, ui, testing, sandbox, docs |
 | 011 | [Folder tabs in the panels](./011-folder-tabs/readme.md) | 📝 draft | 0.1.0 | core, engine, store, app, ui, testing, sandbox, docs |
 | 012 | [Search](./012-search/readme.md) | 📝 draft | 0.1.0 | core, search, engine, system, macos, store, operations, app, ui, testing, sandbox, e2e, docs |
 | 013 | [The viewer on F3 and quick view](./013-viewer/readme.md) | 📝 draft | 0.1.0 | core, engine, content, system, macos, app, ui, testing, e2e, docs |

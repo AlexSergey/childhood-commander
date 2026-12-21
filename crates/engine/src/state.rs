@@ -16,6 +16,7 @@ use crate::keys::Keys;
 use crate::last_listing::LastListing;
 use crate::lists::ListResult;
 use crate::menus::Menus;
+use crate::navigation::{NavigationState, favourites};
 use crate::operations::RunningOperation;
 use crate::panels::Panels;
 use crate::questions::QuestionQueue;
@@ -36,7 +37,7 @@ pub(crate) struct State {
     pub(crate) entry_ids: IdCounter,
     pub(crate) panels: Panels,
     /// The user's home folder, on the startup disk.
-    home: PathBuf,
+    pub(crate) home: PathBuf,
     pub(crate) settings: SettingsState,
     /// The keymap in use.
     pub(crate) keys: Keys,
@@ -84,6 +85,8 @@ pub(crate) struct State {
     pub(crate) zone_acts: Vec<CancelToken>,
     /// The agent's switches, its open session and its answers not yet in a report.
     pub(crate) agent: AgentState,
+    /// What the navigation keeps beside the panels.
+    pub(crate) navigation: NavigationState,
     /// Events in the order the state changed; sent outside the lock by one sender at a time.
     outbox: Vec<Event>,
     sending: bool,
@@ -132,6 +135,7 @@ impl State {
             breakdown: None,
             zone_acts: Vec::new(),
             agent: AgentState::default(),
+            navigation: NavigationState::default(),
             outbox: Vec::new(),
             sending: false,
         }
@@ -139,7 +143,8 @@ impl State {
 
     /// What the panel shows now, with its zone's space and its path from home when it is in the home folder.
     pub(crate) fn panel_view(&self, panel: PanelId) -> PanelView {
-        self.panels.get(panel).view(self.panel_space(panel), self.home().as_ref())
+        let view = self.panels.get(panel).view(self.panel_space(panel), self.home().as_ref());
+        PanelView { favourite: favourites::shown_by(self, panel), ..view }
     }
 
     /// The home folder on the startup disk; none while no startup disk is listed.

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { QuestionView } from '../../ipc/bindings.generated';
+import type { Completions } from '../../logic/models';
 import type { QuestionActions, QuestionLocal } from '../../logic/question-model';
 
 import { I18nProvider } from '../../i18n';
@@ -11,6 +12,7 @@ import {
   copyQuestion,
   copyRefusedQuestion,
   formQuestion,
+  goToQuestion,
   maskQuestion,
   permanentQuestion,
   programQuestion,
@@ -24,11 +26,12 @@ const { Question } = modernKit;
 const show = (
   view: QuestionView,
   over: Partial<QuestionLocal> = {},
+  completions?: Completions,
 ): { readonly actions: QuestionActions; readonly unmount: () => void } => {
   const actions = recordedActions();
   const { unmount } = render(
     <I18nProvider core={questionWords} locale="en">
-      <Question question={modelOf(view, over, actions)} />
+      <Question question={modelOf(view, over, actions, completions)} />
     </I18nProvider>,
   );
 
@@ -54,6 +57,7 @@ const selectedName = (): QuestionView => {
         ? {
             ...field,
             kind: {
+              completes: false,
               kind: 'text',
               placeholder: null,
               selection: { end: 5, start: 0 },
@@ -424,6 +428,79 @@ describe('Question (modern)', () => {
 
       expect(actions.setValue).toHaveBeenCalledExactlyOnceWith('mask', '*.jpg');
       expect(screen.getByRole('textbox', { name: 'Mask' })).toHaveFocus();
+    });
+
+    it('draws the completions of a completing field under it, apart from the recent folders', () => {
+      show(goToQuestion('~/d', 1, ['~/Documents']), {}, { common: null, items: ['~/dev/', '~/Docs/'], pending: false });
+      const list = screen.getByRole('list', { name: 'Folders' });
+
+      expect(
+        within(list)
+          .getAllByRole('button')
+          .map((button) => button.textContent),
+      ).toEqual(['~/dev/', '~/Docs/']);
+      expect(screen.getByRole('list', { name: 'Recent' })).toBeInTheDocument();
+    });
+
+    it('Tab waits for the folders still asked for: the focus stays in the field', () => {
+      show(goToQuestion('~/d', 1, ['~/Documents']), {}, { common: null, items: [], pending: true });
+      const field = screen.getByRole('textbox', { name: 'Folder' });
+
+      field.focus();
+
+      expect(fireEvent.keyDown(field, { key: 'Tab' })).toBe(false);
+      expect(field).toHaveFocus();
+    });
+
+    it('↓ and Tab of an input method composing are left to it', () => {
+      const { actions } = show(
+        goToQuestion('~/D', 1, ['~/Documents']),
+        {},
+        { common: '~/Do', items: ['~/Documents/'], pending: false },
+      );
+      const field = screen.getByRole('textbox', { name: 'Folder' });
+
+      field.focus();
+      fireEvent.keyDown(field, { isComposing: true, key: 'ArrowDown' });
+      fireEvent.keyDown(field, { key: 'Tab', keyCode: 229 });
+
+      expect(actions.setValue).not.toHaveBeenCalled();
+      expect(field).toHaveFocus();
+    });
+
+    it('Tab without a common start still moves the focus', () => {
+      const { actions } = show(goToQuestion('~/d'), {}, { common: null, items: ['~/dev/', '~/Docs/'], pending: false });
+      const field = screen.getByRole('textbox', { name: 'Folder' });
+
+      field.focus();
+      fireEvent.keyDown(field, { key: 'Tab' });
+
+      expect(actions.setValue).not.toHaveBeenCalled();
+      expect(field).not.toHaveFocus();
+    });
+
+    it('a click on a completion puts it in the field', () => {
+      const { actions } = show(goToQuestion('~/d'), {}, { common: null, items: ['~/dev/'], pending: false });
+
+      fireEvent.click(screen.getByRole('button', { name: '~/dev/' }));
+
+      expect(actions.setValue).toHaveBeenCalledExactlyOnceWith('folder', '~/dev/');
+    });
+
+    it('Tab takes the common start and keeps the focus in the field', () => {
+      const { actions } = show(
+        goToQuestion('~/D'),
+        {},
+        { common: '~/Do', items: ['~/Documents/', '~/Downloads/'], pending: false },
+      );
+      const field = screen.getByRole('textbox', { name: 'Folder' });
+
+      field.focus();
+      // fireEvent returns false when the key was prevented.
+      expect(fireEvent.keyDown(field, { key: 'Tab' })).toBe(false);
+
+      expect(actions.setValue).toHaveBeenCalledExactlyOnceWith('folder', '~/Do');
+      expect(field).toHaveFocus();
     });
 
     it('a click on a suggestion puts it in the field', () => {

@@ -225,6 +225,7 @@ pub fn disk(root: &Path, label: &str, kind: VolumeKind) -> DiskInfo {
         epoch: 1,
         read_only: false,
         startup: false,
+        uuid: None,
     }
 }
 

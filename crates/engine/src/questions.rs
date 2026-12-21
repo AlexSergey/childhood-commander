@@ -13,6 +13,9 @@ use crate::compare::CompareAsk;
 use crate::engine::Inner;
 use crate::lists::SaveAsk;
 use crate::masks::MaskAsk;
+use crate::navigation::FilterMaskAsk;
+use crate::navigation::favourites::FavouriteAsk;
+use crate::navigation::go_to::GoToAsk;
 
 /// Who waits on a question.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,6 +26,8 @@ pub(crate) enum Asker {
     Action(ActionId),
     /// The engine itself: the mask dialog, answered under the lock.
     Mask(MaskAsk),
+    /// The engine itself: the mask filter's dialog, answered under the lock.
+    FilterMask(FilterMaskAsk),
     /// The engine itself: the compare form, answered under the lock.
     Compare(CompareAsk),
     /// The engine itself: the quit question, answered under the lock.
@@ -31,17 +36,25 @@ pub(crate) enum Asker {
     Program(UserCommandId),
     /// The engine itself: the save form, answered under the lock.
     SaveList(SaveAsk),
+    /// The engine itself: Go to folder, answered under the lock.
+    GoTo(GoToAsk),
+    /// The engine itself: the favourite's name dialog, answered under the lock.
+    Favourite(FavouriteAsk),
 }
 
 impl Asker {
-    /// What the rule knows of it. `Mask`, `Compare`, `SaveList` → `Dialog`.
+    /// What the rule knows of it. `Mask`, `FilterMask`, `Compare`, `SaveList`, `GoTo` → `Dialog`; `Favourite` →
+    /// `Favourites`.
     pub(crate) fn asked_by(&self) -> AskedBy {
         match self {
             Asker::Operation(_) => AskedBy::Operation,
             Asker::Action(_) => AskedBy::Action,
-            Asker::Mask(_) | Asker::Compare(_) | Asker::SaveList(_) => AskedBy::Dialog,
+            Asker::Mask(_) | Asker::FilterMask(_) | Asker::Compare(_) | Asker::SaveList(_) | Asker::GoTo(_) => {
+                AskedBy::Dialog
+            }
             Asker::Program(_) => AskedBy::Program,
             Asker::Quit => AskedBy::Quit,
+            Asker::Favourite(_) => AskedBy::Favourites,
         }
     }
 }
@@ -236,7 +249,13 @@ impl EngineQuestions {
         match &self.asker {
             Asker::Operation(_) | Asker::Program(_) => true,
             Asker::Action(action) => module_may_ask(action.module(), question),
-            Asker::Mask(_) | Asker::Compare(_) | Asker::Quit | Asker::SaveList(_) => false,
+            Asker::Mask(_)
+            | Asker::FilterMask(_)
+            | Asker::Compare(_)
+            | Asker::Quit
+            | Asker::SaveList(_)
+            | Asker::GoTo(_)
+            | Asker::Favourite(_) => false,
         }
     }
 }

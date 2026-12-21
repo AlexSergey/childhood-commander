@@ -3,6 +3,7 @@ import { type KeyboardEvent, type ReactElement, type RefObject, useId, useLayout
 import type { FieldModel } from '../../logic/models';
 
 import { useI18n } from '../../i18n';
+import { isComposing } from '../../kit';
 import { SettingControl } from './setting-control';
 
 type FieldOf<Kind extends FieldModel['kind']> = Extract<FieldModel, { readonly kind: Kind }>;
@@ -85,12 +86,15 @@ function OptionField({
 function Suggestions({
   disabled,
   inputRef,
+  label,
   listRef,
   pick,
   suggestions,
 }: {
   readonly disabled: boolean;
   readonly inputRef: RefObject<HTMLInputElement | null>;
+  /** The dictionary key of the list's name. */
+  readonly label: 'ui.question.completions' | 'ui.question.suggestions';
   readonly listRef: RefObject<HTMLUListElement | null>;
   readonly pick: (text: string) => void;
   readonly suggestions: readonly string[];
@@ -112,7 +116,7 @@ function Suggestions({
   };
 
   return (
-    <ul aria-label={t('ui.question.suggestions')} className="mk-field-suggestions" ref={listRef}>
+    <ul aria-label={t(label)} className="mk-field-suggestions" ref={listRef}>
       {suggestions.map((text) => (
         <li key={text}>
           <button
@@ -149,6 +153,7 @@ function TextInput({
   const selectedRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const completionsRef = useRef<HTMLUListElement>(null);
   const secret = field.kind === 'secret' ? field.value : null;
 
   // A secret is set as the input's property only: React would mirror a controlled value into the `value` attribute.
@@ -180,9 +185,17 @@ function TextInput({
           }
         }}
         onKeyDown={(event) => {
-          if (event.key === 'ArrowDown' && field.kind === 'text' && field.suggestions.length > 0) {
+          if (field.kind !== 'text' || isComposing(event.nativeEvent)) {
+            return;
+          }
+          if (event.key === 'ArrowDown' && (field.completions.length > 0 || field.suggestions.length > 0)) {
             event.preventDefault();
-            listRef.current?.querySelector('button')?.focus();
+            (completionsRef.current ?? listRef.current)?.querySelector('button')?.focus();
+          }
+          // Tab takes the start the folders share, and waits while they are asked for; else it moves the focus.
+          if (event.key === 'Tab' && !event.shiftKey && (field.completing || field.complete !== null)) {
+            event.preventDefault();
+            field.complete?.();
           }
         }}
         ref={inputRef}
@@ -190,10 +203,21 @@ function TextInput({
           ? { placeholder: field.placeholder ?? undefined, type: 'text', value: field.value }
           : { autoComplete: 'off', type: 'password' })}
       />
+      {field.kind === 'text' && field.completions.length > 0 ? (
+        <Suggestions
+          disabled={disabled}
+          inputRef={inputRef}
+          label="ui.question.completions"
+          listRef={completionsRef}
+          pick={field.change}
+          suggestions={field.completions}
+        />
+      ) : null}
       {field.kind === 'text' && field.suggestions.length > 0 ? (
         <Suggestions
           disabled={disabled}
           inputRef={inputRef}
+          label="ui.question.suggestions"
           listRef={listRef}
           pick={field.change}
           suggestions={field.suggestions}

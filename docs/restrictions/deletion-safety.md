@@ -482,12 +482,12 @@ setup (plan 001) and adapted to a file manager, to be confirmed by the user.
   (`crates/mtp/src/probe/writing.rs`, three calls, each right after its fence), the writing probe of the disks
   (`crates/operations/src/volume_probe/ground.rs`, its one raw rename, a row of 1 compiled in a release build's tests
   alone), the unmount and the mount of `crates/macos/src/ffi/acts.rs` (two; the thirteen bans on unmounting, ejecting
-  and mounting: "Ejecting a disk"), the settings file moved aside and the atomic write, both in the app's own data
-  folder (`crates/store/src/settings_file.rs`, `crates/store/src/atomic.rs`), the journal's rotation, one more of the
-  app's own files of the data folder (`crates/store/src/journal/rotate.rs`, one call: only a `NNNNNN.jsonl` regular
-  file of the journal's folder, looked at without following it, never a link or a folder), the removal of the socket an
-  agent connects to (`app/tauri/src/control/socket.rs`, one call: only a socket of this user at our own place, looked at
-  without following it; anything else there stays), and the app's one lookup of the home folder
+  and mounting: "Ejecting a disk"), a broken file of the store moved aside (the settings, the session) and the atomic
+  write, both in the app's own data folder (`crates/store/src/aside.rs`, `crates/store/src/atomic.rs`), the journal's
+  rotation, one more of the app's own files of the data folder (`crates/store/src/journal/rotate.rs`, one call: only a
+  `NNNNNN.jsonl` regular file of the journal's folder, looked at without following it, never a link or a folder), the
+  removal of the socket an agent connects to (`app/tauri/src/control/socket.rs`, one call: only a socket of this user at
+  our own place, looked at without following it; anything else there stays), and the app's one lookup of the home folder
   (`app/tauri/src/lib.rs`). `scripts/check-crate-deps.ts` fails on such an `#[expect]` anywhere else, and
   anywhere on an `#[allow]` of the lint or an `allow`/`expect` of a group that holds it (`clippy::all`, `clippy::style`,
   `warnings`), inside `cfg_attr` too; when `clippy.toml` no longer names one of the four calls on a zone or of the eight
@@ -1133,6 +1133,20 @@ the second is measured by plan [023](../plans/023-android-devices/readme.md), st
   simulates (`Usb::Simulated`). Tests, which may never go: `a_development_build_never_changes_a_real_phone`
   (`app/tauri/src/compose/tests.rs`), and `the_app_on_the_macs_own_bus_refuses_a_copy_to_a_phone`
   (`crates/e2e/tests/it/phones/copy_to.rs`), by what came to the phone.
+
+## A favourite is no file
+
+- **Rule:** a favourite is a line of `favourites.json`. The app removes one when the app deleted its folder or when
+  nothing at all is at its folder on its own volume, and never touches the folder for it: the follow of an operation
+  and the look at the favourites write `favourites.json` alone. Navigation as a whole writes no file of the user's, only
+  the app's own in its data folder.
+- **Why:** removing a favourite is the user's word (decision 10 of plan 010) about the list, not about the disk; a
+  folder is changed only by an operation the user asked for, on exactly the items shown.
+- **Enforced by (now):** `navigation/favourites.rs` in `commander-engine`: `follow`, `look` and `open_failed` change the
+  list through `save`, whose only write is `NavigationStore::save_favourites`; the look only asks
+  `FolderSource::is_folder`. Tests: `crates/engine/tests/it/favourites.rs`
+  (`a_delete_by_the_app_removes_the_favourite`, `a_favourite_whose_folder_is_gone_is_removed_with_a_notice`,
+  `a_restore_from_the_trash_does_not_bring_the_favourite_back`).
 
 ## Tests never touch the real home folder
 

@@ -7,12 +7,12 @@ use std::sync::mpsc::Receiver;
 use commander_control::Session;
 use commander_core::{
     AGENT_TOOL_LIST_COMMANDS, AGENT_TOOL_OPEN, AGENT_TOOL_READ_LOG, AGENT_TOOL_READ_REPORT, AGENT_TOOL_READ_WINDOW,
-    ActionId, AgentLine, AgentPlace, AnswerKey, Event, LineKind, ListingState, OperationReport, PanelId,
-    REPORT_SKIPPED_NOT_OLDER, ReportLine, SelectRequest, TextArg, Transfer, TransferFacts, core_commands, core_text,
-    transfer_question,
+    ActionId, AgentLine, AgentPlace, AnswerKey, Event, FavouriteEdit, FieldAnswer, FieldValue, LineKind, ListingState,
+    OperationReport, PanelId, REPORT_SKIPPED_NOT_OLDER, ReportLine, SelectRequest, TextArg, Transfer, TransferFacts,
+    core_commands, core_text, name_field, transfer_question,
 };
 use commander_engine::Engine;
-use commander_testing::{FixtureTree, Node, RecordingOperations};
+use commander_testing::{FixtureTree, Node, RecordingOperations, TreeSnapshot};
 use serde_json::{Value, json};
 
 use super::support::{call, initialized};
@@ -23,7 +23,7 @@ const HOME: &[Node<'_>] =
     &[Node::Folder("docs"), Node::File("a.txt", 5), Node::File("b.txt", 7), Node::File("c.txt", 9)];
 
 /// The core commands an agent never runs.
-const NOT_EXPOSED: [&str; 11] = [
+const NOT_EXPOSED: [&str; 15] = [
     "open-settings",
     "show-keys",
     "toggle-agent-control",
@@ -34,6 +34,10 @@ const NOT_EXPOSED: [&str; 11] = [
     "open-palette",
     "toggle-button-bar",
     "toggle-folders-first",
+    "toggle-hidden",
+    "clear-history",
+    "add-favourite",
+    "add-favourite-both",
     "quit",
 ];
 
@@ -101,6 +105,24 @@ mod negative {
         let after = engine.snapshot().unwrap();
         assert_eq!(after.left.rows.first, before.left.rows.first);
         assert_eq!(after.right.rows.first, before.right.rows.first);
+    }
+
+    #[test]
+    fn a_panel_without_a_filter_reads_it_empty() {
+        let trees = Trees::new();
+        let (engine, _events) = started(&trees);
+        let mut session = initialized(&engine, AgentPlace::Sandbox);
+
+        let (read, is_error) = call(&mut session, "read_window", json!({}));
+
+        assert!(!is_error, "{read}");
+        for panel in ["left", "right"] {
+            assert_eq!(
+                read["panels"][panel]["filter"],
+                json!({ "quick": null, "mask": null, "leftOut": 0 }),
+                "{panel}"
+            );
+        }
     }
 
     #[test]
@@ -173,6 +195,103 @@ mod positive {
             rows(&part["panels"]["left"]),
             [(json!("a.txt"), json!(1), json!("file"), json!(5)), (json!("b.txt"), json!(2), json!("file"), json!(7)),]
         );
+    }
+
+    #[test]
+    fn the_filter_is_read_and_set_by_the_agent() {
+        let trees = Trees::new();
+        let (engine, _events) = started(&trees);
+        let mut session = initialized(&engine, AgentPlace::Sandbox);
+        let tree = TreeSnapshot::take(trees.home.root()).unwrap();
+
+        let (filtered, is_error) = call(&mut session, "filter", json!({ "panel": "left", "text": "a" }));
+        let (read, _) = call(&mut session, "read_window", json!({}));
+
+        assert!(!is_error, "{filtered}");
+        assert_eq!(read["panels"]["left"]["filter"], json!({ "quick": "a", "mask": null, "leftOut": 3 }));
+        assert_eq!(rows(&read["panels"]["left"]), [(json!("a.txt"), json!(0), json!("file"), json!(5))]);
+        assert_eq!(read["panels"]["right"]["filter"], json!({ "quick": null, "mask": null, "leftOut": 0 }));
+
+        let (cleared, is_error) = call(&mut session, "filter", json!({ "panel": "left", "text": "" }));
+        let (read, _) = call(&mut session, "read_window", json!({}));
+
+        assert!(!is_error, "{cleared}");
+        assert_eq!(read["panels"]["left"]["filter"], json!({ "quick": null, "mask": null, "leftOut": 0 }));
+        assert_eq!(read["panels"]["left"]["rows"]["total"], 4);
+        assert_eq!(TreeSnapshot::take(trees.home.root()).unwrap(), tree);
+    }
+
+    #[test]
+    fn read_window_reads_the_picker_in_words() {
+        let trees = Trees::new();
+        let (engine, _events) = started(&trees);
+        let mut session = initialized(&engine, AgentPlace::Sandbox);
+        let (closed, _) = call(&mut session, "read_window", json!({}));
+        assert_eq!(closed["picker"], Value::Null);
+
+        let (opened, is_error) =
+            call(&mut session, "run_command", json!({ "panel": "right", "command": "show-places" }));
+        let (read, _) = call(&mut session, "read_window", json!({}));
+
+        assert!(!is_error, "{opened}");
+        let picker = &read["picker"];
+        assert_eq!(picker["kind"], "places");
+        assert_eq!(picker["panel"], "right");
+        assert_eq!(picker["title"], "Places");
+        assert_eq!(picker["group"], Value::Null);
+        assert_eq!(picker["typed"], "");
+        let home = picker["items"].as_array().unwrap().iter().find(|item| item["label"] == "Home").unwrap();
+        assert_eq!(home["letter"], "h");
+        assert_eq!(home["kind"], "place");
+        assert_eq!(home["state"], "here");
+        assert_eq!(home["current"], true);
+        assert!(home["detail"].is_string(), "{home}");
+    }
+
+    #[test]
+    fn read_window_reads_the_favourites() {
+        let trees = Trees::new();
+        let (engine, events) = started(&trees);
+        let mut session = initialized(&engine, AgentPlace::Sandbox);
+        let (none, _) = call(&mut session, "read_window", json!({}));
+        assert_eq!(none["favourites"], json!([]));
+
+        engine.edit_favourites(FavouriteEdit::Add { panel: PanelId::Left, both: false }).unwrap();
+        let Event::QuestionAsked { question } = wait_for(&events, |event| matches!(event, Event::QuestionAsked { .. }))
+        else {
+            unreachable!("only a question is awaited")
+        };
+        let name = vec![FieldAnswer { field: name_field(), value: FieldValue::Text("Home".to_owned()) }];
+        engine.answer_question(question.id, AnswerKey::Confirm, false, name).unwrap();
+        wait_for(&events, |event| matches!(event, Event::FavouritesChanged { .. }));
+        let (read, is_error) = call(&mut session, "read_window", json!({}));
+
+        assert!(!is_error, "{read}");
+        assert_eq!(read["favourites"], json!([{ "name": "Home", "kind": "folder", "available": true }]));
+    }
+
+    #[test]
+    fn the_link_is_read_by_the_agent() {
+        let trees = Trees::new();
+        let (engine, _events) = started(&trees);
+        let mut session = initialized(&engine, AgentPlace::Sandbox);
+        let (read, _) = call(&mut session, "read_window", json!({}));
+        assert_eq!(read["linked"], false);
+
+        let (acted, is_error) =
+            call(&mut session, "run_command", json!({ "panel": "left", "command": "toggle-linked" }));
+        assert!(!is_error, "{acted}");
+        let (opened, is_error) = call(&mut session, "open", json!({ "panel": "left", "name": "docs" }));
+        assert!(!is_error, "{opened}");
+        let (read, _) = call(&mut session, "read_window", json!({}));
+
+        assert_eq!(read["linked"], true);
+        // The open ended once both panels were listed: the right one followed into `docs`.
+        for panel in ["left", "right"] {
+            assert_eq!(read["panels"][panel]["folder"], json!(["docs"]), "{panel}");
+            let listed = rows(&read["panels"][panel]);
+            assert!(listed.iter().all(|(name, ..)| name == ".."), "{panel}: {listed:?}");
+        }
     }
 
     #[test]

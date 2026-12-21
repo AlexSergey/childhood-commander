@@ -5,7 +5,7 @@ use std::fs::{self, FileType, Metadata};
 use std::io;
 use std::os::macos::fs::MetadataExt as _;
 use std::os::unix::fs::MetadataExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use commander_core::{
@@ -36,6 +36,34 @@ impl FolderSource for LocalFolderSource {
 
     fn list(&self, folder: &Path, cancel: &CancelToken, sink: &mut dyn ListingSink) -> Result<(), SourceError> {
         DISK_PAGES.list(folder, cancel, sink)
+    }
+
+    /// By `symlink_metadata`: a link is no folder, wherever it points; nothing there, or a file in the path, is
+    /// `NotFound`, but right below a link it is `Failed`: what the link leads to may be on a volume that is not here.
+    fn is_folder(&self, path: &Path) -> Result<bool, SourceError> {
+        match fs::symlink_metadata(path) {
+            Ok(metadata) => Ok(metadata.file_type().is_dir()),
+            Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
+                let above = path.ancestors().skip(1).find_map(|above| fs::symlink_metadata(above).ok());
+                let is_link = above.is_some_and(|above| above.file_type().is_symlink());
+                Err(if is_link { SourceError::Failed } else { SourceError::NotFound })
+            }
+            Err(error) => Err(source_error(&error)),
+        }
+    }
+
+    /// By `realpath`, which gives each name as the disk has it. A link to something that is no folder is that link, in
+    /// the real path of its own folder.
+    fn real_path(&self, path: &Path) -> Result<PathBuf, SourceError> {
+        let real = |path: &Path| fs::canonicalize(path).map_err(|error| source_error(&error));
+        let is_link = fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink());
+        if is_link
+            && fs::metadata(path).is_ok_and(|metadata| !metadata.is_dir())
+            && let (Some(folder), Some(name)) = (path.parent(), path.file_name())
+        {
+            return Ok(real(folder)?.join(name));
+        }
+        real(path)
     }
 }
 
@@ -517,6 +545,50 @@ mod tests {
         }
 
         #[test]
+        fn a_link_to_a_folder_is_no_folder() {
+            let tree = FixtureTree::build(&[Node::Folder("real")]).unwrap();
+            symlink(tree.root().join("real"), tree.root().join("link")).unwrap();
+            assert_eq!(LocalFolderSource.is_folder(&tree.root().join("link")), Ok(false));
+        }
+
+        #[test]
+        fn below_a_link_that_leads_nowhere_nothing_can_be_told() {
+            let tree = FixtureTree::build(&[Node::Folder("real")]).unwrap();
+            symlink("/Volumes/a stick that is not there", tree.root().join("stick")).unwrap();
+            for below in ["stick/Photos", "stick/Photos/2024"] {
+                assert_eq!(LocalFolderSource.is_folder(&tree.root().join(below)), Err(SourceError::Failed), "{below}");
+            }
+            assert_eq!(LocalFolderSource.is_folder(&tree.root().join("stick")), Ok(false));
+        }
+
+        #[test]
+        fn a_path_to_nothing_has_no_real_path() {
+            let tree = FixtureTree::build(&[]).unwrap();
+            symlink("nowhere", tree.root().join("link")).unwrap();
+            for path in ["missing", "missing/below", "link", "link/below"] {
+                assert_eq!(LocalFolderSource.real_path(&tree.root().join(path)), Err(SourceError::NotFound), "{path}");
+            }
+        }
+
+        #[test]
+        fn a_missing_path_is_not_found() {
+            let tree = FixtureTree::build(&[Node::File("a.txt", 1)]).unwrap();
+            for missing in ["missing", "missing/below", "a.txt/below"] {
+                assert_eq!(
+                    LocalFolderSource.is_folder(&tree.root().join(missing)),
+                    Err(SourceError::NotFound),
+                    "{missing}"
+                );
+            }
+        }
+
+        #[test]
+        fn a_file_is_no_folder() {
+            let tree = FixtureTree::build(&[Node::File("a.txt", 1)]).unwrap();
+            assert_eq!(LocalFolderSource.is_folder(&tree.root().join("a.txt")), Ok(false));
+        }
+
+        #[test]
         fn a_cancelled_listing_stops_between_pages() {
             let nodes: Vec<String> = (0..600).map(|n| format!("f{n}")).collect();
             let nodes: Vec<Node<'_>> = nodes.iter().map(|name| Node::File(name, 0)).collect();
@@ -532,6 +604,7 @@ mod tests {
     mod positive {
         use std::ffi::OsStr;
         use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::fs::symlink;
         use std::path::PathBuf;
         use std::process::Command;
         use std::time::{Duration, UNIX_EPOCH};
@@ -547,6 +620,32 @@ mod tests {
             fn page(&mut self, entries: Vec<Entry>) {
                 self.0.push(entries.len());
             }
+        }
+
+        #[test]
+        fn the_real_path_is_as_the_disk_spells_it_with_its_links_resolved() {
+            let tree = FixtureTree::build(&[Node::File("Projects/Notes.txt", 1)]).unwrap();
+            let root = tree.root().canonicalize().unwrap();
+            symlink("Projects", root.join("work")).unwrap();
+            symlink("Projects/Notes.txt", root.join("note")).unwrap();
+            let real = |path: &str| LocalFolderSource.real_path(&root.join(path));
+
+            assert_eq!(real("Projects"), Ok(root.join("Projects")));
+            assert_eq!(real("work"), Ok(root.join("Projects")));
+            assert_eq!(real("work/Notes.txt"), Ok(root.join("Projects/Notes.txt")));
+            assert_eq!(real("note"), Ok(root.join("note")), "a link to a file is that link in its folder");
+            // A disk that tells the cases apart has no folder of the other spelling.
+            if root.join("projects").exists() {
+                assert_eq!(real("projects"), Ok(root.join("Projects")));
+                assert_eq!(real("WORK/notes.TXT"), Ok(root.join("Projects/Notes.txt")));
+            }
+        }
+
+        #[test]
+        fn a_folder_is_a_folder() {
+            let tree = FixtureTree::build(&[Node::Folder("a")]).unwrap();
+            assert_eq!(LocalFolderSource.is_folder(tree.root()), Ok(true));
+            assert_eq!(LocalFolderSource.is_folder(&tree.root().join("a")), Ok(true));
         }
 
         #[test]

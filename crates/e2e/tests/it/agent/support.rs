@@ -66,12 +66,13 @@ impl Composed {
 
     /// The sandbox's tree, without its data folder.
     pub(crate) fn tree(&self) -> TreeSnapshot {
-        TreeSnapshot::take(&self.case.sandbox).expect("the sandbox's tree").without(&self.case.data)
+        TreeSnapshot::take_without(&self.case.sandbox, &self.case.data).expect("the sandbox's tree")
     }
 
-    /// The sandbox's data folder, where the settings file is.
-    pub(crate) fn data(&self) -> TreeSnapshot {
-        TreeSnapshot::take(&self.case.sandbox.join(&self.case.data)).expect("the data folder's tree")
+    /// The settings file's text in the sandbox's data folder, if there is one. Not the whole folder: the session the
+    /// engine writes there after each landing, on a thread of its own, is no setting.
+    pub(crate) fn settings(&self) -> Option<String> {
+        std::fs::read_to_string(self.case.sandbox.join(&self.case.data).join("settings.json")).ok()
     }
 
     /// The debug journal's folder in the sandbox's data folder.

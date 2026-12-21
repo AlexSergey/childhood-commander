@@ -132,7 +132,7 @@ Commands: `open_search { panel }`, `start_search { panel, query }`, `stop_search
 `delete_saved_search`; each a one-line command into the engine, listed in `build.rs` and the capability. Events:
 `SearchProgress`, `SearchFinished`; the results arrive as `PanelChanged`. The form is a dialog of plan
 [006](../006-dialogs/00-design.md)'s system (a `Form` view, shared with plan 015), drawn by the theme; its fields
-and their validation come from the core. Keys: `⌘F` and `⌥F7`.
+and their validation come from the core. Keys: `⇧⌘F` and `⌥F7` (`⌘F` is plan 010's quick filter).
 
 ### Safety
 
@@ -174,4 +174,4 @@ The user's answers of 2026-12-07 (the recommended ones, on the user's instructio
 2. Content search is line-based for regular expressions; a match across lines is not supported.
 3. At most 8 workers; 1 MiB blocks; an excerpt of 200 characters; the first match per file only.
 4. Archives are not searched unless asked, even after plan 016.
-5. `⌘F` and `⌥F7` open the search until the hotkeys of plan [021](../021-commands/readme.md).
+5. `⇧⌘F` and `⌥F7` open the search until the hotkeys of plan [021](../021-commands/readme.md).

@@ -5,15 +5,16 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 
 use crate::support::{
-    GUARD, Setup, assert_no_event_before_the_barrier, engine_denying, engine_on, home, next_event, ports, zones_where,
+    GUARD, Setup, applications, assert_no_event_before_the_barrier, engine_denying, engine_on, engine_with_navigation,
+    home, next_event, ports, zones_where,
 };
 use commander_core::{
     CancelToken, Capabilities, CommandError, CursorMove, DEFAULT_THEME, EntryId, EntryKind, Event, FolderSource,
     LOCALE_SETTING, ListingSink, ListingState, Locale, PanelId, PanelView, PathStart, SelectRequest, SettingUpdate,
-    SettingValue, SourceError, Text, ZoneId, ZoneInfo, ZoneKey, ZoneKind, ZoneState, default_keymap,
+    SettingValue, SourceError, StoreError, Text, ZoneId, ZoneInfo, ZoneKey, ZoneKind, ZoneState, default_keymap,
 };
 use commander_engine::{Engine, EngineConfig, EngineError, Registry};
-use commander_testing::{FakeFolderSource, FakeZones, Gate, Node};
+use commander_testing::{FakeFolderSource, FakeZones, Gate, MemoryNavigation, Node};
 use helpers::*;
 
 #[cfg(test)]
@@ -295,6 +296,17 @@ mod negative {
     use super::*;
 
     #[test]
+    fn a_session_store_that_fails_every_save_changes_nothing() {
+        let failing = MemoryNavigation::failing(StoreError::Io { kind: std::io::ErrorKind::PermissionDenied });
+        let setup = engine_with_navigation(TREE, failing);
+        let (left, right) = both_ready(&setup);
+        for view in [left, right] {
+            assert!(matches!(view.folder.start, PathStart::Home { .. }), "{view:?}");
+        }
+        assert_eq!(setup.navigation.sessions(), []);
+    }
+
+    #[test]
     fn open_parent_at_the_root_does_nothing() {
         let setup = engine_on(TREE, Vec::new());
         both_ready(&setup);
@@ -362,7 +374,11 @@ mod negative {
     #[test]
     fn does_not_start_without_a_startup_disk() {
         let zones = Arc::new(FakeZones::new().with(stick(), Arc::new(stick_source())));
-        let started = Engine::new(Registry::new().expect("a registry"), ports(&zones), EngineConfig { home: home() });
+        let started = Engine::new(
+            Registry::new().expect("a registry"),
+            ports(&zones),
+            EngineConfig { home: home(), applications: applications() },
+        );
         assert!(matches!(started, Err(EngineError::NoStartupDisk)));
     }
 

@@ -20,6 +20,7 @@ mod lists;
 mod locale;
 mod masks;
 mod menus;
+mod navigation;
 mod operations;
 mod palette;
 mod panels;

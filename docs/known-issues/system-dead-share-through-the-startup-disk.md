@@ -23,6 +23,9 @@ The same holds wherever a path of the startup disk's zone is looked at below a m
   not refused as in use (`zone-in-use`), and that listing is not let go before the eject; macOS refuses the eject for
   what is open, in its own words.
 
+Go to folder asks the disk for a path's real one first, so a folder of a volume typed through a link is listed in that
+volume's own zone, with its limit; the question itself (`real_path`) has none.
+
 ## Cause
 
 The limit and the state `NotAnswering` belong to a zone (`LimitedSource`, `LocalZones::source`, `refused_by_zones`), and

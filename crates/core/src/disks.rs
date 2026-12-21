@@ -153,6 +153,9 @@ pub struct DiskInfo {
     pub read_only: bool,
     /// The disk the system starts from.
     pub startup: bool,
+    /// The volume's UUID as macOS gives it (upper-case, with dashes); `None` for the startup disk and a volume that
+    /// has none (some network volumes, a FAT stick without a serial) or whose description is not in yet.
+    pub uuid: Option<String>,
 }
 
 /// Called after the list of the disks changed.

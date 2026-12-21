@@ -14,7 +14,7 @@ const segments = (names: readonly string[]): readonly PathSegmentModel[] =>
 const show = (path: readonly PathSegmentModel[], stale = false): void => {
   render(
     <I18nProvider core={dictionary} locale="en">
-      <PathBar path={path} stale={stale} />
+      <PathBar linked={false} path={path} stale={stale} />
     </I18nProvider>,
   );
 };

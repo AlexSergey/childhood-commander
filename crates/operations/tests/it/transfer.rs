@@ -451,6 +451,79 @@ mod positive {
     }
 
     #[test]
+    fn keep_both_names_the_item_kept_beside_and_no_other() {
+        for same_volume in [true, false] {
+            let sandbox = sandbox(&[Node::Folder("d/in"), Node::Folder("e"), Node::Folder("dst")]);
+            fs::write(sandbox.home("dst/d"), "a file").unwrap();
+            let (ports, _) = ports(&sandbox, "dst", disk(), same_volume);
+            let questions = ScriptedQuestions::new(vec![confirm(&[]), key(AnswerKey::KeepBoth)]);
+
+            let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["d", "e"], "dst"), &questions);
+
+            let report = ran.result.unwrap();
+            assert_eq!(report.done, [sandbox.home("d"), sandbox.home("e")], "{same_volume}");
+            assert_eq!(report.kept_both, [sandbox.home("d")], "{same_volume}");
+            assert!(exists(&sandbox.home("dst/d (2)/in")) && exists(&sandbox.home("dst/e")), "{same_volume}");
+        }
+    }
+
+    #[test]
+    fn keep_both_for_all_names_every_item_kept_beside() {
+        for same_volume in [true, false] {
+            let sandbox = sandbox(&[Node::File("a.txt", 1), Node::File("b.txt", 1), Node::File("dst/a.txt", 2)]);
+            fs::write(sandbox.home("dst/b.txt"), "old").unwrap();
+            let (ports, _) = ports(&sandbox, "dst", disk(), same_volume);
+            let all = ScriptedReply::Answer { answer: AnswerKey::KeepBoth, for_all: true, values: Vec::new() };
+            let questions = ScriptedQuestions::new(vec![confirm(&[]), all]);
+
+            let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["a.txt", "b.txt"], "dst"), &questions);
+
+            let report = ran.result.unwrap();
+            assert_eq!(report.kept_both, [sandbox.home("a.txt"), sandbox.home("b.txt")], "{same_volume}");
+            assert_eq!(questions.questions().len(), 2, "one conflict asked, for all");
+        }
+    }
+
+    #[test]
+    fn a_folder_moved_whole_inside_a_merge_that_did_not_finish_is_named() {
+        for same_volume in [true, false] {
+            let sandbox = sandbox(&[
+                Node::File("t/Projects/a.txt", 1),
+                Node::File("t/x.txt", 1),
+                Node::File("t/z/b.txt", 1),
+                Node::File("dst/t/x.txt", 2),
+            ]);
+            let (ports, _) = ports(&sandbox, "dst", disk(), same_volume);
+            let questions = ScriptedQuestions::new(vec![confirm(&[]), key(AnswerKey::Skip)]);
+
+            let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["t"], "dst"), &questions);
+
+            let report = ran.result.unwrap();
+            assert_eq!(report.done, none(), "{same_volume}: `x.txt` stayed");
+            assert_eq!(report.moved_inside, [sandbox.home("t/Projects"), sandbox.home("t/z")], "{same_volume}");
+            assert!(exists(&sandbox.home("dst/t/Projects/a.txt")), "{same_volume}");
+            assert!(!exists(&sandbox.home("t/Projects")) && exists(&sandbox.home("t/x.txt")), "{same_volume}");
+        }
+    }
+
+    #[test]
+    fn a_keep_both_inside_a_merged_folder_names_the_inner_item() {
+        for same_volume in [true, false] {
+            let sandbox = sandbox(&[Node::Folder("t/in"), Node::File("t/x.txt", 1), Node::Folder("dst/t")]);
+            fs::write(sandbox.home("dst/t/in"), "a file").unwrap();
+            let (ports, _) = ports(&sandbox, "dst", disk(), same_volume);
+            let questions = ScriptedQuestions::new(vec![confirm(&[]), key(AnswerKey::KeepBoth)]);
+
+            let ran = run(&sandbox.executor(ports), &moving(&sandbox, &["t"], "dst"), &questions);
+
+            let report = ran.result.unwrap();
+            assert_eq!(report.done, [sandbox.home("t")], "{same_volume}");
+            assert_eq!(report.kept_both, [sandbox.home("t/in")], "{same_volume}");
+            assert!(exists(&sandbox.home("dst/t/in (2)")), "{same_volume}");
+        }
+    }
+
+    #[test]
     fn merges_two_folders_on_one_volume() {
         let sandbox = sandbox(&[Node::File("t/y.txt", 1), Node::File("dst/t/x.txt", 1)]);
         let (ports, _, _) = fakes(&sandbox);

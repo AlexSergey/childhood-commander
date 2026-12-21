@@ -81,7 +81,8 @@ mod helpers {
     /// A removable volume `name` of the disk `device`, which can be ejected and unmounted.
     pub(crate) fn volume(name: &str, device: &str) -> ZoneInfo {
         let acts = VolumeKind::Removable.acts().to_vec();
-        let volume = VolumeInfo { kind: VolumeKind::Removable, read_only: false, device: device.to_owned(), acts };
+        let volume =
+            VolumeInfo { kind: VolumeKind::Removable, read_only: false, device: device.to_owned(), acts, uuid: None };
         ZoneInfo {
             key: key(name),
             kind: ZoneKind::Volume,

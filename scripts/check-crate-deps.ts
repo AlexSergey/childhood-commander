@@ -319,9 +319,9 @@ const DELETION_POINT_ALLOWLIST: ReadonlyMap<string, number> = new Map([
   ['crates/mtp/src/probe/writing.rs', 3],
   ['crates/operations/src/deletion.rs', 9],
   ['crates/operations/src/volume_probe/ground.rs', 1],
+  ['crates/store/src/aside.rs', 1],
   ['crates/store/src/atomic.rs', 1],
   ['crates/store/src/journal/rotate.rs', 1],
-  ['crates/store/src/settings_file.rs', 1],
   ['crates/testing/src/fixture_tree.rs', 1],
   ['crates/testing/src/zone_acts.rs', 4],
 ]);

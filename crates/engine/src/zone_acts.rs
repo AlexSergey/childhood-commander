@@ -231,7 +231,8 @@ mod tests {
 
     fn stick() -> ZoneInfo {
         let acts = VolumeKind::Removable.acts().to_vec();
-        let volume = VolumeInfo { kind: VolumeKind::Removable, read_only: false, device: "disk4".to_owned(), acts };
+        let volume =
+            VolumeInfo { kind: VolumeKind::Removable, read_only: false, device: "disk4".to_owned(), acts, uuid: None };
         ZoneInfo {
             key: ZoneKey::new("/Volumes/STICK"),
             kind: ZoneKind::Volume,

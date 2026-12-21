@@ -1,0 +1,1149 @@
+feature = "navigation"
+
+[[case]]
+name = "a quick text that is a broken mask shows only the parent row"
+kind = "negative"
+[[case.file]]
+path = "home/n1/a.txt"
+text = "a.txt"
+[[case.file]]
+path = "home/n1/b.txt"
+text = "b.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n1"
+[[case.step]]
+do = "filter"
+panel = "left"
+text = "*|a|b"
+[case.expect]
+after = [{ path = "home/n1/a.txt", text = "a.txt" }, { path = "home/n1/b.txt", text = "b.txt" }]
+
+[[case]]
+name = "hidden files off leave dot names out of the count and the selection"
+kind = "negative"
+[[case.file]]
+path = "home/n2/a.txt"
+text = "a.txt"
+[[case.file]]
+path = "home/n2/b.txt"
+text = "b.txt"
+[[case.file]]
+path = "home/n2/.hidden"
+text = "hidden"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n2"
+[[case.step]]
+do = "setting"
+key = "core.panels.show-hidden"
+value = false
+[[case.step]]
+do = "key"
+panel = "left"
+key = "a"
+modifiers = ["command"]
+[case.expect]
+after = [{ path = "home/n2/.hidden", text = "hidden" }]
+
+[[case]]
+name = "a quick search for a name no row holds leaves the cursor"
+kind = "negative"
+[[case.file]]
+path = "home/n3/a.txt"
+text = "a.txt"
+[[case.file]]
+path = "home/n3/b.txt"
+text = "b.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n3"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "b.txt"
+[[case.step]]
+do = "quick-search"
+panel = "left"
+text = "zzz"
+[case.expect]
+after = [{ path = "home/n3/a.txt", text = "a.txt" }, { path = "home/n3/b.txt", text = "b.txt" }]
+
+[[case]]
+name = "back with nothing behind does nothing"
+kind = "negative"
+[[case.file]]
+path = "home/n4/a.txt"
+text = "a.txt"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "["
+modifiers = ["command"]
+[case.expect]
+after = [{ path = "home/n4/a.txt", text = "a.txt" }]
+
+[[case]]
+name = "a place that is missing fails as an open"
+kind = "negative"
+[[case.file]]
+path = "home/n5/a.txt"
+text = "a.txt"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "open-desktop"
+[case.expect]
+after = [{ path = "home/n5/a.txt", text = "a.txt" }]
+
+[[case]]
+name = "back after Clear history does nothing"
+kind = "negative"
+[[case.file]]
+path = "home/n6/a.txt"
+text = "a.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n6"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "clear-history"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "["
+modifiers = ["command"]
+[case.expect]
+after = [{ path = "home/n6/a.txt", text = "a.txt" }]
+
+[[case]]
+name = "a file does not open in the other panel"
+kind = "negative"
+[[case.file]]
+path = "home/n7/a.txt"
+text = "a.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n7"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "open-in-other"
+[case.expect]
+after = [{ path = "home/n7/a.txt", text = "a.txt" }]
+
+[[case]]
+name = "the link turns off when the other panel has no such folder"
+kind = "negative"
+[[case.file]]
+path = "home/n8/a/x.txt"
+text = "x"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n8"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "toggle-linked"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "a"
+[case.expect]
+after = [{ path = "home/n8/a/x.txt", text = "x" }]
+
+[[case]]
+name = "go to folder refuses an empty text, another user's home, an address and a path outside every disk"
+kind = "negative"
+[[case.file]]
+path = "home/n9/a.txt"
+text = "a.txt"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "g"
+modifiers = ["shift", "command"]
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { folder = "" }
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { folder = "~root" }
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { folder = "smb://x" }
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { folder = "/nowhere" }
+[[case.step]]
+do = "answer"
+answer = "cancel"
+[case.expect]
+after = [{ path = "home/n9/a.txt", text = "a.txt" }]
+
+[[case]]
+name = "a missing path asks again with its text"
+kind = "negative"
+[[case.file]]
+path = "home/n10/a.txt"
+text = "a.txt"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "g"
+modifiers = ["shift", "command"]
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { folder = "~/n10/nope" }
+[case.expect]
+after = [{ path = "home/n10/a.txt", text = "a.txt" }]
+
+[[case]]
+name = "a pick with no list open is refused"
+kind = "negative"
+[[case.file]]
+path = "home/k1/a.txt"
+text = "a"
+[[case.step]]
+do = "pick"
+label = "Home"
+[case.expect]
+after = [{ path = "home/k1/a.txt", text = "a" }]
+
+[[case]]
+name = "a place whose folder is missing fails as an open"
+kind = "negative"
+[[case.file]]
+path = "home/k2/a.txt"
+text = "a"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "show-places"
+[[case.step]]
+do = "pick"
+label = "Desktop"
+[case.expect]
+after = [{ path = "home/k2/a.txt", text = "a" }]
+
+[[case]]
+name = "a favourite on a volume taken away stays greyed until it is back"
+kind = "negative"
+[[case.file]]
+path = "home/f1/STICK/docs/a.txt"
+text = "a"
+[[case.disk]]
+name = "STICK"
+kind = "removable"
+root = "f1/STICK"
+[[case.step]]
+do = "open-zone"
+panel = "left"
+zone = "STICK"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "docs"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "t"
+modifiers = ["control", "command"]
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "Stick docs" }
+[[case.step]]
+do = "command"
+panel = "left"
+command = "open-home"
+[[case.step]]
+do = "unplug-disk"
+disk = "STICK"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "show-favourites"
+[[case.step]]
+do = "pick"
+label = "Stick docs"
+[[case.step]]
+do = "plug-disk"
+disk = "STICK"
+[[case.step]]
+do = "pick"
+label = "Stick docs"
+[case.expect]
+after = [{ path = "home/f1/STICK/docs/a.txt", text = "a" }]
+
+[[case]]
+name = "an operation never sees an entry the filter leaves out"
+kind = "positive"
+[[case.file]]
+path = "home/p1/src/a.txt"
+text = "a"
+[[case.file]]
+path = "home/p1/src/ca.txt"
+text = "ca"
+[[case.file]]
+path = "home/p1/src/b.txt"
+text = "b"
+[[case.dir]]
+path = "home/p1/dst"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p1"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p1"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "filter"
+panel = "left"
+text = "a"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "a"
+modifiers = ["command"]
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [
+  { path = "home/p1/dst/a.txt", text = "a" },
+  { path = "home/p1/dst/ca.txt", text = "ca" },
+  { path = "home/p1/dst/b.txt", absent = true },
+  { path = "home/p1/src/b.txt", text = "b" },
+]
+
+[[case]]
+name = "the quick filter keeps names holding the text and clears on leaving"
+kind = "positive"
+[[case.file]]
+path = "home/p2/report.txt"
+text = "report"
+[[case.file]]
+path = "home/p2/notes.txt"
+text = "notes"
+[[case.file]]
+path = "home/p2/reports/x.txt"
+text = "x"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p2"
+[[case.step]]
+do = "filter"
+panel = "left"
+text = "rep"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "reports"
+[[case.step]]
+do = "parent"
+panel = "left"
+[case.expect]
+after = [{ path = "home/p2/report.txt", text = "report" }, { path = "home/p2/reports/x.txt", text = "x" }]
+
+[[case]]
+name = "the mask filter stays across folders and keeps every folder"
+kind = "positive"
+[[case.file]]
+path = "home/p3/readme.md"
+text = "readme"
+[[case.file]]
+path = "home/p3/notes.txt"
+text = "notes"
+[[case.file]]
+path = "home/p3/docs/guide.md"
+text = "guide"
+[[case.file]]
+path = "home/p3/docs/photo.png"
+text = "photo"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p3"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "filter-by-mask"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { mask = "*.md" }
+[[case.step]]
+do = "open"
+panel = "left"
+name = "docs"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "clear-filters"
+[case.expect]
+after = [{ path = "home/p3/readme.md", text = "readme" }, { path = "home/p3/docs/photo.png", text = "photo" }]
+
+[[case]]
+name = "quick search goes to a name's start, then to a part"
+kind = "positive"
+[[case.file]]
+path = "home/p4/readme.md"
+text = "readme"
+[[case.file]]
+path = "home/p4/report.txt"
+text = "report"
+[[case.file]]
+path = "home/p4/notes.txt"
+text = "notes"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p4"
+[[case.step]]
+do = "quick-search"
+panel = "left"
+text = "re"
+[[case.step]]
+do = "quick-search"
+panel = "left"
+text = "port"
+[case.expect]
+after = [{ path = "home/p4/report.txt", text = "report" }]
+
+[[case]]
+name = "back and forward walk the folders"
+kind = "positive"
+[[case.file]]
+path = "home/p5/b/x.txt"
+text = "x"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p5"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "b"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "["
+modifiers = ["command"]
+[[case.step]]
+do = "key"
+panel = "left"
+key = "["
+modifiers = ["command"]
+[[case.step]]
+do = "key"
+panel = "left"
+key = "]"
+modifiers = ["command"]
+[case.expect]
+after = [{ path = "home/p5/b/x.txt", text = "x" }]
+
+[[case]]
+name = "back over a folder that is gone says so"
+kind = "positive"
+[[case.file]]
+path = "home/p6/a.txt"
+text = "a.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p6"
+[[case.step]]
+do = "parent"
+panel = "left"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.trash"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "["
+modifiers = ["command"]
+[case.expect]
+after = [{ path = "home/p6/a.txt", absent = true }, { path = "home/.Trash/p6/a.txt", text = "a.txt" }]
+
+[[case]]
+name = "back skips a folder deleted meanwhile and forgets it"
+kind = "positive"
+[[case.file]]
+path = "home/p11/a/b/x.txt"
+text = "x"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p11"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "b"
+[[case.step]]
+do = "parent"
+panel = "left"
+[[case.step]]
+do = "parent"
+panel = "left"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p11"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "a"
+[[case.step]]
+do = "cursor"
+panel = "right"
+name = "b"
+[[case.step]]
+do = "run"
+panel = "right"
+action = "file-operations.trash"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "["
+modifiers = ["command"]
+[[case.step]]
+do = "key"
+panel = "left"
+key = "["
+modifiers = ["command"]
+[[case.step]]
+do = "key"
+panel = "left"
+key = "]"
+modifiers = ["command"]
+[case.expect]
+after = [{ path = "home/p11/a/b", absent = true }, { path = "home/.Trash/b/x.txt", text = "x" }]
+
+[[case]]
+name = "each place opens its folder"
+kind = "positive"
+[[case.dir]]
+path = "home/Documents"
+[[case.dir]]
+path = "home/Downloads"
+[[case.dir]]
+path = "home/Applications/Tool.app"
+[[case.file]]
+path = "home/p7/a.txt"
+text = "a.txt"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.make-folder"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "Desktop" }
+[[case.step]]
+do = "command"
+panel = "left"
+command = "open-desktop"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "open-documents"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "open-downloads"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "open-applications"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "open-home"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "\\"
+modifiers = ["command"]
+[case.expect]
+after = [{ path = "home/Desktop", folder = true }, { path = "home/p7/a.txt", text = "a.txt" }]
+
+[[case]]
+name = "the panels swap their folders"
+kind = "positive"
+[[case.file]]
+path = "home/p8/a.txt"
+text = "a.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p8"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "u"
+modifiers = ["command"]
+[case.expect]
+after = [{ path = "home/p8/a.txt", text = "a.txt" }]
+
+[[case]]
+name = "this folder shows in the other panel"
+kind = "positive"
+[[case.file]]
+path = "home/p9/a.txt"
+text = "a.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p9"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "ArrowDown"
+modifiers = ["option", "command"]
+[case.expect]
+after = [{ path = "home/p9/a.txt", text = "a.txt" }]
+
+[[case]]
+name = "the folder under the cursor opens in the other panel"
+kind = "positive"
+[[case.file]]
+path = "home/p10/a/x.txt"
+text = "x"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p10"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "ArrowRight"
+modifiers = ["option", "command"]
+[case.expect]
+after = [{ path = "home/p10/a/x.txt", text = "x" }]
+
+[[case]]
+name = "linked panels walk in, up and to the root"
+kind = "positive"
+[[case.file]]
+path = "home/w/x/y.txt"
+text = "y"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "l"
+modifiers = ["control", "command"]
+[[case.step]]
+do = "open"
+panel = "left"
+name = "w"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "x"
+[[case.step]]
+do = "parent"
+panel = "left"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "\\"
+modifiers = ["command"]
+[case.expect]
+after = [{ path = "home/w/x/y.txt", text = "y" }]
+
+[[case]]
+name = "go to folder opens a folder by its path"
+kind = "positive"
+[[case.file]]
+path = "home/g1/docs/a.txt"
+text = "a"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "g"
+modifiers = ["shift", "command"]
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { folder = "~/g1/docs" }
+[case.expect]
+after = [{ path = "home/g1/docs/a.txt", text = "a" }]
+
+[[case]]
+name = "a file's path opens its folder with the cursor on it"
+kind = "positive"
+[[case.file]]
+path = "home/g2/docs/a.txt"
+text = "a"
+[[case.file]]
+path = "home/g2/docs/b.txt"
+text = "b"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "g"
+modifiers = ["shift", "command"]
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { folder = "~/g2/docs/b.txt" }
+[case.expect]
+after = [{ path = "home/g2/docs/b.txt", text = "b" }]
+
+[[case]]
+name = "a relative path opens from the panel's folder"
+kind = "positive"
+[[case.file]]
+path = "home/g3/docs/a.txt"
+text = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "g3"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "g"
+modifiers = ["shift", "command"]
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { folder = "docs" }
+[case.expect]
+after = [{ path = "home/g3/docs/a.txt", text = "a" }]
+
+[[case]]
+name = "the places list the disk then the Mac's folders, Home picked by its label"
+kind = "positive"
+[[case.file]]
+path = "home/k3/a.txt"
+text = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "k3"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "show-places"
+[[case.step]]
+do = "pick"
+label = "Home"
+[case.expect]
+after = [{ path = "home/k3/a.txt", text = "a" }]
+
+[[case]]
+name = "the history lists where the panel was and picks one"
+kind = "positive"
+[[case.file]]
+path = "home/k4/b/c.txt"
+text = "c"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "k4"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "b"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "show-history"
+[[case.step]]
+do = "pick"
+label = "k4"
+[case.expect]
+after = [{ path = "home/k4/b/c.txt", text = "c" }]
+
+[[case]]
+name = "recent folders list both panels' folders newest first, one picked for the other panel"
+kind = "positive"
+[[case.file]]
+path = "home/k5/b/c.txt"
+text = "c"
+[[case.file]]
+path = "home/k5/d/e.txt"
+text = "e"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "k5"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "b"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "k5"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "d"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "show-recent"
+[[case.step]]
+do = "pick"
+label = "k5"
+other = true
+[case.expect]
+after = [{ path = "home/k5/b/c.txt", text = "c" }, { path = "home/k5/d/e.txt", text = "e" }]
+
+[[case]]
+name = "the places list a disk after the startup one, and picked it opens as its tab"
+kind = "positive"
+[[case.file]]
+path = "home/k6/CARD/a.txt"
+text = "a"
+[[case.disk]]
+name = "CARD"
+kind = "removable"
+root = "k6/CARD"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "show-places"
+[[case.step]]
+do = "pick"
+label = "CARD"
+[case.expect]
+after = [{ path = "home/k6/CARD/a.txt", text = "a" }]
+
+[[case]]
+name = "a folder gone is shown missing in the history and refused when picked"
+kind = "positive"
+[[case.file]]
+path = "home/k7/b/c.txt"
+text = "c"
+[[case.file]]
+path = "home/k7/d.txt"
+text = "d"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "k7"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "b"
+[[case.step]]
+do = "parent"
+panel = "left"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.trash"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "show-history"
+[[case.step]]
+do = "pick"
+label = "b"
+[case.expect]
+after = [{ path = "home/k7/b", absent = true }, { path = "home/.Trash/b/c.txt", text = "c" }]
+
+[[case]]
+name = "a favourite is added by its name and picked, and one of both panels sets both"
+kind = "positive"
+[[case.file]]
+path = "home/f2/a/x.txt"
+text = "x"
+[[case.file]]
+path = "home/f2/b/y.txt"
+text = "y"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "f2"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "a"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "t"
+modifiers = ["control", "command"]
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "Work" }
+[[case.step]]
+do = "command"
+panel = "left"
+command = "open-home"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "show-favourites"
+[[case.step]]
+do = "pick"
+label = "Work"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "f2"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "b"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "add-favourite-both"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "Pair" }
+[[case.step]]
+do = "command"
+panel = "left"
+command = "open-home"
+[[case.step]]
+do = "command"
+panel = "right"
+command = "open-home"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "show-favourites"
+[[case.step]]
+do = "pick"
+label = "Pair"
+[case.expect]
+after = [{ path = "home/f2/a/x.txt", text = "x" }, { path = "home/f2/b/y.txt", text = "y" }]
+
+[[case]]
+name = "a favourite whose folder the app deletes is removed with a notice"
+kind = "positive"
+[[case.file]]
+path = "home/f3/docs/a.txt"
+text = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "f3"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "docs"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "t"
+modifiers = ["control", "command"]
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "Papers" }
+[[case.step]]
+do = "parent"
+panel = "left"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.trash"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+after = [{ path = "home/f3/docs", absent = true }, { path = "home/.Trash/docs/a.txt", text = "a" }]
+
+[[case]]
+name = "a rename by the app carries the favourite"
+kind = "positive"
+[[case.file]]
+path = "home/f4/docs/a.txt"
+text = "a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "f4"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "docs"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "t"
+modifiers = ["control", "command"]
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "Papers" }
+[[case.step]]
+do = "parent"
+panel = "left"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.rename"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "papers-2026" }
+[[case.step]]
+do = "command"
+panel = "left"
+command = "open-home"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "show-favourites"
+[[case.step]]
+do = "pick"
+label = "Papers"
+[case.expect]
+after = [{ path = "home/f4/docs", absent = true }, { path = "home/f4/papers-2026/a.txt", text = "a" }]
+
+[[case]]
+name = "a move answered Keep both carries only the favourite of the item moved cleanly"
+kind = "positive"
+[[case.file]]
+path = "home/f5/src/one/x.txt"
+text = "x"
+[[case.file]]
+path = "home/f5/src/two/y.txt"
+text = "y"
+[[case.file]]
+path = "home/f5/dst/two"
+text = "old"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "f5"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "src"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "one"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "t"
+modifiers = ["control", "command"]
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "One" }
+[[case.step]]
+do = "parent"
+panel = "left"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "two"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "t"
+modifiers = ["control", "command"]
+[[case.step]]
+do = "answer"
+answer = "confirm"
+values = { name = "Two" }
+[[case.step]]
+do = "parent"
+panel = "left"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "f5"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "select"
+panel = "left"
+names = ["one", "two"]
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.move"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[[case.step]]
+do = "answer"
+answer = "keep-both"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "show-favourites"
+[[case.step]]
+do = "pick"
+label = "One"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "show-favourites"
+[[case.step]]
+do = "pick"
+label = "Two"
+[case.expect]
+after = [
+  { path = "home/f5/src/one", absent = true },
+  { path = "home/f5/src/two", absent = true },
+  { path = "home/f5/dst/one/x.txt", text = "x" },
+  { path = "home/f5/dst/two", text = "old" },
+  { path = "home/f5/dst/two (2)/y.txt", text = "y" },
+]

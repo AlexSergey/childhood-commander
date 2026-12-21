@@ -137,7 +137,7 @@ mod negative {
             run.cancel.cancel();
             assert_eq!(run.stop_if_cancelled(), Err(ItemEnd::Cancelled));
             let report = run.report.clone();
-            assert_eq!(run.ended(ItemEnd::Cancelled), OperationError::Cancelled { report });
+            assert_eq!(run.ended(ItemEnd::Cancelled), OperationError::Cancelled { report: Box::new(report) });
         });
     }
 

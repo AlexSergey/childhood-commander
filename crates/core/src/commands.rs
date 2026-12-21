@@ -1,10 +1,13 @@
 //! The core's own commands, described as a module's actions are.
 
+use crate::ids::PanelId;
 use crate::keymap::KeyCommand;
 use crate::mask_question::MaskMode;
 use crate::menu::{ContextPlace, MenuId, MenuPlace};
 use crate::module::Applies;
 use crate::panel::{CursorMove, SortKey};
+use crate::picker::PickerKind;
+use crate::place::Place;
 use crate::selection::{SelectHow, SizeScope};
 use crate::text::Text;
 use crate::texts::{self, CoreKey, core_text};
@@ -142,6 +145,204 @@ pub fn core_commands() -> Vec<CoreCommand> {
             description: texts::COMMAND_SWITCH_PANEL_DESCRIPTION,
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 0, 1)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "go-back",
+            command: KeyCommand::GoBack,
+            name: texts::COMMAND_GO_BACK_NAME,
+            description: texts::COMMAND_GO_BACK_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Go, 1, 0)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "go-forward",
+            command: KeyCommand::GoForward,
+            name: texts::COMMAND_GO_FORWARD_NAME,
+            description: texts::COMMAND_GO_FORWARD_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Go, 1, 1)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "open-home",
+            command: KeyCommand::OpenPlace { place: Place::Home },
+            name: texts::COMMAND_OPEN_HOME_NAME,
+            description: texts::COMMAND_OPEN_HOME_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Go, 2, 0)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "open-desktop",
+            command: KeyCommand::OpenPlace { place: Place::Desktop },
+            name: texts::COMMAND_OPEN_DESKTOP_NAME,
+            description: texts::COMMAND_OPEN_DESKTOP_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Go, 2, 1)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "open-documents",
+            command: KeyCommand::OpenPlace { place: Place::Documents },
+            name: texts::COMMAND_OPEN_DOCUMENTS_NAME,
+            description: texts::COMMAND_OPEN_DOCUMENTS_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Go, 2, 2)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "open-downloads",
+            command: KeyCommand::OpenPlace { place: Place::Downloads },
+            name: texts::COMMAND_OPEN_DOWNLOADS_NAME,
+            description: texts::COMMAND_OPEN_DOWNLOADS_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Go, 2, 3)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "open-applications",
+            command: KeyCommand::OpenPlace { place: Place::Applications },
+            name: texts::COMMAND_OPEN_APPLICATIONS_NAME,
+            description: texts::COMMAND_OPEN_APPLICATIONS_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Go, 2, 4)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "open-root",
+            command: KeyCommand::OpenPlace { place: Place::Root },
+            name: texts::COMMAND_OPEN_ROOT_NAME,
+            description: texts::COMMAND_OPEN_ROOT_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Go, 2, 5)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "clear-history",
+            command: KeyCommand::ClearHistory,
+            name: texts::COMMAND_CLEAR_HISTORY_NAME,
+            description: texts::COMMAND_CLEAR_HISTORY_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Go, 1, 4)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "open-in-other",
+            command: KeyCommand::OpenInOther,
+            name: texts::COMMAND_OPEN_IN_OTHER_NAME,
+            description: texts::COMMAND_OPEN_IN_OTHER_DESCRIPTION,
+            applies: Applies::Entry,
+            menu: Some(MenuPlace::new(MenuId::Go, 5, 0)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "swap-panels",
+            command: KeyCommand::SwapPanels,
+            name: texts::COMMAND_SWAP_PANELS_NAME,
+            description: texts::COMMAND_SWAP_PANELS_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Commands, 1, 0)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "mirror-panel",
+            command: KeyCommand::MirrorPanel,
+            name: texts::COMMAND_MIRROR_PANEL_NAME,
+            description: texts::COMMAND_MIRROR_PANEL_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Commands, 1, 1)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "toggle-linked",
+            command: KeyCommand::ToggleLinked,
+            name: texts::COMMAND_TOGGLE_LINKED_NAME,
+            description: texts::COMMAND_TOGGLE_LINKED_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Go, 5, 1)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "go-to-folder",
+            command: KeyCommand::GoToFolder,
+            name: texts::COMMAND_GO_TO_FOLDER_NAME,
+            description: texts::COMMAND_GO_TO_FOLDER_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Go, 3, 0)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "show-history",
+            command: KeyCommand::ShowPicker { list: PickerKind::History, panel: None },
+            name: texts::COMMAND_SHOW_HISTORY_NAME,
+            description: texts::COMMAND_SHOW_HISTORY_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Go, 1, 2)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "show-recent",
+            command: KeyCommand::ShowPicker { list: PickerKind::Recent, panel: None },
+            name: texts::COMMAND_SHOW_RECENT_NAME,
+            description: texts::COMMAND_SHOW_RECENT_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Go, 1, 3)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "show-places",
+            command: KeyCommand::ShowPicker { list: PickerKind::Places, panel: None },
+            name: texts::COMMAND_SHOW_PLACES_NAME,
+            description: texts::COMMAND_SHOW_PLACES_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Go, 2, 6)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "show-places-left",
+            command: KeyCommand::ShowPicker { list: PickerKind::Places, panel: Some(PanelId::Left) },
+            name: texts::COMMAND_SHOW_PLACES_LEFT_NAME,
+            description: texts::COMMAND_SHOW_PLACES_LEFT_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: None,
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "show-places-right",
+            command: KeyCommand::ShowPicker { list: PickerKind::Places, panel: Some(PanelId::Right) },
+            name: texts::COMMAND_SHOW_PLACES_RIGHT_NAME,
+            description: texts::COMMAND_SHOW_PLACES_RIGHT_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: None,
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "add-favourite",
+            command: KeyCommand::AddFavourite { both: false },
+            name: texts::COMMAND_ADD_FAVOURITE_NAME,
+            description: texts::COMMAND_ADD_FAVOURITE_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Go, 4, 1)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "add-favourite-both",
+            command: KeyCommand::AddFavourite { both: true },
+            name: texts::COMMAND_ADD_FAVOURITE_BOTH_NAME,
+            description: texts::COMMAND_ADD_FAVOURITE_BOTH_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Go, 4, 2)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "show-favourites",
+            command: KeyCommand::ShowPicker { list: PickerKind::Favourites, panel: None },
+            name: texts::COMMAND_SHOW_FAVOURITES_NAME,
+            description: texts::COMMAND_SHOW_FAVOURITES_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::Go, 4, 0)),
             context: Vec::new(),
         },
         CoreCommand {
@@ -361,6 +562,42 @@ pub fn core_commands() -> Vec<CoreCommand> {
             context: Vec::new(),
         },
         CoreCommand {
+            id: "toggle-hidden",
+            command: KeyCommand::ToggleHidden,
+            name: texts::COMMAND_TOGGLE_HIDDEN_NAME,
+            description: texts::COMMAND_TOGGLE_HIDDEN_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::View, 3, 0)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "quick-filter",
+            command: KeyCommand::QuickFilter,
+            name: texts::COMMAND_QUICK_FILTER_NAME,
+            description: texts::COMMAND_QUICK_FILTER_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::View, 3, 1)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "filter-by-mask",
+            command: KeyCommand::FilterByMask,
+            name: texts::COMMAND_FILTER_BY_MASK_NAME,
+            description: texts::COMMAND_FILTER_BY_MASK_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::View, 3, 2)),
+            context: Vec::new(),
+        },
+        CoreCommand {
+            id: "clear-filters",
+            command: KeyCommand::ClearFilters,
+            name: texts::COMMAND_CLEAR_FILTERS_NAME,
+            description: texts::COMMAND_CLEAR_FILTERS_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::View, 3, 3)),
+            context: Vec::new(),
+        },
+        CoreCommand {
             id: "open-settings",
             command: KeyCommand::OpenSettings,
             name: texts::COMMAND_OPEN_SETTINGS_NAME,
@@ -506,6 +743,28 @@ mod tests {
                     "open",
                     "open-parent",
                     "switch-panel",
+                    "go-back",
+                    "go-forward",
+                    "open-home",
+                    "open-desktop",
+                    "open-documents",
+                    "open-downloads",
+                    "open-applications",
+                    "open-root",
+                    "clear-history",
+                    "open-in-other",
+                    "swap-panels",
+                    "mirror-panel",
+                    "toggle-linked",
+                    "go-to-folder",
+                    "show-history",
+                    "show-recent",
+                    "show-places",
+                    "show-places-left",
+                    "show-places-right",
+                    "add-favourite",
+                    "add-favourite-both",
+                    "show-favourites",
                     "toggle-select",
                     "select-by-mask",
                     "unselect-by-mask",
@@ -530,6 +789,10 @@ mod tests {
                     "sort-by-size",
                     "sort-by-modified",
                     "toggle-folders-first",
+                    "toggle-hidden",
+                    "quick-filter",
+                    "filter-by-mask",
+                    "clear-filters",
                     "open-settings",
                     "show-keys",
                     "toggle-agent-control",
@@ -546,8 +809,82 @@ mod tests {
             assert_eq!(by_id("move-cursor-page-down").command, KeyCommand::MoveCursor { to: CursorMove::PageDown });
             assert_eq!(by_id("unselect-by-mask").command, KeyCommand::SelectByMask { mode: MaskMode::Remove });
             assert_eq!(by_id("open").applies, Applies::Entry);
+            assert_eq!(by_id("open-in-other").applies, Applies::Entry);
+            assert_eq!(by_id("swap-panels").applies, Applies::Anywhere);
+            assert_eq!(by_id("mirror-panel").applies, Applies::Anywhere);
+            assert_eq!(by_id("toggle-linked").applies, Applies::Anywhere);
+            assert_eq!(by_id("go-to-folder").applies, Applies::Anywhere);
             assert_eq!(by_id("toggle-select").applies, Applies::Entry);
             assert_eq!(by_id("quit").applies, Applies::Anywhere);
+        }
+
+        #[test]
+        fn the_open_place_commands_are_in_the_go_menu() {
+            let by_id = |id: &str| core_commands().into_iter().find(|command| command.id == id).unwrap();
+            for (order, (id, place)) in [
+                ("open-home", Place::Home),
+                ("open-desktop", Place::Desktop),
+                ("open-documents", Place::Documents),
+                ("open-downloads", Place::Downloads),
+                ("open-applications", Place::Applications),
+                ("open-root", Place::Root),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                assert_eq!(by_id(id).command, KeyCommand::OpenPlace { place }, "{id}");
+                assert_eq!(by_id(id).applies, Applies::Anywhere, "{id}");
+                assert!(by_id(id).context.is_empty(), "{id}");
+                let at = by_id(id).menu.map(|at| (at.menu, at.group, at.order));
+                assert_eq!(at, Some((MenuId::Go, 2, u8::try_from(order).unwrap())), "{id}");
+            }
+        }
+
+        #[test]
+        fn the_commands_of_both_panels_have_the_designs_places() {
+            let by_id = |id: &str| core_commands().into_iter().find(|command| command.id == id).unwrap();
+            let place = |id: &str| by_id(id).menu.map(|place| (place.menu, place.group, place.order));
+            assert_eq!(place("open-in-other"), Some((MenuId::Go, 5, 0)));
+            assert_eq!(place("swap-panels"), Some((MenuId::Commands, 1, 0)));
+            assert_eq!(place("mirror-panel"), Some((MenuId::Commands, 1, 1)));
+            assert_eq!(place("toggle-linked"), Some((MenuId::Go, 5, 1)));
+            assert_eq!(place("go-to-folder"), Some((MenuId::Go, 3, 0)));
+            for id in ["open-in-other", "swap-panels", "mirror-panel", "toggle-linked", "go-to-folder"] {
+                assert!(by_id(id).context.is_empty(), "{id}");
+            }
+        }
+
+        #[test]
+        fn the_pickers_have_the_designs_places() {
+            let by_id = |id: &str| core_commands().into_iter().find(|command| command.id == id).unwrap();
+            for (id, list, panel, at) in [
+                ("show-history", PickerKind::History, None, Some((MenuId::Go, 1, 2))),
+                ("show-recent", PickerKind::Recent, None, Some((MenuId::Go, 1, 3))),
+                ("show-places", PickerKind::Places, None, Some((MenuId::Go, 2, 6))),
+                ("show-places-left", PickerKind::Places, Some(PanelId::Left), None),
+                ("show-places-right", PickerKind::Places, Some(PanelId::Right), None),
+                ("show-favourites", PickerKind::Favourites, None, Some((MenuId::Go, 4, 0))),
+            ] {
+                assert_eq!(by_id(id).command, KeyCommand::ShowPicker { list, panel }, "{id}");
+                assert_eq!(by_id(id).applies, Applies::Anywhere, "{id}");
+                assert!(by_id(id).context.is_empty(), "{id}");
+                assert_eq!(by_id(id).menu.map(|place| (place.menu, place.group, place.order)), at, "{id}");
+            }
+        }
+
+        #[test]
+        fn the_favourites_commands_have_the_designs_places() {
+            let by_id = |id: &str| core_commands().into_iter().find(|command| command.id == id).unwrap();
+            for (id, both, order) in [("add-favourite", false, 1), ("add-favourite-both", true, 2)] {
+                assert_eq!(by_id(id).command, KeyCommand::AddFavourite { both }, "{id}");
+                assert_eq!(by_id(id).applies, Applies::Anywhere, "{id}");
+                assert!(by_id(id).context.is_empty(), "{id}");
+                assert_eq!(by_id(id).menu, Some(MenuPlace::new(MenuId::Go, 4, order)), "{id}");
+            }
+            assert_eq!(
+                serde_json::to_string(&KeyCommand::AddFavourite { both: false }).unwrap(),
+                r#"{"kind":"add-favourite","both":false}"#
+            );
         }
 
         #[test]
@@ -564,6 +901,13 @@ mod tests {
             assert_eq!(place("toggle-button-bar"), Some((MenuId::View, 0, 0)));
             assert_eq!(place("open-parent"), Some((MenuId::Go, 0, 0)));
             assert_eq!(place("switch-panel"), Some((MenuId::Go, 0, 1)));
+            assert_eq!(place("go-back"), Some((MenuId::Go, 1, 0)));
+            assert_eq!(place("go-forward"), Some((MenuId::Go, 1, 1)));
+            for (id, command) in [("go-back", KeyCommand::GoBack), ("go-forward", KeyCommand::GoForward)] {
+                assert_eq!(by_id(id).command, command, "{id}");
+                assert_eq!(by_id(id).applies, Applies::Anywhere, "{id}");
+                assert!(by_id(id).context.is_empty(), "{id}");
+            }
             assert_eq!(place("show-keys"), Some((MenuId::Help, 0, 0)));
             assert_eq!(place("toggle-agent-control"), Some((MenuId::Help, 1, 0)));
             assert_eq!(place("toggle-debug-journal"), Some((MenuId::Help, 1, 1)));
@@ -608,6 +952,21 @@ mod tests {
             assert_eq!(by_id("toggle-folders-first").command, KeyCommand::ToggleFoldersFirst);
             assert_eq!(by_id("toggle-folders-first").applies, Applies::Anywhere);
             assert_eq!(by_id("toggle-folders-first").context.len(), 0);
+            assert_eq!(place("toggle-hidden"), Some((MenuId::View, 3, 0)));
+            assert_eq!(by_id("toggle-hidden").command, KeyCommand::ToggleHidden);
+            assert_eq!(by_id("toggle-hidden").applies, Applies::Anywhere);
+            assert_eq!(by_id("toggle-hidden").context.len(), 0);
+            let filters = [
+                ("quick-filter", 1, KeyCommand::QuickFilter),
+                ("filter-by-mask", 2, KeyCommand::FilterByMask),
+                ("clear-filters", 3, KeyCommand::ClearFilters),
+            ];
+            for (id, order, command) in filters {
+                assert_eq!(place(id), Some((MenuId::View, 3, order)), "{id}");
+                assert_eq!(by_id(id).command, command, "{id}");
+                assert_eq!(by_id(id).applies, Applies::Anywhere, "{id}");
+                assert!(by_id(id).context.is_empty(), "{id}");
+            }
             for none in ["select-moving-previous", "select-moving-next", "cancel-sizing"] {
                 assert_eq!(place(none), None, "{none}");
             }

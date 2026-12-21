@@ -115,8 +115,19 @@ fn ended(result: &Result<OperationReport, OperationError>) -> Vec<Fact> {
 }
 
 fn reported(report: &OperationReport) -> Vec<Fact> {
-    let OperationReport { items_done, bytes_done, lines, failed_again: _, partly, dry_run, land_on, written_to, done } =
-        report;
+    let OperationReport {
+        items_done,
+        bytes_done,
+        lines,
+        failed_again: _,
+        partly,
+        dry_run,
+        land_on,
+        written_to,
+        done,
+        kept_both,
+        moved_inside,
+    } = report;
     let mut facts = vec![format!("{items_done} items"), format!("{} bytes", bytes_done.get())];
     facts.extend(lines.iter().map(|line| format!("{:?} {}", line.kind, text(&line.text))));
     facts.extend(written_to.iter().map(|folder| format!("written to {}", folder.display())));
@@ -124,6 +135,14 @@ fn reported(report: &OperationReport) -> Vec<Fact> {
     if !done.is_empty() {
         let names = done.iter().map(|path| path.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ");
         facts.push(Fact::of(format!("whole {names}")));
+    }
+    if !kept_both.is_empty() {
+        let names = kept_both.iter().map(|path| path.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ");
+        facts.push(Fact::of(format!("kept beside {names}")));
+    }
+    if !moved_inside.is_empty() {
+        let names = moved_inside.iter().map(|path| path.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ");
+        facts.push(Fact::of(format!("moved inside {names}")));
     }
     if *partly {
         facts.push(Fact::of("partly".to_owned()));

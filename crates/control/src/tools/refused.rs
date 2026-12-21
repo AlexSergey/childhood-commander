@@ -2,8 +2,9 @@
 
 use commander_core::{
     AGENT_REFUSED_AMBIGUOUS_NAME, AGENT_REFUSED_AMBIGUOUS_ZONE, AGENT_REFUSED_DISCONNECTED, AGENT_REFUSED_NO_OPERATION,
-    AGENT_REFUSED_NO_QUESTION, AGENT_REFUSED_NO_SUCH_ZONE, AGENT_REFUSED_NOT_EXPOSED, AGENT_REFUSED_NOT_LISTED,
-    AGENT_REFUSED_UNKNOWN_COMMAND, CommandError, CoreKey, Refusal, Text, TextArg, agent_text, core_text,
+    AGENT_REFUSED_NO_PICKER, AGENT_REFUSED_NO_QUESTION, AGENT_REFUSED_NO_SUCH_ZONE, AGENT_REFUSED_NOT_EXPOSED,
+    AGENT_REFUSED_NOT_LISTED, AGENT_REFUSED_UNKNOWN_COMMAND, CommandError, CoreKey, Refusal, Text, TextArg, agent_text,
+    core_text,
 };
 
 use crate::player::PlayError;
@@ -84,6 +85,7 @@ pub(crate) fn of_play(error: &PlayError) -> ToolRefusal {
     match error {
         PlayError::NotListed { name, .. } => named("not-listed", AGENT_REFUSED_NOT_LISTED, name),
         PlayError::AmbiguousName { name, .. } => named("ambiguous-name", AGENT_REFUSED_AMBIGUOUS_NAME, name),
+        PlayError::NoPicker => own("no-picker", AGENT_REFUSED_NO_PICKER),
         PlayError::NoSuchZone { name } => named("no-such-zone", AGENT_REFUSED_NO_SUCH_ZONE, name),
         PlayError::AmbiguousZone { name } => named("ambiguous-zone", AGENT_REFUSED_AMBIGUOUS_ZONE, name),
         PlayError::NotACommand { .. } => not_exposed(),

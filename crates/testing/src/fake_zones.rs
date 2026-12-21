@@ -222,13 +222,14 @@ impl Zones for FakeZones {
 }
 
 /// The volume `mounted` as it is listed when it is not mounted: keyed `unmounted:<its key>`, an empty root, no space,
-/// `NotMounted`, Mount its one act; its name, kind, device and epoch kept.
+/// `NotMounted`, Mount its one act; its name, kind, device, UUID and epoch kept.
 pub fn not_mounted(mounted: &ZoneInfo) -> ZoneInfo {
     let volume = mounted.volume.as_ref().map(|volume| VolumeInfo {
         kind: volume.kind,
         read_only: false,
         device: volume.device.clone(),
         acts: vec![ZoneAct::Mount],
+        uuid: volume.uuid.clone(),
     });
     ZoneInfo {
         key: ZoneKey::new(format!("unmounted:{}", mounted.key.as_str())),
@@ -289,6 +290,7 @@ mod tests {
             read_only: false,
             device: device.to_owned(),
             acts: VolumeKind::Removable.acts().to_vec(),
+            uuid: None,
         };
         ZoneInfo { kind: ZoneKind::Volume, volume: Some(volume), ..startup_disk(Path::new(root), root) }
     }

@@ -110,3 +110,13 @@ Every place where the code takes a shortcut or makes a non-obvious decision, and
 - **Where:** `app/ui/src/themes/modern/dialogs.css` (`.mk-frame-operation > .mk-progress`).
 - **Why:** with no operation running the row is empty and must take no height.
 - **If cleaned up:** padding on the row leaves an empty band under the panels whenever nothing runs.
+
+## A pick with no list open names item 0
+
+- **What:** when no picker is open, `Player::pick_call` gives the engine the item 0, which no picker ever holds
+  (`no_item`), in place of refusing the pick itself.
+- **Where:** `crates/control/src/player.rs`.
+- **Why:** the engine then refuses `no-picker` in its own words, so an agent's run and the direct run of a sandbox case
+  write the same line. The engine's ids start at 1 (`IdCounter`, `crates/engine/src/ids.rs`).
+- **If cleaned up:** a refusal of the player's own makes the two runs differ, and the parity test fails; ids that start
+  at 0 would make such a pick name a real item.

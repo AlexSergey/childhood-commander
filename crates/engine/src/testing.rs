@@ -13,8 +13,8 @@ use commander_core::{
     Structured, Target, UserCommands, ZoneId, ZoneInfo, ZoneKey, ZoneKind, ZoneOperations, ZoneState, Zones,
 };
 use commander_testing::{
-    FakeClock, FakeContent, FakeFolderSource, FakePrograms, FakeZones, FixedKeyboard, Gate, MemoryRecent,
-    MemorySelectionList, MemorySettingsStore, Node, RecordingOperations, startup_disk,
+    FakeClock, FakeContent, FakeFolderSource, FakePrograms, FakeZones, FixedKeyboard, Gate, MemoryNavigation,
+    MemoryRecent, MemorySelectionList, MemorySettingsStore, Node, RecordingOperations, startup_disk,
 };
 
 use crate::engine::{LIMITS, Limits};
@@ -37,6 +37,11 @@ pub(crate) fn root() -> PathBuf {
 /// The home folder both panels start in: `home` under the root.
 pub(crate) fn home() -> PathBuf {
     root().join("home")
+}
+
+/// The Applications folder: `Applications` under the root.
+pub(crate) fn applications() -> PathBuf {
+    root().join("Applications")
 }
 
 /// The folder both panels of `listed_state` show, below the zone's root.
@@ -207,7 +212,9 @@ fn assemble(
     for module in modules {
         registry.register(module).expect("a registrable test module");
     }
-    let engine = Engine::with_limits(registry, ports, EngineConfig { home: home() }, limits).expect("an engine");
+    let engine =
+        Engine::with_limits(registry, ports, EngineConfig { home: home(), applications: applications() }, limits)
+            .expect("an engine");
     let events = engine.subscribe();
     gate.open();
     Setup { engine, events, zones, source, store }
@@ -220,7 +227,9 @@ pub(crate) fn engine_over_zones(zones: Arc<dyn Zones>, limit: Duration) -> (Engi
     let ports = ports_over(zones, clock, recording(), store, Arc::default());
     let registry = Registry::new().expect("a registry");
     let limits = Limits { shutdown: limit, ..LIMITS };
-    let engine = Engine::with_limits(registry, ports, EngineConfig { home: home() }, limits).expect("an engine");
+    let engine =
+        Engine::with_limits(registry, ports, EngineConfig { home: home(), applications: applications() }, limits)
+            .expect("an engine");
     let events = engine.subscribe();
     (engine, events)
 }
@@ -242,6 +251,7 @@ fn ports_over(
         selection_list: Arc::new(MemorySelectionList::new()),
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
         recent: Arc::new(MemoryRecent::new()),
+        navigation: Arc::new(MemoryNavigation::new()),
         content,
         journal: Arc::new(NullTrace),
     }

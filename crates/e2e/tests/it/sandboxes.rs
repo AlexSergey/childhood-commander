@@ -16,10 +16,10 @@ use std::path::Path;
 
 use crate::support::assert_golden;
 use commander_core::{
-    ByteSize, CaseRule, ChoiceOption, CommandError, Event, Field, FieldId, FieldKind, FieldProblem, LineKind,
-    ListingState, ModuleId, NameSet, OperationId, OperationKind, OperationOutcome, OperationProgress, OperationReport,
-    PanelId, PanelView, PathStart, PathView, Phase, QuestionId, QuestionView, ReportLine, RowWindow, Selection, Sort,
-    Text, TextArg, TextKey, TextRule, ZoneId, form_question,
+    ByteSize, CaseRule, ChoiceOption, CommandError, Event, Field, FieldId, FieldKind, FieldProblem, FilterView,
+    LineKind, ListingState, ModuleId, NameSet, OperationId, OperationKind, OperationOutcome, OperationProgress,
+    OperationReport, PanelId, PanelView, PathStart, PathView, Phase, QuestionId, QuestionView, ReportLine, RowWindow,
+    Selection, Sort, Text, TextArg, TextKey, TextRule, ZoneId, form_question,
 };
 use commander_sandbox::{CaseFile, CaseKind, CaseValue, Expected, Step};
 use commander_testing::{FixtureTree, Node};
@@ -28,12 +28,13 @@ use run::{
 };
 
 /// The features whose case files this test runs.
-pub(crate) const TESTED: [&str; 10] = [
+pub(crate) const TESTED: [&str; 11] = [
     "android",
     "commands",
     "demo",
     "file-operations",
     "hotkeys",
+    "navigation",
     "panels",
     "select-by-mask",
     "selection",
@@ -42,7 +43,8 @@ pub(crate) const TESTED: [&str; 10] = [
 ];
 
 /// The core's features with a case file of their own; a later plan adds to it.
-const CORE_FEATURES: &[&str] = &["android", "panels", "select-by-mask", "selection", "sorting", "volumes"];
+const CORE_FEATURES: &[&str] =
+    &["android", "navigation", "panels", "select-by-mask", "selection", "sorting", "volumes"];
 
 /// The registered modules without a case file, by id, in the modules' order.
 fn missing_case_files(modules: &[ModuleId], features: &[String]) -> Vec<String> {
@@ -583,6 +585,8 @@ mod positive {
             listing,
             status: text("core.panel.loading"),
             stale: false,
+            filter: FilterView::default(),
+            favourite: None,
         };
         let event = |word: &&str| match *word {
             "closed" => Event::QuestionClosed { question: QuestionId::new(1) },
@@ -629,6 +633,46 @@ mod positive {
         assert_eq!(left[2], "    phone My phone opened=2");
     }
 
+    /// The lines of the one case of `feature` with this `body`, played directly.
+    fn lines_of(feature: &str, body: &str) -> Vec<String> {
+        let text = format!("feature = \"{feature}\"\n[[case]]\nname = \"one\"\nkind = \"positive\"\n{body}");
+        let file = CaseFile::parse(feature, &text).unwrap();
+        run_case(&file, &file.cases[0], Driver::Direct).unwrap().0
+    }
+
+    /// `docs` of the home folder left, then moved to the Trash with its panel at home.
+    const DOCS_DELETED: &str = "[[case.step]]\ndo = \"parent\"\npanel = \"left\"\n\
+                                [[case.step]]\ndo = \"run\"\npanel = \"left\"\naction = \"file-operations.trash\"\n\
+                                [[case.step]]\ndo = \"answer\"\nanswer = \"confirm\"\n";
+
+    /// `docs` opened in the left panel.
+    const DOCS_OPENED: &str = "[[case.file]]\npath = \"home/docs/a.txt\"\n\
+                               [[case.step]]\ndo = \"open\"\npanel = \"left\"\nname = \"docs\"\n";
+
+    #[test]
+    fn the_favourites_removed_are_named_as_the_window_hears_them() {
+        let added = "[[case.step]]\ndo = \"command\"\npanel = \"left\"\ncommand = \"add-favourite\"\n\
+                     [[case.step]]\ndo = \"answer\"\nanswer = \"confirm\"\nvalues = { name = \"Papers\" }\n";
+
+        let lines = lines_of("navigation", &format!("{DOCS_OPENED}{added}{DOCS_DELETED}[case.expect]\n"));
+
+        let removed = "favourites-changed tabs=[] read-only=false \
+                       removed=core.favourites.removed(names=[core.picker.name(name=Papers)])";
+        assert!(lines.iter().any(|line| line.trim() == removed), "{lines:#?}");
+    }
+
+    #[test]
+    fn a_step_that_shows_the_history_ends_once_its_gone_folders_are_marked() {
+        let shown = "[[case.step]]\ndo = \"command\"\npanel = \"left\"\ncommand = \"show-history\"\n\
+                     [[case.step]]\ndo = \"pick\"\nlabel = \"docs\"\n[case.expect]\n";
+
+        let lines = lines_of("navigation", &format!("{DOCS_OPENED}{DOCS_DELETED}{shown}"));
+
+        let at = lines.iter().position(|line| line.contains("step 6 pick docs")).unwrap();
+        assert!(lines[at - 1].contains("docs:missing"), "{lines:#?}");
+        assert_eq!(lines[at + 1].trim(), "refused place-missing");
+    }
+
     #[test]
     fn the_android_cases_hold() {
         assert_feature("android");
@@ -642,6 +686,11 @@ mod positive {
     #[test]
     fn the_hotkeys_cases_hold() {
         assert_feature("hotkeys");
+    }
+
+    #[test]
+    fn the_navigation_cases_hold() {
+        assert_feature("navigation");
     }
 
     #[test]

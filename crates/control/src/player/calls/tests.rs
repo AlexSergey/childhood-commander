@@ -1,4 +1,7 @@
-use commander_core::{ActionId, CursorMove, KeyCommand, MaskMode, SelectHow, SizeScope, SortKey, UserCommandId};
+use commander_core::{
+    ActionId, CursorMove, KeyCommand, MaskMode, PanelId, PickerKind, Place, SelectHow, SizeScope, SortKey,
+    UserCommandId,
+};
 
 use super::*;
 
@@ -22,6 +25,7 @@ mod negative {
             KeyCommand::ToggleButtonBar,
             KeyCommand::Quit,
             KeyCommand::RunUserCommand { command: UserCommandId::new(1) },
+            KeyCommand::QuickFilter,
         ];
 
         for command in own {
@@ -39,6 +43,22 @@ mod positive {
             KeyCommand::MoveCursor { to: CursorMove::Next },
             KeyCommand::Open,
             KeyCommand::OpenParent,
+            KeyCommand::GoBack,
+            KeyCommand::GoForward,
+            KeyCommand::OpenPlace { place: Place::Home },
+            KeyCommand::ClearHistory,
+            KeyCommand::OpenInOther,
+            KeyCommand::SwapPanels,
+            KeyCommand::MirrorPanel,
+            KeyCommand::ToggleLinked,
+            KeyCommand::GoToFolder,
+            KeyCommand::ShowPicker { list: PickerKind::History, panel: None },
+            KeyCommand::ShowPicker { list: PickerKind::Recent, panel: None },
+            KeyCommand::ShowPicker { list: PickerKind::Places, panel: None },
+            KeyCommand::ShowPicker { list: PickerKind::Places, panel: Some(PanelId::Left) },
+            KeyCommand::ShowPicker { list: PickerKind::Places, panel: Some(PanelId::Right) },
+            KeyCommand::AddFavourite { both: false },
+            KeyCommand::AddFavourite { both: true },
             KeyCommand::SwitchPanel,
             KeyCommand::ToggleSelect,
             KeyCommand::Select { how: SelectHow::All },
@@ -52,6 +72,9 @@ mod positive {
             KeyCommand::SaveSelection,
             KeyCommand::SortBy { key: SortKey::Size },
             KeyCommand::ToggleFoldersFirst,
+            KeyCommand::ToggleHidden,
+            KeyCommand::FilterByMask,
+            KeyCommand::ClearFilters,
         ];
 
         for command in calls {

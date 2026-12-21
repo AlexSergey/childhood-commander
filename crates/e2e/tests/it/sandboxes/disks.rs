@@ -70,6 +70,7 @@ impl Entry {
             epoch: 1,
             read_only: spec.read_only,
             startup: false,
+            uuid: None,
         };
         let space = spec.space.map_or((FREE, TOTAL), |space| (space.free, space.total));
         Self {

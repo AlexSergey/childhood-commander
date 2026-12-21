@@ -3,8 +3,8 @@
 
 use commander_core::{
     AgentOutcome, ByteSize, CommandError, Event, FieldView, FieldViewKind, JournalRead, KeyChord, KeyCommand,
-    OperationOutcome, OperationView, PanelId, PanelView, QuestionView, Refusal, Snapshot, Timestamp, ZoneView,
-    core_commands,
+    OperationOutcome, OperationView, PanelId, PanelView, PickerView, QuestionView, Refusal, Snapshot, Timestamp,
+    ZoneView, core_commands,
 };
 use commander_engine::Engine;
 use serde::Serialize;
@@ -14,9 +14,9 @@ use super::NOT_EXPOSED;
 use crate::player::plays;
 use crate::session::Session;
 use crate::words::{
-    AgentRead, AnswerRead, CommandRead, CommandsRead, CountRead, CursorRead, FieldRead, LineRead, LogLineRead, LogRead,
-    OperationRead, OptionRead, OutcomeRead, PanelRead, PanelsRead, ProblemRead, QuestionRead, ReportRead, RowRead,
-    RowsRead, SpaceRead, WindowRead, Words, ZoneRead,
+    AgentRead, AnswerRead, CommandRead, CommandsRead, CountRead, CursorRead, FavouriteRead, FieldRead, FilterRead,
+    LineRead, LogLineRead, LogRead, OperationRead, OptionRead, OutcomeRead, PanelRead, PanelsRead, PickerItemRead,
+    PickerRead, ProblemRead, QuestionRead, ReportRead, RowRead, RowsRead, SpaceRead, WindowRead, Words, ZoneRead,
 };
 
 /// The rows `read_window` reads unless `count` is given.
@@ -48,10 +48,41 @@ pub(super) fn window(session: &Session<'_>, panel: Option<PanelId>, first: u32, 
         active: snapshot.active,
         panels: PanelsRead { left: panel_read(PanelId::Left)?, right: panel_read(PanelId::Right)? },
         zones: snapshot.zones.iter().map(|zone| zone_of(&words, zone)).collect(),
+        favourites: snapshot
+            .favourites
+            .tabs
+            .iter()
+            .map(|tab| FavouriteRead { name: tab.name.clone(), kind: tab.kind, available: tab.available })
+            .collect(),
         question,
+        picker: snapshot.picker.as_ref().map(|picker| picker_of(&words, picker)),
         operation: snapshot.operation.as_ref().map(|operation| operation_of(&words, operation)),
         agent: snapshot.agent.as_ref().map(|agent| AgentRead { session: agent.session, place: agent.place }),
+        linked: snapshot.linked,
     })
+}
+
+/// The open picker in the window's words: its title and its items' labels as `pick` is given them.
+fn picker_of(words: &Words, picker: &PickerView) -> PickerRead {
+    PickerRead {
+        kind: picker.kind,
+        panel: picker.panel,
+        title: words.text(&picker.title),
+        group: picker.group.clone(),
+        typed: picker.typed.clone(),
+        items: picker
+            .items
+            .iter()
+            .map(|item| PickerItemRead {
+                label: words.text(&item.label),
+                detail: item.detail.clone(),
+                letter: item.letter,
+                state: item.state,
+                kind: item.kind,
+                current: item.current,
+            })
+            .collect(),
+    }
 }
 
 /// The question the window shows now, as `read_window` gives it; `None` when none is shown.
@@ -104,6 +135,11 @@ fn panel_of(
         status: words.text(&view.status),
         notice: session.notices().of_panel(panel).map(|reason| words.text(reason)),
         stale: view.stale,
+        filter: FilterRead {
+            quick: view.filter.quick.clone(),
+            mask: view.filter.mask.clone(),
+            left_out: view.filter.left_out,
+        },
     })
 }
 

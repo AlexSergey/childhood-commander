@@ -2,12 +2,21 @@ import { act, fireEvent, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { KeyBinding, KeyChord, KeyCommand, MenuBar, MenuItem } from '../ipc/bindings.generated';
-import type { NativeMenuApi } from './use-native-menu';
+import type { FavouriteActChoice, NativeMenuApi } from './use-native-menu';
 
 import { calls, mockCore, refuse } from '../ipc/mock';
 import { type CoreStore, createCoreStore } from '../state/store';
 import { coreWrapper, storeWith } from '../test/core-wrapper';
-import { breakdownView, FOLDER_ENTRY, leftPanel, openView, snapshot, text } from '../test/fixtures';
+import {
+  breakdownView,
+  FOLDER_ENTRY,
+  leftPanel,
+  openView,
+  pickerView,
+  rightPanel,
+  snapshot,
+  text,
+} from '../test/fixtures';
 import { matches, useKeymap } from './use-keymap';
 
 const keymap: readonly KeyBinding[] = [
@@ -43,6 +52,20 @@ const keymap: readonly KeyBinding[] = [
   { chord: { key: 'F10', modifiers: ['shift'] }, command: { kind: 'context-menu' } },
   { chord: { key: 'e', modifiers: ['command'] }, command: { kind: 'eject-zone' } },
   { chord: { key: 'Enter', modifiers: ['control'] }, command: { kind: 'context-menu' } },
+  { chord: { key: '[', modifiers: ['command'] }, command: { kind: 'go-back' } },
+  { chord: { key: ']', modifiers: ['command'] }, command: { kind: 'go-forward' } },
+  { chord: { key: 'h', modifiers: ['command', 'shift'] }, command: { kind: 'open-place', place: 'home' } },
+  { chord: { key: 'ArrowRight', modifiers: ['option', 'command'] }, command: { kind: 'open-in-other' } },
+  { chord: { key: 'u', modifiers: ['command'] }, command: { kind: 'swap-panels' } },
+  { chord: { key: 'ArrowDown', modifiers: ['option', 'command'] }, command: { kind: 'mirror-panel' } },
+  { chord: { key: 'l', modifiers: ['control', 'command'] }, command: { kind: 'toggle-linked' } },
+  { chord: { key: 'g', modifiers: ['shift', 'command'] }, command: { kind: 'go-to-folder' } },
+  {
+    chord: { key: 'ArrowDown', modifiers: ['option'] },
+    command: { kind: 'show-picker', list: 'history', panel: null },
+  },
+  { chord: { key: 'F1', modifiers: ['option'] }, command: { kind: 'show-picker', list: 'places', panel: 'left' } },
+  { chord: { key: 't', modifiers: ['control', 'command'] }, command: { both: false, kind: 'add-favourite' } },
 ];
 
 const userCommandKey: KeyBinding = {
@@ -73,6 +96,8 @@ const popup = vi.fn();
 const onOpenPalette = vi.fn();
 const onOpenSettings = vi.fn();
 const onShowKeys = vi.fn();
+const onQuickFilter = vi.fn();
+const onQuickSearchKey = vi.fn<(event: KeyboardEvent, bound: boolean) => boolean>(() => false);
 
 const peek: KeyCommand = { action: 'demo.peek', kind: 'run-action' };
 const selectAll: KeyCommand = { how: { kind: 'all' }, kind: 'select' };
@@ -81,6 +106,15 @@ const selectAll: KeyCommand = { how: { kind: 'all' }, kind: 'select' };
 // unknown.
 const menu: NativeMenuApi = {
   commandOf: (id) => ({ m1: peek, m2: selectAll })[id] ?? null,
+  favouriteActOf: (id) =>
+    (
+      ({
+        f1: { act: 'open', favourite: 4, panel: 'right' },
+        f2: { act: 'open-in-other', favourite: 5, panel: 'left' },
+        f3: { act: 'rename', favourite: 6, panel: 'left' },
+        f4: { act: 'remove', favourite: 7, panel: 'right' },
+      }) satisfies Record<string, FavouriteActChoice>
+    )[id] ?? null,
   popup,
   showBar,
   zoneActOf: (id) => (id === 'z1' ? { act: 'eject', zone: 2 } : null),
@@ -92,20 +126,36 @@ const answers = {
   askQuit: (): null => null,
   breakdown: (): null => null,
   cancelSizing: (): null => null,
+  clearHistory: (): null => null,
   comparePanels: (): null => null,
   contextMenu: (): never[] => [],
   countEntries: (): null => null,
+  editFavourites: (): null => null,
+  favouriteMenu: (): never[] => [],
+  filter: (): null => null,
+  filterByMask: (): null => null,
+  goBack: (): null => null,
+  goForward: (): null => null,
+  goToFolder: (): null => null,
   loadSelection: (): null => null,
+  mirrorPanel: (): null => null,
   moveCursor: (): null => null,
   openEntry: (): null => null,
+  openFavourite: (): null => null,
+  openInOther: (): null => null,
   openParent: (): null => null,
+  openPlace: (): null => null,
+  picker: (): null => null,
   runAction: (): null => null,
   saveSelection: (): null => null,
   select: (): null => null,
   selectByMask: (): null => null,
   sizeFolders: (): null => null,
   sortBy: (): null => null,
+  swapPanels: (): null => null,
   toggleFoldersFirst: (): null => null,
+  toggleHidden: (): null => null,
+  toggleLinked: (): null => null,
   zoneMenu: (): never[] => [],
 };
 
@@ -114,7 +164,7 @@ const setup = (overrides: Partial<typeof snapshot> = {}): CoreStore => {
 
   renderHook(
     () => {
-      useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: false });
+      useKeymap({ menu, onOpenPalette, onOpenSettings, onQuickFilter, onQuickSearchKey, onShowKeys, paused: false });
     },
     { wrapper: coreWrapper(store) },
   );
@@ -132,6 +182,7 @@ const attach = (element: HTMLElement): void => {
 
 afterEach(() => {
   onOpenPalette.mockClear();
+  onQuickSearchKey.mockReset().mockReturnValue(false);
   onOpenSettings.mockClear();
   onShowKeys.mockClear();
   showBar.mockClear();
@@ -178,9 +229,12 @@ const mount = (
   overrides: Partial<typeof snapshot> = {},
 ): { readonly run: (command: KeyCommand) => void; readonly store: CoreStore } => {
   const store = storeWith({ ...snapshot, keymap: [...keymap], ...overrides });
-  const { result } = renderHook(() => useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused }), {
-    wrapper: coreWrapper(store),
-  });
+  const { result } = renderHook(
+    () => useKeymap({ menu, onOpenPalette, onOpenSettings, onQuickFilter, onQuickSearchKey, onShowKeys, paused }),
+    {
+      wrapper: coreWrapper(store),
+    },
+  );
 
   return { run: result.current.runCommand, store };
 };
@@ -241,6 +295,39 @@ describe('useKeymap', () => {
 
       expect(notPrevented).toBe(true);
       expect(calls()).toEqual([]);
+    });
+
+    it('hands no key to the quick search from a text field or a dialog', () => {
+      mockCore(answers);
+      setup();
+      const field = document.createElement('input');
+      attach(field);
+      fireEvent.keyDown(field, { key: 'a' });
+      const dialog = document.createElement('dialog');
+      const inside = document.createElement('button');
+      dialog.append(inside);
+      attach(dialog);
+      fireEvent.keyDown(inside, { key: 'a' });
+
+      expect(onQuickSearchKey).not.toHaveBeenCalled();
+    });
+
+    it('hands no key to the quick search while paused', () => {
+      mockCore(answers);
+      mount(true);
+
+      fireEvent.keyDown(window, { key: 'a' });
+
+      expect(onQuickSearchKey).not.toHaveBeenCalled();
+    });
+
+    it('hands no key to the quick search while the breakdown is open', () => {
+      mockCore(answers);
+      setup({ breakdown: breakdownView });
+
+      fireEvent.keyDown(window, { key: 'a' });
+
+      expect(onQuickSearchKey).not.toHaveBeenCalled();
     });
 
     it('a key in a text field sends nothing', () => {
@@ -304,7 +391,7 @@ describe('useKeymap', () => {
       mockCore(answers);
       renderHook(
         () => {
-          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: true });
+          useKeymap({ menu, onOpenPalette, onOpenSettings, onQuickFilter, onQuickSearchKey, onShowKeys, paused: true });
         },
         { wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [...keymap] })) },
       );
@@ -366,7 +453,7 @@ describe('useKeymap', () => {
       mockCore(answers);
       renderHook(
         () => {
-          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: true });
+          useKeymap({ menu, onOpenPalette, onOpenSettings, onQuickFilter, onQuickSearchKey, onShowKeys, paused: true });
         },
         { wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [...keymap] })) },
       );
@@ -404,6 +491,15 @@ describe('useKeymap', () => {
       expect(calls()).toEqual([]);
     });
 
+    it('open-in-other without a cursor sends nothing', () => {
+      mockCore(answers);
+      setup({ left: { ...leftPanel, cursor: null } });
+
+      fireEvent.keyDown(window, { altKey: true, key: 'ArrowRight', metaKey: true });
+
+      expect(calls()).toEqual([]);
+    });
+
     it('a key while a module view is open sends nothing', () => {
       mockCore(answers);
       const store = setup();
@@ -428,7 +524,7 @@ describe('useKeymap', () => {
       mockCore(answers);
       renderHook(
         () => {
-          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: true });
+          useKeymap({ menu, onOpenPalette, onOpenSettings, onQuickFilter, onQuickSearchKey, onShowKeys, paused: true });
         },
         { wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [...keymap] })) },
       );
@@ -443,7 +539,7 @@ describe('useKeymap', () => {
       mockCore(answers);
       renderHook(
         () => {
-          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: true });
+          useKeymap({ menu, onOpenPalette, onOpenSettings, onQuickFilter, onQuickSearchKey, onShowKeys, paused: true });
         },
         { wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [...keymap] })) },
       );
@@ -457,7 +553,7 @@ describe('useKeymap', () => {
       mockCore(answers);
       renderHook(
         () => {
-          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: true });
+          useKeymap({ menu, onOpenPalette, onOpenSettings, onQuickFilter, onQuickSearchKey, onShowKeys, paused: true });
         },
         { wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [...keymap] })) },
       );
@@ -483,6 +579,17 @@ describe('useKeymap', () => {
       const { run } = mount(true);
 
       run({ kind: 'eject-zone' });
+
+      expect(calls()).toEqual([]);
+    });
+
+    it("runs no favourite's act while paused", () => {
+      mockCore(answers);
+      const { store } = mount(true);
+
+      act(() => {
+        store.dispatch({ item: 'f1', type: 'menu-activated' });
+      });
 
       expect(calls()).toEqual([]);
     });
@@ -520,6 +627,19 @@ describe('useKeymap', () => {
       expect(calls()).toEqual([]);
     });
 
+    it('swaps the panels once while the key is held', () => {
+      mockCore(answers);
+      setup({
+        ...snapshot,
+        keymap: [{ chord: { key: 'u', modifiers: ['command'] }, command: { kind: 'swap-panels' } }],
+      });
+
+      const notPrevented = fireEvent.keyDown(window, { key: 'u', metaKey: true, repeat: true });
+
+      expect(notPrevented).toBe(false);
+      expect(calls()).toEqual([]);
+    });
+
     it('sends nothing for a repeated ⌃⌥⌘6 but still takes the key', () => {
       mockCore(answers);
       setup();
@@ -542,7 +662,39 @@ describe('useKeymap', () => {
       const binding: KeyBinding = { chord: { key: 'F12', modifiers: [] }, command: { kind: 'toggle-folders-first' } };
       renderHook(
         () => {
-          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: false });
+          useKeymap({
+            menu,
+            onOpenPalette,
+            onOpenSettings,
+            onQuickFilter,
+            onQuickSearchKey,
+            onShowKeys,
+            paused: false,
+          });
+        },
+        { wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [binding] })) },
+      );
+
+      const notPrevented = fireEvent.keyDown(window, { key: 'F12', repeat: true });
+
+      expect(notPrevented).toBe(false);
+      expect(calls()).toEqual([]);
+    });
+
+    it('sends nothing for a repeated key bound to toggle-hidden but still takes the key', () => {
+      mockCore({ ...answers, toggleHidden: () => null });
+      const binding: KeyBinding = { chord: { key: 'F12', modifiers: [] }, command: { kind: 'toggle-hidden' } };
+      renderHook(
+        () => {
+          useKeymap({
+            menu,
+            onOpenPalette,
+            onOpenSettings,
+            onQuickFilter,
+            onQuickSearchKey,
+            onShowKeys,
+            paused: false,
+          });
         },
         { wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [binding] })) },
       );
@@ -566,7 +718,7 @@ describe('useKeymap', () => {
       mockCore(answers);
       renderHook(
         () => {
-          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: true });
+          useKeymap({ menu, onOpenPalette, onOpenSettings, onQuickFilter, onQuickSearchKey, onShowKeys, paused: true });
         },
         { wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [...keymap, userCommandKey] })) },
       );
@@ -580,7 +732,7 @@ describe('useKeymap', () => {
       mockCore(answers);
       renderHook(
         () => {
-          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: true });
+          useKeymap({ menu, onOpenPalette, onOpenSettings, onQuickFilter, onQuickSearchKey, onShowKeys, paused: true });
         },
         { wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [...keymap] })) },
       );
@@ -594,7 +746,7 @@ describe('useKeymap', () => {
       mockCore(answers);
       renderHook(
         () => {
-          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: true });
+          useKeymap({ menu, onOpenPalette, onOpenSettings, onQuickFilter, onQuickSearchKey, onShowKeys, paused: true });
         },
         { wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [...keymap] })) },
       );
@@ -609,7 +761,7 @@ describe('useKeymap', () => {
       mockCore(answers);
       renderHook(
         () => {
-          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: true });
+          useKeymap({ menu, onOpenPalette, onOpenSettings, onQuickFilter, onQuickSearchKey, onShowKeys, paused: true });
         },
         { wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [...keymap] })) },
       );
@@ -635,7 +787,7 @@ describe('useKeymap', () => {
       mockCore(answers);
       renderHook(
         () => {
-          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: true });
+          useKeymap({ menu, onOpenPalette, onOpenSettings, onQuickFilter, onQuickSearchKey, onShowKeys, paused: true });
         },
         {
           wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [f2UserMenu], menu: { menus: [], user: userItems } })),
@@ -662,7 +814,7 @@ describe('useKeymap', () => {
       mockCore(answers);
       renderHook(
         () => {
-          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: true });
+          useKeymap({ menu, onOpenPalette, onOpenSettings, onQuickFilter, onQuickSearchKey, onShowKeys, paused: true });
         },
         { wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [...keymap] })) },
       );
@@ -679,7 +831,7 @@ describe('useKeymap', () => {
       mockCore(answers);
       renderHook(
         () => {
-          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: true });
+          useKeymap({ menu, onOpenPalette, onOpenSettings, onQuickFilter, onQuickSearchKey, onShowKeys, paused: true });
         },
         { wrapper: coreWrapper(storeWith({ ...snapshot, keymap: [...keymap] })) },
       );
@@ -694,7 +846,15 @@ describe('useKeymap', () => {
       mockCore(answers);
       renderHook(
         () => {
-          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: false });
+          useKeymap({
+            menu,
+            onOpenPalette,
+            onOpenSettings,
+            onQuickFilter,
+            onQuickSearchKey,
+            onShowKeys,
+            paused: false,
+          });
         },
         { wrapper: coreWrapper(createCoreStore()) },
       );
@@ -708,7 +868,15 @@ describe('useKeymap', () => {
       mockCore(answers);
       renderHook(
         () => {
-          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: false });
+          useKeymap({
+            menu,
+            onOpenPalette,
+            onOpenSettings,
+            onQuickFilter,
+            onQuickSearchKey,
+            onShowKeys,
+            paused: false,
+          });
         },
         { wrapper: coreWrapper(createCoreStore()) },
       );
@@ -765,6 +933,25 @@ describe('useKeymap', () => {
 
       expect(notPrevented).toBe(true);
       expect(calls()).toEqual([]);
+    });
+
+    it('keys reach no command while the picker is open', () => {
+      mockCore(answers);
+      setup({ picker: pickerView });
+
+      const notPrevented = fireEvent.keyDown(window, { key: 'Backspace' });
+
+      expect(notPrevented).toBe(true);
+      expect(calls()).toEqual([]);
+    });
+
+    it('hands no key to the quick search while the picker is open', () => {
+      mockCore(answers);
+      setup({ picker: pickerView });
+
+      fireEvent.keyDown(window, { key: 'a' });
+
+      expect(onQuickSearchKey).not.toHaveBeenCalled();
     });
 
     it('a menu activation while paused runs nothing', () => {
@@ -964,6 +1151,122 @@ describe('useKeymap', () => {
 
       await waitFor(() => {
         expect(lastCall()).toEqual({ args: { panel: 'right' }, command: 'open_parent' });
+      });
+    });
+
+    it('sends go_back for ⌘[ on the active panel', async () => {
+      mockCore(answers);
+      setup({ active: 'right' });
+
+      fireEvent.keyDown(window, { key: '[', metaKey: true });
+
+      await waitFor(() => {
+        expect(lastCall()).toEqual({ args: { panel: 'right' }, command: 'go_back' });
+      });
+    });
+
+    it('sends go_forward for ⌘]', async () => {
+      mockCore(answers);
+      setup();
+
+      fireEvent.keyDown(window, { key: ']', metaKey: true });
+
+      await waitFor(() => {
+        expect(lastCall()).toEqual({ args: { panel: 'left' }, command: 'go_forward' });
+      });
+    });
+
+    it('sends open_place with home for ⇧⌘H', async () => {
+      mockCore(answers);
+      setup();
+
+      fireEvent.keyDown(window, { key: 'H', metaKey: true, shiftKey: true });
+
+      await waitFor(() => {
+        expect(lastCall()).toEqual({ args: { panel: 'left', place: 'home' }, command: 'open_place' });
+      });
+    });
+
+    it('sends go_to_folder for the active panel on ⇧⌘G', async () => {
+      mockCore(answers);
+      setup({ active: 'right' });
+
+      fireEvent.keyDown(window, { key: 'G', metaKey: true, shiftKey: true });
+
+      await waitFor(() => {
+        expect(lastCall()).toEqual({ args: { panel: 'right' }, command: 'go_to_folder' });
+      });
+    });
+
+    it('sends picker to open the history of the active panel on ⌥↓', async () => {
+      mockCore(answers);
+      setup({ active: 'right' });
+
+      fireEvent.keyDown(window, { altKey: true, key: 'ArrowDown' });
+
+      await waitFor(() => {
+        expect(lastCall()).toEqual({
+          args: { request: { kind: 'open', list: 'history', panel: 'right' } },
+          command: 'picker',
+        });
+      });
+    });
+
+    it('sends picker to open the places of the panel the command names on ⌥F1', async () => {
+      mockCore(answers);
+      setup({ active: 'right' });
+
+      fireEvent.keyDown(window, { altKey: true, key: 'F1' });
+
+      await waitFor(() => {
+        expect(lastCall()).toEqual({
+          args: { request: { kind: 'open', list: 'places', panel: 'left' } },
+          command: 'picker',
+        });
+      });
+    });
+
+    it('sends toggle_linked for ⌃⌘L', async () => {
+      mockCore(answers);
+      setup();
+
+      fireEvent.keyDown(window, { ctrlKey: true, key: 'l', metaKey: true });
+
+      await waitFor(() => {
+        expect(lastCall()).toEqual({ args: {}, command: 'toggle_linked' });
+      });
+    });
+
+    it('sends swap_panels for ⌘U', async () => {
+      mockCore(answers);
+      setup();
+
+      fireEvent.keyDown(window, { key: 'u', metaKey: true });
+
+      await waitFor(() => {
+        expect(lastCall()).toEqual({ args: {}, command: 'swap_panels' });
+      });
+    });
+
+    it('sends open_in_other on the active panel for ⌥⌘→', async () => {
+      mockCore(answers);
+      setup({ active: 'right', right: { ...leftPanel, folder: rightPanel.folder } });
+
+      fireEvent.keyDown(window, { altKey: true, key: 'ArrowRight', metaKey: true });
+
+      await waitFor(() => {
+        expect(lastCall()).toEqual({ args: { panel: 'right' }, command: 'open_in_other' });
+      });
+    });
+
+    it('sends mirror_panel on the active panel for ⌥⌘↓', async () => {
+      mockCore(answers);
+      setup();
+
+      fireEvent.keyDown(window, { altKey: true, key: 'ArrowDown', metaKey: true });
+
+      await waitFor(() => {
+        expect(lastCall()).toEqual({ args: { panel: 'left' }, command: 'mirror_panel' });
       });
     });
 
@@ -1223,6 +1526,111 @@ describe('useKeymap', () => {
       });
     });
 
+    it('hands an app key to the quick search before its binding', () => {
+      mockCore(answers);
+      setup();
+      onQuickSearchKey.mockReturnValue(true);
+
+      const notPrevented = fireEvent.keyDown(window, { key: 'Backspace' });
+
+      expect(onQuickSearchKey).toHaveBeenCalledWith(expect.objectContaining({ key: 'Backspace' }), true);
+      expect(notPrevented).toBe(false);
+      expect(calls()).toEqual([]);
+    });
+
+    it('tells the quick search whether a binding matches the key', () => {
+      mockCore(answers);
+      setup();
+
+      fireEvent.keyDown(window, { key: 'q' });
+
+      expect(onQuickSearchKey).toHaveBeenCalledWith(expect.objectContaining({ key: 'q' }), false);
+    });
+
+    it('a bound key with ⌘ reaches its command while a text is typed', async () => {
+      mockCore(answers);
+      setup({
+        keymap: [...keymap, { chord: { key: 'Backspace', modifiers: ['command'] }, command: { kind: 'open-parent' } }],
+      });
+
+      fireEvent.keyDown(window, { key: 'Backspace', metaKey: true });
+
+      expect(onQuickSearchKey).toHaveBeenCalledWith(expect.objectContaining({ key: 'Backspace', metaKey: true }), true);
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { panel: 'left' }, command: 'open_parent' }]);
+      });
+    });
+
+    it('runs the binding when the quick search does not take the key', async () => {
+      mockCore(answers);
+      setup();
+
+      fireEvent.keyDown(window, { key: 'Backspace' });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { panel: 'left' }, command: 'open_parent' }]);
+      });
+    });
+
+    it('quick-filter asks the bar of the active panel', () => {
+      mockCore(answers);
+      const { run } = mount(false, { active: 'right' });
+
+      run({ kind: 'quick-filter' });
+
+      expect(onQuickFilter).toHaveBeenCalledWith('right');
+      expect(calls()).toEqual([]);
+    });
+
+    it('filter-by-mask and clear-filters send their commands', async () => {
+      mockCore(answers);
+      const { run } = mount(false);
+
+      run({ kind: 'filter-by-mask' });
+      run({ kind: 'clear-filters' });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([
+          { args: { panel: 'left' }, command: 'filter_by_mask' },
+          { args: { panel: 'left', request: { kind: 'clear-all' } }, command: 'filter' },
+        ]);
+      });
+    });
+
+    it("sends toggle_hidden from the menu's item", async () => {
+      mockCore(answers);
+      const { run } = mount(false);
+
+      run({ kind: 'toggle-hidden' });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: {}, command: 'toggle_hidden' }]);
+      });
+    });
+
+    it("pops up a favourite tab's menu for the context menu's key, once while it is held", async () => {
+      const items: MenuItem[] = [
+        { act: 'remove', enabled: true, favourite: 3, kind: 'favourite', panel: 'right', title: text('core.x') },
+      ];
+      mockCore({ ...answers, favouriteMenu: () => items });
+      setup();
+      const panel = document.createElement('section');
+      const tab = document.createElement('button');
+      panel.dataset.panel = 'right';
+      tab.dataset.favourite = '3';
+      panel.append(tab);
+      attach(panel);
+
+      const notPrevented = fireEvent.keyDown(tab, { key: 'F10', shiftKey: true });
+      fireEvent.keyDown(tab, { key: 'F10', repeat: true, shiftKey: true });
+
+      expect(notPrevented).toBe(false);
+      await waitFor(() => {
+        expect(popup).toHaveBeenCalledWith(items, { x: 0, y: 0 });
+      });
+      expect(calls()).toEqual([{ args: { favourite: 3, panel: 'right' }, command: 'favourite_menu' }]);
+    });
+
     it.each([
       ['⇧F10', { key: 'F10', shiftKey: true }],
       ['⌃Enter', { ctrlKey: true, key: 'Enter' }],
@@ -1240,6 +1648,37 @@ describe('useKeymap', () => {
         expect(popup).toHaveBeenCalledWith(items, { x: 0, y: 0 });
       });
       expect(calls()).toEqual([{ args: { zone: 2 }, command: 'zone_menu' }]);
+    });
+
+    it("sends edit_favourites to add the active panel's folder for ⌃⌘T", async () => {
+      mockCore(answers);
+      setup({ active: 'right' });
+
+      fireEvent.keyDown(window, { ctrlKey: true, key: 't', metaKey: true });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([
+          { args: { edit: { both: false, kind: 'add', panel: 'right' } }, command: 'edit_favourites' },
+        ]);
+      });
+    });
+
+    it.each([
+      ['f1', { args: { favourite: 4, panel: 'right', target: 'this-panel' }, command: 'open_favourite' }],
+      ['f2', { args: { favourite: 5, panel: 'left', target: 'other-panel' }, command: 'open_favourite' }],
+      ['f3', { args: { edit: { favourite: 6, kind: 'rename' } }, command: 'edit_favourites' }],
+      ['f4', { args: { edit: { favourite: 7, kind: 'remove' } }, command: 'edit_favourites' }],
+    ])("runs a chosen favourite's act %s", async (item, sent) => {
+      mockCore(answers);
+      const { store } = mount(false);
+
+      act(() => {
+        store.dispatch({ item, type: 'menu-activated' });
+      });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([sent]);
+      });
     });
 
     it('runs a chosen zone act', async () => {
@@ -1321,6 +1760,17 @@ describe('useKeymap', () => {
       });
     });
 
+    it('sends clear_history for the command from the menu', async () => {
+      mockCore(answers);
+      const { run } = mount(false);
+
+      run({ kind: 'clear-history' });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: {}, command: 'clear_history' }]);
+      });
+    });
+
     it('sends select_by_mask remove for -', async () => {
       mockCore(answers);
       setup();
@@ -1359,6 +1809,22 @@ describe('useKeymap', () => {
       });
     });
 
+    it('a menu activation while the picker is open closes it, then runs', async () => {
+      mockCore(answers);
+      const { store } = mount(false, { picker: pickerView });
+
+      act(() => {
+        store.dispatch({ item: 'm1', type: 'menu-activated' });
+      });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([
+          { args: { request: { kind: 'close' } }, command: 'picker' },
+          { args: { action: 'demo.peek', panel: 'left' }, command: 'run_action' },
+        ]);
+      });
+    });
+
     it('runCommand sends the command of a run-action', async () => {
       mockCore(answers);
       const { run } = mount(false);
@@ -1388,7 +1854,15 @@ describe('useKeymap', () => {
       const store = storeWith({ ...snapshot, keymap: [...keymap] });
       const { unmount } = renderHook(
         () => {
-          useKeymap({ menu, onOpenPalette, onOpenSettings, onShowKeys, paused: false });
+          useKeymap({
+            menu,
+            onOpenPalette,
+            onOpenSettings,
+            onQuickFilter,
+            onQuickSearchKey,
+            onShowKeys,
+            paused: false,
+          });
         },
         { wrapper: coreWrapper(store) },
       );

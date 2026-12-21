@@ -39,6 +39,13 @@ export const refusing = (refusal: Refusal): Scripted => ({ answer: null, pushes:
 export const coreCalls = (page: Page): Promise<readonly { args: unknown; command: string }[]> =>
   page.evaluate(() => (globalThis as unknown as { __coreCalls: { args: unknown; command: string }[] }).__coreCalls);
 
+/**
+ * The commands the page sent that the mock had no answer for: the app takes the rejection as any refusal, so a spec that
+ * did not look would pass on a core that never answered.
+ */
+export const unansweredCalls = (page: Page): Promise<readonly string[]> =>
+  page.evaluate(() => (globalThis as unknown as { __coreUnanswered: string[] }).__coreUnanswered);
+
 // A folder too big to list in the test: `show_rows` is answered by a `panel-changed` whose rows are made in the page.
 type Windowed = {
   readonly panel: PanelId;
@@ -65,6 +72,7 @@ export const mockCore = async (page: Page, answers: Answers): Promise<void> => {
   // `show_rows`, the two ways up, the native bar and its popups are answered unless a spec gives its own answer: a kit
   // never meets an unanswered command.
   const answered: Answers = {
+    completeFolder: null,
     findCommands: [],
     openAncestor: null,
     openParent: null,
@@ -85,6 +93,7 @@ export const mockCore = async (page: Page, answers: Answers): Promise<void> => {
       let index = 0;
       const turns = new Map<string, number>();
       const recorded: { args: unknown; command: string }[] = [];
+      const unanswered: string[] = [];
 
       // The last view of each panel the core sent.
       const views = new Map<string, { total: number }>();
@@ -101,6 +110,7 @@ export const mockCore = async (page: Page, answers: Answers): Promise<void> => {
       };
 
       Object.defineProperty(globalThis, '__coreCalls', { value: recorded });
+      Object.defineProperty(globalThis, '__coreUnanswered', { value: unanswered });
 
       Object.defineProperty(globalThis, '__TAURI_INTERNALS__', {
         value: {
@@ -117,6 +127,8 @@ export const mockCore = async (page: Page, answers: Answers): Promise<void> => {
             }
 
             if (!(command in byCommand)) {
+              unanswered.push(command);
+
               return Promise.reject(new Error(`The core has no answer for "${command}"`));
             }
 

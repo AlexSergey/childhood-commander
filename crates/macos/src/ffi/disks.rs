@@ -16,7 +16,7 @@ use block2::RcBlock;
 use commander_core::DiskDescription;
 use objc2::rc::autoreleasepool;
 use objc2_core_foundation::{
-    CFArray, CFBoolean, CFDictionary, CFRetained, CFRunLoop, CFRunLoopRunResult, CFString, CFType, CFURL,
+    CFArray, CFBoolean, CFDictionary, CFRetained, CFRunLoop, CFRunLoopRunResult, CFString, CFType, CFURL, CFUUID,
     kCFRunLoopDefaultMode,
 };
 use objc2_disk_arbitration::{
@@ -77,10 +77,13 @@ pub(crate) struct Described {
     /// The device it is on, a number of the system's path of it: the same for the whole disk, its partitions and the
     /// APFS containers the system makes of them. The path itself, which may name the device's maker, is not kept.
     pub(crate) on_device: Option<u64>,
+    /// The volume's UUID, upper-case with dashes; `None` when the description has none.
+    pub(crate) uuid: Option<String>,
 }
 
 /// What `DiskArbitration` tells.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[expect(clippy::large_enum_variant, reason = "a notice is rare and moved once into the table, which keeps it whole")]
 pub(crate) enum Notice {
     /// It came, or its name or its path changed.
     There(Described),
@@ -348,7 +351,14 @@ fn described(disk: &DADisk) -> Option<Described> {
         content: words(said!(kDADiskDescriptionMediaContentKey)),
         file_system: words(said!(kDADiskDescriptionVolumeKindKey)),
         on_device: words(said!(kDADiskDescriptionDevicePathKey)).map(|path| number_of(&path)),
+        uuid: uuid_of(said.get(said!(kDADiskDescriptionVolumeUUIDKey)).as_deref()),
     })
+}
+
+/// The UUID of a description's value: `None` for no value and for one that is not a `CFUUID`.
+fn uuid_of(value: Option<&CFType>) -> Option<String> {
+    let uuid = value?.downcast_ref::<CFUUID>()?;
+    CFUUID::new_string(None, Some(uuid)).map(|text| text.to_string())
 }
 
 /// A number of `text`, the same for the same text in this process.
@@ -376,9 +386,9 @@ mod tests {
         use std::thread;
         use std::time::Duration;
 
-        use objc2_core_foundation::{CFIndex, CFRunLoop, CFRunLoopSource, CFRunLoopSourceContext};
+        use objc2_core_foundation::{CFIndex, CFRunLoop, CFRunLoopSource, CFRunLoopSourceContext, CFString, CFType};
 
-        use super::super::{Ear, LoopStop, Notice, default_mode, run, short_name, tell};
+        use super::super::{Ear, LoopStop, Notice, default_mode, run, short_name, tell, uuid_of};
 
         #[test]
         fn the_source_of_a_network_mount_is_not_kept() {
@@ -474,10 +484,30 @@ mod tests {
             });
             ended.recv().unwrap();
         }
+
+        #[test]
+        fn a_volume_without_a_uuid_is_none() {
+            let text = CFString::from_str("6F9619FF-8B86-D011-B42D-00C04FC964FF");
+            let value: &CFType = &text;
+
+            assert_eq!(uuid_of(None), None);
+            assert_eq!(uuid_of(Some(value)), None);
+        }
     }
 
     mod positive {
-        use super::super::{mount_of, text};
+        use objc2_core_foundation::{CFString, CFType, CFUUID};
+
+        use super::super::{mount_of, text, uuid_of};
+
+        #[test]
+        fn a_volumes_uuid_is_read_upper_case_with_dashes() {
+            let text = CFString::from_str("6f9619ff-8b86-d011-b42d-00c04fc964ff");
+            let uuid = CFUUID::from_string(None, Some(&text)).unwrap();
+            let value: &CFType = &uuid;
+
+            assert_eq!(uuid_of(Some(value)).as_deref(), Some("6F9619FF-8B86-D011-B42D-00C04FC964FF"));
+        }
 
         #[test]
         fn a_line_of_the_table_is_read() {

@@ -206,7 +206,9 @@ impl Underway<'_> {
             }
             went => went,
         };
-        if went != Ok(true) {
+        if went == Ok(true) {
+            run.report.moved_folder(&source.path);
+        } else {
             self.not_whole();
         }
         went.map(drop).or_else(|end| noted(run, end))
@@ -322,8 +324,7 @@ fn one_file(
 /// An item of the operation that was copied whole, of a move moved whole, is done and named in the report.
 fn count(run: &mut ZoneRun<'_>, top: Option<Top>) {
     if let Some(Top { source, whole: true }) = top {
-        run.report.items_done += 1;
-        run.report.done.push(source);
+        run.report.finished(source);
     }
 }
 

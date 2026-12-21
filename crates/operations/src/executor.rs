@@ -289,7 +289,7 @@ impl Run<'_> {
     }
 
     fn cancelled(&self) -> OperationError {
-        OperationError::Cancelled { report: self.report.clone() }
+        OperationError::Cancelled { report: Box::new(self.report.clone()) }
     }
 
     /// `folder` is on the disk that was planned for; else the run ends `core.operation.zone-gone`. Its device is looked

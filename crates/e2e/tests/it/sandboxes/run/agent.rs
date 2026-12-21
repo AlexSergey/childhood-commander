@@ -115,6 +115,7 @@ impl<'e> AgentRun<'e> {
             (called, Step::Command { panel, command }) => {
                 let command = command_named(command)?;
                 let accepted = matches!(called, Called::Done);
+                recorder.look_ends(self.session.player(), &command)?;
                 recorder.after_command(engine, panel_of(*panel), &command, accepted)
             }
             _ => Ok(()),
@@ -210,6 +211,11 @@ pub(super) fn tool_of(
             }
             ("run_command", on(panel, json!({ "command": command })))
         }
+        Step::Filter { panel, text } => ("filter", on(panel, json!({ "text": text }))),
+        Step::Pick { label, other } => {
+            let arguments = Map::from_iter([("item".to_owned(), json!(label)), ("other".to_owned(), json!(other))]);
+            ("pick", arguments)
+        }
         Step::SelectByMask { panel } => ("run_command", on(panel, json!({ "command": "select-by-mask" }))),
         Step::UnselectByMask { panel } => ("run_command", on(panel, json!({ "command": "unselect-by-mask" }))),
         Step::OpenZone { panel, zone } => ("open_zone", on(panel, json!({ "zone": zone }))),
@@ -235,6 +241,7 @@ pub(super) fn tool_of(
             ("answer", arguments)
         }
         Step::Key { .. }
+        | Step::QuickSearch { .. }
         | Step::Setting { .. }
         | Step::Bind { .. }
         | Step::Unbind { .. }

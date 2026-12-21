@@ -17,8 +17,8 @@ use commander_module_file_operations::FileOperationsModule;
 use commander_module_hotkeys::HotkeysModule;
 use commander_system::{LocalContent, LocalFolderSource};
 use commander_testing::{
-    FakeClock, FakePrograms, FakeZones, FixedKeyboard, FixtureTree, MemoryRecent, MemorySelectionList,
-    MemorySettingsStore, Node, RecordingOperations, startup_disk,
+    FakeClock, FakePrograms, FakeZones, FixedKeyboard, FixtureTree, MemoryNavigation, MemoryRecent,
+    MemorySelectionList, MemorySettingsStore, Node, RecordingOperations, startup_disk,
 };
 use serde_json::Value;
 
@@ -39,6 +39,7 @@ fn started(tree: &[Node<'_>], preset: &str) -> (Engine, Receiver<Event>, Fixture
         selection_list: Arc::new(MemorySelectionList::new()),
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
         recent: Arc::new(MemoryRecent::new()),
+        navigation: Arc::new(MemoryNavigation::new()),
         content: Arc::new(LocalContent),
         journal: Arc::new(NullTrace),
     };
@@ -46,7 +47,12 @@ fn started(tree: &[Node<'_>], preset: &str) -> (Engine, Receiver<Event>, Fixture
     registry.register(Box::new(HotkeysModule::new().unwrap())).unwrap();
     registry.register(Box::new(FileOperationsModule::new().unwrap())).unwrap();
     registry.register(Box::new(CommandsModule::new().unwrap())).unwrap();
-    let engine = Engine::new(registry, ports, EngineConfig { home: home.root().to_path_buf() }).unwrap();
+    let engine = Engine::new(
+        registry,
+        ports,
+        EngineConfig { home: home.root().to_path_buf(), applications: home.root().join("Applications") },
+    )
+    .unwrap();
     let events = engine.subscribe();
     (engine, events, home)
 }

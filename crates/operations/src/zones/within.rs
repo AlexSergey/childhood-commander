@@ -74,8 +74,7 @@ pub(super) fn act(run: &mut ZoneRun<'_>, from: &Side, confirmed: &Confirmed) -> 
             }
         };
         if done != Done::Stays {
-            run.report.items_done += 1;
-            run.report.done.push(planned.path.clone());
+            run.report.finished(planned.path.clone());
         }
         if let Done::ThenEnds(end) = done {
             return Err(end);
@@ -422,6 +421,7 @@ fn merged(
     way.push(source.clone());
     for planned in &children {
         match move_item(run, acting, &Coming { planned, into: there, beside: &beside, more: true }, way) {
+            Ok(Done::Moved) if planned.kind == EntryKind::Folder => run.report.moved_folder(&planned.path),
             Ok(Done::Moved) => {}
             Ok(Done::Stays) => is_whole = false,
             Ok(Done::ThenEnds(end)) => return Err(end.into()),

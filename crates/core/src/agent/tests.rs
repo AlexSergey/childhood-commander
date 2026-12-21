@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use super::*;
 use crate::conflict::{ConflictPair, ItemFacts, Prefix, conflict_question, delete_first_question};
 use crate::entry::EntryKind;
+use crate::favourites::{FavouriteName, favourite_question};
 use crate::form::form_question;
 use crate::program_question::program_question;
 use crate::question::{
@@ -34,9 +35,10 @@ const WRITES_OVER: [AnswerKey; 4] =
 
 const PLACES: [AgentPlace; 2] = [AgentPlace::Sandbox, AgentPlace::RealDisk];
 
-const ASKERS: [AskedBy; 5] = [AskedBy::Operation, AskedBy::Action, AskedBy::Dialog, AskedBy::Program, AskedBy::Quit];
+const ASKERS: [AskedBy; 6] =
+    [AskedBy::Operation, AskedBy::Action, AskedBy::Dialog, AskedBy::Program, AskedBy::Quit, AskedBy::Favourites];
 
-/// Every asker but `Program` and `Quit`, whose questions are the user's whatever they are.
+/// Every asker but `Program`, `Quit` and `Favourites`, whose questions are the user's whatever they are.
 const OTHER_ASKERS: [AskedBy; 3] = [AskedBy::Operation, AskedBy::Action, AskedBy::Dialog];
 
 fn text(key: &str) -> Text {
@@ -140,7 +142,7 @@ fn expected(body: &str, answer: AnswerKey, place: AgentPlace, asked_by: AskedBy)
     if answer == Cancel {
         return true;
     }
-    if matches!(asked_by, AskedBy::Program | AskedBy::Quit) {
+    if matches!(asked_by, AskedBy::Program | AskedBy::Quit | AskedBy::Favourites) {
         return false;
     }
     match (body, answer) {
@@ -232,6 +234,18 @@ mod negative {
             assert!(!agent_may_answer(&form(), AskedBy::Program, AnswerKey::Confirm, place), "{place:?}");
         }
     }
+    #[test]
+    fn an_agent_never_confirms_a_favourites_name() {
+        for name in [FavouriteName::Add, FavouriteName::Rename, FavouriteName::Group] {
+            let question = favourite_question(name, "Photos");
+            for answer in ANSWERS.into_iter().filter(|answer| *answer != AnswerKey::Cancel) {
+                for place in PLACES {
+                    let given = agent_may_answer(&question, AskedBy::Favourites, answer, place);
+                    assert!(!given, "{name:?} {answer:?} {place:?}");
+                }
+            }
+        }
+    }
 }
 
 mod positive {
@@ -308,6 +322,16 @@ mod positive {
                         );
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn an_agent_may_cancel_a_favourites_name() {
+        for name in [FavouriteName::Add, FavouriteName::Rename, FavouriteName::Group] {
+            let question = favourite_question(name, "");
+            for place in PLACES {
+                assert!(agent_may_answer(&question, AskedBy::Favourites, AnswerKey::Cancel, place), "{name:?}");
             }
         }
     }

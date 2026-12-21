@@ -1,14 +1,23 @@
 /* The row of a panel's places: the tabs, the free space, the message under them. */
 
-/* With little room the names give way first, then the free space; what is left is scrolled. */
-[data-theme='modern'] .mk-zones {
-  display: grid;
-  grid-template-columns: minmax(min-content, 1fr) auto;
+/* The tabs, which scroll when they do not fit, then the free space and `+`. Without favourites the names give way first,
+   then the free space, then the room around `+`; what is left is scrolled. The tabs start from their least width. */
+[data-theme='modern'] .mk-zones-row {
+  position: relative;
+  display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-2) var(--space-1);
+  padding: var(--space-2) var(--space-1) var(--space-1) var(--space-2);
+}
+
+[data-theme='modern'] .mk-zones {
+  display: flex;
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  width: min-content;
+  min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
+  scroll-padding-inline: var(--space-6);
   scrollbar-width: none;
 }
 
@@ -16,15 +25,49 @@
   display: none;
 }
 
-[data-theme='modern'] .mk-zones-row {
-  position: relative;
+/* An end with more behind it fades out, and only that one. */
+[data-theme='modern'] .mk-zones[data-more='end'] {
+  mask-image: linear-gradient(to right, var(--surface-window) calc(100% - var(--space-6)), transparent);
+}
+
+[data-theme='modern'] .mk-zones[data-more='start'] {
+  mask-image: linear-gradient(to left, var(--surface-window) calc(100% - var(--space-6)), transparent);
+}
+
+[data-theme='modern'] .mk-zones[data-more='start end'] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    var(--surface-window) var(--space-6),
+    var(--surface-window) calc(100% - var(--space-6)),
+    transparent
+  );
 }
 
 /* Each tab is as wide as its name, so one that comes or goes after the others moves none of them. */
 [data-theme='modern'] .mk-zones .mk-track {
+  flex: 0 1 auto;
+  min-width: min-content;
   grid-auto-columns: minmax(min-content, max-content);
-  justify-self: start;
   height: var(--size-control);
+}
+
+/* With favourites the row is long as a rule: the names stay whole and the tabs scroll. */
+[data-theme='modern'] .mk-zones-row[data-favourites] .mk-zones {
+  flex-basis: 0;
+}
+
+[data-theme='modern'] .mk-zones-row[data-favourites] .mk-track {
+  flex: none;
+  grid-auto-columns: max-content;
+}
+
+[data-theme='modern'] .mk-zones-row[data-favourites] .mk-zone-name {
+  max-width: 14em;
+}
+
+[data-theme='modern'] .mk-zones-row[data-favourites] .mk-zone-parts {
+  max-width: 24em;
 }
 
 [data-theme='modern'] .mk-zones .mk-track-segment {
@@ -79,15 +122,33 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--radius-3);
   background: transparent;
   color: var(--text-secondary);
+  user-select: none;
+  -webkit-user-select: none;
   font-size: var(--type-body-size);
   line-height: var(--type-body-line);
   font-weight: var(--type-body-weight);
   letter-spacing: var(--type-body-tracking);
+}
+
+/* A little more room at either side of a tab, which goes as its name is cut. */
+[data-theme='modern'] .mk-zone::before,
+[data-theme='modern'] .mk-zone:last-child::after {
+  content: '';
+  display: grid;
+  grid-template-columns: minmax(0, var(--space-1));
+}
+
+[data-theme='modern'] .mk-zone::before {
+  margin-inline-end: calc(-1 * var(--space-2));
+}
+
+[data-theme='modern'] .mk-zone::after {
+  margin-inline-start: calc(-1 * var(--space-2));
 }
 
 /* Of a storage's name the device's half gives way, its own stays whole: two storages of one phone never look the same.
@@ -103,12 +164,14 @@
 }
 
 @container (not (min-width: 500px)) {
-  [data-theme='modern'] .mk-zones {
-    grid-template-columns: fit-content(100%) minmax(0, 1fr);
+  [data-theme='modern'] .mk-zones,
+  [data-theme='modern'] .mk-zones-row[data-favourites] .mk-zones {
+    flex: 0 1 auto;
+    width: max-content;
   }
 
   [data-theme='modern'] .mk-zone {
-    padding: 0 var(--space-2);
+    padding: 0 var(--space-1);
   }
 }
 
@@ -179,17 +242,24 @@
   color: var(--text-primary);
 }
 
-/* A volume that is not mounted: muted, and dashed so it is not told by colour alone. */
+/* A volume that is not mounted, and a favourite whose folder is on no disk connected now: muted, and dashed so it is
+   not told by colour alone. */
 [data-theme='modern'] .mk-zone-slot > .mk-zone-unmounted,
-[data-theme='modern'] .mk-zone-slot > .mk-zone-unmounted:hover {
+[data-theme='modern'] .mk-zone-slot > .mk-zone-unmounted:hover,
+[data-theme='modern'] .mk-zone-slot > .mk-favourite-greyed,
+[data-theme='modern'] .mk-zone-slot > .mk-favourite-greyed:hover {
   border: 1px dashed var(--border-strong);
   color: var(--text-tertiary);
 }
 
-/* Whole or not at all: after its empty first item the text wraps out of the one line there is. */
+/* Whole or not at all: after its empty first item the text wraps out of the one line there is. It gives way long before
+   anything else in the row. */
 [data-theme='modern'] .mk-zones-space {
   display: flex;
+  flex: 0 1000000 auto;
   flex-wrap: wrap;
+  min-width: 0;
+  margin-inline-start: var(--space-2);
   justify-content: flex-end;
   height: var(--type-caption-line);
   overflow: hidden;
@@ -205,4 +275,70 @@
 [data-theme='modern'] .mk-zones-space::before {
   content: '';
   height: 100%;
+}
+
+@container (not (min-width: 500px)) {
+  [data-theme='modern'] .mk-zones-space {
+    flex-grow: 1;
+  }
+}
+
+/* The favourite whose folder the panel shows: its star in the accent and its name underlined, not colour alone. */
+[data-theme='modern'] .mk-favourite[aria-current='true'] {
+  color: var(--text-primary);
+}
+
+[data-theme='modern'] .mk-favourite[aria-current='true'] > .mk-icon:first-child {
+  color: var(--accent-text);
+}
+
+[data-theme='modern'] .mk-favourite[aria-current='true'] .mk-zone-name > span {
+  text-decoration: underline;
+  text-underline-offset: var(--space-0-5);
+}
+
+/* `+` after the row: a small square button, as the eject button. */
+[data-theme='modern'] .mk-favourite-add {
+  display: inline-flex;
+  flex: 0 1000 auto;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-control-small);
+  min-width: var(--space-4);
+  height: var(--size-control-small);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-3);
+  background: transparent;
+  color: var(--text-tertiary);
+}
+
+[data-theme='modern'] .mk-favourite-add:not([aria-disabled]):hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+/* Its ring inside it, whole, as a tab's. */
+[data-theme='modern'] .mk-favourite-add:focus-visible {
+  box-shadow: inset 0 0 0 var(--size-accent-edge) var(--accent-text);
+  outline: none;
+}
+
+[data-theme='modern'] .mk-favourite-add[aria-disabled] {
+  color: var(--text-disabled);
+}
+
+/* More contrast: no name is faded, a line marks the end with more behind it. */
+@media (prefers-contrast: more) {
+  [data-theme='modern'] .mk-zones[data-more] {
+    mask-image: none;
+  }
+
+  [data-theme='modern'] .mk-zones[data-more~='start'] {
+    border-inline-start: 1px solid var(--border-control);
+  }
+
+  [data-theme='modern'] .mk-zones[data-more~='end'] {
+    border-inline-end: 1px solid var(--border-control);
+  }
 }

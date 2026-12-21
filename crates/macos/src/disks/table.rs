@@ -217,6 +217,7 @@ impl Table {
                 epoch,
                 read_only: false,
                 startup: false,
+                uuid: described.uuid.clone(),
             });
         }
         (list, known, due)
@@ -264,6 +265,8 @@ impl Table {
             // The system's own volume is sealed, the user's files under it are not.
             read_only: has(mount, libc::MNT_RDONLY) && !startup,
             startup,
+            // The startup disk is told by its key, `/`.
+            uuid: described.filter(|_| !startup).and_then(|described| described.uuid.clone()),
         }
     }
 }

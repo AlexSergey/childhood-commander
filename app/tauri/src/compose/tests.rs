@@ -305,6 +305,8 @@ mod negative {
     fn a_dry_run_log_that_cannot_be_made_does_not_stop_the_start() {
         let fixture = fixture();
         let composition = fixture.compose(Choice::DryRun, Some(fixture.path("disk/a.txt")));
+        // The engine's own session file is written before the tree is looked at.
+        composition.engine.shutdown();
         let before = report(&fixture.root);
 
         let result = run(&composition, &make_folder(fixture.path("disk")), &unanswered()).unwrap();
@@ -345,6 +347,8 @@ mod negative {
     fn cancel_on_the_question_changes_nothing_in_the_sandbox() {
         let fixture = fixture();
         let composition = fixture.sandbox();
+        // The engine's own session file is written before the tree is looked at.
+        composition.engine.shutdown();
         let before = report(&fixture.path("sandbox"));
         let questions = ScriptedQuestions::new(vec![ScriptedReply::key(AnswerKey::Cancel)]);
 
@@ -354,7 +358,7 @@ mod negative {
             &questions,
         );
 
-        assert_eq!(result, Err(OperationError::Cancelled { report: OperationReport::default() }));
+        assert_eq!(result, Err(OperationError::Cancelled { report: Box::default() }));
         assert_eq!(questions.questions().len(), 1);
         assert_eq!(report(&fixture.path("sandbox")), before);
     }

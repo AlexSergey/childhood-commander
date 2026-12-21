@@ -1,7 +1,7 @@
 //! The port every place of files is read through.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::cancel::CancelToken;
 use crate::entry::Entry;
@@ -70,6 +70,21 @@ pub trait FolderSource: Send + Sync {
 
     /// Lists `folder` into `sink`, checking `cancel` between pages; links are listed as links, never followed.
     fn list(&self, folder: &Path, cancel: &CancelToken, sink: &mut dyn ListingSink) -> Result<(), SourceError>;
+
+    /// Whether `path` is a folder now, looked at by itself, never followed: `Ok(true)` a folder, `Ok(false)` something
+    /// else (a file, a link wherever it points), `Err(SourceError::NotFound)` nothing at all there (ruling C18). By
+    /// default `Err(SourceError::Failed)`: the source cannot tell, and nothing is looked at.
+    fn is_folder(&self, path: &Path) -> Result<bool, SourceError> {
+        let _ = path;
+        Err(SourceError::Failed)
+    }
+
+    /// `path` as the disk itself names it, for one the user typed: each name as it is written there (a disk that
+    /// ignores case finds the others too), every link on the way resolved. Of something that is no folder, its folder's
+    /// real path and its own name there. By default the path itself.
+    fn real_path(&self, path: &Path) -> Result<PathBuf, SourceError> {
+        Ok(path.to_path_buf())
+    }
 }
 
 /// Why a source could not list; `code()` is kebab-case, `text()` is `core.source.<code>`.

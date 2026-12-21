@@ -123,7 +123,7 @@ mod positive {
             answers.iter().map(|answer| answer["id"].clone()).collect::<Vec<_>>(),
             [json!(1), json!(2), json!(3)]
         );
-        assert_eq!(answers[2]["result"]["tools"].as_array().map(Vec::len), Some(15));
+        assert_eq!(answers[2]["result"]["tools"].as_array().map(Vec::len), Some(17));
         wait_for(&events, |event| matches!(event, Event::AgentConnected { .. }));
         wait_for(&events, |event| matches!(event, Event::AgentDisconnected { .. }));
         assert!(engine.snapshot().unwrap().agent.is_none());

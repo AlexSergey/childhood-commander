@@ -131,6 +131,7 @@ const transferFields: readonly FieldView[] = [
     hint: null,
     id: 'destination',
     kind: {
+      completes: false,
       kind: 'text',
       placeholder: null,
       selection: { end: DESTINATION.length, start: DESTINATION.length },
@@ -368,7 +369,7 @@ export const nameQuestion = (purpose: NamePurpose, id = 1): QuestionView => {
       {
         hint: null,
         id: 'name',
-        kind: { kind: 'text', placeholder: null, selection, suggestions: [], value },
+        kind: { completes: false, kind: 'text', placeholder: null, selection, suggestions: [], value },
         label: said('core.field.name.label'),
       },
     ],
@@ -396,7 +397,14 @@ export const formQuestion = (id = 1): QuestionView => ({
     {
       hint: null,
       id: 'name',
-      kind: { kind: 'text', placeholder: null, selection: { end: 0, start: 0 }, suggestions: [], value: '' },
+      kind: {
+        completes: false,
+        kind: 'text',
+        placeholder: null,
+        selection: { end: 0, start: 0 },
+        suggestions: [],
+        value: '',
+      },
       label: said('demo.ask.name.label'),
     },
     {
@@ -447,6 +455,7 @@ export const maskQuestion = (
         hint: said('core.field.mask.hint'),
         id: 'mask',
         kind: {
+          completes: false,
           kind: 'text',
           placeholder: null,
           selection: { end: proposal.length, start: 0 },
@@ -461,6 +470,31 @@ export const maskQuestion = (
     title: said(`core.question.${title}.title`),
   };
 };
+
+/** Go to folder: the `folder` field that completes, the recent folders suggested; Go, Cancel. */
+export const goToQuestion = (proposal: string, id = 1, suggestions: readonly string[] = []): QuestionView => ({
+  ...base,
+  answers: [{ key: 'confirm', label: said('core.answer.go.label'), letter: null, tone: 'normal' }, cancel],
+  body: { kind: 'form' },
+  default: 'confirm',
+  fields: [
+    {
+      hint: null,
+      id: 'folder',
+      kind: {
+        completes: true,
+        kind: 'text',
+        placeholder: null,
+        selection: { end: proposal.length, start: 0 },
+        suggestions: [...suggestions],
+        value: proposal,
+      },
+      label: said('core.field.go-to.label'),
+    },
+  ],
+  id,
+  title: said('core.question.go-to.title'),
+});
 
 const compareCheck = (id: string, label: string, on: boolean): FieldView => ({
   hint: null,
@@ -513,6 +547,7 @@ export const saveQuestion = (id = 1): QuestionView => ({
       hint: null,
       id: 'file',
       kind: {
+        completes: false,
         kind: 'text',
         placeholder: null,
         selection: { end: 9, start: 0 },
@@ -579,6 +614,7 @@ export const questionDictionary: Dictionary = {
   'core.answer.copy.label': 'Copy',
   'core.answer.delete.key': 'D',
   'core.answer.delete.label': 'Delete',
+  'core.answer.go.label': 'Go',
   'core.answer.keep-both.key': 'K',
   'core.answer.keep-both.label': 'Keep both',
   'core.answer.quit.key': 'Q',
@@ -614,6 +650,7 @@ export const questionDictionary: Dictionary = {
   'core.field.differ.option.size': 'Files of another size',
   'core.field.file.label': 'File',
   'core.field.folders-too.label': 'Folders too',
+  'core.field.go-to.label': 'Folder',
   'core.field.ignore-case.label': 'Ignore case',
   'core.field.list-form.label': 'Write',
   'core.field.list-form.option.names': 'Names',
@@ -642,6 +679,7 @@ export const questionDictionary: Dictionary = {
   'core.question.error.title': '“{name}” could not be done',
   'core.question.for-all.key': 'A',
   'core.question.for-all.label': 'Do the same for the remaining items',
+  'core.question.go-to.title': 'Go to folder',
   'core.question.more-names': 'and {count} more',
   'core.question.one-file': '“{name}” and “{other}” may be one file on {zone}: deleting or moving one may take both.',
   'core.question.program.note':
@@ -671,6 +709,7 @@ export const questionDictionary: Dictionary = {
   'core.question.trash.title.other': 'Move {count} items to the Trash?',
   'core.question.unselect-by-mask.title': 'Unselect by mask',
   'core.source.permission-denied': 'You may not open that folder.',
+  'ui.question.completions': 'Folders',
   'ui.question.date-unknown': 'Date unknown',
   'ui.question.empty-argument': '(empty)',
   'ui.question.existing': 'Existing',

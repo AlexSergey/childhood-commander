@@ -1,5 +1,6 @@
 import type { AnswerKey } from '../ipc/bindings.generated';
 
+import { isComposing } from '../kit/composing';
 import { isTextField } from './use-keymap';
 
 /** Where the focus is, as the keys need it. */
@@ -95,17 +96,13 @@ const focusOf = (target: EventTarget | null): FocusKind => {
   return target instanceof HTMLButtonElement ? 'button' : 'other';
 };
 
-// WebKit sends the key that ends a composition with `isComposing` false and the key code 229.
-const COMPOSING_KEY_CODE = 229;
-
 /**
  * `input[type=checkbox]` and `role=switch|checkbox` → 'check'; another input, a textarea, a select, an editable text
  a segmented choice's `role=radio` → 'option'; a press during an input method's composition is `composing`.
  */
 export const keyPressOf = (event: KeyboardEvent): KeyPress => ({
   alt: event.altKey,
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- the only sign of WebKit's composing key
-  composing: event.isComposing || event.keyCode === COMPOSING_KEY_CODE,
+  composing: isComposing(event),
   ctrl: event.ctrlKey,
   focus: focusOf(event.target),
   key: event.key,

@@ -690,6 +690,8 @@ test.describe('questions', () => {
     await expect(page.getByRole('switch', { name: 'Space moves to the next entry' })).toBeChecked();
     await expect(page.getByRole('switch', { name: "Space computes a folder's size" })).toBeChecked();
     await expect(page.getByRole('switch', { name: 'Folders before files' })).toBeChecked();
+    await expect(page.getByRole('switch', { name: 'Show hidden files' })).toBeChecked();
+    await expect(page.getByRole('switch', { name: 'Keep the history between launches' })).toBeChecked();
     await settled(page);
 
     await expect(page).toHaveScreenshot(['modern', 'settings-panels.png']);
@@ -726,6 +728,29 @@ test.describe('questions', () => {
 
     expect(await row.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
   });
+
+  for (const [title, snapshot] of [
+    ['a volume of each kind', volumeKinds],
+    ['a disk and the storages of a phone', phoneStorages],
+  ] as const) {
+    test(`${title} fit the tabs' row whole, the eject buttons and + too`, async ({ page }) => {
+      await openBrowse(page, {}, { snapshot: snapshot() });
+
+      for (const panel of [left(page), right(page)]) {
+        const row = panel.getByRole('tablist');
+        expect(await row.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+        const [tabs, plus, whole] = await Promise.all(
+          [row, panel.getByRole('button', { name: 'Add the folder to favourites' }), panel].map((part) =>
+            part.boundingBox(),
+          ),
+        );
+        // Apart from the tabs and inside the panel.
+        expect(plus?.width).toBeGreaterThanOrEqual(16);
+        expect(plus?.x).toBeGreaterThanOrEqual((tabs?.x ?? Infinity) + (tabs?.width ?? 0));
+        expect((plus?.x ?? Infinity) + (plus?.width ?? 0)).toBeLessThan((whole?.x ?? 0) + (whole?.width ?? 0));
+      }
+    });
+  }
 
   test('the eject buttons stay whole when the row has no room and scrolls', async ({ page }) => {
     await page.setViewportSize({ height: 760, width: 900 });

@@ -36,6 +36,9 @@ fn golden_case_lines(feature: &str, case: &str) -> Vec<String> {
 /// delete (permanent, or with no Trash) and a protected item.
 const THE_USERS: [&str; 3] = ["program", "delete", "protected"];
 
+/// How the title of a favourite's name dialog begins in the golden: a form whose answer is the user's alone.
+const FAVOURITES_FORM: &str = " title=core.question.favourite.";
+
 /// The steps of `case` played by a tool, by their numbers: every step of a kind with a tool, but a command an agent
 /// never runs and the answers left to the user.
 fn tool_steps_of(case: &Case, left_to_user: &[usize]) -> Vec<usize> {
@@ -50,6 +53,8 @@ fn tool_steps_of(case: &Case, left_to_user: &[usize]) -> Vec<usize> {
                 | Step::Activate { .. }
                 | Step::Select { .. }
                 | Step::Run { .. }
+                | Step::Filter { .. }
+                | Step::Pick { .. }
                 | Step::SelectByMask { .. }
                 | Step::UnselectByMask { .. }
                 | Step::OpenZone { .. }
@@ -62,27 +67,40 @@ fn tool_steps_of(case: &Case, left_to_user: &[usize]) -> Vec<usize> {
         .collect()
 }
 
-/// The `kind=` of the question shown before step `number`, from the case's golden lines.
-fn kind_before(lines: &[String], number: usize) -> Option<String> {
+/// The line of the question shown before step `number`, from the case's golden lines.
+fn asked_before(lines: &[String], number: usize) -> Option<&String> {
     let step = format!("  step {number} ");
     let before = lines.iter().take_while(|line| !line.starts_with(&step));
-    let asked = before.filter(|line| line.contains("question-asked")).last()?;
-    asked.split(' ').find_map(|word| word.strip_prefix("kind=")).map(str::to_owned)
+    before.filter(|line| line.contains("question-asked")).last()
+}
+
+/// The `kind=` of a question's line.
+fn kind_of(asked: &str) -> Option<&str> {
+    asked.split(' ').find_map(|word| word.strip_prefix("kind="))
+}
+
+/// Whether the question of the line `asked` may be left to the user: by its kind, or a favourite's name dialog.
+fn is_the_users(asked: &str) -> bool {
+    asked.contains(FAVOURITES_FORM) || kind_of(asked).is_some_and(|kind| THE_USERS.contains(&kind))
 }
 
 /// What the agent's run of `case` must have done: a tool for each step that has one, every call in the session's
-/// list, an answer left to the user only for a question of the user's, and every program's question left to the user.
+/// list, an answer left to the user only for a question of the user's, and every program's question and favourite's name
+/// left to the user.
 fn assert_played_by_the_agent(feature: &str, case: &Case, agent: &AgentCase) {
     let named = format!("{feature}, `{}`", case.name);
     assert_eq!(agent.tool_steps, tool_steps_of(case, &agent.left_to_user), "{named}");
     assert_eq!(agent.log["lines"].as_array().map(Vec::len), Some(agent.calls), "{named}");
     let lines = golden_case_lines(feature, &case.name);
     for number in &agent.left_to_user {
-        let kind = kind_before(&lines, *number);
-        assert!(kind.as_deref().is_some_and(|kind| THE_USERS.contains(&kind)), "{named}, step {number}: {kind:?}");
+        let asked = asked_before(&lines, *number);
+        assert!(asked.is_some_and(|asked| is_the_users(asked)), "{named}, step {number}: {asked:?}");
     }
     for (number, step) in (1..).zip(&case.steps) {
-        if matches!(step, Step::Answer { .. }) && kind_before(&lines, number).as_deref() == Some("program") {
+        let is_never_the_agents = matches!(step, Step::Answer { .. })
+            && asked_before(&lines, number)
+                .is_some_and(|asked| kind_of(asked) == Some("program") || asked.contains(FAVOURITES_FORM));
+        if is_never_the_agents {
             assert!(agent.left_to_user.contains(&number), "{named}, step {number}");
         }
     }

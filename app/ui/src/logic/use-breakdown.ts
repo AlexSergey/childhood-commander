@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import type { BreakdownLine, BreakdownView, PanelId } from '../ipc/bindings.generated';
 import type { BreakdownLineModel, BreakdownModel, BreakdownOthersModel } from './models';
@@ -7,8 +7,8 @@ import { formatShare, formatSize, useI18n } from '../i18n';
 import { breakdown } from '../ipc';
 import { useCore } from '../state/store';
 import { sizeText } from './size-text';
-import { isAppKey, runnable } from './use-keymap';
-import { useCoreStore, useSend } from './use-send';
+import { useSend } from './use-send';
+import { useFocusReturn, useWindowKeys } from './use-view-keys';
 
 // The highlighted line is the UI's own, kept per folder (its segments joined by `/`): Back finds the line it left.
 type Highlights = ReadonlyMap<string, number>;
@@ -123,57 +123,15 @@ const actsOn = (
  */
 export const useBreakdown = (panel: PanelId, paused: boolean): BreakdownModel | null => {
   const view = useCore((state) => state.snapshot?.breakdown ?? null);
-  const store = useCoreStore();
   const { locale, t, tText } = useI18n();
   const send = useSend();
   const [highlights, setHighlights] = useState<Highlights>(() => new Map());
-  const returnToRef = useRef<Element | null>(null);
-  const keysRef = useRef<((event: KeyboardEvent) => void) | null>(null);
   const shown = view?.panel === panel ? view : null;
   const open = shown !== null;
   const acts = shown === null ? null : actsOn(shown, highlights, setHighlights, send);
 
-  // Taken before the breakdown's own list takes the focus (layout effects run before the children's effects).
-  useLayoutEffect(() => {
-    if (open) {
-      returnToRef.current = document.activeElement;
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    return (): void => {
-      if (returnToRef.current instanceof HTMLElement) {
-        returnToRef.current.focus();
-      }
-    };
-  }, [open]);
-
-  // The listener stays bound while the breakdown is open; it reaches the keys of the last render.
-  useLayoutEffect(() => {
-    keysRef.current = acts?.onKeyDown ?? null;
-  });
-
-  useEffect(() => {
-    if (!open || paused) {
-      return;
-    }
-
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (runnable(store.getState(), false) !== null && isAppKey(event)) {
-        keysRef.current?.(event);
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-
-    return (): void => {
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open, paused, store]);
+  useFocusReturn(open);
+  useWindowKeys(panel, open, paused, acts?.onKeyDown ?? null);
 
   if (shown === null || acts === null) {
     return null;

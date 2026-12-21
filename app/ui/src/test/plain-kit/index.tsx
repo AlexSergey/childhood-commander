@@ -6,6 +6,7 @@ import type {
   FieldModel,
   ItemModel,
   PaletteModel,
+  PickerModel,
   QuestionBodyModel,
   QuestionModel,
   SettingRowModel,
@@ -272,6 +273,29 @@ export const plainKit = {
       <span>{entry.size}</span>
     </li>
   ),
+  FilterBar: ({ model }): ReactElement => (
+    <div>
+      <input
+        aria-label={model.fieldLabel}
+        data-filter-field=""
+        onChange={(event) => {
+          model.setText(event.target.value);
+        }}
+        onKeyDown={(event) => {
+          model.onKeyDown(event.nativeEvent);
+        }}
+        type="search"
+        value={model.text}
+      />
+      {model.mask === null ? null : (
+        <button aria-label={`${model.clearLabel} ${model.mask}`} onClick={model.clearMask} type="button">
+          {model.mask}
+        </button>
+      )}
+      {model.leftOut === null ? null : <span>{model.leftOut}</span>}
+      <button aria-label={model.clearLabel} onClick={model.clear} type="button" />
+    </div>
+  ),
   Frame: ({
     actionBar,
     agent,
@@ -446,7 +470,7 @@ export const plainKit = {
     );
   },
   Palette: ({ model }): ReactElement => <PlainPalette model={model} />,
-  Panel: ({ panel, zoneTabs }): ReactElement => {
+  Panel: ({ filterBar, panel, quickSearch, zoneTabs }): ReactElement => {
     const { t } = useI18n();
 
     return (
@@ -474,7 +498,8 @@ export const plainKit = {
             </button>
           ))}
         </p>
-        {panel.breakdown === null ? (
+        {filterBar}
+        {panel.breakdown === null && panel.picker === null ? (
           <div aria-label={t('ui.kit.columns')} role="table">
             <div role="row">
               {panel.columns.map((column) => (
@@ -493,7 +518,7 @@ export const plainKit = {
             </div>
           </div>
         ) : null}
-        {panel.breakdown === null ? (
+        {panel.breakdown === null && panel.picker === null ? (
           <ul aria-label={t('ui.kit.entries')} role="listbox">
             {Array.from({ length: panel.total }, (_, index) => {
               const entry = panel.rowAt(index);
@@ -518,13 +543,19 @@ export const plainKit = {
               );
             })}
           </ul>
+        ) : panel.breakdown === null ? (
+          panel.picker === null ? null : (
+            <plainKit.Picker model={panel.picker} />
+          )
         ) : (
           <plainKit.Breakdown model={panel.breakdown} />
         )}
         <plainKit.StatusBar stale={panel.stale} text={panel.status} />
+        {quickSearch}
       </section>
     );
   },
+  Picker: ({ model }): ReactElement => <PlainPicker model={model} />,
   Progress: ({ current, detail, done, label, onCancel, total }): ReactElement => {
     const { t } = useI18n();
 
@@ -544,6 +575,12 @@ export const plainKit = {
     );
   },
   Question: ({ question }): ReactElement => <PlainQuestion question={question} />,
+  QuickSearch: ({ model }): ReactElement => (
+    <p aria-label={model.label} role="status">
+      {model.text}
+      {model.notFound === null ? null : ` ${model.notFound}`}
+    </p>
+  ),
   SettingsScreen: ({ editor, model }): ReactElement => {
     const { t } = useI18n();
     const { page, search } = model;
@@ -612,16 +649,40 @@ export const plainKit = {
       </p>
     );
   },
-  ZoneTabs: ({ freeSpace, tabs }): ReactElement => {
+  ZoneTabs: ({ addLabel, favourites, favouritesReadOnly, freeSpace, onAdd, tabs }): ReactElement => {
     const { t } = useI18n();
 
     return (
-      <div aria-label={t('ui.kit.zones')} role="tablist">
-        {tabs.map((tab) => (
-          <PlainTab key={tab.id} tab={tab} />
-        ))}
-        {freeSpace === null ? null : <span>{freeSpace}</span>}
-      </div>
+      <>
+        <div aria-label={t('ui.kit.zones')} role="tablist">
+          {tabs.map((tab) => (
+            <PlainTab key={tab.id} tab={tab} />
+          ))}
+          {favourites.map((tab) => (
+            <button
+              aria-current={tab.current ? 'true' : undefined}
+              aria-disabled={tab.available ? undefined : true}
+              aria-selected={false}
+              data-favourite={tab.id}
+              key={tab.id}
+              onClick={(event) => {
+                tab.open({ x: event.clientX, y: event.clientY });
+              }}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                tab.menu({ x: event.clientX, y: event.clientY });
+              }}
+              role="tab"
+              type="button"
+            >
+              {tab.name}
+            </button>
+          ))}
+          {freeSpace === null ? null : <span>{freeSpace}</span>}
+        </div>
+        <button aria-label={addLabel} disabled={favouritesReadOnly} onClick={onAdd} type="button" />
+      </>
     );
   },
 } satisfies ThemeKit;
@@ -802,6 +863,23 @@ function PlainField({ disabled, field }: { readonly disabled: boolean; readonly 
             />
             {problem}
           </label>
+          {field.kind === 'text' && field.completions.length > 0 ? (
+            <ul aria-label={t('ui.question.completions')}>
+              {field.completions.map((text) => (
+                <li key={text}>
+                  <button
+                    disabled={disabled}
+                    onClick={() => {
+                      change(text);
+                    }}
+                    type="button"
+                  >
+                    {text}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {field.kind === 'text' && field.suggestions.length > 0 ? (
             <ul aria-label={t('ui.question.suggestions')}>
               {field.suggestions.map((text) => (
@@ -935,6 +1013,37 @@ function PlainPalette({ model }: { readonly model: PaletteModel }): ReactElement
         </ul>
       )}
       {model.empty === null ? null : <p role="status">{model.empty}</p>}
+    </section>
+  );
+}
+
+function PlainPicker({ model }: { readonly model: PickerModel }): ReactElement {
+  return (
+    <section aria-label={model.title}>
+      <h2>{model.title}</h2>
+      <p>{model.typed === '' ? model.placeholder : model.typed}</p>
+      <ul aria-label={model.title} role="listbox">
+        {model.rows.map((row) => (
+          // eslint-disable-next-line jsx-a11y-x/click-events-have-key-events -- the model has the keys
+          <li
+            aria-disabled={row.state === 'here' ? undefined : true}
+            aria-selected={row.highlighted}
+            key={row.id}
+            onClick={() => {
+              model.pick(row.id);
+            }}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              model.edits?.menu(row.id, { x: event.clientX, y: event.clientY });
+            }}
+            role="option"
+          >
+            {row.letter} {row.label} {row.detail} {row.stateText}
+          </li>
+        ))}
+      </ul>
+      {model.empty === null ? null : <p>{model.empty}</p>}
+      {model.edits === null ? null : <p>{model.edits.hint}</p>}
     </section>
   );
 }

@@ -44,7 +44,7 @@ mod helpers {
 
     pub(crate) fn cancelled(result: Result<OperationReport, OperationError>) -> OperationReport {
         match result.unwrap_err() {
-            OperationError::Cancelled { report } => report,
+            OperationError::Cancelled { report } => *report,
             other => unreachable!("{other:?}"),
         }
     }
@@ -179,7 +179,7 @@ mod negative {
             let ran = run(&sandbox.executor(ports), &delete(&sandbox, &["a.txt", "docs"], mode), &questions);
 
             assert!(
-                matches!(ran.result, Err(OperationError::Cancelled { ref report }) if *report == OperationReport::default()),
+                matches!(ran.result, Err(OperationError::Cancelled { ref report }) if **report == OperationReport::default()),
                 "{mode:?}: {:?}",
                 ran.result
             );

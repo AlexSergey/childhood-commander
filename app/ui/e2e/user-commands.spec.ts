@@ -6,7 +6,7 @@ import { answering, inSequence, pushEvent, refusing } from './core-mock';
 import { browseSnapshot, text, userMenu } from './fixtures/browse';
 import { commandsPage, commandsSettings } from './fixtures/keys';
 import { asked, askingDictionary, closed, questions, titles } from './fixtures/questions';
-import { argsOf, openBrowse, settled } from './open-browse';
+import { argsOf, openBrowse, pressTab, settled } from './open-browse';
 
 // The user menu and the commands' editor, on the mocked core; the keyboard only.
 
@@ -56,7 +56,7 @@ const tabTo = async (page: Page, target: Locator, limit = 30): Promise<void> => 
       return;
     }
 
-    await page.keyboard.press('Tab');
+    await pressTab(page);
   }
 
   await expect(target).toBeFocused();

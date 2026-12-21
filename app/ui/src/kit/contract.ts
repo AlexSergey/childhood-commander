@@ -7,12 +7,16 @@ import type {
   ButtonBarModel,
   DividerModel,
   EntryModel,
+  FavouriteTabModel,
+  FilterBarModel,
   KeyEditorModel,
   ModuleViewModel,
   OutcomeModel,
   PaletteModel,
   PanelModel,
+  PickerModel,
   QuestionModel,
+  QuickSearchModel,
   SettingsScreenModel,
   UserCommandsModel,
   ZoneTabModel,
@@ -68,6 +72,13 @@ export type EntryRowProps = {
   readonly setSize: number;
 };
 
+/**
+ * The filter bar over a panel's rows: the quick filter's field (named by `fieldLabel`, carrying `data-filter-field`,
+ * through which the logic gives it the focus), the mask's chip with its × and the bar's × (both named by `clearLabel`),
+ * and how many rows are not shown.
+ */
+export type FilterBarProps = { readonly model: FilterBarModel };
+
 /** The kit lays out the screen; every slot is drawn. */
 export type FrameProps = {
   readonly actionBar: ReactNode;
@@ -115,7 +126,17 @@ export type PaletteProps = { readonly model: PaletteModel };
  * folder again (`ui.panel.list-again`). Each zone tab carries `data-zone` (the zone's id): the keymap's context menu key
  * on a tab pops up that tab's menu, found through it.
  */
-export type PanelProps = { readonly panel: PanelModel; readonly zoneTabs: ReactNode };
+export type PanelProps = {
+  /** The filter bar, drawn above the rows; `null`: no bar. */
+  readonly filterBar: ReactNode;
+  readonly panel: PanelModel;
+  /** The quick search's text, drawn over the panel's foot; `null`: none typed (only the active panel has one). */
+  readonly quickSearch: ReactNode;
+  readonly zoneTabs: ReactNode;
+};
+
+/** The picker, drawn by a kit's `Panel` in place of its rows; its keys are the model's: a kit binds none. */
+export type PickerProps = { readonly model: PickerModel };
 
 export type ProgressProps = {
   /** The item being handled; null when none. */
@@ -129,6 +150,9 @@ export type ProgressProps = {
 };
 
 export type QuestionProps = { readonly question: QuestionModel };
+
+/** The quick search's text over a panel's foot, in a polite live region named by `label`; a text not found is said. */
+export type QuickSearchProps = { readonly model: QuickSearchModel };
 
 export type SettingsScreenProps = {
   /** Drawn on the page after its rows: the section's editor; `null` for a section without one. */
@@ -155,6 +179,7 @@ export type ThemeKit = {
   readonly CommandsEditor: ComponentType<CommandsEditorProps>;
   readonly Dialog: ComponentType<DialogProps>;
   readonly EntryRow: ComponentType<EntryRowProps>;
+  readonly FilterBar: ComponentType<FilterBarProps>;
   readonly Frame: ComponentType<FrameProps>;
   readonly KeyEditor: ComponentType<KeyEditorProps>;
   readonly ModuleView: ComponentType<ModuleViewProps>;
@@ -163,14 +188,26 @@ export type ThemeKit = {
   readonly OutcomeDialog: ComponentType<OutcomeProps>;
   readonly Palette: ComponentType<PaletteProps>;
   readonly Panel: ComponentType<PanelProps>;
+  readonly Picker: ComponentType<PickerProps>;
   readonly Progress: ComponentType<ProgressProps>;
   readonly Question: ComponentType<QuestionProps>;
+  readonly QuickSearch: ComponentType<QuickSearchProps>;
   readonly SettingsScreen: ComponentType<SettingsScreenProps>;
   readonly StatusBar: ComponentType<StatusBarProps>;
   readonly ZoneTabs: ComponentType<ZoneTabsProps>;
 };
 
-export type ZoneTabsProps = { readonly freeSpace: null | string; readonly tabs: readonly ZoneTabModel[] };
+/** The places, the favourites, then `+`; a favourite dropped at `index` among the favourites is `onMove`. */
+export type ZoneTabsProps = {
+  readonly addLabel: string;
+  readonly favourites: readonly FavouriteTabModel[];
+  /** The favourites cannot be changed: `+` and the drags are off. */
+  readonly favouritesReadOnly: boolean;
+  readonly freeSpace: null | string;
+  readonly onAdd: () => void;
+  readonly onMove: (favourite: number, index: number) => void;
+  readonly tabs: readonly ZoneTabModel[];
+};
 
 /** What the frame draws while an agent is connected. */
 type AgentSlots = { readonly log: ReactNode; readonly mark: ReactNode };

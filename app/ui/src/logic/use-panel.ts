@@ -21,6 +21,7 @@ import {
 import { useCore } from '../state/store';
 import { sizeText } from './size-text';
 import { useBreakdown } from './use-breakdown';
+import { usePicker } from './use-picker';
 import { useSend } from './use-send';
 
 // The columns in the order shown, each with its header's word.
@@ -68,6 +69,7 @@ export const usePanel = (panel: PanelId, popup: NativeMenuApi['popup'], paused: 
   const { locale, t, tText } = useI18n();
   const send = useSend();
   const breakdown = useBreakdown(panel, paused);
+  const picker = usePicker(panel, popup, paused);
   // The entries under the last two clicks, the older first: those of a double click when one ends; `null`: none seen.
   const clickedRef = useRef<readonly [null | number, null | number]>([null, null]);
 
@@ -120,6 +122,7 @@ export const usePanel = (panel: PanelId, popup: NativeMenuApi['popup'], paused: 
     failed: view.listing === 'failed',
     freeSpace: freeSpaceOf(view.space, t),
     id: panel,
+    linked: snapshot.linked,
     loading: view.listing === 'loading',
     moveCursorTo: (entry): void => {
       clickedRef.current = [clickedRef.current[1], entry];
@@ -144,6 +147,7 @@ export const usePanel = (panel: PanelId, popup: NativeMenuApi['popup'], paused: 
         send(() => openAncestor(panel, depth));
       },
     })),
+    picker,
     rowAt: (index): EntryModel | null => rows.get(index) ?? null,
     showRows: (first, count): void => {
       // Asked by the list as it scrolls or resizes, not by the user: the notice stays.

@@ -86,7 +86,7 @@ mod negative {
         }
         let refused = call(&mut session, "run_command", json!({ "panel": "left", "command": SWITCH }));
 
-        assert_eq!(tools.len(), 15);
+        assert_eq!(tools.len(), 17);
         assert!(refused.1, "{}", refused.0);
         assert_eq!(refused.0["code"], "not-exposed");
         let page = composed.engine().journal(JournalRead { run: None, from: 0, limit: 1 }).expect("a page");

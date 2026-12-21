@@ -1,9 +1,9 @@
-use std::fs;
 use std::io::ErrorKind;
 
 use commander_core::{SettingValue, SettingsStore, StoreError, StoredSettings};
 use serde_json::{Map, Value};
 
+use crate::aside::keep_aside;
 use crate::atomic::{read_file, write_atomic};
 use crate::data_folder::DataFolder;
 use crate::migrate::{Step, migrate};
@@ -71,7 +71,7 @@ fn save_with(folder: &DataFolder, settings: &StoredSettings, current: u32) -> Re
     if let Some(bytes) = read_file(folder, FILE)? {
         match decode(&bytes, current, STEPS) {
             Ok(_) => {}
-            Err(StoreError::Broken) => keep_aside(folder)?,
+            Err(StoreError::Broken) => keep_aside(folder, FILE, BROKEN_FILE)?,
             Err(error) => return Err(error),
         }
     }
@@ -85,16 +85,10 @@ fn save_with(folder: &DataFolder, settings: &StoredSettings, current: u32) -> Re
     write_atomic(folder, FILE, &write_versioned(FORMAT, current, &body)?)
 }
 
-fn keep_aside(folder: &DataFolder) -> Result<(), StoreError> {
-    let from = folder.file(FILE).map_err(|_| StoreError::Io { kind: ErrorKind::InvalidInput })?;
-    let to = folder.file(BROKEN_FILE).map_err(|_| StoreError::Io { kind: ErrorKind::InvalidInput })?;
-    #[expect(clippy::disallowed_methods, reason = "the app's own data folder, never a user file")]
-    let moved = fs::rename(from, to);
-    moved.map_err(|error| StoreError::Io { kind: error.kind() })
-}
-
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
     use commander_core::Structured;
     use commander_testing::FixtureTree;

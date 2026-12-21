@@ -219,7 +219,7 @@ mod tests {
             let panel = state.panels.get_mut(LEFT);
             let location = Location { path: "/root/a/docs".into(), ..listed_folder() };
             panel.begin(Pending { location, root: "/root".into(), arrival: Arrival::Opened });
-            assert!(panel.abandon());
+            assert!(panel.abandon().is_some());
 
             assert!(finish(&mut state, &job));
             let after = state.panel_view(LEFT);

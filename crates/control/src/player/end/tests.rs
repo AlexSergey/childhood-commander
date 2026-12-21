@@ -1,8 +1,8 @@
 use commander_core::{
-    ActionId, ByteSize, EntryId, EntryKind, EntryView, Event, ListingState, MenuBar, OperationId, OperationKind,
-    OperationOutcome, OperationReport, PANEL_COUNTING, PANEL_SAVE_UNLISTABLE, PanelId, PanelView, PathStart, PathView,
-    QuestionId, RowWindow, SizeView, Sort, Text, TextKey, VolumeKind, VolumeView, ZoneId, ZoneKind, ZoneView,
-    core_text, quit_question,
+    ActionId, ByteSize, EntryId, EntryKind, EntryView, Event, FilterView, ListingState, MenuBar, OperationId,
+    OperationKind, OperationOutcome, OperationReport, PANEL_COUNTING, PANEL_SAVE_UNLISTABLE, PanelId, PanelView,
+    PathStart, PathView, QuestionId, RowWindow, SizeView, Sort, Text, TextKey, VolumeKind, VolumeView, ZoneId,
+    ZoneKind, ZoneView, core_text, quit_question,
 };
 
 use super::*;
@@ -46,6 +46,8 @@ fn view(zone: ZoneId, segments: &[&str], status: Text, size: SizeView) -> PanelV
         listing: ListingState::Ready,
         status,
         stale: false,
+        filter: FilterView::default(),
+        favourite: None,
     }
 }
 
@@ -120,6 +122,8 @@ fn every_end() -> Vec<End> {
         End::Sorted { panel: PanelId::Left },
         End::ZoneActed { zone: here(), was_mounted: true },
         End::ZoneActed { zone: here(), was_mounted: false },
+        End::Arrived { panels: vec![PanelId::Left] },
+        End::GoneTo { panel: PanelId::Left },
     ]
 }
 
@@ -137,7 +141,14 @@ mod negative {
             assert!(!end.reached(&right(ready(here(), &["home", "photos"]))), "{end:?} by the right panel");
             assert!(!end.reached(&open_failed(PanelId::Right)), "{end:?} by the right panel's failure");
             assert!(!end.reached(&Event::ActivePanelChanged { panel: PanelId::Right }), "{end:?} by the right");
-            if !matches!(end, End::Listed { .. } | End::Entered { .. } | End::Sorted { .. }) {
+            if !matches!(
+                end,
+                End::Listed { .. }
+                    | End::Entered { .. }
+                    | End::Sorted { .. }
+                    | End::Arrived { .. }
+                    | End::GoneTo { .. }
+            ) {
                 assert!(!end.reached(&changed(PanelId::Left, unsettled.clone())), "{end:?} by an unsettled view");
             }
         }
@@ -159,10 +170,49 @@ mod negative {
         assert!(!End::Operation.reached(&asked()));
         assert!(!settled(&unsettled));
     }
+
+    #[test]
+    fn arrived_is_not_reached_by_a_loading_view() {
+        let arrived = End::Arrived { panels: vec![PanelId::Left, PanelId::Right] };
+        for panel in [PanelId::Left, PanelId::Right] {
+            let loading = PanelView { listing: ListingState::Loading, ..ready(here(), &["home"]) };
+            assert!(!arrived.reached(&changed(panel, loading)), "{panel:?}");
+        }
+        assert!(!End::Arrived { panels: Vec::new() }.reached(&open_failed(PanelId::Left)));
+    }
+
+    #[test]
+    fn gone_to_is_not_reached_by_a_loading_view_or_a_close() {
+        let gone_to = End::GoneTo { panel: PanelId::Left };
+        let loading = PanelView { listing: ListingState::Loading, ..ready(here(), &["home"]) };
+        assert!(!gone_to.reached(&changed(PanelId::Left, loading)));
+        assert!(!gone_to.reached(&closed()));
+    }
 }
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn arrived_is_reached_by_an_open_failed() {
+        let arrived = End::Arrived { panels: vec![PanelId::Left, PanelId::Right] };
+        for panel in [PanelId::Left, PanelId::Right] {
+            assert!(arrived.reached(&open_failed(panel)), "{panel:?}");
+            assert!(arrived.reached(&changed(panel, ready(here(), &["home"]))), "{panel:?}");
+            let failed = PanelView { listing: ListingState::Failed, ..ready(here(), &["home"]) };
+            assert!(arrived.reached(&changed(panel, failed)), "{panel:?}");
+        }
+    }
+
+    #[test]
+    fn gone_to_is_reached_by_the_listing_its_failure_or_the_dialog_again() {
+        let gone_to = End::GoneTo { panel: PanelId::Left };
+        assert!(gone_to.reached(&changed(PanelId::Left, ready(here(), &["home", "docs"]))));
+        let failed = PanelView { listing: ListingState::Failed, ..ready(here(), &["home"]) };
+        assert!(gone_to.reached(&changed(PanelId::Left, failed)));
+        assert!(gone_to.reached(&open_failed(PanelId::Left)));
+        assert!(gone_to.reached(&asked()));
+    }
 
     #[test]
     fn each_end_is_reached_by_its_event() {

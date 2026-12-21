@@ -9,14 +9,14 @@ use std::time::Duration;
 
 use commander_control::Session;
 use commander_core::{
-    AGENT_TEXT_CHARS, AgentPlace, AnswerKey, Confirmation, Event, ListingState, PanelId, QuestionId, SettingUpdate,
-    SettingValue,
+    AGENT_TEXT_CHARS, AgentPlace, AnswerKey, Confirmation, Event, FavouriteEdit, FieldAnswer, FieldValue, ListingState,
+    PanelId, PlaceState, QuestionId, SettingUpdate, SettingValue, name_field,
 };
-use commander_testing::{FixtureTree, Node, RecordingOperations};
+use commander_testing::{FakeFolderSource, FixtureTree, Node, RecordingOperations};
 use serde_json::{Value, json};
 
-use super::support::{Composed, call};
-use crate::support::{GUARD, engine_operating, settle, wait_for};
+use super::support::{Composed, call, initialized};
+use crate::support::{GUARD, SOURCE_ROOT, engine_operating, engine_operating_over_source, settle, wait_for};
 
 const FILE_OPERATIONS: &str = "file-operations";
 const COPY_SKIP: &str = "a copy onto an existing file answered Skip keeps it";
@@ -26,6 +26,22 @@ const LOCKED: &str = "a locked item is never replaced without its own answer";
 const RESUME: &str = "Resume is refused on a file that is not a prefix";
 const TRASHED: &str = "a delete goes to the sandbox's Trash";
 const IMAGE: &str = "a disk image is ejected";
+const GO_TO: &str = "go to folder opens a folder by its path";
+const NO_LIST: &str = "a pick with no list open is refused";
+const NO_DOWNLOADS: &str = "a place whose folder is missing fails as an open";
+const PLACES: &str = "the places list the disk then the Mac's folders, Home picked by its label";
+const RECENT: &str = "recent folders list both panels' folders newest first, one picked for the other panel";
+
+/// `show_places` run on the left panel, the places list open.
+fn places_shown(session: &mut Session<'_>) {
+    let (shown, is_error) = call(session, "run_command", json!({ "panel": "left", "command": "show-places" }));
+    assert!(!is_error, "{shown}");
+}
+
+/// The picker the window shows now.
+fn picker(session: &mut Session<'_>) -> Value {
+    call(session, "read_window", json!({})).0["picker"].clone()
+}
 
 /// The answers that write over an existing item.
 const WRITE_OVER: [&str; 4] = ["replace", "replace-if-older", "replace-if-size-differs", "resume"];
@@ -107,6 +123,16 @@ fn agent_line(question: &Value, key: &str) -> String {
     format!("{ANSWERED_BY_AGENT} “{}” with “{}”.", question["title"].as_str().unwrap(), label.as_str().unwrap())
 }
 
+/// Asks Go to folder for the left panel and answers Go with `folder`.
+fn go_to(session: &mut Session<'_>, folder: &str) -> (Value, bool) {
+    let (acted, is_error) = call(session, "run_command", json!({ "panel": "left", "command": "go-to-folder" }));
+    assert!(!is_error, "{acted}");
+    assert_eq!(acted["outcome"], "done", "{acted}");
+    let question = acted["question"].clone();
+    let values = json!({ "folder": folder });
+    call(session, "answer", json!({ "question": question["id"], "answer": "confirm", "values": values }))
+}
+
 /// Asserts that `called` was refused with `code`.
 #[track_caller]
 fn assert_refused(called: &(Value, bool), code: &str) {
@@ -126,6 +152,85 @@ fn cancelled(session: &mut Session<'_>) {
 
 mod negative {
     use super::*;
+
+    #[test]
+    fn pick_refuses_an_unknown_label() {
+        let composed = Composed::case("navigation", PLACES);
+        let mut session = composed.session(AgentPlace::Sandbox);
+        places_shown(&mut session);
+        let before = composed.tree();
+
+        let refused = call(&mut session, "pick", json!({ "item": "Nowhere" }));
+
+        assert_refused(&refused, "not-listed");
+        assert_eq!(refused.0["message"], "“Nowhere” is not listed in that panel.");
+        assert_eq!(picker(&mut session)["kind"], "places");
+        assert_eq!(composed.tree(), before);
+    }
+
+    #[test]
+    fn pick_refuses_without_a_picker() {
+        let composed = Composed::case("navigation", NO_LIST);
+        let mut session = composed.session(AgentPlace::Sandbox);
+        let before = composed.tree();
+
+        let refused = call(&mut session, "pick", json!({ "item": "Home" }));
+
+        assert_refused(&refused, "no-picker");
+        assert_eq!(refused.0["message"], "No list is open.");
+        assert_eq!(composed.tree(), before);
+    }
+
+    #[test]
+    fn pick_refuses_a_missing_folder() {
+        let composed = Composed::case("navigation", NO_DOWNLOADS);
+        let events = composed.engine().subscribe();
+        let mut session = composed.session(AgentPlace::Sandbox);
+        open_all(&mut session, "left", &["k2"]);
+        let (up, is_error) = call(&mut session, "open_parent", json!({ "panel": "left" }));
+        assert!(!is_error, "{up}");
+        let (put, is_error) = call(&mut session, "put_cursor", json!({ "panel": "left", "name": "k2" }));
+        assert!(!is_error, "{put}");
+        let (asked, is_error) =
+            call(&mut session, "run_command", json!({ "panel": "left", "command": "file-operations.trash" }));
+        assert!(!is_error, "{asked}");
+        let trashed = answer(&mut session, &asked["question"], "confirm");
+        assert!(!trashed.1, "{}", trashed.0);
+        let (shown, is_error) =
+            call(&mut session, "run_command", json!({ "panel": "left", "command": "show-history" }));
+        assert!(!is_error, "{shown}");
+        wait_for(&events, |event| {
+            matches!(event, Event::PickerChanged { picker: Some(picker) }
+                if picker.items.iter().any(|item| item.state == PlaceState::Missing))
+        });
+        let before = composed.tree();
+
+        let refused = call(&mut session, "pick", json!({ "item": "k2" }));
+
+        assert_refused(&refused, "place-missing");
+        assert_eq!(picker(&mut session)["kind"], "history");
+        assert_eq!(composed.tree(), before);
+    }
+
+    #[test]
+    fn pick_of_a_place_whose_folder_is_not_there_fails_as_an_open() {
+        let composed = Composed::case("navigation", NO_DOWNLOADS);
+        let events = composed.engine().subscribe();
+        let mut session = composed.session(AgentPlace::Sandbox);
+        places_shown(&mut session);
+        let (read, _) = call(&mut session, "read_window", json!({ "panel": "left" }));
+        let before = composed.tree();
+
+        let (picked, is_error) = call(&mut session, "pick", json!({ "item": "Desktop" }));
+
+        assert!(!is_error, "{picked}");
+        assert_eq!(picked["outcome"], "done", "{picked}");
+        wait_for(&events, |event| matches!(event, Event::OpenFailed { panel: PanelId::Left, .. }));
+        let (after, _) = call(&mut session, "read_window", json!({ "panel": "left" }));
+        assert_eq!(after["picker"], Value::Null);
+        assert_eq!(after["panels"]["left"]["folder"], read["panels"]["left"]["folder"]);
+        assert_eq!(composed.tree(), before);
+    }
 
     #[test]
     fn a_name_not_listed_is_refused_before_the_engine() {
@@ -210,7 +315,7 @@ mod negative {
         let composed = Composed::case(FILE_OPERATIONS, COPY_SKIP);
         let mut session = composed.session(AgentPlace::Sandbox);
         let before = composed.tree();
-        let settings = composed.data();
+        let settings = composed.settings();
 
         let not_exposed = [
             "quit",
@@ -219,6 +324,7 @@ mod negative {
             "toggle-button-bar",
             "toggle-agent-control",
             "toggle-debug-journal",
+            "clear-history",
         ];
         for command in not_exposed {
             let refused = call(&mut session, "run_command", json!({ "panel": "left", "command": command }));
@@ -229,9 +335,52 @@ mod negative {
             assert_refused(&refused, "unknown-command");
         }
 
-        assert_eq!(composed.data(), settings);
+        assert_eq!(composed.settings(), settings);
         assert_eq!(composed.tree(), before);
         assert_eq!(shown(&mut session), Value::Null);
+    }
+
+    #[test]
+    fn add_favourite_is_not_exposed() {
+        let composed = Composed::case(FILE_OPERATIONS, COPY_SKIP);
+        let mut session = composed.session(AgentPlace::Sandbox);
+
+        for command in ["add-favourite", "add-favourite-both"] {
+            let refused = call(&mut session, "run_command", json!({ "panel": "left", "command": command }));
+            assert_refused(&refused, "not-exposed");
+        }
+
+        assert_eq!(shown(&mut session), Value::Null, "no name dialog is asked");
+    }
+
+    #[test]
+    fn a_favourites_name_the_user_is_asked_is_the_users_to_give() {
+        let composed = Composed::case(FILE_OPERATIONS, COPY_SKIP);
+        let engine = composed.engine();
+        let mut session = composed.session(AgentPlace::Sandbox);
+        engine.edit_favourites(FavouriteEdit::Add { panel: PanelId::Left, both: false }).unwrap();
+        let question = shown(&mut session);
+        assert_eq!(agent_may(&question, "confirm"), json!(false), "{question}");
+
+        let values = json!({ "name": "Mine" });
+        let refused =
+            call(&mut session, "answer", json!({ "question": question["id"], "answer": "confirm", "values": values }));
+
+        assert_refused(&refused, "needs-the-user");
+        assert_eq!(shown(&mut session)["id"], question["id"], "the dialog is left for the user");
+        assert_eq!(engine.snapshot().unwrap().favourites.tabs, []);
+    }
+
+    #[test]
+    fn toggle_hidden_is_not_exposed() {
+        let composed = Composed::case(FILE_OPERATIONS, COPY_SKIP);
+        let mut session = composed.session(AgentPlace::Sandbox);
+        let settings = composed.settings();
+
+        let refused = call(&mut session, "run_command", json!({ "panel": "left", "command": "toggle-hidden" }));
+
+        assert_refused(&refused, "not-exposed");
+        assert_eq!(composed.settings(), settings);
     }
 
     #[test]
@@ -393,6 +542,49 @@ mod negative {
     }
 
     #[test]
+    fn a_filter_on_a_panel_still_listing_is_cleared_with_the_folder_it_leaves() {
+        let source =
+            FakeFolderSource::new(std::path::Path::new(SOURCE_ROOT), &[Node::Folder("docs"), Node::File("a.txt", 1)])
+                .expect("a fake tree");
+        let (source, gate) = source.with_held("docs");
+        let operations = Arc::new(RecordingOperations::new());
+        let engine = engine_operating_over_source(source, Arc::clone(&operations));
+        let events = engine.subscribe();
+        let snapshot = settle(&engine, &events);
+        let docs = snapshot.right.rows.entries.iter().find(|entry| entry.name == "docs").unwrap().id;
+        engine.open_entry(PanelId::Right, docs).unwrap();
+        let mut session = initialized(&engine, AgentPlace::Sandbox);
+
+        let filtered = call(&mut session, "filter", json!({ "panel": "right", "text": "a" }));
+        gate.open();
+        wait_for(&events, |event| {
+            matches!(event, Event::PanelChanged { panel: PanelId::Right, view }
+                if view.listing == ListingState::Ready && view.folder.segments == ["docs"])
+        });
+
+        assert!(!filtered.1, "{}", filtered.0);
+        let (read, _) = call(&mut session, "read_window", json!({}));
+        assert_eq!(read["panels"]["right"]["filter"]["quick"], Value::Null, "the text was of the folder left");
+        assert_eq!(operations.recorded(), []);
+    }
+
+    #[test]
+    fn go_to_folder_refuses_a_path_outside_the_sandbox() {
+        let composed = Composed::case("navigation", GO_TO);
+        let mut session = composed.session(AgentPlace::Sandbox);
+        let before = composed.tree();
+        let (read, _) = call(&mut session, "read_window", json!({}));
+
+        let refused = go_to(&mut session, "/etc");
+
+        assert_refused(&refused, "invalid-fields");
+        assert_eq!(shown(&mut session)["title"], "Go to folder");
+        let (after, _) = call(&mut session, "read_window", json!({}));
+        assert_eq!(after["panels"]["left"]["folder"], read["panels"]["left"]["folder"]);
+        assert_eq!(composed.tree(), before);
+    }
+
+    #[test]
     fn a_composed_case_leaves_no_folder_behind() {
         let composed = Composed::case(FILE_OPERATIONS, LOCKED);
         let session = composed.session(AgentPlace::Sandbox);
@@ -408,6 +600,84 @@ mod negative {
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn pick_opens_a_favourite() {
+        let composed = Composed::case("navigation", PLACES);
+        let engine = composed.engine();
+        let mut session = composed.session(AgentPlace::Sandbox);
+        open_all(&mut session, "left", &["k3"]);
+        engine.edit_favourites(FavouriteEdit::Add { panel: PanelId::Right, both: false }).unwrap();
+        let question = engine.snapshot().unwrap().question.expect("the name dialog");
+        let name = vec![FieldAnswer { field: name_field(), value: FieldValue::Text("Start".to_owned()) }];
+        engine.answer_question(question.id, AnswerKey::Confirm, false, name).unwrap();
+        let (shown, is_error) =
+            call(&mut session, "run_command", json!({ "panel": "left", "command": "show-favourites" }));
+        assert!(!is_error, "{shown}");
+        assert_eq!(picker(&mut session)["items"][0]["label"], "Start");
+
+        let (picked, is_error) = call(&mut session, "pick", json!({ "item": "Start" }));
+
+        assert!(!is_error, "{picked}");
+        assert_eq!(picked["outcome"], "done", "{picked}");
+        let (read, _) = call(&mut session, "read_window", json!({}));
+        assert_eq!(read["picker"], Value::Null);
+        assert_eq!(read["panels"]["left"]["folder"], json!(["home"]));
+    }
+
+    #[test]
+    fn pick_opens_the_folder() {
+        let composed = Composed::case("navigation", PLACES);
+        let mut session = composed.session(AgentPlace::Sandbox);
+        open_all(&mut session, "left", &["k3"]);
+        places_shown(&mut session);
+
+        let (picked, is_error) = call(&mut session, "pick", json!({ "item": "Home" }));
+
+        assert!(!is_error, "{picked}");
+        assert_eq!(picked["outcome"], "done", "{picked}");
+        let (read, _) = call(&mut session, "read_window", json!({}));
+        assert_eq!(read["picker"], Value::Null);
+        assert_eq!(read["panels"]["left"]["folder"], json!(["home"]));
+        assert_eq!(read["active"], "left");
+    }
+
+    #[test]
+    fn pick_other_opens_it_in_the_other_panel() {
+        let composed = Composed::case("navigation", RECENT);
+        let mut session = composed.session(AgentPlace::Sandbox);
+        open_all(&mut session, "left", &["k5", "b"]);
+        let (shown, is_error) = call(&mut session, "run_command", json!({ "panel": "left", "command": "show-recent" }));
+        assert!(!is_error, "{shown}");
+
+        let (picked, is_error) = call(&mut session, "pick", json!({ "item": "k5", "other": true }));
+
+        assert!(!is_error, "{picked}");
+        let (read, _) = call(&mut session, "read_window", json!({}));
+        assert_eq!(read["picker"], Value::Null);
+        assert_eq!(read["panels"]["right"]["folder"], json!(["home", "k5"]));
+        assert_eq!(read["panels"]["left"]["folder"], json!(["home", "k5", "b"]));
+        assert_eq!(read["active"], "left");
+        let (log, _) = call(&mut session, "read_log", json!({}));
+        let mut lines = log["lines"].as_array().expect("the log's lines").iter();
+        let line = lines.find(|line| line["details"][0] == "k5").expect("the pick's line");
+        assert_eq!(line["details"], json!(["k5", "other"]), "the user reads which panel it opened in");
+    }
+
+    #[test]
+    fn run_command_show_places_opens_the_picker() {
+        let composed = Composed::case("navigation", PLACES);
+        let mut session = composed.session(AgentPlace::Sandbox);
+
+        places_shown(&mut session);
+
+        let shown = picker(&mut session);
+        assert_eq!(shown["kind"], "places");
+        assert_eq!(shown["panel"], "left");
+        assert_eq!(shown["title"], "Places");
+        let labels: Vec<&Value> = shown["items"].as_array().unwrap().iter().map(|item| &item["label"]).collect();
+        assert!(labels.contains(&&json!("Home")), "{labels:?}");
+    }
 
     #[test]
     fn the_question_says_what_the_agent_may_answer() {
@@ -574,6 +844,23 @@ mod positive {
             assert_eq!(line["details"], expected["details"], "{line}");
             assert_eq!(line["outcome"], expected["outcome"], "{line}");
         }
+    }
+
+    #[test]
+    fn go_to_folder_is_answered_by_the_agent() {
+        let composed = Composed::case("navigation", GO_TO);
+        let mut session = composed.session(AgentPlace::Sandbox);
+
+        let (acted, is_error) = go_to(&mut session, "~/g1/docs");
+
+        assert!(!is_error, "{acted}");
+        assert_eq!(acted["outcome"], "done", "{acted}");
+        assert_eq!(shown(&mut session), Value::Null);
+        let (read, _) = call(&mut session, "read_window", json!({}));
+        let left = &read["panels"]["left"];
+        assert_eq!(left["folder"].as_array().and_then(|folder| folder.last()), Some(&json!("docs")), "{left}");
+        let rows = left["rows"]["entries"].as_array().expect("the rows' entries");
+        assert!(rows.iter().any(|row| row["name"] == "a.txt"), "{left}");
     }
 
     #[test]

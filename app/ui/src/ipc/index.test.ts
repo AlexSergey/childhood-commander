@@ -10,29 +10,44 @@ import {
   breakdown,
   cancelOperation,
   cancelSizing,
+  clearHistory,
   closeView,
   CommandRefused,
   COMMANDS,
   comparePanels,
+  completeFolder,
   contextMenu,
   countEntries,
   disconnectAgent,
+  editFavourites,
   editKeymap,
   editUserCommands,
+  favouriteMenu,
+  filter,
+  filterByMask,
   findCommands,
   getAppInfo,
   getDictionary,
   getKeyEditor,
   getSettings,
   getUserCommands,
+  goBack,
+  goForward,
+  goToFolder,
   hello,
   loadSelection,
+  mirrorPanel,
   moveCursor,
   openAncestor,
   openEntry,
+  openFavourite,
+  openInOther,
   openParent,
+  openPlace,
   openZone,
+  picker,
   popupMenu,
+  quickSearch,
   runAction,
   runUserCommand,
   saveSelection,
@@ -45,7 +60,10 @@ import {
   sizeFolders,
   sortBy,
   subscribe,
+  swapPanels,
   toggleFoldersFirst,
+  toggleHidden,
+  toggleLinked,
   updateSetting,
   zoneMenu,
 } from '.';
@@ -117,20 +135,31 @@ describe('ipc', () => {
         answerQuestion: () => null,
         appInfo: () => ({ build: { kind: 'release' }, name: 'n', version: 'v' }),
         cancelOperation: () => null,
+        clearHistory: () => null,
         closeView: () => null,
+        completeFolder: () => null,
         disconnectAgent: () => null,
         getDictionary: () => ({}),
         getSettings: () => ({ file: 'ok', settings: [] }),
+        goBack: () => null,
+        goForward: () => null,
+        goToFolder: () => null,
+        mirrorPanel: () => null,
         moveCursor: () => null,
         openAncestor: () => null,
         openEntry: () => null,
+        openInOther: () => null,
         openParent: () => null,
+        openPlace: () => null,
         openZone: () => null,
+        picker: () => null,
         runAction: () => null,
         select: () => null,
         setAgentControl: () => null,
         setDebugJournal: () => null,
         showRows: () => null,
+        swapPanels: () => null,
+        toggleLinked: () => null,
         updateSetting: () => null,
       });
 
@@ -142,6 +171,17 @@ describe('ipc', () => {
       await openEntry(LEFT, 3);
       await openParent(LEFT);
       await openAncestor(LEFT, 1);
+      await goBack(LEFT);
+      await goForward('right');
+      await openPlace(LEFT, 'home');
+      await clearHistory();
+      await openInOther(LEFT);
+      await swapPanels();
+      await mirrorPanel('right');
+      await toggleLinked();
+      await goToFolder('right');
+      await completeFolder(5, '~/Do');
+      await picker({ kind: 'open', list: 'history', panel: 'right' });
       await moveCursor(LEFT, { kind: 'next' });
       await showRows(LEFT, 10, 20);
       await select(LEFT, { kind: 'all' });
@@ -163,6 +203,17 @@ describe('ipc', () => {
         { args: { entry: 3, panel: LEFT }, command: COMMANDS.openEntry },
         { args: { panel: LEFT }, command: COMMANDS.openParent },
         { args: { depth: 1, panel: LEFT }, command: COMMANDS.openAncestor },
+        { args: { panel: LEFT }, command: COMMANDS.goBack },
+        { args: { panel: 'right' }, command: COMMANDS.goForward },
+        { args: { panel: LEFT, place: 'home' }, command: COMMANDS.openPlace },
+        { args: {}, command: COMMANDS.clearHistory },
+        { args: { panel: LEFT }, command: COMMANDS.openInOther },
+        { args: {}, command: COMMANDS.swapPanels },
+        { args: { panel: 'right' }, command: COMMANDS.mirrorPanel },
+        { args: {}, command: COMMANDS.toggleLinked },
+        { args: { panel: 'right' }, command: COMMANDS.goToFolder },
+        { args: { question: 5, text: '~/Do' }, command: COMMANDS.completeFolder },
+        { args: { request: { kind: 'open', list: 'history', panel: 'right' } }, command: COMMANDS.picker },
         { args: { panel: LEFT, to: { kind: 'next' } }, command: COMMANDS.moveCursor },
         { args: { count: 20, first: 10, panel: LEFT }, command: COMMANDS.showRows },
         { args: { panel: LEFT, request: { kind: 'all' } }, command: COMMANDS.select },
@@ -312,6 +363,41 @@ describe('ipc', () => {
       expect(calls()).toEqual([{ args: {}, command: COMMANDS.toggleFoldersFirst }]);
     });
 
+    it('sends toggle_hidden', async () => {
+      mockCore({ toggleHidden: () => null });
+
+      await toggleHidden();
+
+      expect(calls()).toEqual([{ args: {}, command: COMMANDS.toggleHidden }]);
+    });
+
+    it('sends filter', async () => {
+      mockCore({ filter: () => null });
+
+      await filter(LEFT, { kind: 'quick', text: 'rep' });
+
+      expect(calls()).toEqual([
+        { args: { panel: LEFT, request: { kind: 'quick', text: 'rep' } }, command: COMMANDS.filter },
+      ]);
+    });
+
+    it('sends quick_search and gives its answer', async () => {
+      mockCore({ quickSearch: () => true });
+
+      const found = await quickSearch(LEFT, 'rep');
+
+      expect(found).toBe(true);
+      expect(calls()).toEqual([{ args: { panel: LEFT, text: 'rep' }, command: COMMANDS.quickSearch }]);
+    });
+
+    it('sends filter_by_mask', async () => {
+      mockCore({ filterByMask: () => null });
+
+      await filterByMask(LEFT);
+
+      expect(calls()).toEqual([{ args: { panel: LEFT }, command: COMMANDS.filterByMask }]);
+    });
+
     it('sends cancel_sizing with the panel', async () => {
       mockCore({ cancelSizing: () => null });
 
@@ -366,6 +452,20 @@ describe('ipc', () => {
       await expect(contextMenu(LEFT, 3)).resolves.toEqual([]);
 
       expect(calls()).toEqual([{ args: { entry: 3, panel: LEFT }, command: COMMANDS.contextMenu }]);
+    });
+
+    it('sends the favourites calls with their arguments', async () => {
+      mockCore({ editFavourites: () => null, favouriteMenu: () => [], openFavourite: () => null });
+
+      await openFavourite(LEFT, 2, 'other-panel');
+      await editFavourites({ both: false, kind: 'add', panel: RIGHT });
+      await expect(favouriteMenu(RIGHT, 3)).resolves.toEqual([]);
+
+      expect(calls()).toEqual([
+        { args: { favourite: 2, panel: LEFT, target: 'other-panel' }, command: COMMANDS.openFavourite },
+        { args: { edit: { both: false, kind: 'add', panel: RIGHT } }, command: COMMANDS.editFavourites },
+        { args: { favourite: 3, panel: RIGHT }, command: COMMANDS.favouriteMenu },
+      ]);
     });
 
     it('sends zone_menu with the zone', async () => {

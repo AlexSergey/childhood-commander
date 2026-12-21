@@ -16,6 +16,8 @@ pub struct RecordingOperations {
     recorded: Mutex<Vec<Operation>>,
     places: Mutex<Vec<ZonePlaces>>,
     result: Result<OperationReport, OperationError>,
+    /// The report of a cancelled run; none: the items of the last progress step alone.
+    cancelled: Option<OperationReport>,
     steps: Vec<OperationProgress>,
     questions: Vec<Question>,
     replies: Mutex<Vec<Reply>>,
@@ -41,6 +43,7 @@ impl RecordingOperations {
             recorded: Mutex::new(Vec::new()),
             places: Mutex::new(Vec::new()),
             result: Ok(OperationReport::default()),
+            cancelled: None,
             steps: Vec::new(),
             questions: Vec::new(),
             replies: Mutex::new(Vec::new()),
@@ -52,6 +55,13 @@ impl RecordingOperations {
     #[must_use]
     pub fn answering(mut self, result: Result<OperationReport, OperationError>) -> Self {
         self.result = result;
+        self
+    }
+
+    /// A cancelled run ends with `report`, not with the items of the last progress step.
+    #[must_use]
+    pub fn cancelled_with(mut self, report: OperationReport) -> Self {
+        self.cancelled = Some(report);
         self
     }
 
@@ -93,10 +103,11 @@ impl RecordingOperations {
         locked(&self.replies).clone()
     }
 
-    /// `Cancelled` with the items of the last progress step as the report so far.
+    /// `Cancelled` with the report so far: `cancelled_with`'s, else the items of the last progress step.
     fn cancelled(&self) -> OperationError {
         let items_done = self.steps.last().map_or(0, |step| step.items_done);
-        OperationError::Cancelled { report: OperationReport { items_done, ..OperationReport::default() } }
+        let so_far = || OperationReport { items_done, ..OperationReport::default() };
+        OperationError::Cancelled { report: Box::new(self.cancelled.clone().unwrap_or_else(so_far)) }
     }
 
     fn answer(
@@ -206,7 +217,7 @@ mod tests {
             let result = operations.run(&make_folder(), &CancelToken::new(), &mut Vec::new(), &unanswering());
 
             let expected = OperationReport { items_done: 2, ..OperationReport::default() };
-            assert_eq!(result, Err(OperationError::Cancelled { report: expected }));
+            assert_eq!(result, Err(OperationError::Cancelled { report: Box::new(expected) }));
             assert_eq!(operations.replies(), []);
         }
 
@@ -219,7 +230,7 @@ mod tests {
             let result = operations.run(&make_folder(), &cancel, &mut Vec::new(), &unanswering());
 
             let expected = OperationReport { items_done: 2, ..OperationReport::default() };
-            assert_eq!(result, Err(OperationError::Cancelled { report: expected }));
+            assert_eq!(result, Err(OperationError::Cancelled { report: Box::new(expected) }));
         }
 
         #[test]

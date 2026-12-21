@@ -1,6 +1,6 @@
 # Two incoming names that differ only in Unicode normalisation are not found as a case clash
 
-**Status:** open · **Updated:** 2026-12-13
+**Status:** open · **Updated:** 2026-12-21
 
 ## Symptom
 
@@ -12,10 +12,10 @@ with a report line, after the first was written; it never replaces the first.
 
 ## Cause
 
-`DestinationLimits::case_clashes` (`crates/core/src/volume.rs`) compares the names lowercased, without normalising
-them, and the workspace has no normaliser of its own: the only one in the dependency tree comes in through another
-crate, not as a dependency the core may use. Both forms of one name can only exist side by side on a source that does
-not normalise names, so a clash the plan misses is rare.
+`DestinationLimits::case_clashes` (`crates/core/src/volume.rs`) compares the names lowercased (`fold_name`), without
+normalising them: `search_key` (`crates/core/src/names.rs`, plan [010](../plans/010-navigation/00-design.md)) does, but
+it is for finding a name, not for telling whether one is taken. Both forms of one name can only exist side by side on a
+source that does not normalise names, so a clash the plan misses is rare.
 
 ## On a phone
 
@@ -40,8 +40,7 @@ conflict whatever its normalisation.
 
 ## Options left
 
-- Normalise to NFC before comparing in `case_clashes`, with a normaliser added as a direct dependency (recorded in
-  `docs/dependencies.md`, checked by `cargo deny`).
+- Normalise to NFC before comparing in `case_clashes`: the core has the normaliser (`composed`, `names.rs`).
 - Ask the destination itself: create the names under temporary names in a scratch folder of the destination and see
   which collide (IO in the plan, and a write before the question).
 

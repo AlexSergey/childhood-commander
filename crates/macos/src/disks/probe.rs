@@ -340,6 +340,7 @@ mod negative {
             content: Some("SECRET".to_owned()),
             file_system: Some("SECRET".to_owned()),
             on_device: Some(1),
+            uuid: None,
         };
         let mount = Mount {
             root: "/Volumes/SECRET".into(),

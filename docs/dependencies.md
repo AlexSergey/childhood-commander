@@ -21,10 +21,11 @@ Direct dependencies of the workspace. All are taken from `[workspace.dependencie
 | `blake3`           | 1.8.9   | CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception | operations (the verify's hash); mtp (the phones' keys); `default-features = false`, feature `std`                           |
 | `block2`           | 0.6.2   | MIT                                                 | macos (the block that stops the run loop of the disks, the block that hears an unmount's answer); no features |
 | `futures-core`     | 0.3.34  | MIT OR Apache-2.0                                   | mtp (the stream of `nusb`'s hot plug); `default-features = false`                                         |
+| `icu_normalizer`   | 2.4.0   | Unicode-3.0                                         | core (the composed form of a name, for the texts that find one: `search_key`); `default-features = false`, feature `compiled_data` |
 | `libc`             | 0.2.191 | MIT OR Apache-2.0                                   | macos (the C functions `rustix` lacks, in its `ffi`; `mktime` and `localtime_r` for a local time)                                                      |
 | `nusb`             | 0.2.9   | Apache-2.0 OR MIT                                   | mtp (the phones over USB, their hot plug too); no features                                                |
 | `objc2`            | 0.6.5   | MIT                                                 | macos (the Trash, the defaults: `Retained`, the autorelease pool)                                            |
-| `objc2-core-foundation` | 0.3.2 | Zlib OR Apache-2.0 OR MIT                        | macos (the run loop and the values of a disk's description, the run loop's slices of a mount); features `std`, `CFArray`, `CFDate` (`CFRunLoop::run_in_mode`), `CFDictionary`, `CFNumber`, `CFRunLoop`, `CFString`, `CFURL`, `block2` |
+| `objc2-core-foundation` | 0.3.2 | Zlib OR Apache-2.0 OR MIT                        | macos (the run loop and the values of a disk's description, the run loop's slices of a mount); features `std`, `CFArray`, `CFDate` (`CFRunLoop::run_in_mode`), `CFDictionary`, `CFNumber`, `CFRunLoop`, `CFString`, `CFURL`, `CFUUID` (a volume's UUID), `block2` |
 | `objc2-disk-arbitration` | 0.3.2 | Zlib OR Apache-2.0 OR MIT                       | macos (what the system says of the disks, that they come and go, and their mount); features `DADisk`, `DADissenter` (why a mount did not happen), `DASession`, `libc` (a dissenter's status) |
 | `objc2-foundation` | 0.3.2   | MIT                                                 | macos (`NSFileManager`'s Trash and its unmount and eject of a volume, `NSURL` (the startup disk's name and the available space of a volume), `NSUserDefaults` for the function-key preference, `NSString`'s composed form of a name); features `std`, `block2` (the unmount's answer), `FoundationErrors` (its busy error), `NSDictionary` (the process that refused it), `NSError`, `NSFileManager`, `NSString`, `NSURL`, `NSUserDefaults`, `NSValue` (the number of the available space and of that process) |
 | `rustix`           | 1.1.6   | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | system (`statfs`, for the free space), operations (the exclusive rename, the copier); testing (extended attributes); feature `fs` |
@@ -43,6 +44,8 @@ needs: `cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext` and `selector
 Plan 022 added `objc2-disk-arbitration` and made `objc2-core-foundation` and `block2`, in the tree already, direct
 dependencies of `commander-macos`. It removed the crate of the folder watch, and with it the six crates that it alone
 brought: its crate of types, `inotify`, `inotify-sys`, `kqueue`, `kqueue-sys` and `objc2-core-services`.
+
+Plan 010 made `icu_normalizer`, in the tree already (Tauri's `url` brings it), a direct dependency of `commander-core`.
 
 The bundle holds a second program: `commander-control-bridge`, a binary of `commander-control` that an agent starts
 (`crates/control/src/bin/bridge.rs`). It uses the standard library alone, adds no dependency, and is built by

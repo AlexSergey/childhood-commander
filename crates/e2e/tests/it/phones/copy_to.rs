@@ -14,9 +14,7 @@ use commander_core::{
     REPORT_SKIPPED_NOT_ITS_NAME, REPORT_SKIPPED_ONE_FILE, REPORT_SKIPPED_TWIN, ReportLine, SelectRequest, Text,
     TextArg, ZoneError, core_text,
 };
-use commander_testing::{
-    Ability, FakePhone, Fault, Leftover, LeftoverActs, Node, PhoneCall, PhoneOperation as Op, TreeSnapshot,
-};
+use commander_testing::{Ability, FakePhone, Fault, Leftover, LeftoverActs, Node, PhoneCall, PhoneOperation as Op};
 
 use super::support::App;
 use crate::support::GUARD;
@@ -286,7 +284,7 @@ mod negative {
         app.bus.plug(&phone);
         let zone = app.until_phones(&[ZONE]).remove(0);
         app.open(LEFT, &zone, &[]);
-        let (objects, before) = (phone.objects("Internal"), TreeSnapshot::take(app.root()).unwrap());
+        let (objects, before) = (phone.objects("Internal"), app.files());
         let opened = app.bus.opened(&phone);
 
         app.point_at(RIGHT, "a.txt");
@@ -297,7 +295,7 @@ mod negative {
         assert_eq!(outcome, OperationOutcome::Refused { reason });
         assert_eq!((asked, changes(&phone)), (Vec::new(), Vec::new()));
         assert_eq!((phone.objects("Internal"), app.bus.opened(&phone)), (objects, opened));
-        assert_eq!(before.diff(&TreeSnapshot::take(app.root()).unwrap()), "");
+        assert_eq!(before.diff(&app.files()), "");
         app.end(&phone);
     }
 

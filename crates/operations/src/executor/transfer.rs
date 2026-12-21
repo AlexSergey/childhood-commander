@@ -84,8 +84,7 @@ fn move_within(run: &mut Run<'_>, plan: &TransferPlan) -> Result<(), OperationEr
         match went {
             Ok(true) => {
                 moved.insert(act.source.path.clone());
-                run.report.items_done += 1;
-                run.report.done.push(act.source.path.clone());
+                run.report.finished(act.source.path.clone());
             }
             Ok(false) => {}
             Err(failure) => noted(run, failure).map_err(|failure| ended(run, &placed, &plan.destination, failure))?,
@@ -239,6 +238,9 @@ fn merge(
         run.tell(Phase::Acting, Some(&name));
         match move_item(run, placed, &act, true, limits) {
             Ok(true) => {
+                if act.source.kind == FoundKind::Folder {
+                    run.report.moved_folder(&path);
+                }
                 moved.insert(path);
             }
             Ok(false) => whole = false,

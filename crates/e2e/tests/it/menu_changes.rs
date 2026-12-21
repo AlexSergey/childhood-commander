@@ -14,8 +14,8 @@ use commander_module_file_operations::FileOperationsModule;
 use commander_module_hotkeys::HotkeysModule;
 use commander_system::{LocalContent, LocalFolderSource};
 use commander_testing::{
-    FakeClock, FakePrograms, FakeZones, FixedKeyboard, FixtureTree, MemoryRecent, MemorySelectionList,
-    MemorySettingsStore, Node, RecordingOperations, startup_disk,
+    FakeClock, FakePrograms, FakeZones, FixedKeyboard, FixtureTree, MemoryNavigation, MemoryRecent,
+    MemorySelectionList, MemorySettingsStore, Node, RecordingOperations, startup_disk,
 };
 
 /// Both panels start in `home`, one folder below the zone's root, so its listing starts with the parent row.
@@ -42,13 +42,19 @@ fn settled(tree: &[Node<'_>]) -> Setup {
         selection_list: Arc::new(MemorySelectionList::new()),
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
         recent: Arc::new(MemoryRecent::new()),
+        navigation: Arc::new(MemoryNavigation::new()),
         content: Arc::new(LocalContent),
         journal: Arc::new(NullTrace),
     };
     let mut registry = Registry::new().unwrap();
     registry.register(Box::new(HotkeysModule::new().unwrap())).unwrap();
     registry.register(Box::new(FileOperationsModule::new().unwrap())).unwrap();
-    let engine = Engine::new(registry, ports, EngineConfig { home: home.root().join("home") }).unwrap();
+    let engine = Engine::new(
+        registry,
+        ports,
+        EngineConfig { home: home.root().join("home"), applications: home.root().join("Applications") },
+    )
+    .unwrap();
     let events = engine.subscribe();
     settle(&engine, &events);
     // `settle` ends at a barrier: everything queued before it has been received.

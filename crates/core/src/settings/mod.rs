@@ -30,6 +30,10 @@ pub const SPACE_ADVANCES_SETTING: &str = "core.panels.space-advances";
 pub const SPACE_SIZES_FOLDER_SETTING: &str = "core.panels.space-sizes-folder";
 /// Folders are listed before files in both panels (a toggle, on by default).
 pub const FOLDERS_FIRST_SETTING: &str = "core.panels.folders-first";
+/// Hidden files and folders are listed in both panels (a toggle, on by default).
+pub const SHOW_HIDDEN_SETTING: &str = "core.panels.show-hidden";
+/// Whether back, forward and the recent folders are kept between launches (`Panels`, on by default).
+pub const KEEP_HISTORY_SETTING: &str = "core.panels.keep-history";
 /// The left panel's sort, as `Sort::stored` gives it; not listed on the settings screen.
 pub const LEFT_SORT_SETTING: &str = "core.panels.left-sort";
 /// The right panel's sort, as `Sort::stored` gives it; not listed on the settings screen.

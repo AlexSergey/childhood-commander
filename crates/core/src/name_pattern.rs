@@ -1,7 +1,7 @@
 //! Masks of names: which names to take, which to leave out. No IO.
 
 use crate::entry::EntryKind;
-use crate::names::fold_name;
+use crate::names::search_key;
 use crate::text::Text;
 use crate::texts::{
     FIELD_PROBLEM_PATTERN_EMPTY, FIELD_PROBLEM_PATTERN_EMPTY_MASK, FIELD_PROBLEM_PATTERN_TWO_BARS, core_text,
@@ -20,7 +20,7 @@ impl Mask {
             Some(rest) => (rest, true),
             None => (text, false),
         };
-        let mut chars: Vec<char> = fold_name(text).chars().collect();
+        let mut chars: Vec<char> = search_key(text).chars().collect();
         if !chars.iter().any(|c| matches!(c, '*' | '?')) {
             chars.insert(0, '*');
             chars.push('*');
@@ -87,7 +87,7 @@ impl NamePattern {
 
     /// Whether a name of this kind is taken.
     pub fn matches(&self, name: &str, kind: EntryKind) -> bool {
-        let name: Vec<char> = fold_name(name).chars().collect();
+        let name: Vec<char> = search_key(name).chars().collect();
         (self.include.is_empty() || self.include.iter().any(|mask| mask.matches(&name, kind)))
             && !self.excluded(&name, kind)
     }
@@ -99,7 +99,7 @@ impl NamePattern {
         match kind {
             EntryKind::Parent => false,
             EntryKind::Folder => {
-                let name: Vec<char> = fold_name(name).chars().collect();
+                let name: Vec<char> = search_key(name).chars().collect();
                 self.include.iter().any(|mask| mask.folders_only && mask.matches(&name, kind))
                     && !self.excluded(&name, kind)
             }
@@ -248,6 +248,23 @@ mod tests {
         #[test]
         fn masks_are_case_insensitive() {
             assert!(parse("*.TXT").matches("a.txt", EntryKind::File));
+        }
+
+        #[test]
+        fn a_letter_with_a_mark_is_one_letter_in_both_its_forms() {
+            for (composed, apart) in
+                [("\u{439}", "\u{438}\u{306}"), ("\u{451}", "\u{435}\u{308}"), ("\u{e9}", "e\u{301}")]
+            {
+                for (typed, there) in [(composed, apart), (apart, composed)] {
+                    let pattern = parse(&format!("{typed}*.txt|*{typed}?.txt"));
+                    assert!(pattern.selects(&format!("{there}.txt"), EntryKind::File), "{typed:?} in {there:?}");
+                    assert!(
+                        !pattern.selects(&format!("{there}{there}.txt"), EntryKind::File),
+                        "{typed:?} in {there:?}"
+                    );
+                    assert!(parse(&format!("{typed}/")).selects(there, EntryKind::Folder), "{typed:?} in {there:?}");
+                }
+            }
         }
 
         #[test]

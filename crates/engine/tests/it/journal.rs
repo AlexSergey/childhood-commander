@@ -11,7 +11,7 @@ use commander_core::{
 use commander_engine::{Engine, EngineConfig, Registry};
 use commander_testing::{FakeFolderSource, FakeZones, Node, RecordingTrace, startup_disk};
 
-use crate::support::{home, next_event, ports, root};
+use crate::support::{applications, home, next_event, ports, root};
 
 const TREE: &[Node<'_>] = &[Node::Folder("home")];
 
@@ -22,7 +22,9 @@ fn engine_with(trace: &Arc<RecordingTrace>) -> (Engine, Receiver<Event>) {
     let source = Arc::new(FakeFolderSource::new(&root(), TREE).unwrap());
     let zones = Arc::new(FakeZones::new().with(startup_disk(&root(), "Disk"), source as _));
     let ports = commander_engine::Ports { journal: Arc::clone(trace) as Arc<dyn Journal>, ..ports(&zones) };
-    let engine = Engine::new(Registry::new().unwrap(), ports, EngineConfig { home: home() }).unwrap();
+    let engine =
+        Engine::new(Registry::new().unwrap(), ports, EngineConfig { home: home(), applications: applications() })
+            .unwrap();
     let events = engine.subscribe();
     (engine, events)
 }

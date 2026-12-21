@@ -1,0 +1,138 @@
+/* The picker: it takes the place of a panel's column headers and list. */
+[data-theme='modern'] .mk-picker {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The list's title (a group of favourites entered: its name too), quiet above the typed text. */
+[data-theme='modern'] .mk-picker-title {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The typed text; the placeholder stands in its place while nothing is typed. */
+[data-theme='modern'] .mk-picker-typed {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  overflow: hidden;
+  border-bottom: 1px solid var(--border-divider);
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-theme='modern'] .mk-picker-typed[data-empty] {
+  color: var(--text-tertiary);
+}
+
+[data-theme='modern'] .mk-picker-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  list-style: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Rows have a column for their letter only where some row has one. */
+[data-theme='modern'] .mk-picker-list[data-lettered] .mk-picker-row {
+  grid-template-columns: calc(var(--space-4) * 2) minmax(0, auto) minmax(0, 1fr) auto;
+}
+
+[data-theme='modern'] .mk-picker-list:not([data-lettered]) .mk-picker-letter {
+  display: none;
+}
+
+/* The highlighted row shows where the keys go: the list draws no focus ring of its own (the panel would clip it). */
+[data-theme='modern'] .mk-picker-list:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+[data-theme='modern'] .mk-picker-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  height: var(--size-row);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-3);
+  color: var(--list-text);
+  cursor: default;
+}
+
+[data-theme='modern'] .mk-picker-row[aria-selected='true'] {
+  background: var(--list-cursor-fill);
+  box-shadow: inset 0 0 0 1px var(--list-cursor-edge);
+}
+
+/* The folder or disk the panel shows now: the cursor's edge on the row's start, whether or not it is highlighted. */
+/* Not a coloured border: a rounded box paints stray corner pieces of one in WebKit. */
+[data-theme='modern'] .mk-picker-row[data-current]::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--size-accent-edge);
+  border-start-start-radius: var(--radius-3);
+  border-end-start-radius: var(--radius-3);
+  background: var(--list-cursor-edge);
+  pointer-events: none;
+}
+
+[data-theme='modern'] .mk-picker-row[data-current] .mk-picker-label {
+  font-weight: var(--type-body-strong-weight);
+}
+
+/* A row that cannot be opened now is dimmer, and its state says why in words. */
+[data-theme='modern'] .mk-picker-row[aria-disabled='true'] {
+  color: var(--text-disabled);
+}
+
+[data-theme='modern'] .mk-picker-letter,
+[data-theme='modern'] .mk-picker-label,
+[data-theme='modern'] .mk-picker-detail,
+[data-theme='modern'] .mk-picker-state {
+  overflow: hidden;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+[data-theme='modern'] .mk-picker-detail,
+[data-theme='modern'] .mk-picker-state {
+  color: var(--list-text-secondary);
+}
+
+[data-theme='modern'] .mk-picker-row[aria-disabled='true'] .mk-picker-detail,
+[data-theme='modern'] .mk-picker-row[aria-disabled='true'] .mk-picker-state {
+  color: var(--text-disabled);
+}
+
+[data-theme='modern'] .mk-picker-empty {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--text-secondary);
+}
+
+/* The edit keys of the favourites, one quiet line under the rows. */
+[data-theme='modern'] .mk-picker-hint {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  overflow: hidden;
+  border-top: 1px solid var(--border-divider);
+  color: var(--text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -3,8 +3,8 @@
 use crate::support::{Setup, engine_on, events_until, next_event, wait_both_ready};
 use commander_core::{
     AnswerKey, COMPARE_DIFFER_FIELD, CommandError, Event, FieldAnswer, FieldId, FieldValue, FieldViewKind,
-    ListingState, PANEL_COMPARED, PANEL_COMPARED_NONE, PanelId, PanelView, QUESTION_COMPARE_TITLE, QuestionView,
-    SelectRequest, TextArg, core_text,
+    FilterRequest, ListingState, PANEL_COMPARED, PANEL_COMPARED_NONE, PanelId, PanelView, QUESTION_COMPARE_TITLE,
+    QuestionView, SelectRequest, TextArg, core_text,
 };
 use commander_testing::Node;
 use helpers::*;
@@ -141,6 +141,33 @@ mod negative {
         );
         assert_eq!(panel(&setup, PanelId::Left).selected, 0);
         assert_eq!(panel(&setup, PanelId::Right).selected, 0);
+    }
+
+    #[test]
+    fn a_file_the_other_panels_filter_hides_is_not_missing_there() {
+        let setup = compared();
+        // Only `only-right.txt` is shown on the right, its ten common files are not.
+        setup.engine.filter(PanelId::Right, FilterRequest::Quick { text: "only".to_owned() }).unwrap();
+
+        confirm(&setup, &ask(&setup), Vec::new()).unwrap();
+
+        let (left, right) = (panel(&setup, PanelId::Left), panel(&setup, PanelId::Right));
+        assert_eq!((left.selected, left.status), (0, core_text(PANEL_COMPARED_NONE)));
+        assert_eq!(selected_names(&right), ["only-right.txt"]);
+    }
+
+    #[test]
+    fn a_file_its_own_panels_filter_hides_is_neither_selected_nor_counted() {
+        let setup = compared();
+        setup.engine.filter(PanelId::Right, FilterRequest::Quick { text: "common".to_owned() }).unwrap();
+
+        confirm(&setup, &ask(&setup), Vec::new()).unwrap();
+        setup.engine.filter(PanelId::Right, FilterRequest::ClearQuick).unwrap();
+
+        let right = panel(&setup, PanelId::Right);
+        assert_eq!((right.selected, selected_names(&right)), (0, Vec::new()));
+        let left = panel(&setup, PanelId::Left);
+        assert_eq!(left.status, core_text(PANEL_COMPARED_NONE));
     }
 
     #[test]

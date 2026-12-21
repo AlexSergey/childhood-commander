@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use commander_core::{
-    AnswerKey, CancelShown, EntryId, EntryView, Event, FieldViewKind, ModuleView, OperationOutcome, OperationProgress,
-    OutcomeDisplay, PanelView, QuestionBody, QuestionView, Sort, Text, TextArg, ViewBody, ZoneId, ZoneView,
+    AnswerKey, CancelShown, EntryId, EntryView, Event, FavouritesView, FieldViewKind, FilterView, ModuleView,
+    OperationOutcome, OperationProgress, OutcomeDisplay, PanelView, PickerItemKind, PickerView, PlaceState,
+    QuestionBody, QuestionView, Sort, Text, TextArg, ViewBody, ZoneId, ZoneView,
 };
 use serde::Serialize;
 
@@ -28,6 +29,15 @@ fn edge(entry: Option<&EntryView>) -> &str {
     entry.map_or("-", |entry| entry.name.as_str())
 }
 
+/// ` filter=<quick>|<mask>|<left out>`, each text as given or `-`; nothing for an open filter that leaves nothing out.
+fn filter_line(filter: &FilterView) -> String {
+    if *filter == FilterView::default() {
+        return String::new();
+    }
+    let text = |text: &Option<String>| text.clone().unwrap_or_else(|| "-".to_owned());
+    format!(" filter={}|{}|{}", text(&filter.quick), text(&filter.mask), filter.left_out)
+}
+
 /// An event as one line: its type, then its fields in a stable order. A `PanelChanged` as
 /// `panel folder total rows=<first>..<end> [<first name> .. <last name>] cursor=<name>@<index> listing`.
 pub(crate) fn event_line(event: &Event, names: &Names, root: &Path) -> String {
@@ -46,9 +56,10 @@ pub(crate) fn event_line_in(event: &Event, names: &Names, zones: &ZoneNames, roo
             let sort =
                 if view.sort == Sort::default() { String::new() } else { format!(" sort={}", view.sort.stored()) };
             let zone = zones.get(&view.zone).map_or(String::new(), |name| format!(" zone={name}"));
+            let filter = filter_line(&view.filter);
             format!(
                 "panel-changed panel={panel:?}{zone} folder=/{} total={} rows={first}..{end} [{} .. {}] cursor={cursor} \
-                 selected={}{sort} listing={:?} status={}",
+                 selected={}{sort}{filter} listing={:?} status={}",
                 view.folder.segments.join("/"),
                 view.total,
                 edge(view.rows.entries.first()),
@@ -89,11 +100,66 @@ pub(crate) fn event_line_in(event: &Event, names: &Names, zones: &ZoneNames, roo
             let zone = zones.get(zone).cloned().unwrap_or_else(|| zone.get().to_string());
             format!("zone-act-failed zone={zone} reason={}", text_line(reason, root))
         }
+        Event::LinkedChanged { linked, reason } => {
+            let reason = reason.as_ref().map_or_else(|| "none".to_owned(), |reason| text_line(reason, root));
+            format!("linked-changed linked={linked} reason={reason}")
+        }
+        Event::FavouritesChanged { favourites, removed } => favourites_line(favourites, removed.as_ref(), root),
+        Event::PickerChanged { picker: None } => "picker-changed closed".to_owned(),
+        Event::PickerChanged { picker: Some(picker) } => picker_line(picker, root),
         Event::KeymapChanged { keymap, actions, .. } => {
             format!("keymap-changed bindings={} actions={}", keymap.len(), actions.len())
         }
         other => format!("{other:?}").replace(&*root.to_string_lossy(), SANDBOX_PATH),
     }
+}
+
+/// `favourites-changed tabs=[<name>(<kind>)[:greyed], ..] read-only=<bool> removed=<text_line, or none>`, so no
+/// golden records the event's `Debug` form.
+fn favourites_line(favourites: &FavouritesView, removed: Option<&Text>, root: &Path) -> String {
+    let tabs: Vec<String> = favourites
+        .tabs
+        .iter()
+        .map(|tab| {
+            let greyed = if tab.available { "" } else { ":greyed" };
+            format!("{}({}){greyed}", tab.name, kebab(&tab.kind))
+        })
+        .collect();
+    let removed = removed.map_or_else(|| "none".to_owned(), |removed| text_line(removed, root));
+    format!("favourites-changed tabs=[{}] read-only={} removed={removed}", tabs.join(", "), favourites.read_only)
+}
+
+/// `picker-changed list=<kind> panel=<Left|Right> typed="<typed>" items=[<item>, ..]`, an item written
+/// `<name>[(group)][(<letter>)][:missing|:zone-absent][*]`: its `name` is its label's `name` argument (a zone's, a
+/// folder's or a favourite's name), a place's key's last segment; `(group)` marks a group of favourites, `*` the current
+/// one; the sandbox's own path is written `SANDBOX_PATH`.
+fn picker_line(picker: &PickerView, root: &Path) -> String {
+    let items: Vec<String> = picker
+        .items
+        .iter()
+        .map(|item| {
+            let name = match item.label.args().get("name") {
+                Some(TextArg::Text(name)) => name.clone(),
+                _ => item.label.key().as_str().rsplit('.').next().unwrap_or_default().to_owned(),
+            };
+            let group = if item.kind == PickerItemKind::Group { "(group)" } else { "" };
+            let letter = item.letter.map_or(String::new(), |letter| format!("({letter})"));
+            let state = match item.state {
+                PlaceState::Here => "",
+                PlaceState::Missing => ":missing",
+                PlaceState::ZoneAbsent => ":zone-absent",
+            };
+            let current = if item.current { "*" } else { "" };
+            format!("{}{group}{letter}{state}{current}", name.replace(&*root.to_string_lossy(), SANDBOX_PATH))
+        })
+        .collect();
+    format!(
+        "picker-changed list={} panel={:?} typed=\"{}\" items=[{}]",
+        kebab(&picker.kind),
+        picker.panel,
+        picker.typed,
+        items.join(", ")
+    )
 }
 
 /// `zones-changed [<name>[:<notice's key>], ..]`; a sandbox's startup disk has its path for a name, written

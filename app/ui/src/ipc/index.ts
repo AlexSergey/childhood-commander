@@ -8,7 +8,10 @@ import type {
   Dictionary,
   EntryId,
   Event,
+  FavouriteEdit,
+  FavouriteId,
   FieldAnswer,
+  FilterRequest,
   KeyEditorView,
   KeymapEdit,
   Locale,
@@ -19,6 +22,9 @@ import type {
   OperationId,
   PaletteEntry,
   PanelId,
+  PickerRequest,
+  PickTarget,
+  Place,
   QuestionId,
   SelectRequest,
   SettingsView,
@@ -97,12 +103,61 @@ export const openParent = (panel: PanelId): Promise<void> => call('openParent', 
 
 export const openAncestor = (panel: PanelId, depth: number): Promise<void> => call('openAncestor', { depth, panel });
 
+/** Lists the folder `panel` showed before, by its history. */
+export const goBack = (panel: PanelId): Promise<void> => call('goBack', { panel });
+
+/** Lists again the folder Back left in `panel`. */
+export const goForward = (panel: PanelId): Promise<void> => call('goForward', { panel });
+
+/** Asks Go to folder for `panel`; the dialog is a question of the core's, answered through `answerQuestion`. */
+export const goToFolder = (panel: PanelId): Promise<void> => call('goToFolder', { panel });
+
+/** Asks the core for the folders that complete `text` in the Go to folder question `question`: `folder-completions`. */
+export const completeFolder = (question: QuestionId, text: string): Promise<void> =>
+  call('completeFolder', { question, text });
+
+/** Opens, filters, picks from or closes the picker; the view comes by `picker-changed`. */
+export const picker = (request: PickerRequest): Promise<void> => call('picker', { request });
+
+/** Opens the favourite `favourite` from `panel`'s tab row, in that panel or the other; a both-panels one sets both. */
+export const openFavourite = (panel: PanelId, favourite: FavouriteId, target: PickTarget): Promise<void> =>
+  call('openFavourite', { favourite, panel, target });
+
+/** Changes the favourites: an add or a rename asks the name; the tabs come by `favourites-changed`. */
+export const editFavourites = (edit: FavouriteEdit): Promise<void> => call('editFavourites', { edit });
+
+/** The menu of a favourite's tab in `panel`'s row. */
+export const favouriteMenu = (panel: PanelId, favourite: FavouriteId): Promise<MenuItem[]> =>
+  call('favouriteMenu', { favourite, panel });
+
+/** Lists `place` in `panel`: the root of its zone, or a folder of the Mac's. */
+export const openPlace = (panel: PanelId, place: Place): Promise<void> => call('openPlace', { panel, place });
+
+/** Forgets both panels' back and forward and the recent folders. */
+export const clearHistory = (): Promise<void> => call('clearHistory', {});
+
+/** Lists in the other panel the folder under `panel`'s cursor (`..`: the parent). */
+export const openInOther = (panel: PanelId): Promise<void> => call('openInOther', { panel });
+
+/** Each panel lists the folder the other shows. */
+export const swapPanels = (): Promise<void> => call('swapPanels', {});
+
+/** The other panel lists `panel`'s folder. */
+export const mirrorPanel = (panel: PanelId): Promise<void> => call('mirrorPanel', { panel });
+
 export const moveCursor = (panel: PanelId, to: CursorMove): Promise<void> => call('moveCursor', { panel, to });
 
 export const showRows = (panel: PanelId, first: number, count: number): Promise<void> =>
   call('showRows', { count, first, panel });
 
 export const select = (panel: PanelId, request: SelectRequest): Promise<void> => call('select', { panel, request });
+
+export const filter = (panel: PanelId, request: FilterRequest): Promise<void> => call('filter', { panel, request });
+
+export const filterByMask = (panel: PanelId): Promise<void> => call('filterByMask', { panel });
+
+/** Moves `panel`'s cursor to the first shown name that starts with `text`, else holds it; whether one did. */
+export const quickSearch = (panel: PanelId, text: string): Promise<boolean> => call('quickSearch', { panel, text });
 
 export const selectByMask = (panel: PanelId, mode: MaskMode): Promise<void> => call('selectByMask', { mode, panel });
 
@@ -111,6 +166,11 @@ export const sizeFolders = (panel: PanelId, which: SizeScope): Promise<void> => 
 export const sortBy = (panel: PanelId, key: SortKey): Promise<void> => call('sortBy', { key, panel });
 
 export const toggleFoldersFirst = (): Promise<void> => call('toggleFoldersFirst');
+
+export const toggleHidden = (): Promise<void> => call('toggleHidden');
+
+/** Links the panels, or unlinks them. */
+export const toggleLinked = (): Promise<void> => call('toggleLinked', {});
 
 export const cancelSizing = (panel: PanelId): Promise<void> => call('cancelSizing', { panel });
 

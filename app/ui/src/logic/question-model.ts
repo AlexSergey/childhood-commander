@@ -8,7 +8,15 @@ import type {
   QuestionView,
   Text,
 } from '../ipc/bindings.generated';
-import type { AnswerModel, ArgumentModel, FieldModel, ItemModel, QuestionBodyModel, QuestionModel } from './models';
+import type {
+  AnswerModel,
+  ArgumentModel,
+  Completions,
+  FieldModel,
+  ItemModel,
+  QuestionBodyModel,
+  QuestionModel,
+} from './models';
 
 import { formatDateTime, formatSize } from '../i18n';
 import { type I18n } from '../i18n/i18n-context';
@@ -27,6 +35,9 @@ export type QuestionLocal = {
   readonly problems: readonly FieldProblem[];
   readonly values: Readonly<Record<string, boolean | string>>;
 };
+
+/** No folder completes the field's text. */
+export const NO_COMPLETIONS: Completions = { common: null, items: [], pending: false };
 
 type Resolve = Pick<I18n, 'locale' | 't' | 'tText'>;
 
@@ -142,6 +153,7 @@ const fieldOf = (
   local: QuestionLocal,
   actions: QuestionActions,
   i18n: Resolve,
+  completions: Completions,
 ): FieldModel => {
   const core = {
     hint: resolved(field.hint, i18n),
@@ -174,9 +186,21 @@ const fieldOf = (
       return { ...core, change: set, kind: 'secret', value: asText(value) };
     }
     case 'text': {
+      // Only a field that completes takes what the core answered; Tab needs a start longer than the text.
+      const folders = kind.completes ? completions : NO_COMPLETIONS;
+      const { common } = folders;
+
       return {
         ...core,
         change: set,
+        complete:
+          common === null
+            ? null
+            : (): void => {
+                set(common);
+              },
+        completing: folders.pending,
+        completions: folders.items,
         kind: 'text',
         placeholder: resolved(kind.placeholder, i18n),
         selection: [kind.selection.start, kind.selection.end],
@@ -192,6 +216,16 @@ const keysOf = (answers: readonly AnswerModel[], view: QuestionView, forAll: nul
   default: view.default,
   forAll,
 });
+
+/** The text field of the question that completes, with the text typed in it; null when no field completes. */
+export const completingField = (
+  view: null | QuestionView,
+  local: null | QuestionLocal,
+): null | { readonly completes: true; readonly text: string } => {
+  const field = view?.fields.find((candidate) => candidate.kind.kind === 'text' && candidate.kind.completes);
+
+  return field === undefined || local === null ? null : { completes: true, text: asText(currentOf(field, local)) };
+};
 
 /** Every field's current value as the core takes it; `[]` for Cancel. */
 export const fieldAnswers = (view: QuestionView, local: QuestionLocal, answer: AnswerKey): readonly FieldAnswer[] =>
@@ -213,6 +247,7 @@ export const questionModel = (
   local: QuestionLocal,
   actions: QuestionActions,
   i18n: Resolve,
+  completions: Completions = NO_COMPLETIONS,
 ): QuestionModel => {
   const drawn = view.answers.filter((answer) => answer.key !== 'cancel' || view.cancel === 'button');
   const answers = drawn.map((answer): AnswerModel => ({
@@ -243,7 +278,7 @@ export const questionModel = (
       actions.answer('cancel');
     },
     danger: resolved(view.danger, i18n),
-    fields: view.fields.map((field) => fieldOf(field, view, local, actions, i18n)),
+    fields: view.fields.map((field) => fieldOf(field, view, local, actions, i18n, completions)),
     forAll,
     id: view.id,
     message: resolved(view.message, i18n),

@@ -1,7 +1,7 @@
 //! The zone table: the port's zones under the engine's session ids.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use commander_core::{
     CommandError, SourceError, Text, VolumeInfo, VolumeKind, VolumeView, ZoneAct, ZoneId, ZoneInfo, ZoneKey, ZoneKind,
@@ -33,6 +33,8 @@ pub(crate) struct Refreshed {
     pub(crate) gone: Vec<ZoneId>,
     /// Whether the zones as the UI draws them differ: one came, went, or changed its name, space, notice or volume.
     pub(crate) changed: bool,
+    /// The zones new to the table, and those whose volume's UUID became known: the favourites' look asks of them.
+    pub(crate) came: Vec<ZoneId>,
 }
 
 impl ZoneTable {
@@ -52,10 +54,15 @@ impl ZoneTable {
         let stays = |key: &ZoneKey, id: ZoneId| next.get(key).is_some_and(|(kept, _)| *kept == id);
         let gone: Vec<ZoneId> =
             self.zones.iter().filter(|(key, (id, _))| !stays(key, *id)).map(|(_, (id, _))| *id).collect();
+        let has_come = |key: &ZoneKey, id: ZoneId, info: &ZoneInfo| match self.zones.get(key) {
+            Some((was, before)) if *was == id => uuid_of(info).is_some() && uuid_of(info) != uuid_of(before),
+            _ => true,
+        };
+        let came = next.iter().filter(|(key, (id, info))| has_come(key, *id, info)).map(|(_, (id, _))| *id).collect();
         self.zones = next;
         // After a success the zone keeps its notice until this look, which shows it gone.
         self.doing.retain(|zone, doing| !gone.contains(zone) && matches!(doing, Doing::Now(_)));
-        Ok(Refreshed { gone, changed: self.views() != before })
+        Ok(Refreshed { gone, changed: self.views() != before, came })
     }
 
     /// The zones as the UI draws them, ordered by kind, then name.
@@ -153,12 +160,14 @@ impl ZoneTable {
 
     /// The mounted zone of the disk whose root is the longest above `path`. A zone without a root is never it.
     pub(crate) fn zone_at(&self, path: &Path) -> Option<ZoneId> {
-        // `Path::starts_with("")` is true of every path: an empty root is left out by name.
-        let holds = |info: &ZoneInfo| {
-            info.kind.is_on_disk() && !info.root.as_os_str().is_empty() && path.starts_with(&info.root)
-        };
+        let holds = |info: &ZoneInfo| is_mounted_disk(info) && path.starts_with(&info.root);
         let holding = self.zones.values().filter(|(_, info)| holds(info));
         holding.max_by_key(|(_, info)| info.root.components().count()).map(|(id, _)| *id)
+    }
+
+    /// The roots of the disk zones, mounted (`is_on_disk`, a root not empty).
+    pub(crate) fn disk_roots(&self) -> Vec<PathBuf> {
+        self.zones.values().filter(|(_, info)| is_mounted_disk(info)).map(|(_, info)| info.root.clone()).collect()
     }
 
     /// Whether the zone is listed and on the disk.
@@ -171,10 +180,32 @@ impl ZoneTable {
         self.info(zone).and_then(|info| info.volume.as_ref()).is_some_and(|volume| volume.kind == VolumeKind::Network)
     }
 
+    /// The zone listed under `key`, with its id.
+    pub(crate) fn find(&self, key: &ZoneKey) -> Option<(ZoneId, &ZoneInfo)> {
+        self.zones.get(key).map(|(id, info)| (*id, info))
+    }
+
+    /// The zone whose volume has this UUID, with its id; the first in key order when two say the same.
+    pub(crate) fn with_volume(&self, uuid: &str) -> Option<(ZoneId, &ZoneInfo)> {
+        let has_it = |info: &ZoneInfo| uuid_of(info) == Some(uuid);
+        self.zones.values().find(|(_, info)| has_it(info)).map(|(id, info)| (*id, info))
+    }
+
     /// The startup disk, when it is listed.
     pub(crate) fn startup_disk(&self) -> Option<ZoneId> {
         self.zones.values().find(|(_, info)| info.kind == ZoneKind::StartupDisk).map(|(id, _)| *id)
     }
+}
+
+/// The UUID of the zone's volume, when it is known.
+fn uuid_of(info: &ZoneInfo) -> Option<&str> {
+    info.volume.as_ref().and_then(|volume| volume.uuid.as_deref())
+}
+
+/// Whether the zone is on the disk and mounted. `Path::starts_with("")` is true of every path: an empty root is left
+/// out by name.
+fn is_mounted_disk(info: &ZoneInfo) -> bool {
+    info.kind.is_on_disk() && !info.root.as_os_str().is_empty()
 }
 
 fn volume_view(volume: &VolumeInfo, state: ZoneState) -> VolumeView {
@@ -210,14 +241,15 @@ mod tests {
     }
 
     fn volume(kind: VolumeKind, read_only: bool, acts: &[ZoneAct]) -> ZoneInfo {
-        let info = VolumeInfo { kind, read_only, device: "disk4".to_owned(), acts: acts.to_vec() };
+        let info = VolumeInfo { kind, read_only, device: "disk4".to_owned(), acts: acts.to_vec(), uuid: None };
         ZoneInfo { volume: Some(info), ..zone("/Volumes/A", ZoneKind::Volume, "A") }
     }
 
     /// A removable volume of the disk `device`, mounted at `root`.
     fn on(device: &str, root: &str) -> ZoneInfo {
         let acts = VolumeKind::Removable.acts().to_vec();
-        let info = VolumeInfo { kind: VolumeKind::Removable, read_only: false, device: device.to_owned(), acts };
+        let info =
+            VolumeInfo { kind: VolumeKind::Removable, read_only: false, device: device.to_owned(), acts, uuid: None };
         ZoneInfo { volume: Some(info), ..zone(root, ZoneKind::Volume, root) }
     }
 
@@ -240,6 +272,16 @@ mod tests {
         ]
     }
 
+    const ONE: &str = "6F9619FF-8B86-D011-B42D-00C04FC964FF";
+    const OTHER: &str = "0E984725-C51C-4BF4-9960-E1C80E27ABA0";
+
+    /// A removable volume of `disk4` whose UUID is `uuid`.
+    fn volume_with(uuid: Option<&str>) -> VolumeInfo {
+        let acts = VolumeKind::Removable.acts().to_vec();
+        let device = "disk4".to_owned();
+        VolumeInfo { kind: VolumeKind::Removable, read_only: false, device, acts, uuid: uuid.map(str::to_owned) }
+    }
+
     fn notice(table: &ZoneTable, zone: ZoneId) -> Option<String> {
         let view = table.views().into_iter().find(|view| view.id == zone).unwrap();
         view.notice.map(|notice| notice.key().as_str().to_owned())
@@ -256,7 +298,7 @@ mod tests {
             let first = table.views()[0].id;
 
             let refreshed = table.refresh(vec![], &mut ids).unwrap();
-            assert_eq!(refreshed, Refreshed { gone: vec![first], changed: true });
+            assert_eq!(refreshed, Refreshed { gone: vec![first], changed: true, came: Vec::new() });
             assert!(table.info(first).is_none());
 
             table.refresh(vec![zone("/Volumes/A", ZoneKind::Volume, "A")], &mut ids).unwrap();
@@ -285,7 +327,7 @@ mod tests {
             let mut ids = IdCounter::new();
             table.refresh(vec![zone("/", ZoneKind::StartupDisk, "Disk")], &mut ids).unwrap();
             let refreshed = table.refresh(vec![zone("/", ZoneKind::StartupDisk, "Disk")], &mut ids).unwrap();
-            assert_eq!(refreshed, Refreshed { gone: Vec::new(), changed: false });
+            assert_eq!(refreshed, Refreshed { gone: Vec::new(), changed: false, came: Vec::new() });
         }
 
         #[test]
@@ -298,9 +340,10 @@ mod tests {
 
             let refreshed = table.refresh(vec![stick(2)], &mut ids).unwrap();
 
-            assert_eq!(refreshed, Refreshed { gone: vec![first], changed: true });
+            let new = table.views()[0].id;
+            assert_eq!(refreshed, Refreshed { gone: vec![first], changed: true, came: vec![new] });
             assert_eq!(table.views().len(), 1);
-            assert_ne!(table.views()[0].id, first);
+            assert_ne!(new, first);
             assert!(table.info(first).is_none());
         }
 
@@ -331,6 +374,18 @@ mod tests {
             let (table, _) = table_of(vec![zone("/", ZoneKind::Phone, "My phone")]);
 
             assert_eq!(table.zone_at(Path::new("/Volumes/A/x")), None);
+        }
+
+        #[test]
+        fn a_phone_and_a_zone_without_a_root_are_no_disk_roots() {
+            let (table, _) = table_of(vec![
+                zone("/", ZoneKind::StartupDisk, "Disk"),
+                zone("", ZoneKind::Volume, "Rootless"),
+                zone("/phone", ZoneKind::Phone, "My phone"),
+                volume(VolumeKind::Removable, false, &[]),
+            ]);
+
+            assert_eq!(table.disk_roots(), [PathBuf::from("/"), PathBuf::from("/Volumes/A")]);
         }
 
         #[test]
@@ -365,6 +420,21 @@ mod tests {
 
             assert_eq!(table.running_act(ids[1]), Some(ZoneAct::Mount));
             assert_eq!((table.closed(ids[1]), table.is_ready(ids[1])), (None, true));
+        }
+
+        #[test]
+        fn a_zone_that_stays_has_not_come() {
+            let mut table = ZoneTable::default();
+            let mut ids = IdCounter::new();
+            let known = |uuid: &str| ZoneInfo { volume: Some(volume_with(Some(uuid))), ..on("disk4", "/Volumes/A") };
+            table.refresh(vec![known(ONE)], &mut ids).unwrap();
+            let gone_uuid = ZoneInfo { volume: Some(volume_with(None)), ..on("disk4", "/Volumes/A") };
+
+            let same = table.refresh(vec![known(ONE)], &mut ids).unwrap();
+            let lost = table.refresh(vec![gone_uuid], &mut ids).unwrap();
+
+            assert_eq!(same.came, Vec::new());
+            assert_eq!(lost.came, Vec::new(), "a UUID no longer known has not come");
         }
 
         #[test]
@@ -458,6 +528,22 @@ mod tests {
         }
 
         #[test]
+        fn a_new_zone_and_a_uuid_that_came_in_are_came() {
+            let mut table = ZoneTable::default();
+            let mut ids = IdCounter::new();
+            let stick = |uuid| ZoneInfo { volume: Some(volume_with(uuid)), ..on("disk4", "/Volumes/A") };
+            let first = table.refresh(vec![stick(None)], &mut ids).unwrap();
+            let id = table.views()[0].id;
+
+            let known = table.refresh(vec![stick(Some(ONE))], &mut ids).unwrap();
+            let other = table.refresh(vec![stick(Some(OTHER))], &mut ids).unwrap();
+
+            assert_eq!(first.came, vec![id]);
+            assert_eq!(known.came, vec![id], "the UUID came in: the same id");
+            assert_eq!(other.came, vec![id], "another UUID at the same key");
+        }
+
+        #[test]
         fn a_kept_zone_keeps_its_id() {
             let mut table = ZoneTable::default();
             let mut ids = IdCounter::new();
@@ -466,7 +552,8 @@ mod tests {
 
             let both = vec![zone("/", ZoneKind::StartupDisk, "Disk"), zone("/Volumes/B", ZoneKind::Volume, "B")];
             let refreshed = table.refresh(both, &mut ids).unwrap();
-            assert_eq!(refreshed, Refreshed { gone: Vec::new(), changed: true });
+            let b = table.find(&ZoneKey::new("/Volumes/B")).unwrap().0;
+            assert_eq!(refreshed, Refreshed { gone: Vec::new(), changed: true, came: vec![b] });
             assert_eq!(table.startup_disk(), Some(id));
             assert_eq!(table.info(id).map(|info| info.name.as_str()), Some("Disk"));
             assert_eq!(table.views().len(), 2);
@@ -482,7 +569,7 @@ mod tests {
 
             let refreshed = table.refresh(vec![stick("B")], &mut ids).unwrap();
 
-            assert_eq!(refreshed, Refreshed { gone: Vec::new(), changed: true });
+            assert_eq!(refreshed, Refreshed { gone: Vec::new(), changed: true, came: Vec::new() });
             assert_eq!(table.views()[0].id, id);
         }
 
@@ -494,7 +581,7 @@ mod tests {
             let space = Space { free: ByteSize::new(1), total: ByteSize::new(2) };
             let fuller = ZoneInfo { space: Some(space), ..zone("/", ZoneKind::StartupDisk, "Disk") };
             let refreshed = table.refresh(vec![fuller], &mut ids).unwrap();
-            assert_eq!(refreshed, Refreshed { gone: Vec::new(), changed: true });
+            assert_eq!(refreshed, Refreshed { gone: Vec::new(), changed: true, came: Vec::new() });
             assert_eq!(table.views()[0].space, Some(space));
         }
 
@@ -509,7 +596,7 @@ mod tests {
             for read_only in [true, false] {
                 let refreshed = table.refresh(card(read_only), &mut ids).unwrap();
 
-                assert_eq!(refreshed, Refreshed { gone: Vec::new(), changed: true });
+                assert_eq!(refreshed, Refreshed { gone: Vec::new(), changed: true, came: Vec::new() });
                 let view = table.views().remove(0);
                 assert_eq!((view.id, view.volume.map(|volume| volume.read_only)), (id, Some(read_only)));
             }
@@ -551,7 +638,7 @@ mod tests {
 
             for (state, key) in [(ZoneState::Locked, "core.source.locked"), (ZoneState::Busy, "core.source.busy")] {
                 let refreshed = table.refresh(phone(state), &mut ids).unwrap();
-                assert_eq!(refreshed, Refreshed { gone: Vec::new(), changed: true });
+                assert_eq!(refreshed, Refreshed { gone: Vec::new(), changed: true, came: Vec::new() });
                 assert_eq!(table.views()[0].notice.as_ref().map(|notice| notice.key().as_str()), Some(key));
             }
         }

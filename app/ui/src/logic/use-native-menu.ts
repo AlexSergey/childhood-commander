@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef } from 'react';
 
 import type {
+  FavouriteAct,
+  FavouriteId,
   KeyCommand,
   MenuBar,
   MenuItem,
   NativeItem,
   NativeMenuBar,
+  PanelId,
   Text,
   ZoneAct,
   ZoneId,
@@ -19,12 +22,21 @@ import { useCore } from '../state/store';
 import { panelAnchor } from './panel-anchor';
 import { useCoreStore } from './use-send';
 
+/** An act on a favourite that a menu item of its tab names, with the panel whose row the menu was opened in. */
+export type FavouriteActChoice = {
+  readonly act: FavouriteAct;
+  readonly favourite: FavouriteId;
+  readonly panel: PanelId;
+};
+
 /** A point of the window in logical pixels, from its top-left: where a popup opens. */
 export type MenuPoint = { readonly x: number; readonly y: number };
 
 export type NativeMenuApi = {
   /** The command an item id names (`m:` or `p:` and the command's wire form); `null` for an id that names none. */
   readonly commandOf: (id: string) => KeyCommand | null;
+  /** The act on a favourite that an item id names (`f:` and its act, panel and favourite); `null` for any other id. */
+  readonly favouriteActOf: (id: string) => FavouriteActChoice | null;
   /** Pops `items` up at `point` (logical pixels of the window), without the system items; ids `p:` and the command. */
   readonly popup: (items: readonly MenuItem[], point: MenuPoint) => void;
   /** Pops the whole bar up as one menu, a submenu per menu, at the active panel. */
@@ -41,6 +53,9 @@ const BAR_PREFIX = 'm:';
 const POPUP_PREFIX = 'p:';
 const ZONE_ACT_PREFIX = 'z:';
 const ZONE_ACTS: readonly ZoneAct[] = ['eject', 'unmount', 'mount'];
+const FAVOURITE_ACT_PREFIX = 'f:';
+const FAVOURITE_ACTS: readonly FavouriteAct[] = ['open', 'open-in-other', 'rename', 'remove'];
+const PANELS: readonly PanelId[] = ['left', 'right'];
 
 // A command item's id names its command, not its place: a choice made on an older bar still runs what it showed.
 const idOf = (prefix: string, command: KeyCommand): string => `${prefix}${JSON.stringify(command)}`;
@@ -87,6 +102,37 @@ const zoneActOf = (id: string): null | ZoneActChoice => {
   }
 };
 
+const isFavouriteAct = (value: unknown): value is FavouriteAct => FAVOURITE_ACTS.some((act) => act === value);
+
+const isPanel = (value: unknown): value is PanelId => PANELS.some((panel) => panel === value);
+
+/** The act, the panel and the favourite `id` names, or `null` for any other id: only the four acts, a panel and a
+ * whole number count. */
+const favouriteActOf = (id: string): FavouriteActChoice | null => {
+  if (!id.startsWith(FAVOURITE_ACT_PREFIX)) {
+    return null;
+  }
+
+  try {
+    const choice: unknown = JSON.parse(id.slice(FAVOURITE_ACT_PREFIX.length));
+    const field = (name: string): unknown =>
+      typeof choice === 'object' && choice !== null ? Reflect.get(choice, name) : undefined;
+    const act = field('act');
+    const panel = field('panel');
+    const favourite = field('favourite');
+
+    return isFavouriteAct(act) &&
+      isPanel(panel) &&
+      typeof favourite === 'number' &&
+      Number.isInteger(favourite) &&
+      favourite >= 0
+      ? { act, favourite, panel }
+      : null;
+  } catch {
+    return null;
+  }
+};
+
 type Worder = (text: Text) => string;
 
 // An item with every title resolved and each command item named by its command (`idOf`).
@@ -98,6 +144,18 @@ const wordItem = (source: MenuItem, prefix: string, tText: Worder): NativeItem =
         chord: source.chord,
         enabled: source.enabled,
         id: idOf(prefix, source.command),
+        kind: 'command',
+        title: tText(source.title),
+      };
+    }
+    case 'favourite': {
+      const choice = { act: source.act, favourite: source.favourite, panel: source.panel };
+
+      return {
+        checked: null,
+        chord: null,
+        enabled: source.enabled,
+        id: `${FAVOURITE_ACT_PREFIX}${JSON.stringify(choice)}`,
         kind: 'command',
         title: tText(source.title),
       };
@@ -249,6 +307,6 @@ export const useNativeMenu = (): NativeMenuApi => {
       );
     };
 
-    return { commandOf, popup, showBar, zoneActOf };
+    return { commandOf, favouriteActOf, popup, showBar, zoneActOf };
   }, [store, tText]);
 };

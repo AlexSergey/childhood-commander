@@ -358,8 +358,7 @@ fn count_top(run: &mut Run<'_>, acting: &mut Acting<'_>, top: Option<(bool, Path
 
 /// The top item `source` is done, and is named in the report.
 fn count_item(run: &mut Run<'_>, source: PathBuf) {
-    run.report.items_done += 1;
-    run.report.done.push(source);
+    run.report.finished(source);
 }
 
 /// A new folder made `0700` under its real name (an empty folder is no half item); a name taken, planned or meanwhile,

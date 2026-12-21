@@ -190,6 +190,28 @@ pub enum Step {
         /// The action's id, `<module>.<name>`.
         action: String,
     },
+    /// Type `text` in the quick filter of `panel` (an empty text clears it), as `filter` does.
+    Filter {
+        /// The panel.
+        panel: Side,
+        /// The text typed.
+        text: String,
+    },
+    /// Pick the item `label` of the open picker, for the other panel when `other`.
+    Pick {
+        /// The item's label as the window words it.
+        label: String,
+        /// Whether the item opens in the other panel.
+        #[serde(default)]
+        other: bool,
+    },
+    /// Type `text` in `panel` as the quick search takes it, the whole text at once.
+    QuickSearch {
+        /// The panel.
+        panel: Side,
+        /// The text typed.
+        text: String,
+    },
     /// Ask for a mask to select what it matches (the key `+`).
     SelectByMask {
         /// The panel.
@@ -689,6 +711,24 @@ mod tests {
             let body = "[[case.step]]\ndo = \"save-command\"\nname = \"a\"\nprogram = \"/x\"\noutput = \"loud\"\n";
             let error = refused(&one_case(body));
             assert!(matches!(&error, CaseFileError::BadOutput { case, output } if case == "one" && output == "loud"));
+        }
+
+        #[test]
+        fn a_filter_step_without_a_panel_is_refused() {
+            let error = refused(&one_case("[[case.step]]\ndo = \"filter\"\ntext = \"rep\"\n"));
+            assert!(matches!(&error, CaseFileError::Parse { message, .. } if message.contains("panel")), "{error}");
+        }
+
+        #[test]
+        fn a_pick_step_with_an_unknown_field_is_refused() {
+            let error = refused(&one_case("[[case.step]]\ndo = \"pick\"\nlabel = \"Home\"\npanel = \"left\"\n"));
+            assert!(matches!(&error, CaseFileError::Parse { message, .. } if message.contains("panel")), "{error}");
+        }
+
+        #[test]
+        fn a_pick_step_without_a_label_is_refused() {
+            let error = refused(&one_case("[[case.step]]\ndo = \"pick\"\n"));
+            assert!(matches!(&error, CaseFileError::Parse { message, .. } if message.contains("label")), "{error}");
         }
 
         #[test]
@@ -1385,6 +1425,7 @@ value = true
                     "demo",
                     "file-operations",
                     "hotkeys",
+                    "navigation",
                     "panels",
                     "select-by-mask",
                     "selection",
@@ -1701,6 +1742,36 @@ do = "reset-keys"
         fn reads_run_command() {
             let steps = steps_of("[[case.step]]\ndo = \"run-command\"\npanel = \"left\"\nname = \"Write\"\n");
             assert_eq!(steps, [Step::RunCommand { panel: Side::Left, name: "Write".to_owned() }]);
+        }
+
+        #[test]
+        fn the_filter_and_quick_search_steps_are_read() {
+            let steps = steps_of(
+                "[[case.step]]\ndo = \"filter\"\npanel = \"left\"\ntext = \"rep\"\n\
+                 [[case.step]]\ndo = \"quick-search\"\npanel = \"right\"\ntext = \"re\"\n",
+            );
+            assert_eq!(
+                steps,
+                [
+                    Step::Filter { panel: Side::Left, text: "rep".to_owned() },
+                    Step::QuickSearch { panel: Side::Right, text: "re".to_owned() },
+                ]
+            );
+        }
+
+        #[test]
+        fn a_pick_step_is_read_with_other_false_by_default() {
+            let steps = steps_of(
+                "[[case.step]]\ndo = \"pick\"\nlabel = \"Home\"\n\
+                 [[case.step]]\ndo = \"pick\"\nlabel = \"Work\"\nother = true\n",
+            );
+            assert_eq!(
+                steps,
+                [
+                    Step::Pick { label: "Home".to_owned(), other: false },
+                    Step::Pick { label: "Work".to_owned(), other: true },
+                ]
+            );
         }
 
         #[test]
