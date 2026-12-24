@@ -2,8 +2,10 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::RangeInclusive;
 
 use icu_normalizer::ComposingNormalizerBorrowed;
+use icu_normalizer::properties::CanonicalCombiningClassMapBorrowed;
 
 use crate::entry::{EntryKind, split_extension};
 use crate::text::{Text, TextArg};
@@ -23,9 +25,41 @@ pub fn fold_name(name: &str) -> String {
     name.to_lowercase()
 }
 
-/// `name` with each letter and its marks as one character where there is one (NFC); a name is stored in either form.
-pub(crate) fn composed(name: &str) -> Cow<'_, str> {
+/// `name` with each letter and its marks as one character where there is one (NFC); a name is stored in either form. A
+/// link's fragment and a heading's anchor are compared in this form too.
+pub fn composed(name: &str) -> Cow<'_, str> {
     ComposingNormalizerBorrowed::new_nfc().normalize(name)
+}
+
+/// The marks of living scripts and of emoji that are neither letters to `char::is_alphabetic` nor of a combining class.
+const MARKS: [RangeInclusive<char>; 22] = [
+    '\u{34f}'..='\u{34f}',
+    '\u{488}'..='\u{489}',
+    '\u{afd}'..='\u{aff}',
+    '\u{b55}'..='\u{b55}',
+    '\u{e47}'..='\u{e47}',
+    '\u{e4c}'..='\u{e4c}',
+    '\u{e4e}'..='\u{e4e}',
+    '\u{ecc}'..='\u{ecc}',
+    '\u{ece}'..='\u{ece}',
+    '\u{f3e}'..='\u{f3f}',
+    '\u{17b4}'..='\u{17b5}',
+    '\u{17c9}'..='\u{17d1}',
+    '\u{17d3}'..='\u{17d3}',
+    '\u{180b}'..='\u{180d}',
+    '\u{180f}'..='\u{180f}',
+    '\u{1abe}'..='\u{1abe}',
+    '\u{1ce1}'..='\u{1cf7}',
+    '\u{20dd}'..='\u{20e0}',
+    '\u{20e2}'..='\u{20e4}',
+    '\u{a670}'..='\u{a672}',
+    '\u{abec}'..='\u{abec}',
+    '\u{fe00}'..='\u{fe0f}',
+];
+
+/// Whether `each` is a mark written on or about the letter before it, which `char::is_alphanumeric` leaves out.
+pub fn is_mark(each: char) -> bool {
+    CanonicalCombiningClassMapBorrowed::new().get_u8(each) != 0 || MARKS.iter().any(|marks| marks.contains(&each))
 }
 
 /// What a text typed to find a name, and that name, are compared by: `composed`, then `fold_name`, so `й` is found
@@ -272,6 +306,16 @@ mod tests {
         use proptest::prelude::*;
 
         use super::*;
+
+        #[test]
+        fn a_mark_is_told_from_a_letter_and_a_sign() {
+            for mark in ['\u{301}', '\u{94d}', '\u{e47}', '\u{e4c}', '\u{fe0f}'] {
+                assert!(is_mark(mark) && !mark.is_alphanumeric(), "{mark:?}");
+            }
+            for other in ['a', '\u{e9}', '1', '-', ' ', '!', '\u{200d}', '\u{202e}'] {
+                assert!(!is_mark(other), "{other:?}");
+            }
+        }
 
         #[test]
         fn a_free_name_is_accepted() {

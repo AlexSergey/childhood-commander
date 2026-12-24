@@ -366,7 +366,7 @@ mod tests {
         fn the_panels_section_is_listed_for_its_shown_settings() {
             let schema = SettingsSchema::new(&[]).unwrap();
             let ids: Vec<String> = schema.sections().into_iter().map(|section| section.id).collect();
-            assert_eq!(ids, ["general", "panels", "confirmations"]);
+            assert_eq!(ids, ["general", "panels", "confirmations", "viewer"]);
         }
 
         #[test]
@@ -493,12 +493,16 @@ mod tests {
                     "core.confirm.copy",
                     "core.confirm.move",
                     "core.confirm.drop",
+                    "core.viewer.wrap",
+                    "core.viewer.keep-zoom",
+                    "core.viewer.around",
+                    "core.viewer.slideshow-seconds",
                     "demo.flag"
                 ]
             );
-            assert_eq!(views[14].value, SettingValue::Toggle(true));
-            assert_eq!(views[14].label.key().as_str(), "demo.flag.label");
-            assert_eq!(views[14].problem.as_ref().map(|problem| problem.code.as_str()), Some("wrong-type"));
+            assert_eq!(views[18].value, SettingValue::Toggle(true));
+            assert_eq!(views[18].label.key().as_str(), "demo.flag.label");
+            assert_eq!(views[18].problem.as_ref().map(|problem| problem.code.as_str()), Some("wrong-type"));
             assert_eq!(views[0].problem, None);
         }
 
@@ -518,7 +522,7 @@ mod tests {
             let module = [toggle("demo.flag", true)];
             let schema = SettingsSchema::new(&[&module]).unwrap();
             let views = schema.resolve(&StoredSettings::default()).views(&schema);
-            assert!(views[2].options.is_empty() && views[14].options.is_empty());
+            assert!(views[2].options.is_empty() && views[18].options.is_empty());
             assert_eq!(views[2].key, DIVIDER_SETTING);
         }
 
@@ -530,13 +534,14 @@ mod tests {
             let schema = SettingsSchema::new(&[&alpha, &beta, &gamma]).unwrap();
             let sections = schema.sections();
             let ids: Vec<&str> = sections.iter().map(|section| section.id.as_str()).collect();
-            assert_eq!(ids, ["general", "panels", "confirmations", "module.alpha", "module.beta"]);
+            assert_eq!(ids, ["general", "panels", "confirmations", "viewer", "module.alpha", "module.beta"]);
             assert_eq!(sections[0].kind, SettingSectionKind::Core);
             assert_eq!(sections[1].kind, SettingSectionKind::Core);
             assert_eq!(sections[2].kind, SettingSectionKind::Core);
-            assert_eq!(sections[3].kind, SettingSectionKind::Module);
-            assert_eq!(sections[3].title.key().as_str(), "alpha.module.name");
-            assert_eq!(sections[3].description.key().as_str(), "alpha.module.description");
+            assert_eq!(sections[3].kind, SettingSectionKind::Core);
+            assert_eq!(sections[4].kind, SettingSectionKind::Module);
+            assert_eq!(sections[4].title.key().as_str(), "alpha.module.name");
+            assert_eq!(sections[4].description.key().as_str(), "alpha.module.description");
         }
 
         #[test]
@@ -557,7 +562,7 @@ mod tests {
             let module = [toggle("demo.flag", true)];
             let schema = SettingsSchema::new(&[&module]).unwrap();
             let views = schema.resolve(&stored(&[("demo.flag", text("yes"))])).views(&schema);
-            let problem = views[14].problem.as_ref().unwrap();
+            let problem = views[18].problem.as_ref().unwrap();
             assert_eq!(problem.code, "wrong-type");
             assert_eq!(problem.text.key().as_str(), "core.setting.problem.wrong-type");
         }

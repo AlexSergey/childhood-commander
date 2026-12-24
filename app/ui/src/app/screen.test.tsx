@@ -7,7 +7,7 @@ import { I18nProvider } from '../i18n';
 import { calls, mockCore } from '../ipc/mock';
 import { KitProvider } from '../kit';
 import { CoreContext, createCoreStore } from '../state/store';
-import { appInfo, dictionary, events, settingsView, snapshot, text } from '../test/fixtures';
+import { appInfo, dictionary, events, settingsView, snapshot, text, viewerView } from '../test/fixtures';
 import { plainKit } from '../test/plain-kit';
 import { trashQuestion } from '../test/questions';
 import { modernKit } from '../themes/modern';
@@ -244,6 +244,37 @@ describe('Screen', () => {
       fireEvent.keyDown(document.body, { key: 'Tab' });
 
       expect(calls().map((call) => call.command)).not.toContain('activate_panel');
+    });
+
+    it('the panels are inert under the viewer', () => {
+      mockCore({});
+      const store = started();
+      show(store, null, modernKit);
+
+      act(() => {
+        store.dispatch(events.viewerChanged);
+      });
+
+      expect(screen.getByRole('main', { hidden: true })).toHaveAttribute('inert');
+      // eslint-disable-next-line testing-library/no-node-access -- the frame's wrapper of the bar has no role
+      expect(screen.getByRole('toolbar', { hidden: true, name: 'Actions' }).parentElement).toHaveAttribute('inert');
+    });
+
+    it('a view that changes under an open viewer moves no focus', () => {
+      mockCore({});
+      const store = started();
+      show(store, null, modernKit);
+      act(() => {
+        store.dispatch(events.viewerChanged);
+      });
+      const close = screen.getByRole('button', { name: 'Close the viewer' });
+      close.focus();
+
+      act(() => {
+        store.dispatch({ type: 'viewer-changed', viewer: { ...viewerView, viewer: 2 } });
+      });
+
+      expect(close).toHaveFocus();
     });
   });
 
@@ -585,6 +616,64 @@ describe('Screen', () => {
       expect(screen.getByRole('region', { name: 'Settings' })).toBeInTheDocument();
       fireEvent.keyDown(screen.getByRole('button', { name: 'New command' }), { key: 'Escape' });
       expect(screen.queryByRole('region', { name: 'Settings' })).not.toBeInTheDocument();
+    });
+
+    it('the focus returns to the panel', () => {
+      mockCore({});
+      const store = started();
+      show(store, null, modernKit);
+      const list = screen.getAllByRole('listbox')[0] as HTMLElement;
+      list.focus();
+      expect(list).toHaveFocus();
+
+      act(() => {
+        store.dispatch(events.viewerChanged);
+      });
+
+      expect(screen.getByRole('document')).toHaveFocus();
+
+      act(() => {
+        store.dispatch({ type: 'viewer-changed', viewer: null });
+      });
+
+      expect(screen.queryByRole('region', { name: 'Viewer' })).not.toBeInTheDocument();
+      expect(list).toHaveFocus();
+    });
+
+    it('a question is drawn over the viewer', () => {
+      mockCore({});
+      const store = started();
+      show(store, null, modernKit);
+      act(() => {
+        store.dispatch(events.viewerChanged);
+      });
+
+      act(() => {
+        store.dispatch({ question: trashQuestion(['notes.txt']), type: 'question-asked' });
+      });
+
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Viewer' })).toBeInTheDocument();
+    });
+
+    it('the settings are drawn over the viewer, which takes the focus back after', () => {
+      mockCore({});
+      const store = started();
+      show(store, null, modernKit);
+      act(() => {
+        store.dispatch(events.viewerChanged);
+      });
+      const gear = screen.getByRole('button', { name: 'Settings' });
+      gear.focus();
+
+      fireEvent.click(gear);
+
+      expect(screen.getByRole('region', { name: 'Settings' })).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Viewer' })).not.toBeInTheDocument();
+
+      fireEvent.click(gear);
+
+      expect(screen.getByRole('document')).toHaveFocus();
     });
   });
 });

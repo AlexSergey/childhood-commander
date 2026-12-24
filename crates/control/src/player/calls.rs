@@ -1,8 +1,9 @@
 //! What a `KeyCommand` calls on the core, as the UI would on the panel it is given.
 
 use commander_core::{
-    ActionId, CommandError, CursorMove, FavouriteEdit, FilterRequest, KeyCommand, MaskMode, PanelId, PickerKind,
-    PickerRequest, Place, SelectHow, SelectRequest, SizeScope, SortKey,
+    ActionId, BrowseStep, CommandError, CursorMove, FavouriteEdit, FilterRequest, KeyCommand, MaskMode, PanelId,
+    PickerKind, PickerRequest, Place, SelectHow, SelectRequest, SizeScope, SortKey, ViewerAct, ViewerMode,
+    ViewerRequest, ViewerView,
 };
 use commander_engine::Engine;
 
@@ -42,6 +43,9 @@ enum CoreCall<'a> {
     ToggleHidden,
     FilterByMask,
     ClearFilters,
+    View,
+    QuickView,
+    Viewer(ViewerAct),
 }
 
 /// The core call of a key's command; `None` for a command that is the window's own. A command added later has none
@@ -78,6 +82,31 @@ fn core_call(command: &KeyCommand) -> Option<CoreCall<'_>> {
         KeyCommand::ToggleHidden => CoreCall::ToggleHidden,
         KeyCommand::FilterByMask => CoreCall::FilterByMask,
         KeyCommand::ClearFilters => CoreCall::ClearFilters,
+        KeyCommand::View => CoreCall::View,
+        KeyCommand::QuickView => CoreCall::QuickView,
+        // How a picture is drawn, a slideshow, the wrap, the list of the encodings, the search and the field of Go To
+        // are the window's own, and Quick Look is a panel of macOS.
+        KeyCommand::Viewer {
+            act:
+                ViewerAct::ZoomIn
+                | ViewerAct::ZoomOut
+                | ViewerAct::ActualSize
+                | ViewerAct::Fit
+                | ViewerAct::RotateRight
+                | ViewerAct::RotateLeft
+                | ViewerAct::Slideshow
+                | ViewerAct::Wrap
+                | ViewerAct::Encoding
+                | ViewerAct::Find
+                | ViewerAct::FindNext
+                | ViewerAct::FindPrevious
+                | ViewerAct::GoTo
+                | ViewerAct::SelectAll
+                | ViewerAct::Copy
+                | ViewerAct::Outline
+                | ViewerAct::QuickLook,
+        } => return None,
+        KeyCommand::Viewer { act } => CoreCall::Viewer(*act),
         _ => return None,
     })
 }
@@ -186,19 +215,70 @@ impl Player<'_> {
                 Some(entry) => self.settled_by(panel, |engine| engine.load_selection(panel, entry), witness),
                 None => Ok(Played::Done),
             },
-            CoreCall::SaveSelection => {
-                self.acting = Some(panel);
-                let result = self.engine.save_selection(panel);
-                // With nothing to save no form is asked, and no answer is waited for.
-                let asked = result.is_ok() && self.engine.peek().is_ok_and(|shown| shown.question.is_some());
-                self.saving = asked.then_some(panel);
-                self.finish(result, &End::Nothing, witness)
-            }
+            CoreCall::SaveSelection => self.save_selection(panel, witness),
             CoreCall::ComparePanels => {
                 let result = self.engine.compare_panels();
                 self.finish(result, &End::Nothing, witness)
             }
+            CoreCall::View => self.finish(self.engine.viewer(ViewerRequest::Open { panel }), &End::Viewed, witness),
+            CoreCall::QuickView => self.turn_quick_view(witness),
+            CoreCall::Viewer(act) => self.act_in_viewer(act, witness),
         }
+    }
+
+    /// Turns the quick view on or off, which follows the active panel whatever panel the command names. On, it ends
+    /// once its file is read.
+    fn turn_quick_view(&mut self, witness: &mut dyn Witness) -> Result<Played, PlayError> {
+        let result = self.engine.viewer(ViewerRequest::ToggleQuickView);
+        let is_on = result.is_ok() && self.engine.peek()?.quick_view.is_some();
+        let end = if is_on { End::QuickViewed } else { End::Nothing };
+        self.finish(result, &end, witness)
+    }
+
+    /// Does `act` on the open viewer, as its key would: refused with none open; an act that does nothing on what is
+    /// shown is done.
+    fn act_in_viewer(&mut self, act: ViewerAct, witness: &mut dyn Witness) -> Result<Played, PlayError> {
+        let Some(view) = self.engine.peek()?.viewer else {
+            return self.finish(Err(CommandError::UnknownViewer), &End::Nothing, witness);
+        };
+        let Some(request) = viewer_request(act, &view) else { return Ok(Played::Done) };
+        self.ask_viewer(request, witness)
+    }
+
+    /// Asks the viewer for `request`; it ends once what it asks for is shown.
+    fn ask_viewer(&mut self, request: ViewerRequest, witness: &mut dyn Witness) -> Result<Played, PlayError> {
+        let end = match request {
+            ViewerRequest::Close
+            | ViewerRequest::Mark { .. }
+            | ViewerRequest::Show { .. }
+            | ViewerRequest::Find { .. }
+            | ViewerRequest::EndFind { .. }
+            | ViewerRequest::SortTable { .. }
+            | ViewerRequest::Fold { .. }
+            | ViewerRequest::GoTo { .. }
+            | ViewerRequest::Follow { .. }
+            | ViewerRequest::Copy { .. }
+            | ViewerRequest::QuickLook { .. }
+            | ViewerRequest::ToggleQuickView => End::Nothing,
+            ViewerRequest::Open { .. }
+            | ViewerRequest::SetMode { .. }
+            | ViewerRequest::SetEncoding { .. }
+            | ViewerRequest::Reload { .. }
+            | ViewerRequest::Browse { .. }
+            | ViewerRequest::Back { .. } => End::Viewed,
+        };
+        let result = self.engine.viewer(request);
+        self.finish(result, &end, witness)
+    }
+
+    /// Asks the form that saves `panel`'s selection to a file.
+    fn save_selection(&mut self, panel: PanelId, witness: &mut dyn Witness) -> Result<Played, PlayError> {
+        self.acting = Some(panel);
+        let result = self.engine.save_selection(panel);
+        // With nothing to save no form is asked, and no answer is waited for.
+        let asked = result.is_ok() && self.engine.peek().is_ok_and(|shown| shown.question.is_some());
+        self.saving = asked.then_some(panel);
+        self.finish(result, &End::Nothing, witness)
     }
 
     /// Opens the picker `list` for `panel`; it waits for nothing (05/03 picks from it).
@@ -234,6 +314,49 @@ impl Player<'_> {
         witness.settling(None);
         finished
     }
+}
+
+/// The request `act` makes of the viewer shown; `None` when it does nothing there: no such mode, or the mode shown
+/// already, or no place among the pictures of a folder. The rendered mode is the first of the file's that comes before
+/// the text's.
+fn viewer_request(act: ViewerAct, view: &ViewerView) -> Option<ViewerRequest> {
+    let viewer = view.viewer;
+    let browse = |step| view.browse.map(|_| ViewerRequest::Browse { viewer, step });
+    let mode = match act {
+        ViewerAct::Close => return Some(ViewerRequest::Close),
+        ViewerAct::Reload => return Some(ViewerRequest::Reload { viewer }),
+        ViewerAct::Next => return browse(BrowseStep::Next),
+        ViewerAct::Previous => return browse(BrowseStep::Previous),
+        ViewerAct::Back => return view.can_go_back.then_some(ViewerRequest::Back { viewer }),
+        ViewerAct::Mark => return view.browse.map(|_| ViewerRequest::Mark { viewer }),
+        ViewerAct::Rendered => *view.modes.iter().find(|mode| {
+            matches!(
+                mode,
+                ViewerMode::Image | ViewerMode::Markdown | ViewerMode::Html | ViewerMode::Table | ViewerMode::Tree
+            )
+        })?,
+        ViewerAct::Text => ViewerMode::Text,
+        ViewerAct::Hex => ViewerMode::Hex,
+        ViewerAct::Info => ViewerMode::Info,
+        ViewerAct::ZoomIn
+        | ViewerAct::ZoomOut
+        | ViewerAct::ActualSize
+        | ViewerAct::Fit
+        | ViewerAct::RotateRight
+        | ViewerAct::RotateLeft
+        | ViewerAct::Slideshow
+        | ViewerAct::Wrap
+        | ViewerAct::Encoding
+        | ViewerAct::Find
+        | ViewerAct::FindNext
+        | ViewerAct::FindPrevious
+        | ViewerAct::GoTo
+        | ViewerAct::SelectAll
+        | ViewerAct::Copy
+        | ViewerAct::Outline
+        | ViewerAct::QuickLook => return None,
+    };
+    (view.modes.contains(&mode) && view.mode != mode).then_some(ViewerRequest::SetMode { viewer, mode })
 }
 
 #[cfg(test)]

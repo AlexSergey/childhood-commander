@@ -1,9 +1,9 @@
 //! Test helpers of Childhood Commander (dev only): fixture trees built in temporary folders, never in the real home
 //! folder, a report of a tree to compare with a golden file, and fakes of the core's ports that need no disk and no
-//! wall clock: `FakeClock`, `FakeContent`, `FakeCopier` (wrapping a real copier), `FakeDisks`, `FakeFolderSource`,
-//! `FakePrograms`, `FakeSpace`, `FakeTrash`, `FakeVolumes`, `FakeZones`, `FixedKeyboard`, `MemoryNavigation`,
-//! `MemorySelectionList`, `MemorySettingsStore`, `MemoryZoneFiles`, `RecordingOperations`, `RecordingTrace` and
-//! `ScriptedQuestions`, with the `Gate` that holds a slow one.
+//! wall clock: `FakeClock`, `FakeContent`, `FakeCopier` (wrapping a real copier), `FakeDesktop`, `FakeDisks`,
+//! `FakeFolderSource`, `FakePreviews`, `FakePrograms`, `FakeSpace`, `FakeTrash`, `FakeVolumes`, `FakeZones`,
+//! `FixedKeyboard`, `MemoryNavigation`, `MemorySelectionList`, `MemorySettingsStore`, `MemoryZoneFiles`,
+//! `RecordingOperations`, `RecordingTrace` and `ScriptedQuestions`, with the `Gate` that holds a slow one.
 //! `remove_item`, `rename_item`, `move_item` and `swap_items` are the tests' way to what only the deletion point calls.
 //! `ModuleHarness` runs a module's action on a fake folder and `check_module` asserts the contract every module keeps.
 //! `hex_fixture` reads the bytes of the phones' protocol from `fixtures/mtp/`, and `FakeUsbBus` with its `FakePhone`s
@@ -14,9 +14,11 @@
 mod fake_clock;
 mod fake_content;
 mod fake_copier;
+mod fake_desktop;
 mod fake_disks;
 mod fake_keyboard;
 mod fake_phone;
+mod fake_previews;
 mod fake_programs;
 mod fake_source;
 mod fake_space;
@@ -42,13 +44,15 @@ mod tree_snapshot;
 mod zone_acts;
 
 pub use fake_clock::FakeClock;
-pub use fake_content::FakeContent;
+pub use fake_content::{ContentRead, FakeContent};
 pub use fake_copier::{CopierCall, FakeCopier};
+pub use fake_desktop::FakeDesktop;
 pub use fake_disks::{FakeDisks, disk, startup_volume};
 pub use fake_keyboard::FixedKeyboard;
 pub use fake_phone::{
     Ability, FakePhone, Fault, Leftover, LeftoverActs, PhoneCall, PhoneObject, PhoneOperation, phone_byte,
 };
+pub use fake_previews::FakePreviews;
 pub use fake_programs::FakePrograms;
 pub use fake_source::FakeFolderSource;
 pub use fake_space::FakeSpace;

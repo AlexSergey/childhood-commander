@@ -545,6 +545,7 @@ const expectKey = async (
     case 'unlock':
     case 'unplug':
     case 'unplug-disk':
+    case 'view':
     case 'zone-act': {
       break;
     }
@@ -635,7 +636,8 @@ const play = async (page: Page, sandboxCase: SandboxCase, step: SandboxStep): Pr
     case 'unbind':
     case 'unlock':
     case 'unplug':
-    case 'unplug-disk': {
+    case 'unplug-disk':
+    case 'view': {
       throw new Error('A step only the core can play: the case is not replayed');
     }
     case 'unselect-by-mask': {

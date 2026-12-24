@@ -18,8 +18,9 @@ const columnsOf = (fraction: number, steps: number): CSSProperties => {
 
 /**
  * The screen: title and gear (and the agent's mark at the strip's end), the button bar, both panels, the agent's list,
- * the notice line, the operation, the action bar, the views and the question over everything. The settings screen takes
- * the panels' area while it is open; the panels and the action bar stay laid out, `inert` and hidden.
+ * the notice line, the operation, the action bar, the views and the question over everything. The settings screen or the
+ * viewer takes the panels' area while it is open; the panels and the action bar stay laid out, `inert` and hidden. With
+ * both, the settings are drawn.
  */
 export function Frame({
   actionBar,
@@ -35,11 +36,12 @@ export function Frame({
   settings,
   settingsButton,
   title,
+  viewer,
   views,
 }: FrameProps): ReactElement {
   const areaRef = useRef<HTMLElement>(null);
   const [preview, setPreview] = useState<null | number>(null);
-  const covered = settings !== null;
+  const covered = settings !== null || viewer !== null;
 
   return (
     <div className="mk-frame">
@@ -93,7 +95,8 @@ export function Frame({
       <div className="mk-frame-actions" data-covered={covered ? '' : undefined} inert={covered}>
         {actionBar}
       </div>
-      {covered ? <div className="mk-frame-settings">{settings}</div> : null}
+      {settings === null ? null : <div className="mk-frame-settings">{settings}</div>}
+      {settings !== null || viewer === null ? null : <div className="mk-frame-viewer">{viewer}</div>}
       {views}
       {question}
     </div>

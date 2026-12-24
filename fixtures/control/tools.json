@@ -1,7 +1,7 @@
 {
   "tools": [
     {
-      "description": "Reads what the window shows: both panels (place, folder, rows, cursor, selection, status), the tabs of the places, the open question with the answers you may give, the running operation and this session, in the window's words.",
+      "description": "Reads what the window shows: both panels (place, folder, rows, cursor, selection, status), the tabs of the places, the open question with the answers you may give, the running operation and this session, in the window's words. A shown file is told by its name, its mode, the viewer's notes and, when it cannot be shown, why, never by its content.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

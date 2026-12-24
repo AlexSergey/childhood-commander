@@ -1,13 +1,16 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { createEvent, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { QuestionView } from '../../ipc/bindings.generated';
 import type { Completions } from '../../logic/models';
 import type { QuestionActions, QuestionLocal } from '../../logic/question-model';
 
 import { I18nProvider } from '../../i18n';
+import { plainKit } from '../../test/plain-kit';
 import { modelOf, questionWords, recordedActions } from '../../test/question-models';
 import {
+  addressQuestion,
+  conflictQuestion,
   conflictVariants,
   copyQuestion,
   copyRefusedQuestion,
@@ -70,6 +73,11 @@ const selectedName = (): QuestionView => {
   };
 };
 
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
 beforeEach(() => {
   // happy-dom has no modal dialog: showModal opens it and focuses its first control, as a browser does.
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement): void {
@@ -78,8 +86,234 @@ beforeEach(() => {
   };
 });
 
+/** When the question of a test is drawn, in the time of the events. */
+const DRAWN = 1_000;
+
+/** Draws the question of an address at `DRAWN`; what it answers, and `again`, which draws the next one at a time. */
+const askAt = (
+  Kit: (typeof KITS)[number][1],
+): { readonly actions: QuestionActions; readonly again: (time: number) => void } => {
+  const now = vi.spyOn(performance, 'now').mockReturnValue(DRAWN);
+  const actions = recordedActions();
+  const drawnAs = (id: number): React.ReactElement => (
+    <I18nProvider core={questionWords} locale="en">
+      <Kit question={modelOf(addressQuestion('https://ok.example', null, id), {}, actions)} />
+    </I18nProvider>
+  );
+  const { rerender } = render(drawnAs(1));
+
+  return {
+    actions,
+    again: (time): void => {
+      now.mockReturnValue(time);
+      rerender(drawnAs(2));
+    },
+  };
+};
+
+const fireAt = (button: HTMLElement, time: number, event: Event): void => {
+  Object.defineProperty(event, 'timeStamp', { value: time });
+  fireEvent(button, event);
+};
+
+/** A press that begins at `time`; `detail` is which one of a row it is. */
+const pressAt = (name: string, time: number, detail = 1): void => {
+  const button = screen.getByRole('button', { name });
+
+  fireAt(button, time, createEvent.mouseDown(button, { detail }));
+  fireAt(button, time + 90, createEvent.click(button, { detail }));
+};
+
+/** Enter on a button, whose click the browser makes unless the key was taken. */
+const enterAt = (name: string, time: number, repeat = false): void => {
+  const button = screen.getByRole('button', { name });
+  const key = createEvent.keyDown(button, { key: 'Enter', repeat });
+
+  fireAt(button, time, key);
+  if (!key.defaultPrevented) {
+    fireAt(button, time, createEvent.click(button, { detail: 0 }));
+  }
+};
+
+/** Has what scrolls say that it is `height` high in a place of 100. */
+const withHeight = (height: number): void => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      private readonly told: () => void;
+
+      constructor(told: () => void) {
+        this.told = told;
+      }
+
+      disconnect(): void {
+        // Nothing is kept.
+      }
+
+      observe(): void {
+        this.told();
+      }
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(height);
+};
+
+/** An address with markup, two spaces, a very long path and headers. */
+const ADDRESS = `https://xn--e1afmkfd.example/<b>a</b>  b/${'long/'.repeat(300)}?q=<img src=x>&amp;#end`;
+
+const KITS = [
+  ['modern', Question],
+  ['plain', plainKit.Question],
+] as const;
+
+const showIn = (Kit: (typeof KITS)[number][1], view: QuestionView): void => {
+  render(
+    <I18nProvider core={questionWords} locale="en">
+      <Kit question={modelOf(view)} />
+    </I18nProvider>,
+  );
+};
+
 describe('Question (modern)', () => {
   describe('negative cases', () => {
+    it.each(KITS)('%s: an address is drawn whole, once and as text', (_, Kit) => {
+      showIn(Kit, addressQuestion(ADDRESS));
+      const dialog = screen.getByRole('dialog', { name: 'Open in your browser?' });
+      // Its own text and no part of it an element's, with every space of it.
+      const drawn = within(dialog).getByText(ADDRESS, { normalizer: (words) => words });
+
+      expect(drawn).toHaveAttribute('dir', 'ltr');
+      expect(within(dialog).queryByRole('link')).toBeNull();
+      expect(within(dialog).queryByRole('img')).toBeNull();
+      expect(within(dialog).getAllByText(/xn--e1afmkfd/u)).toHaveLength(1);
+      expect(dialog).toHaveAccessibleDescription(expect.stringContaining('xn--e1afmkfd.example'));
+    });
+
+    it.each(KITS)('%s: Open takes no press that comes just after the question', (_, Kit) => {
+      const { actions } = askAt(Kit);
+
+      pressAt('Open', DRAWN + 80);
+      pressAt('Open', DRAWN + 499);
+      enterAt('Open', DRAWN + 499);
+
+      expect(actions.answer).not.toHaveBeenCalled();
+    });
+
+    it.each(KITS)('%s: Open takes no second press of a double one, however late', (_, Kit) => {
+      const { actions } = askAt(Kit);
+
+      pressAt('Open', DRAWN + 5_000, 2);
+
+      expect(actions.answer).not.toHaveBeenCalled();
+    });
+
+    it.each(KITS)('%s: Open takes no press that began elsewhere, and no held key', (_, Kit) => {
+      const { actions } = askAt(Kit);
+      const open = screen.getByRole('button', { name: 'Open' });
+
+      fireAt(open, DRAWN + 5_000, createEvent.click(open, { detail: 1 }));
+      enterAt('Open', DRAWN + 5_000, true);
+
+      expect(actions.answer).not.toHaveBeenCalled();
+    });
+
+    it.each(KITS)('%s: the next question has a time of its own', (_, Kit) => {
+      const { actions, again } = askAt(Kit);
+      again(DRAWN + 5_000);
+
+      pressAt('Open', DRAWN + 5_100);
+      expect(actions.answer).not.toHaveBeenCalled();
+      pressAt('Open', DRAWN + 5_500);
+
+      expect(actions.answer).toHaveBeenCalledExactlyOnceWith('confirm');
+    });
+
+    it.each(
+      KITS.flatMap(([kit, Kit]) =>
+        (
+          [
+            ['Replace', conflictQuestion()],
+            ['Yes, replace', protectedQuestion('locked')],
+            ['Delete', permanentQuestion()],
+            ['Run', programQuestion()],
+          ] as const
+        ).map(([name, view]) => [kit, name, Kit, view] as const),
+      ),
+    )('%s: %s takes no second press of a double one, and the next press at once', (_, name, Kit, view) => {
+      const actions = recordedActions();
+      render(
+        <I18nProvider core={questionWords} locale="en">
+          <Kit question={modelOf(view, {}, actions)} />
+        </I18nProvider>,
+      );
+      // The letter of an answer is drawn after its words.
+      const button = screen.getByRole('button', { name: new RegExp(`^${name}[A-Z]?$`, 'u') });
+
+      fireEvent.click(button, { detail: 2 });
+      fireEvent.click(button, { detail: 3 });
+      expect(actions.answer).not.toHaveBeenCalled();
+      fireEvent.click(button, { detail: 1 });
+      expect(actions.answer).toHaveBeenCalledTimes(1);
+      // A key's click, and VoiceOver's.
+      fireEvent.click(button, { detail: 0 });
+
+      expect(actions.answer).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(KITS)('%s: a key held as the window lost the focus stops no later press of Open', (_, Kit) => {
+      const { actions } = askAt(Kit);
+      const open = screen.getByRole('button', { name: 'Open' });
+
+      enterAt('Open', DRAWN + 1_000, true);
+      // Its key-up went to another window.
+      fireEvent.blur(open);
+      fireAt(open, DRAWN + 2_000, createEvent.click(open, { detail: 0 }));
+
+      expect(actions.answer).toHaveBeenCalledExactlyOnceWith('confirm');
+    });
+
+    it('an address that fits is no stop of Tab, and no other question is one', () => {
+      withHeight(100);
+      show(addressQuestion('https://ok.example'));
+      expect(screen.queryByRole('group', { name: 'Address' })).toBeNull();
+      expect(screen.queryByText('The address goes on below.')).toBeNull();
+      withHeight(900);
+      show(trashQuestion(['notes.txt'], 2));
+
+      expect(screen.queryByRole('group', { name: 'Address' })).toBeNull();
+    });
+
+    it('a scroll that stops a pixel short of the end says nothing of what is below', () => {
+      withHeight(900);
+      show(addressQuestion('https://ok.example'));
+      const part = screen.getByRole('group', { name: 'Address' });
+      const below = screen.getByText('The address goes on below.');
+
+      part.scrollTop = 798;
+      fireEvent.scroll(part);
+      expect(below).not.toHaveAttribute('data-end');
+      part.scrollTop = 799;
+      fireEvent.scroll(part);
+
+      expect(below).toHaveAttribute('data-end');
+    });
+
+    it('Open is not the default and has no letter, and Enter cancels', () => {
+      const { actions } = show(addressQuestion('https://ok.example'));
+
+      expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+      expect(screen.getByRole('button', { name: 'Open' })).not.toHaveAttribute('data-default');
+      expect(screen.getByRole('button', { name: 'Open' })).not.toHaveAttribute('aria-keyshortcuts');
+      for (const key of ['o', 'O', 'y', 'Y']) {
+        fireEvent.keyDown(screen.getByRole('dialog'), { key });
+      }
+      expect(actions.answer).not.toHaveBeenCalled();
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter' });
+
+      expect(actions.answer).toHaveBeenCalledExactlyOnceWith('cancel');
+    });
+
     it('a permanent delete never makes delete the default', () => {
       show(permanentQuestion());
       const cancel = screen.getByRole('button', { name: 'Cancel' });
@@ -216,6 +450,133 @@ describe('Question (modern)', () => {
   });
 
   describe('positive cases', () => {
+    it.each(KITS)('%s: a second press of a double one answers what destroys nothing', (_, Kit) => {
+      const actions = recordedActions();
+      render(
+        <I18nProvider core={questionWords} locale="en">
+          <Kit question={modelOf(conflictQuestion(), {}, actions)} />
+        </I18nProvider>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /^SkipS?$/u }), { detail: 2 });
+
+      expect(actions.answer).toHaveBeenCalledExactlyOnceWith('skip');
+    });
+
+    it.each(KITS)('%s: Open answers to a press once the question was there for a while', (_, Kit) => {
+      const { actions } = askAt(Kit);
+
+      pressAt('Open', DRAWN + 500);
+
+      expect(actions.answer).toHaveBeenCalledExactlyOnceWith('confirm');
+    });
+
+    it.each(KITS)('%s: Open answers to a key, and to a press that is no pointer', (_, Kit) => {
+      const { actions } = askAt(Kit);
+      const open = screen.getByRole('button', { name: 'Open' });
+
+      enterAt('Open', DRAWN + 500);
+      expect(actions.answer).toHaveBeenCalledTimes(1);
+      // As VoiceOver presses.
+      fireAt(open, DRAWN + 900, createEvent.click(open, { detail: 0 }));
+
+      expect(actions.answer).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(KITS)('%s: a press or a held Enter that came to nothing stops no later one', (_, Kit) => {
+      const { actions } = askAt(Kit);
+      const open = screen.getByRole('button', { name: 'Open' });
+
+      fireAt(open, DRAWN + 100, createEvent.mouseDown(open, { detail: 1 }));
+      fireAt(open, DRAWN + 900, createEvent.click(open, { detail: 0 }));
+      expect(actions.answer).toHaveBeenCalledTimes(1);
+      enterAt('Open', DRAWN + 1_000, true);
+      fireAt(open, DRAWN + 1_100, createEvent.keyUp(open, { key: 'Enter' }));
+      fireAt(open, DRAWN + 1_200, createEvent.click(open, { detail: 0 }));
+
+      expect(actions.answer).toHaveBeenCalledTimes(2);
+    });
+
+    it('a long address is a stop of Tab: its host stays beside it, and Enter there cancels', () => {
+      withHeight(900);
+      const { actions } = show(addressQuestion('https://\u0430pple.example/', 'xn--pple-43d.example'));
+      const part = screen.getByRole('group', { name: 'Address' });
+
+      expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+      expect(part).toHaveAttribute('tabindex', '0');
+      expect(within(part).getByText('https://\u0430pple.example/')).toBeInTheDocument();
+      expect(within(part).queryByText(/xn--pple/u)).toBeNull();
+      expect(fireEvent.keyDown(part, { key: 'PageDown' })).toBe(true);
+      expect(fireEvent.keyDown(part, { key: ' ' })).toBe(true);
+      expect(actions.answer).not.toHaveBeenCalled();
+      fireEvent.keyDown(part, { key: 'Enter' });
+
+      expect(actions.answer).toHaveBeenCalledExactlyOnceWith('cancel');
+    });
+
+    it('a long address says that it goes on below until its end is in view, and is not announced', () => {
+      withHeight(900);
+      show(addressQuestion('https://ok.example'));
+      const part = screen.getByRole('group', { name: 'Address' });
+      const below = screen.getByText('The address goes on below.');
+
+      expect(part).toHaveAccessibleDescription('The address goes on below.');
+      expect(part).not.toContainElement(below);
+      expect(below).not.toHaveAttribute('aria-live');
+      expect(below).not.toHaveAttribute('role');
+
+      part.scrollTop = 800;
+      fireEvent.scroll(part);
+      expect(part).not.toHaveAttribute('aria-describedby');
+      expect(below).toHaveAttribute('data-end');
+
+      part.scrollTop = 700;
+      fireEvent.scroll(part);
+      expect(below).not.toHaveAttribute('data-end');
+    });
+
+    it('Tab goes to a long address and on to the answers', () => {
+      withHeight(900);
+      show(addressQuestion('https://ok.example'));
+      const [close, part, open, cancel] = [
+        screen.getByRole('button', { name: 'Close' }),
+        screen.getByRole('group', { name: 'Address' }),
+        screen.getByRole('button', { name: 'Open' }),
+        screen.getByRole('button', { name: 'Cancel' }),
+      ];
+
+      for (const next of [close, part, open, cancel]) {
+        fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Tab' });
+        expect(next).toHaveFocus();
+      }
+    });
+
+    it('the hosts of a mail are in what scrolls', () => {
+      withHeight(900);
+      show(addressQuestion('mailto:a@\u044F.\u0440\u0444', 'xn--41a.xn--p1ai'));
+
+      const part = screen.getByRole('group', { name: 'Address' });
+
+      expect(within(part).getByText(/xn--41a/u)).toBeInTheDocument();
+    });
+
+    it.each(KITS)('%s: Cancel always answers', (_, Kit) => {
+      const { actions } = askAt(Kit);
+
+      pressAt('Cancel', DRAWN, 2);
+
+      expect(actions.answer).toHaveBeenCalledExactlyOnceWith('cancel');
+    });
+
+    it.each(KITS)('%s: a host that is not ASCII is said in ASCII too', (_, Kit) => {
+      showIn(Kit, addressQuestion('https://\u0430pple.example/', 'xn--pple-43d.example'));
+      const dialog = screen.getByRole('alertdialog', { name: 'Open in your browser?' });
+
+      expect(within(dialog).getByText('https://\u0430pple.example/')).toBeInTheDocument();
+      expect(within(dialog).getByText(/In ASCII letters it goes to: xn--pple-43d\.example/u)).toBeInTheDocument();
+      expect(dialog).toHaveAccessibleDescription(expect.stringContaining('xn--pple-43d.example'));
+    });
+
     it('a trash question focuses its default', () => {
       show(trashQuestion(['notes.txt']));
       const move = screen.getByRole('button', { name: 'Move to the Trash' });

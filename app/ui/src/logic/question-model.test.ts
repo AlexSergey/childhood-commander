@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { FieldViewKind, QuestionView } from '../ipc/bindings.generated';
+import type { QuestionModel } from './models';
 
 import { recordedActions as actionsOf, localOf, modelOf } from '../test/question-models';
 import {
+  addressQuestion,
   conflictQuestion,
   conflictVariants,
   copyQuestion,
@@ -28,8 +30,93 @@ const withText = (view: QuestionView, kind: FieldViewKind): QuestionView => ({
   fields: view.fields.map((field) => (field.id === 'name' ? { ...field, kind } : field)),
 });
 
+/** Presses `key` in an element made by `target`, held when `repeat`; whether the browser was kept from it. */
+const pressOn = (
+  model: QuestionModel,
+  key: string,
+  repeat: boolean,
+  target: HTMLElement = document.createElement('div'),
+): boolean => {
+  const event = new KeyboardEvent('keydown', { cancelable: true, key, repeat });
+  target.addEventListener('keydown', model.onKeyDown, { once: true });
+  target.dispatchEvent(event);
+
+  return event.defaultPrevented;
+};
+
+/** The questions of a run and the keys that answer each without a button. */
+const HELD: readonly (readonly [string, QuestionView, readonly string[]])[] = [
+  ['a conflict', conflictQuestion(), ['r', 'R', 'k', 's', 'Enter', 'Escape']],
+  ['an error', errorQuestion(true), ['r', 's', 'Enter', 'Escape']],
+  ['a locked item', protectedQuestion('locked'), ['y', 'n', 'Enter', 'Escape']],
+  ['the Trash', trashQuestion(['a.txt']), ['t', 'Enter', 'Escape']],
+  ['a permanent delete', permanentQuestion(), ['d', 'Enter', 'Escape']],
+  ['a program', programQuestion(), ['r', 'Enter', 'Escape']],
+];
+
 describe('questionModel', () => {
   describe('negative cases', () => {
+    it.each(HELD)('a held key answers nothing of %s, and a fresh press of it answers once', (_, view, keys) => {
+      for (const key of keys) {
+        const actions = actionsOf();
+        const model = modelOf(view, {}, actions);
+
+        expect(pressOn(model, key, true)).toBe(true);
+        expect(pressOn(model, key, true)).toBe(true);
+        expect(actions.answer).not.toHaveBeenCalled();
+        // No key-up came between: nothing is kept of the held key.
+        expect(pressOn(model, key, false)).toBe(true);
+        expect(actions.answer).toHaveBeenCalledTimes(1);
+      }
+    });
+
+    it('a held Enter or Space never presses the focused button of any question', () => {
+      for (const [, view] of HELD) {
+        const actions = actionsOf();
+        const model = modelOf(view, {}, actions);
+
+        for (const key of ['Enter', ' ']) {
+          expect(pressOn(model, key, true, document.createElement('button'))).toBe(true);
+          // A fresh one is the button's own.
+          expect(pressOn(model, key, false, document.createElement('button'))).toBe(false);
+        }
+        expect(actions.answer).not.toHaveBeenCalled();
+      }
+    });
+
+    it('a held letter turns no "for all", and a held Enter or Space no check box', () => {
+      const actions = actionsOf();
+      const model = modelOf(conflictQuestion(), {}, actions);
+      const box = Object.assign(document.createElement('input'), { type: 'checkbox' });
+
+      expect(pressOn(model, 'a', true)).toBe(true);
+      expect(pressOn(model, 'Enter', true, box)).toBe(true);
+      expect(pressOn(model, ' ', true, box)).toBe(true);
+
+      expect(box.checked).toBe(false);
+      expect(actions.toggleForAll).not.toHaveBeenCalled();
+    });
+
+    it('a held Enter in a text field answers nothing', () => {
+      const actions = actionsOf();
+
+      expect(pressOn(modelOf(formQuestion(), {}, actions), 'Enter', true, document.createElement('input'))).toBe(true);
+      expect(actions.answer).not.toHaveBeenCalled();
+    });
+
+    it('a key held since before the question of an address answers nothing', () => {
+      const actions = actionsOf();
+      const model = modelOf(addressQuestion('https://ok.example'), {}, actions);
+
+      for (const key of ['Enter', ' ', 'Escape']) {
+        expect(pressOn(model, key, true, document.createElement('button'))).toBe(true);
+      }
+      expect(actions.answer).not.toHaveBeenCalled();
+
+      pressOn(model, 'Enter', false);
+      expect(actions.answer).toHaveBeenCalledExactlyOnceWith('cancel');
+    });
+
     it('a secret field starts empty and its value is never in the view', () => {
       const view = formQuestion();
       const model = modelOf(view);
@@ -92,6 +179,26 @@ describe('questionModel', () => {
   });
 
   describe('positive cases', () => {
+    it('a held key types in a text field, and scrolls and moves as before', () => {
+      const actions = actionsOf();
+      const model = modelOf(formQuestion(), {}, actions);
+
+      for (const key of ['r', ' ', 'Backspace', 'ArrowLeft']) {
+        expect(pressOn(model, key, true, document.createElement('input'))).toBe(false);
+      }
+      for (const key of [' ', 'ArrowDown', 'PageDown']) {
+        expect(pressOn(model, key, true)).toBe(false);
+      }
+      expect(actions.answer).not.toHaveBeenCalled();
+    });
+
+    it('only the question of an address is guarded', () => {
+      expect(modelOf(addressQuestion('https://ok.example')).guarded).toBe(true);
+      for (const view of [trashQuestion(['a.txt']), permanentQuestion(), programQuestion(), formQuestion()]) {
+        expect(modelOf(view).guarded).toBe(false);
+      }
+    });
+
     it('the incoming newer item is marked', () => {
       const { body } = modelOf(conflictVariants.incomingNewer());
 

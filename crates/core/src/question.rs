@@ -1,9 +1,12 @@
 //! A question as data: what it is about, the answers it offers and the rules every question keeps. The engine asks
 //! it, the UI draws its view.
 
+use std::fmt;
+
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::address::{ascii_hosts, is_mail_address};
 use crate::answer::{Answer, AnswerKey, ForAll, cancel_answer};
 use crate::confirmations::Confirmation;
 use crate::conflict::{ItemFacts, Newer};
@@ -18,13 +21,15 @@ use crate::size::ByteSize;
 use crate::text::{Text, TextArg};
 use crate::texts::{
     ANSWER_COPY_KEY, ANSWER_COPY_LABEL, ANSWER_DELETE_KEY, ANSWER_DELETE_LABEL, ANSWER_MOVE_KEY, ANSWER_MOVE_LABEL,
-    ANSWER_QUIT_KEY, ANSWER_QUIT_LABEL, ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, CoreKey, FIELD_DESTINATION_LABEL,
-    FIELD_VERIFY_LABEL, OPERATION_REFUSED_NO_ROOM, QUESTION_COPY_TITLE, QUESTION_DELETE_DANGER, QUESTION_DELETE_TITLE,
-    QUESTION_DROP_COPY_TITLE, QUESTION_DROP_MOVE_TITLE, QUESTION_MORE_NAMES, QUESTION_MOVE_TITLE,
-    QUESTION_NO_TRASH_DANGER, QUESTION_NO_TRASH_MESSAGE, QUESTION_NO_TRASH_TITLE, QUESTION_ONE_FILE,
-    QUESTION_ONE_FILE_MORE, QUESTION_QUIT_TITLE, QUESTION_SIZE, QUESTION_TRANSFER_CONFLICTS,
-    QUESTION_TRANSFER_KEEP_BOTH_NO_DATES, QUESTION_TRANSFER_MORE_REFUSED, QUESTION_TRANSFER_NO_DATES,
-    QUESTION_TRANSFER_ONLY_CONTENT, QUESTION_TRANSFER_SPACE, QUESTION_TRANSFER_ZONE, QUESTION_TRASH_TITLE, core_text,
+    ANSWER_OPEN_ADDRESS_LABEL, ANSWER_QUIT_KEY, ANSWER_QUIT_LABEL, ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, CoreKey,
+    FIELD_DESTINATION_LABEL, FIELD_VERIFY_LABEL, OPERATION_REFUSED_NO_ROOM, QUESTION_COPY_TITLE,
+    QUESTION_DELETE_DANGER, QUESTION_DELETE_TITLE, QUESTION_DROP_COPY_TITLE, QUESTION_DROP_MOVE_TITLE,
+    QUESTION_MORE_NAMES, QUESTION_MOVE_TITLE, QUESTION_NO_TRASH_DANGER, QUESTION_NO_TRASH_MESSAGE,
+    QUESTION_NO_TRASH_TITLE, QUESTION_ONE_FILE, QUESTION_ONE_FILE_MORE, QUESTION_OPEN_ADDRESS_HOST,
+    QUESTION_OPEN_ADDRESS_MAIL_TITLE, QUESTION_OPEN_ADDRESS_TEXT, QUESTION_OPEN_ADDRESS_TITLE, QUESTION_QUIT_TITLE,
+    QUESTION_SIZE, QUESTION_TRANSFER_CONFLICTS, QUESTION_TRANSFER_KEEP_BOTH_NO_DATES, QUESTION_TRANSFER_MORE_REFUSED,
+    QUESTION_TRANSFER_NO_DATES, QUESTION_TRANSFER_ONLY_CONTENT, QUESTION_TRANSFER_SPACE, QUESTION_TRANSFER_ZONE,
+    QUESTION_TRASH_TITLE, core_text,
 };
 use crate::view::Tone;
 
@@ -129,6 +134,22 @@ pub enum QuestionBody {
         /// The lines, in order.
         notes: Vec<Text>,
     },
+    /// Before the browser is opened. The address is the message, which came from a file; the ASCII form of its host is
+    /// the danger.
+    Address {
+        /// What opens it.
+        by: OpenedBy,
+    },
+}
+
+/// The program that an address is given to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum OpenedBy {
+    /// The browser: the address has one host.
+    Browser,
+    /// The mail program: the address may name many hosts.
+    Mail,
 }
 
 /// How a question shows Cancel, which every question offers.
@@ -184,7 +205,7 @@ pub struct TransferFacts {
 }
 
 /// What a question is made of.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct QuestionParts {
     /// What it is about.
     pub body: QuestionBody,
@@ -204,6 +225,29 @@ pub struct QuestionParts {
     pub for_all: Option<ForAll>,
     /// The fields the user fills in.
     pub fields: Vec<Field>,
+}
+
+/// Prints all of it, but of an address that it is there: it is the content of a file.
+impl fmt::Debug for QuestionParts {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("QuestionParts")
+            .field("body", &self.body)
+            .field("title", &self.title)
+            .field("message", &printed(&self.body, self.message.as_ref()))
+            .field("danger", &printed(&self.body, self.danger.as_ref()))
+            .field("answers", &self.answers)
+            .field("cancel", &self.cancel)
+            .field("default", &self.default)
+            .field("for_all", &self.for_all)
+            .field("fields", &self.fields)
+            .finish()
+    }
+}
+
+/// `text` of a question about `body` as it is printed.
+fn printed<'a>(body: &QuestionBody, text: Option<&'a Text>) -> Option<&'a dyn fmt::Debug> {
+    let text = text?;
+    Some(if matches!(body, QuestionBody::Address { .. }) { text.key() } else { text })
 }
 
 /// Why a question was refused.
@@ -355,7 +399,8 @@ impl Question {
             QuestionBody::Error { .. }
             | QuestionBody::Program { .. }
             | QuestionBody::Form
-            | QuestionBody::Notes { .. } => None,
+            | QuestionBody::Notes { .. }
+            | QuestionBody::Address { .. } => None,
         }
     }
 
@@ -419,7 +464,7 @@ impl Question {
 }
 
 /// The view of the question the UI draws.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct QuestionView {
     /// Which question.
@@ -444,6 +489,25 @@ pub struct QuestionView {
     pub fields: Vec<FieldView>,
     /// The refusals preset under the fields.
     pub problems: Vec<FieldProblem>,
+}
+
+/// As `QuestionParts` is printed.
+impl fmt::Debug for QuestionView {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("QuestionView")
+            .field("id", &self.id)
+            .field("body", &self.body)
+            .field("title", &self.title)
+            .field("message", &printed(&self.body, self.message.as_ref()))
+            .field("danger", &printed(&self.body, self.danger.as_ref()))
+            .field("answers", &self.answers)
+            .field("cancel", &self.cancel)
+            .field("default", &self.default)
+            .field("for_all", &self.for_all)
+            .field("fields", &self.fields)
+            .field("problems", &self.problems)
+            .finish()
+    }
 }
 
 /// The first `FIRST_NAMES` names and "and {count} more" for the rest.
@@ -621,6 +685,37 @@ pub fn quit_question() -> Question {
         answers: vec![confirm, cancel_answer()],
         cancel: CancelShown::Button,
         default: AnswerKey::Confirm,
+        for_all: None,
+        fields: Vec::new(),
+    })
+}
+
+/// Whether the browser, or the mail program, is to open `address`: the message is the whole of it, and a host that is not
+/// written in ASCII is said in ASCII too, by `danger`. Open or Cancel; Cancel is the default. It is no confirmation: no
+/// setting skips it.
+pub fn open_address_question(address: &str) -> Question {
+    let confirm = Answer {
+        key: AnswerKey::Confirm,
+        label: core_text(ANSWER_OPEN_ADDRESS_LABEL),
+        letter: None,
+        tone: Tone::Normal,
+    };
+    let (title, by) = if is_mail_address(address) {
+        (QUESTION_OPEN_ADDRESS_MAIL_TITLE, OpenedBy::Mail)
+    } else {
+        (QUESTION_OPEN_ADDRESS_TITLE, OpenedBy::Browser)
+    };
+    let hosts = ascii_hosts(address);
+    let host = (!hosts.is_empty())
+        .then(|| core_text(QUESTION_OPEN_ADDRESS_HOST).with("host", TextArg::Text(hosts.join(", "))));
+    Question::built(QuestionParts {
+        body: QuestionBody::Address { by },
+        title: core_text(title),
+        message: Some(core_text(QUESTION_OPEN_ADDRESS_TEXT).with("address", TextArg::Text(address.to_owned()))),
+        danger: host,
+        answers: vec![confirm, cancel_answer()],
+        cancel: CancelShown::Button,
+        default: AnswerKey::Cancel,
         for_all: None,
         fields: Vec::new(),
     })

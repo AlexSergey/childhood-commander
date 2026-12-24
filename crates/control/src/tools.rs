@@ -42,6 +42,24 @@ pub const NOT_EXPOSED: &[&str] = &[
     "add-favourite",
     "add-favourite-both",
     "quit",
+    "viewer-zoom-in",
+    "viewer-zoom-out",
+    "viewer-actual-size",
+    "viewer-fit",
+    "viewer-rotate-right",
+    "viewer-rotate-left",
+    "viewer-slideshow",
+    "viewer-wrap",
+    "viewer-encoding",
+    "viewer-find",
+    "viewer-find-next",
+    "viewer-find-previous",
+    "viewer-go-to",
+    "viewer-select-all",
+    "viewer-copy",
+    "viewer-outline",
+    // Opens a panel of macOS in front of the user.
+    "viewer-quick-look",
 ];
 
 /// What a tool answers and its outcome in the session's list, or its refusal.
@@ -154,7 +172,7 @@ impl Tool {
     pub(crate) fn description(self) -> &'static str {
         match self {
             Self::ReadWindow => {
-                "Reads what the window shows: both panels (place, folder, rows, cursor, selection, status), the tabs of the places, the open question with the answers you may give, the running operation and this session, in the window's words."
+                "Reads what the window shows: both panels (place, folder, rows, cursor, selection, status), the tabs of the places, the open question with the answers you may give, the running operation and this session, in the window's words. A shown file is told by its name, its mode, the viewer's notes and, when it cannot be shown, why, never by its content."
             }
             Self::ReadReport => {
                 "Reads the report of the last operation that ended: how it ended, its summary and its lines."

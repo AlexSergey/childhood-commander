@@ -1,0 +1,239 @@
+/* The rows of a text and the bars of their place, in the whole file and to the side. Their room is kept while they are
+   not there, so nothing moves as they come and go. */
+
+[data-theme='modern'] .mk-viewer-text {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+[data-theme='modern'] .mk-text {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+[data-theme='modern'] .mk-text-area {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background-color: var(--elevation-2-surface);
+}
+
+/* The rows stay at their place by the logic: the web view's own anchor, where it has one, would scroll them as well. */
+[data-theme='modern'] .mk-text-rows {
+  /* The script writes how many digits the numbers have room for. */
+  --digits: 4;
+  /* And how much of a line is above and below its letters. */
+  --line-above: 0;
+  --line-below: 0;
+
+  position: relative;
+  height: 100%;
+  overflow: hidden auto;
+  overflow-anchor: none;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  tab-size: 4;
+  scrollbar-width: none;
+}
+
+[data-theme='modern'] .mk-text-rows::-webkit-scrollbar {
+  display: none;
+}
+
+/* Inset, as the body of the other modes, and over the numbers. */
+[data-theme='modern'] .mk-text-rows:focus-visible {
+  box-shadow: none;
+}
+
+[data-theme='modern'] .mk-text-area:has(.mk-text-rows:focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 var(--size-accent-edge) var(--accent-text);
+  pointer-events: none;
+}
+
+/* Much higher than the rows it holds, which so stay where they are as others come above them. The script writes its
+   height and how far down they lie. */
+[data-theme='modern'] .mk-text-sheet {
+  --above: 0;
+}
+
+[data-theme='modern'] .mk-text-sheet::before {
+  content: '';
+  display: block;
+  height: var(--above);
+}
+
+/* The first rows of a file stick to the top of the view, by the lower end that the script writes: nothing is above. */
+[data-theme='modern'] .mk-text-held {
+  position: sticky;
+  box-sizing: border-box;
+  padding: var(--space-3) var(--space-5) var(--space-3) 0;
+}
+
+[data-theme='modern'] .mk-text-row {
+  display: flex;
+  min-height: var(--type-body-line);
+}
+
+[data-theme='modern'] .mk-text-number {
+  flex: none;
+  width: calc(var(--digits) * 1ch);
+  padding-inline: var(--space-4) var(--space-3);
+  color: var(--text-tertiary);
+  text-align: end;
+  user-select: none;
+}
+
+[data-theme='modern'] .mk-text-line {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: pre-wrap;
+  /* Not `anywhere`: WebKit then lays out a row of many coloured runs in a time that grows as their square. */
+  overflow-wrap: break-word;
+  /* The direction is the text's own (`dir`). Not `plaintext`: WebKit then finds wrong places about a tab. */
+  unicode-bidi: isolate;
+}
+
+[data-theme='modern'] .mk-text-mark {
+  border-radius: var(--radius-1);
+  background-color: var(--find-mark);
+  color: inherit;
+}
+
+[data-theme='modern'] .mk-text-mark[data-current] {
+  background-color: var(--find-mark-current);
+  color: var(--find-mark-current-text);
+}
+
+/* The selection is drawn by the logic's places, which outlive the rows: the web view's own is never seen. */
+[data-theme='modern'] .mk-text-rows ::selection {
+  background-color: transparent;
+}
+
+/* As high as the line, not the letters. */
+[data-theme='modern'] .mk-text-selected {
+  padding-block: var(--line-above) var(--line-below);
+  background-color: var(--text-selection);
+}
+
+/* A row without a text has nothing to draw its selection on. */
+[data-theme='modern'] .mk-text-line[data-selected]::after {
+  content: '';
+  display: inline-block;
+  width: 1ch;
+  height: var(--type-body-line);
+  background-color: var(--text-selection);
+  vertical-align: top;
+}
+
+/* Not wrapped: every row is as wide as the widest, so that its number stays at the edge as far as it scrolls. The script
+   writes how wide they are at least, for the place that stays. No text goes under a bar: the rows end before both. */
+[data-theme='modern'] .mk-text-rows[data-wrapped='false'] {
+  --least-width: 100%;
+
+  height: calc(100% - var(--space-5));
+  margin-inline-end: var(--space-5);
+  overflow: auto;
+}
+
+[data-theme='modern'] .mk-text-rows[data-wrapped='false'] .mk-text-sheet {
+  width: max-content;
+  min-width: max(100%, var(--least-width));
+}
+
+[data-theme='modern'] .mk-text-rows[data-wrapped='false'] .mk-text-held {
+  display: grid;
+  grid-template-columns: minmax(100%, max-content);
+  align-content: start;
+  padding-inline-end: 0;
+}
+
+[data-theme='modern'] .mk-text-rows[data-wrapped='false'] .mk-text-number {
+  position: sticky;
+  inset-inline-start: 0;
+  /* The lines go under it. */
+  background-color: var(--elevation-2-surface);
+}
+
+/* As wide as its text: a right-to-left line begins at the edge of the others, not at the end of the widest. */
+[data-theme='modern'] .mk-text-rows[data-wrapped='false'] .mk-text-line {
+  flex: none;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+[data-theme='modern'] .mk-text-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-1-5) var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
+}
+
+[data-theme='modern'] .mk-text-said {
+  margin-inline-start: auto;
+}
+
+[data-theme='modern'] .mk-text-encoding {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+[data-theme='modern'] .mk-text-foot .mk-select {
+  height: var(--size-control-small);
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
+}
+
+/* The script writes the two on the thumb: how much of the bar it covers and how far it has gone, 0 to 1 of its way. */
+[data-theme='modern'] .mk-place-bar {
+  --thumb-length: 100%;
+  --thumb-travel: 0;
+
+  position: absolute;
+  inset-block: var(--space-1);
+  inset-inline-end: var(--space-1);
+  width: var(--space-3);
+  touch-action: none;
+}
+
+/* It ends before the corner of the other one. */
+[data-theme='modern'] .mk-place-bar[aria-orientation='horizontal'] {
+  inset-block: auto var(--space-1);
+  inset-inline: var(--space-1) var(--space-5);
+  width: auto;
+  height: var(--space-3);
+}
+
+[data-theme='modern'] .mk-place-bar-thumb {
+  --thumb-size: max(var(--space-6), var(--thumb-length));
+
+  position: absolute;
+  inset-inline: var(--space-0-5);
+  top: calc(var(--thumb-travel) * (100% - var(--thumb-size)));
+  height: var(--thumb-size);
+  border-radius: var(--radius-3);
+  background-color: var(--text-tertiary);
+  transition: background-color var(--duration-2) var(--ease-standard);
+}
+
+[data-theme='modern'] .mk-place-bar[aria-orientation='horizontal'] .mk-place-bar-thumb {
+  inset: var(--space-0-5) auto var(--space-0-5) calc(var(--thumb-travel) * (100% - var(--thumb-size)));
+  width: var(--thumb-size);
+  height: auto;
+}
+
+[data-theme='modern'] .mk-place-bar:hover .mk-place-bar-thumb,
+[data-theme='modern'] .mk-place-bar:active .mk-place-bar-thumb {
+  background-color: var(--text-secondary);
+}

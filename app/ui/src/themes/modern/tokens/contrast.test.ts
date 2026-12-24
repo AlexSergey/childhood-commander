@@ -35,7 +35,16 @@ const listTexts = [
 const pairs = (fgs: readonly string[], bgs: readonly string[], min: number, over?: string): readonly Pair[] =>
   fgs.flatMap((fg) => bgs.map((bg) => (over === undefined ? { bg, fg, min } : { bg, fg, min, over })));
 
+const codeTexts = ['keyword', 'string', 'number', 'comment', 'name', 'type', 'meta', 'invalid'].map(
+  (kind) => `--code-${kind}`,
+);
+// The rows of a text, and what may lie under its letters there. Under the current match and under what is selected of a
+// marked run the letters take the colour of the mark or of the text.
+const rows = '--elevation-2-surface';
+
 const textPairs: readonly Pair[] = [
+  ...pairs(codeTexts, [rows], 4.5),
+  ...pairs(codeTexts, ['--find-mark', '--text-selection'], 4.5, rows),
   ...pairs(texts, surfaces, 4.5),
   ...pairs(texts, ['--surface-sidebar', '--surface-tile'], 4.5),
   ...pairs(['--text-primary', '--text-secondary'], ['--surface-pressed'], 4.5),
@@ -48,6 +57,10 @@ const textPairs: readonly Pair[] = [
   ...pairs(['--text-on-accent'], ['--accent-fill', '--danger-fill'], 4.5),
   ...pairs(['--menu-item-active-text'], ['--menu-item-active'], 4.5),
   ...pairs(['--text-primary', '--text-secondary'], ['--notice-warning-surface'], 4.5),
+  ...pairs(['--text-primary'], ['--find-mark'], 4.5, '--surface-raised'),
+  ...pairs(['--find-mark-current-text'], ['--find-mark-current'], 4.5),
+  ...pairs(['--text-primary'], ['--text-selection', '--text-selection-weak'], 4.5, '--surface-raised'),
+  ...pairs(['--find-mark-current-text'], ['--text-selection', '--text-selection-weak'], 4.5, '--find-mark-current'),
   ...pairs(listTexts, listSurfaces, 4.5),
   ...pairs(listTexts, ['--list-row-hover'], 4.5, '--list-surface'),
   ...pairs(listTexts, ['--list-row-stripe'], 4.5, '--list-surface'),

@@ -10,6 +10,7 @@ import { useCore } from '../state/store';
 import { completingField, fieldAnswers, initialValues, type QuestionLocal, questionModel } from './question-model';
 import { useCompletions } from './use-completions';
 import { useCoreStore } from './use-send';
+import { useTakenKeys } from './use-taken-keys';
 
 /** The state of one question: dropped when it closes, started again whenever the shown question's id changes. */
 type Held = QuestionLocal & { readonly id: number };
@@ -27,6 +28,7 @@ export const useQuestion = (): null | QuestionModel => {
   const view = useCore((state) => state.question);
   const store = useCoreStore();
   const i18n = useI18n();
+  const take = useTakenKeys();
   const [held, setHeld] = useState<Held | null>(null);
   // The question whose answer is in flight: a second answer sends nothing until the core refuses the first, and an
   // accepted answer keeps its question in flight until the question closes, so the dialog stays disabled till then.
@@ -82,6 +84,7 @@ export const useQuestion = (): null | QuestionModel => {
       setValue: (field, value) => {
         update((current) => ({ ...current, values: { ...current.values, [field]: value } }));
       },
+      take,
       toggleForAll: () => {
         update((current) => ({ ...current, forAll: !current.forAll }));
       },

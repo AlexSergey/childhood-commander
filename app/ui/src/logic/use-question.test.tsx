@@ -11,7 +11,7 @@ import { calls, mockCore, refuse } from '../ipc/mock';
 import { send } from '../state/connect';
 import { CoreContext, type CoreStore } from '../state/store';
 import { storeWith } from '../test/core-wrapper';
-import { dictionary, snapshot } from '../test/fixtures';
+import { dictionary, snapshot, viewerView } from '../test/fixtures';
 import { conflictQuestion, formQuestion, questionDictionary, trashQuestion } from '../test/questions';
 import { useQuestion } from './use-question';
 
@@ -23,8 +23,8 @@ type Asked = {
   readonly store: CoreStore;
 };
 
-const asked = (question: null | QuestionView): Asked => {
-  const store = storeWith({ ...snapshot, question });
+const asked = (question: null | QuestionView, open: Partial<typeof snapshot> = {}): Asked => {
+  const store = storeWith({ ...snapshot, ...open, question });
   // The question's words, so its letters resolve as the core's dictionary writes them.
   const wrapper = ({ children }: { readonly children: ReactNode }): ReactElement => (
     <CoreContext value={store}>
@@ -49,6 +49,47 @@ const asked = (question: null | QuestionView): Asked => {
 };
 
 const key = (name: string): KeyboardEvent => new KeyboardEvent('keydown', { cancelable: true, key: name });
+
+/** A key goes down where the question's dialog is: whether what lies under hears of it, and whether it was prevented. */
+const pressOver = (model: null | QuestionModel, init: KeyboardEventInit): { heard: boolean; prevented: boolean } => {
+  const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+  const dialog = document.createElement('div');
+  let heard = false;
+  const hear = (): void => {
+    heard = true;
+  };
+
+  document.body.append(dialog);
+  if (model !== null) {
+    dialog.addEventListener('keydown', model.onKeyDown);
+  }
+  window.addEventListener('keydown', hear);
+  act(() => {
+    dialog.dispatchEvent(event);
+  });
+  window.removeEventListener('keydown', hear);
+  dialog.remove();
+
+  return { heard, prevented: event.defaultPrevented };
+};
+
+const R = { code: 'KeyR', key: 'r' };
+
+/** A question answered by R, which closed it and is held on. */
+const answeredByR = (open: Partial<typeof snapshot> = {}): Asked => {
+  mockCore({ answerQuestion: () => null });
+  const shown = asked(conflictQuestion(), open);
+  pressOver(shown.model(), R);
+  act(() => {
+    shown.store.dispatch({ question: 1, type: 'question-closed' });
+  });
+  expect(shown.result.current).toBeNull();
+
+  return shown;
+};
+
+const NOTHING = { heard: false, prevented: true };
+const FREE = { heard: true, prevented: false };
 
 const answers = (): readonly unknown[] =>
   calls()
@@ -106,6 +147,42 @@ const settleAndWait = async (store: CoreStore, settle: () => void): Promise<void
 
 describe('useQuestion', () => {
   describe('negative cases', () => {
+    it('the repeats of the key that answered reach nothing until it is released', () => {
+      answeredByR();
+
+      expect(pressOver(null, { ...R, repeat: true })).toEqual(NOTHING);
+      expect(pressOver(null, { ...R, metaKey: true, repeat: true })).toEqual(NOTHING);
+      window.dispatchEvent(new KeyboardEvent('keyup', R));
+
+      expect(pressOver(null, R)).toEqual(FREE);
+      expect(pressOver(null, { ...R, repeat: true })).toEqual(FREE);
+    });
+
+    it('nor do they reach the viewer the question lay over', () => {
+      answeredByR({ viewer: viewerView });
+
+      expect(pressOver(null, { ...R, repeat: true })).toEqual(NOTHING);
+    });
+
+    it('a key whose key-up was lost is free after a blur of the window, and by its next press', () => {
+      answeredByR();
+
+      window.dispatchEvent(new Event('blur'));
+      expect(pressOver(null, { ...R, repeat: true })).toEqual(FREE);
+
+      answeredByR();
+
+      expect(pressOver(null, R)).toEqual(FREE);
+      expect(pressOver(null, { ...R, repeat: true })).toEqual(FREE);
+    });
+
+    it('a key that the question does not take goes on by its repeats', () => {
+      const { model } = asked(conflictQuestion());
+
+      expect(pressOver(model(), { code: 'ArrowDown', key: 'ArrowDown' })).toEqual(FREE);
+      expect(pressOver(model(), { code: 'ArrowDown', key: 'ArrowDown', repeat: true })).toEqual(FREE);
+    });
+
     it('no question is null', () => {
       expect(asked(null).result.current).toBeNull();
     });

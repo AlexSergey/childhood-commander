@@ -4,7 +4,7 @@ use std::cmp::Reverse;
 use std::sync::Arc;
 
 use commander_core::{
-    Availability, COMMAND_USER_NAME, CommandError, Described, Dictionary, KeyBinding, KeyChord, KeyCommand,
+    Availability, COMMAND_USER_NAME, CommandError, Described, Dictionary, KeyBinding, KeyChord, KeyCommand, KeyContext,
     MENU_COMMANDS, MENU_USER_COMMANDS, PaletteEntry, Text, TextArg, UserCommand, core_text, shipped_locales,
 };
 
@@ -29,13 +29,21 @@ struct Candidate {
     place: Vec<Text>,
 }
 
-/// The palette's lines for `query`; reads `State.recent`, never writes it.
-pub(crate) fn find_commands(inner: &Arc<Inner>, query: &str) -> Result<Vec<PaletteEntry>, CommandError> {
+/// The lines of `context`'s commands for `query`; reads `State.recent`, never writes it. The user commands are the
+/// panels'.
+pub(crate) fn find_commands(
+    inner: &Arc<Inner>,
+    context: KeyContext,
+    query: &str,
+) -> Result<Vec<PaletteEntry>, CommandError> {
     let state = inner.state.lock()?;
     let gathered = Gathered {
-        described: inner.registry.described(),
-        user: user_commands_of(&inner.registry, &state),
-        bindings: state.keys.merged.bindings.clone(),
+        described: inner.registry.described().into_iter().filter(|command| command.at == context).collect(),
+        user: match context {
+            KeyContext::Panels => user_commands_of(&inner.registry, &state),
+            KeyContext::Viewer => Vec::new(),
+        },
+        bindings: state.keys.of(context).bindings.clone(),
         at: availability(&state),
         recent: state.recent.clone(),
     };

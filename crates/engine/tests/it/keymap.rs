@@ -9,7 +9,8 @@ use crate::support::{
 use commander_core::{
     ActionId, CommandError, Event, FunctionKeys, KeyBinding, KeyChord, KeyCommand, KeyContext, KeyEditorView,
     KeymapEdit, LOCALE_SETTING, Modifier, SectionEditor, SettingProblem, SettingUpdate, SettingValue, Snapshot,
-    StoreError, StoredSettings, Structured, UserCommandId, core_commands, default_keymap,
+    StoreError, StoredSettings, Structured, UserCommandId, ViewerAct, core_commands, default_keymap,
+    default_viewer_keymap, file_command_kinds,
 };
 use commander_testing::{FixedKeyboard, MemorySettingsStore, Node};
 
@@ -50,6 +51,16 @@ fn unbind(key: &str) -> KeymapEdit {
 }
 
 #[cfg(test)]
+fn act(act: ViewerAct) -> KeyCommand {
+    KeyCommand::Viewer { act }
+}
+
+#[cfg(test)]
+fn bind_viewer(key: &str, command: KeyCommand) -> KeymapEdit {
+    KeymapEdit::Bind { context: KeyContext::Viewer, chord: chord(key), command }
+}
+
+#[cfg(test)]
 fn editor(setup: &Setup) -> KeyEditorView {
     setup.engine.key_editor().unwrap()
 }
@@ -63,6 +74,61 @@ fn chords_of(view: &KeyEditorView, command: &KeyCommand) -> Vec<KeyChord> {
 #[cfg(test)]
 mod negative {
     use super::*;
+
+    #[test]
+    fn a_viewer_command_bound_in_the_panels_is_refused() {
+        let setup = owned();
+        assert_eq!(setup.engine.edit_keymap(bind("F9", act(ViewerAct::Close))), Err(CommandError::Internal));
+        assert_eq!(setup.store.saved(), []);
+    }
+
+    #[test]
+    fn a_panel_command_bound_in_the_viewer_is_refused() {
+        let setup = owned();
+        assert_eq!(setup.engine.edit_keymap(bind_viewer("F9", KeyCommand::View)), Err(CommandError::Internal));
+        assert_eq!(
+            setup.engine.edit_keymap(bind_viewer("F9", peek())),
+            Err(CommandError::UnknownAction { action: "keys.peek".to_owned() })
+        );
+        assert_eq!(setup.store.saved(), []);
+    }
+
+    #[test]
+    fn a_stored_change_in_the_wrong_context_is_dropped() {
+        let changes = serde_json::json!([
+            {"context": "viewer", "chord": {"key": "F9", "modifiers": []}, "command": {"kind": "view"}},
+            {"context": "panels", "chord": {"key": "F7", "modifiers": []},
+             "command": {"kind": "viewer", "act": "close"}},
+        ]);
+        let mut stored = StoredSettings::default();
+        stored.values.insert("keys.changes".to_owned(), SettingValue::Structured(Structured::new(changes)));
+        let setup = engine_with_settings(TREE, vec![Box::new(KeyOwner::new())], MemorySettingsStore::with(stored));
+        wait_both_ready(&setup);
+        assert_eq!(editor(&setup).dropped.len(), 2);
+        let snapshot = setup.engine.snapshot().unwrap();
+        assert_eq!(keys_of(&snapshot.keymap), ["F3", "F8"]);
+        assert_eq!(keys_of(&snapshot.viewer_keymap), ["Escape"]);
+    }
+
+    #[test]
+    fn a_chord_taken_in_the_viewer_is_refused_there() {
+        let setup = owned();
+        let Err(CommandError::KeyTaken { chord: taken, command }) =
+            setup.engine.edit_keymap(bind_viewer("Escape", act(ViewerAct::Text)))
+        else {
+            unreachable!("Escape closes the viewer")
+        };
+        assert_eq!((taken, command.key().as_str()), (chord("Escape"), "core.command.viewer-close.name"));
+        assert_eq!(setup.store.saved(), []);
+    }
+
+    #[test]
+    fn the_palette_lists_no_act_of_the_viewer() {
+        let setup = owned();
+        let lines = setup.engine.find_commands("").unwrap();
+        assert!(lines.iter().any(|line| line.command == KeyCommand::View));
+        assert!(!lines.iter().any(|line| matches!(line.command, KeyCommand::Viewer { .. })));
+    }
 
     #[test]
     fn key_editor_without_a_provider_is_no_provider() {
@@ -156,6 +222,79 @@ mod negative {
 #[cfg(test)]
 mod positive {
     use super::*;
+
+    #[test]
+    fn a_chord_of_the_panels_is_free_in_the_viewer() {
+        let setup = owned();
+        setup.engine.edit_keymap(bind_viewer("F3", act(ViewerAct::Close))).unwrap();
+        let snapshot = setup.engine.snapshot().unwrap();
+        assert_eq!(keys_of(&snapshot.viewer_keymap), ["Escape", "F3"]);
+        assert_eq!(keys_of(&snapshot.keymap), ["F3", "F8"]);
+    }
+
+    #[test]
+    fn a_change_of_one_context_leaves_the_other() {
+        let setup = owned();
+        setup.engine.edit_keymap(bind_viewer("F9", act(ViewerAct::Hex))).unwrap();
+        setup.engine.edit_keymap(bind("F9", KeyCommand::Quit)).unwrap();
+        setup.engine.edit_keymap(bind_viewer("F10", act(ViewerAct::Text))).unwrap();
+        let view = editor(&setup);
+        assert_eq!(chords_of(&view, &KeyCommand::Quit), [chord("F9")]);
+        assert_eq!(chords_of(&view, &act(ViewerAct::Hex)), [chord("F9")]);
+        assert_eq!(chords_of(&view, &act(ViewerAct::Text)), [chord("F10")]);
+        setup.engine.edit_keymap(KeymapEdit::Unbind { context: KeyContext::Viewer, chord: chord("F9") }).unwrap();
+        assert_eq!(chords_of(&editor(&setup), &KeyCommand::Quit), [chord("F9")]);
+        assert_eq!(keys_of(&setup.engine.snapshot().unwrap().viewer_keymap), ["Escape", "F10"]);
+    }
+
+    #[test]
+    fn both_contexts_are_in_the_key_editor() {
+        let setup = owned();
+        let rows = editor(&setup).rows;
+        let first = rows.iter().position(|row| row.context == KeyContext::Viewer).unwrap();
+        assert!(rows[..first].iter().all(|row| row.context == KeyContext::Panels));
+        assert!(rows[first..].iter().all(|row| row.context == KeyContext::Viewer));
+        assert_eq!(rows.len() - first, 27);
+        assert_eq!(chords_of(&editor(&setup), &act(ViewerAct::Close)), [chord("Escape")]);
+    }
+
+    #[test]
+    fn reset_brings_both_contexts_back() {
+        let setup = owned();
+        setup.engine.edit_keymap(bind_viewer("F9", act(ViewerAct::Hex))).unwrap();
+        setup.engine.edit_keymap(bind("F9", KeyCommand::Quit)).unwrap();
+        setup.engine.edit_keymap(KeymapEdit::Reset).unwrap();
+        let snapshot = setup.engine.snapshot().unwrap();
+        assert_eq!(keys_of(&snapshot.keymap), ["F3", "F8"]);
+        assert_eq!(keys_of(&snapshot.viewer_keymap), ["Escape"]);
+    }
+
+    #[test]
+    fn without_a_preset_escape_closes_the_viewer() {
+        let setup = engine_on(TREE, Vec::new());
+        wait_both_ready(&setup);
+        assert_eq!(setup.engine.snapshot().unwrap().viewer_keymap, default_viewer_keymap());
+    }
+
+    #[test]
+    fn the_snapshot_names_the_commands_that_work_on_files() {
+        let setup = owned();
+        assert_eq!(setup.engine.snapshot().unwrap().file_command_kinds, file_command_kinds());
+    }
+
+    #[test]
+    fn both_keymaps_come_in_one_event() {
+        let setup = owned();
+        setup.engine.edit_keymap(bind_viewer("F9", act(ViewerAct::Hex))).unwrap();
+        let Event::KeymapChanged { keymap, viewer_keymap, .. } =
+            next_event(&setup.events, |event| matches!(event, Event::KeymapChanged { .. }))
+        else {
+            unreachable!("only a keymap change is awaited")
+        };
+        assert_eq!(keys_of(&keymap), ["F3", "F8"]);
+        assert_eq!(keys_of(&viewer_keymap), ["Escape", "F9"]);
+        assert_no_event_before_the_barrier(&setup);
+    }
 
     #[test]
     fn two_edits_in_flight_lose_neither() {
@@ -260,8 +399,10 @@ mod positive {
     #[test]
     fn the_rows_follow_the_described_order() {
         let view = editor(&owned());
-        let mut expected: Vec<KeyCommand> = core_commands().into_iter().map(|core| core.command).collect();
+        let of = |context| core_commands().into_iter().filter(move |core| core.at == context).map(|core| core.command);
+        let mut expected: Vec<KeyCommand> = of(KeyContext::Panels).collect();
         expected.push(peek());
+        expected.extend(of(KeyContext::Viewer));
         let commands: Vec<KeyCommand> = view.rows.iter().map(|row| row.command.clone()).collect();
         assert_eq!(commands, expected);
         assert_eq!(view.preset, "one");

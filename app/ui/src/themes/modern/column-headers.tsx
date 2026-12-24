@@ -1,9 +1,10 @@
-import type { KeyboardEvent, MouseEvent, ReactElement } from 'react';
+import type { ReactElement } from 'react';
 
 import type { SortKey } from '../../ipc/bindings.generated';
 import type { ColumnModel } from '../../logic/models';
 
 import { useI18n } from '../../i18n';
+import { keepFocus, pressOnce } from './column-button';
 import { Icon } from './icons';
 
 const cells: Record<SortKey, string> = {
@@ -11,18 +12,6 @@ const cells: Record<SortKey, string> = {
   modified: 'mk-cell-date',
   name: 'mk-cell-name',
   size: 'mk-cell-size',
-};
-
-// The click sorts and the focus stays where it was, so Enter and Space stay the list's.
-const keepFocus = (event: MouseEvent): void => {
-  event.preventDefault();
-};
-
-// A button is pressed again on every repeat of a held Enter (Space presses it once, when released): one press, one sort.
-const pressOnce = (event: KeyboardEvent): void => {
-  if (event.repeat && event.key === 'Enter') {
-    event.preventDefault();
-  }
 };
 
 /** The headers of the list's columns on the rows' grid; each sorts its panel, the sorted one shows its direction. */

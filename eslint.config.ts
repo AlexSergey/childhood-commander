@@ -346,14 +346,47 @@ const e2eOverrides: Linter.Config[] = [
   },
 ];
 
+// Nothing in the UI navigates the main frame: no policy holds it there, and an address of a shown file it went to would
+// stand in the app's place. An address goes to the browser through the core alone.
+const NO_NAVIGATION = 'The window never navigates: an address is opened by the core.';
+const windows = ['document', 'frames', 'globalThis', 'parent', 'self', 'top', 'window'];
+const navigationSyntax = [
+  // Inside the page alone: `href="#part"`.
+  "JSXOpeningElement[name.name=/^(a|area|base|form)$/] > JSXAttribute[name.name=/^(action|href|xlinkHref)$/]:not([value.type='Literal'][value.value=/^#/])",
+  'JSXOpeningElement[name.name=/^(a|area|base)$/] > JSXSpreadAttribute',
+  "JSXAttribute[name.name='httpEquiv']",
+  "CallExpression[callee.property.name='createElement'] > Literal[value=/^(a|area|base)$/i]",
+  "CallExpression[callee.property.name='setAttribute'] > Literal[value=/^(xlink:)?href$/i]",
+  "AssignmentExpression[left.property.name='href']",
+  "MemberExpression[object.property.name='defaultView'][property.name=/^(location|navigation|open)$/]",
+].map((selector) => ({ message: NO_NAVIGATION, selector }));
+
+const navigationConfig: Linter.Config = {
+  files: uiFiles,
+  rules: {
+    'no-restricted-globals': [
+      'error',
+      ...['location', 'navigation', 'open'].map((name) => ({ message: NO_NAVIGATION, name })),
+    ],
+    'no-restricted-properties': [
+      'error',
+      ...windows.flatMap((object) =>
+        ['location', 'navigation', 'open'].map((property) => ({ message: NO_NAVIGATION, object, property })),
+      ),
+    ],
+    'no-restricted-syntax': ['error', ...navigationSyntax],
+  },
+};
+
 // Every text the UI shows comes from the dictionary (`t()`): no words written into JSX or into the attributes a
-// person reads or hears.
+// person reads or hears. It replaces the rule of `navigationConfig` for these files, so it repeats its list.
 const uiTextConfig: Linter.Config = {
   files: ['app/ui/src/**/*.tsx'],
   ignores: ['app/ui/src/**/*.test.tsx', 'app/ui/src/test/**'],
   rules: {
     'no-restricted-syntax': [
       'error',
+      ...navigationSyntax,
       { message: 'UI text comes from the dictionary: use t().', selector: 'JSXText[value=/\\p{L}/u]' },
       {
         message: 'UI text comes from the dictionary: use t().',
@@ -373,6 +406,7 @@ export default [
   typescriptConfig,
   ...uiConfigs,
   ...boundaries,
+  navigationConfig,
   uiTextConfig,
   nodeConfig,
   jsonCustomConfig,

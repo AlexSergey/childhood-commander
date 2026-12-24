@@ -87,6 +87,22 @@
           "checked": null
         },
         {
+          "kind": "command",
+          "command": {
+            "kind": "view"
+          },
+          "title": {
+            "key": "core.command.view.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "F3",
+            "modifiers": []
+          },
+          "enabled": true,
+          "checked": null
+        },
+        {
           "kind": "separator"
         },
         {
@@ -867,6 +883,28 @@
           "chord": null,
           "enabled": true,
           "checked": null
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "command",
+          "command": {
+            "kind": "quick-view"
+          },
+          "title": {
+            "key": "core.command.quick-view.name",
+            "args": {}
+          },
+          "chord": {
+            "key": "v",
+            "modifiers": [
+              "control",
+              "command"
+            ]
+          },
+          "enabled": true,
+          "checked": false
         },
         {
           "kind": "separator"

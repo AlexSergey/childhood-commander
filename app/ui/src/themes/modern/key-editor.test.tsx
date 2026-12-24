@@ -12,6 +12,7 @@ const plain = (text: string): KeyRowModel['title'] => [{ mark: false, text }];
 const row = (over: Partial<KeyRowModel> = {}): KeyRowModel => ({
   changed: false,
   chords: [],
+  context: 'panels',
   description: plain('Copies the selection.'),
   id: 'copy',
   problem: null,
@@ -57,6 +58,12 @@ describe('KeyEditor', () => {
   });
 
   describe('positive cases', () => {
+    it('draws each context as a group under its heading', () => {
+      show(editor({ rows: [row(), row({ context: 'viewer', id: 'close', title: plain('Close') })] }));
+
+      expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Panels', 'Viewer']);
+    });
+
     it('draws each chord with its remove button named by the chord', () => {
       const remove = vi.fn();
       show(

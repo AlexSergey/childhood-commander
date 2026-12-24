@@ -352,6 +352,49 @@
     },
     {
       "chord": {
+        "key": "F3",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "view"
+      }
+    },
+    {
+      "chord": {
+        "key": "y",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "view"
+      }
+    },
+    {
+      "chord": {
+        "key": "v",
+        "modifiers": [
+          "control",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "quick-view"
+      }
+    },
+    {
+      "chord": {
+        "key": "F3",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "quick-view"
+      }
+    },
+    {
+      "chord": {
         "key": "Backspace",
         "modifiers": []
       },
@@ -2164,6 +2207,49 @@
                 },
                 {
                   "chord": {
+                    "key": "F3",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "view"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "y",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "view"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "v",
+                    "modifiers": [
+                      "control",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "quick-view"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "F3",
+                    "modifiers": [
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "quick-view"
+                  }
+                },
+                {
+                  "chord": {
                     "key": "Backspace",
                     "modifiers": []
                   },
@@ -3017,6 +3103,379 @@
                   }
                 }
               ],
+              "viewerKeymap": [
+                {
+                  "chord": {
+                    "key": "Escape",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "close"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "F3",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "close"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "y",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "close"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "1",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "rendered"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "2",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "text"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "3",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "hex"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "4",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "info"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "r",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "reload"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "=",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "zoom-in"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "+",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "zoom-in"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "+",
+                    "modifiers": [
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "zoom-in"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "-",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "zoom-out"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "-",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "zoom-out"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "0",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "actual-size"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "9",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "fit"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "r",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "rotate-right"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "r",
+                    "modifiers": [
+                      "shift"
+                    ]
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "rotate-left"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "n",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "next"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "p",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "previous"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "m",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "mark"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "Insert",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "mark"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "s",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "slideshow"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "w",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "wrap"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "e",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "encoding"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "f",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "find"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "F7",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "find"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "g",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "find-next"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "g",
+                    "modifiers": [
+                      "shift",
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "find-previous"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "l",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "go-to"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "a",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "select-all"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "c",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "copy"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "o",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "outline"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "[",
+                    "modifiers": [
+                      "command"
+                    ]
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "back"
+                  }
+                },
+                {
+                  "chord": {
+                    "key": "Space",
+                    "modifiers": []
+                  },
+                  "command": {
+                    "kind": "viewer",
+                    "act": "quick-look"
+                  }
+                }
+              ],
               "actions": [
                 {
                   "id": "file-operations.copy",
@@ -3356,6 +3815,22 @@
                         },
                         "chord": {
                           "key": "Enter",
+                          "modifiers": []
+                        },
+                        "enabled": false,
+                        "checked": null
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "view"
+                        },
+                        "title": {
+                          "key": "core.command.view.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "F3",
                           "modifiers": []
                         },
                         "enabled": false,
@@ -4173,6 +4648,28 @@
                         "chord": null,
                         "enabled": true,
                         "checked": null
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "command",
+                        "command": {
+                          "kind": "quick-view"
+                        },
+                        "title": {
+                          "key": "core.command.quick-view.name",
+                          "args": {}
+                        },
+                        "chord": {
+                          "key": "v",
+                          "modifiers": [
+                            "control",
+                            "command"
+                          ]
+                        },
+                        "enabled": true,
+                        "checked": false
                       },
                       {
                         "kind": "separator"

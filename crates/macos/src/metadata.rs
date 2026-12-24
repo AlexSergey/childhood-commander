@@ -47,6 +47,14 @@ pub fn is_locked(flags: u32) -> bool {
     flags & (libc::UF_IMMUTABLE | libc::SF_IMMUTABLE) != 0
 }
 
+/// The flag of an item whose content is not on this Mac (`<sys/stat.h>`); `libc` does not declare it.
+const SF_DATALESS: u32 = 0x4000_0000;
+
+/// Whether `flags` (`st_flags`) say the content is not on this Mac (`SF_DATALESS`, `0x4000_0000`).
+pub fn is_dataless(flags: u32) -> bool {
+    flags & SF_DATALESS != 0
+}
+
 /// The process's effective user id (`geteuid`, which cannot fail): whose items the user may change or own.
 pub fn effective_uid() -> u32 {
     ffi::geteuid()
@@ -93,7 +101,9 @@ mod tests {
         use commander_core::Timestamp;
         use commander_testing::{FixtureTree, Node};
 
-        use crate::{UF_IMMUTABLE, acl_text_of, copy_acl, effective_uid, is_locked, set_created, set_flags};
+        use crate::{
+            UF_IMMUTABLE, acl_text_of, copy_acl, effective_uid, is_dataless, is_locked, set_created, set_flags,
+        };
 
         fn chmod(args: &[&str], path: &Path) {
             let status = Command::new("/bin/chmod").args(args).arg(path).status().unwrap();
@@ -144,6 +154,14 @@ mod tests {
             assert!(is_locked(UF_IMMUTABLE));
             assert!(is_locked(libc::SF_IMMUTABLE));
             assert!(is_locked(UF_IMMUTABLE | libc::UF_HIDDEN));
+        }
+
+        #[test]
+        fn only_the_dataless_flag_is_in_the_cloud() {
+            assert!(!is_dataless(0));
+            assert!(!is_dataless(!0x4000_0000));
+            assert!(is_dataless(0x4000_0000));
+            assert!(is_dataless(0x4000_0000 | libc::UF_HIDDEN));
         }
 
         #[test]

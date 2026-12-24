@@ -7,11 +7,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use commander_core::{
-    AgentPlace, BuildMode, Clock, DescriptorError, Disks, JoinedZones, KeyboardSettings, ModuleId, Operations,
-    Programs, SpaceProbe, Trace, UsbBus, Volumes, Zones,
+    AgentPlace, BuildMode, Clock, DescriptorError, Desktop, Disks, JoinedZones, KeyboardSettings, ModuleId, Operations,
+    Previews, Programs, SpaceProbe, Trace, UsbBus, Volumes, Zones,
 };
 use commander_engine::{Engine, EngineConfig, EngineError, Ports, Registry, RegistryError};
-use commander_macos::{MacDisks, MacKeyboard};
+use commander_macos::{MacDisks, MacKeyboard, MacPreviews};
 use commander_mtp::{HostRules, NusbBus, PhoneZones};
 use commander_operations::{
     DiskCopier, DiskPorts, DiskRule, DryRun, Executor, GuardedDisks, GuardedOperations, GuardedPrograms, JsonlRunLog,
@@ -22,9 +22,10 @@ use commander_store::{
     FileSettingsStore,
 };
 use commander_system::{LocalContent, LocalVolumes, LocalZones, SlowLimits, SystemClock, SystemPrograms, SystemSpace};
-use tauri::RunEvent;
+use tauri::{AppHandle, RunEvent};
 
 use crate::compose::trash::trash_for;
+use crate::desktop::{AppDesktop, desktop_for};
 use crate::mode::Choice;
 
 mod trash;
@@ -111,7 +112,7 @@ impl fmt::Debug for Usb {
 }
 
 /// The system's answers a test replaces: the disks, their space and how long a slow one is waited for, the clock, the
-/// volumes, the keyboard's preferences, the user's programs and the phones' bus.
+/// volumes, the keyboard's preferences, the user's programs, the decoder of pictures and the phones' bus.
 pub struct Host {
     /// The disks and the volumes on them.
     pub disks: HostDisks,
@@ -127,6 +128,10 @@ pub struct Host {
     pub keyboard: Arc<dyn KeyboardSettings>,
     /// Runs the user's programs: `SystemPrograms` in the app, a fake in the shell's tests.
     pub programs: Arc<dyn Programs>,
+    /// Decodes the pictures the window does not draw itself.
+    pub previews: Arc<dyn Previews>,
+    /// What the viewer asks of the Mac: the clipboard. It works in every mode: it is the user's own act and no file.
+    pub desktop: Arc<dyn Desktop>,
     /// The USB bus the phones are on.
     pub usb: Usb,
     /// What the phones' crate needs of the Mac: composed names and the local time.
@@ -144,9 +149,10 @@ const SLOW: SlowLimits = SlowLimits { listing: Duration::from_secs(5) };
 
 impl Host {
     /// The real system: `MacDisks`, `SystemSpace`, `SystemClock`, `LocalVolumes` over the same `MacDisks` (the epoch
-    /// of a device), `MacKeyboard`, `SystemPrograms` and `NusbBus`. For the app's `setup` alone: it lists the disks of
-    /// this Mac, and whoever composes it opens the phones plugged in. An error: the disks cannot be read.
-    pub fn system() -> io::Result<Host> {
+    /// of a device), `MacKeyboard`, `SystemPrograms`, `MacPreviews`, `AppDesktop` and `NusbBus`. For the app's `setup`
+    /// alone, on the main thread, which `AppDesktop` takes for its own: it lists the disks of this Mac, and whoever
+    /// composes it opens the phones plugged in. An error: the disks cannot be read.
+    pub fn system(app: &AppHandle) -> io::Result<Host> {
         let disks = Arc::new(MacDisks::new(tell_disks_unheard)?);
         Ok(Host {
             volumes: Arc::new(LocalVolumes::over(Arc::clone(&disks) as _)),
@@ -156,6 +162,8 @@ impl Host {
             clock: Arc::new(SystemClock),
             keyboard: Arc::new(MacKeyboard),
             programs: Arc::new(SystemPrograms),
+            previews: Arc::new(MacPreviews),
+            desktop: Arc::new(AppDesktop::new(app)),
             usb: Usb::Real(Arc::new(NusbBus::new())),
             phone_rules: HostRules {
                 composed: commander_macos::composed,
@@ -216,8 +224,9 @@ impl fmt::Debug for Composition {
 /// `ZoneExecutor`, on the same reach and ports and the `zone_rule` of `mode` and `host.usb`. The programs' port is
 /// `GuardedPrograms` with the same reach in front of `host.programs`, and the selection's list file is
 /// `FileSelectionList` in the data folder, the remembered masks are `FileRecentStore` (`recent.json`) in it, and the
-/// navigation kept between launches is `FileNavigationStore` (`session.json`) in it. The composition's build names
-/// `mode`: a sandbox by its canonical folder.
+/// navigation kept between launches is `FileNavigationStore` (`session.json`) in it. The desktop opens an
+/// address in a release build alone (`desktop_for`). The composition's build names `mode`: a sandbox by its canonical
+/// folder.
 pub fn compose(paths: Paths, host: Host, mode: Mode) -> Result<Composition, ComposeError> {
     let trash = trash_for(&mode, &host.volumes);
     let rule = zone_rule(&mode, &host.usb);
@@ -270,6 +279,8 @@ pub fn compose(paths: Paths, host: Host, mode: Mode) -> Result<Composition, Comp
         recent: Arc::new(FileRecentStore::new(paths.data_folder.clone())),
         navigation: Arc::new(FileNavigationStore::new(paths.data_folder)),
         content: Arc::new(LocalContent),
+        previews: host.previews,
+        desktop: desktop_for(&build, host.desktop),
         journal,
     };
     let engine = Engine::new(registry()?, ports, EngineConfig { home: paths.home, applications: paths.applications })?;
@@ -448,6 +459,8 @@ pub(crate) fn host_with(root: &Path, bus: &commander_testing::FakeUsbBus) -> Hos
         volumes: Arc::new(LocalVolumes::default()),
         keyboard: Arc::new(commander_testing::FixedKeyboard::new(commander_core::FunctionKeys::Standard)),
         programs: Arc::new(commander_testing::FakePrograms::new()),
+        previews: Arc::new(commander_testing::FakePreviews::refusing(commander_core::PreviewError::Unreadable)),
+        desktop: Arc::new(commander_testing::FakeDesktop::new()),
         usb: Usb::Simulated(Arc::new(bus.clone())),
         phone_rules: HostRules {
             composed: str::to_owned,

@@ -171,6 +171,13 @@ pub enum Step {
         /// The entry's name.
         name: String,
     },
+    /// Put the cursor on `name` and show it in the viewer (F3).
+    View {
+        /// The panel.
+        panel: Side,
+        /// The entry's name.
+        name: String,
+    },
     /// Toggle each name's selection, in order.
     Select {
         /// The panel.
@@ -386,6 +393,32 @@ pub struct Expect {
     /// The paths to check on the phones.
     #[serde(default)]
     pub phone: Vec<PhoneExpected>,
+    /// What the full viewer shows at the end.
+    pub viewer: Option<ViewerExpected>,
+    /// What the quick view shows at the end.
+    pub quick_view: Option<ViewerExpected>,
+}
+
+/// A viewer at the end of a case.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct ViewerExpected {
+    /// Not there; only `true` says something, and then nothing else is given.
+    pub closed: Option<bool>,
+    /// The name of the file shown.
+    pub name: Option<String>,
+    /// `image`, `markdown`, `html`, `table`, `tree`, `text`, `hex` or `info`.
+    pub mode: Option<String>,
+    /// The modes the file has, in order.
+    pub modes: Option<Vec<String>>,
+    /// The keys of the notes after `core.viewer.note.`, in order.
+    pub notes: Option<Vec<String>>,
+    /// The key of the reason why nothing is shown, whole.
+    pub failed: Option<String>,
+    /// The place among the folder's pictures, from 1.
+    pub at: Option<u32>,
+    /// The number of the folder's pictures.
+    pub of: Option<u32>,
 }
 
 /// One expectation: a path and exactly one thing about it.
@@ -627,6 +660,14 @@ pub enum CaseFileError {
         case: String,
         /// The expectation's path.
         path: String,
+    },
+    /// An expectation of a viewer that says too much, nothing, or a word that is no mode.
+    #[error("`{case}`: {reason}")]
+    ViewerExpectation {
+        /// The case's name.
+        case: String,
+        /// What is wrong.
+        reason: String,
     },
 }
 
@@ -940,6 +981,47 @@ mod tests {
                 refused(&one_case(body)),
                 CaseFileError::PathTwice { path, first, second } if path == "home/pipe" && first == "one" && second == "one"
             ));
+        }
+
+        fn viewer_refused(expectation: &str) -> String {
+            let text = one_case("").replace(EMPTY_EXPECT, &format!("[case.expect]\n{expectation}\n"));
+            let error = refused(&text);
+            assert!(matches!(&error, CaseFileError::ViewerExpectation { case, .. } if case == "one"), "{error}");
+            error.to_string()
+        }
+
+        #[test]
+        fn rejects_a_closed_viewer_that_says_more() {
+            for viewer in ["viewer", "quick-view"] {
+                for more in ["name = \"a\"", "mode = \"text\"", "modes = []", "notes = []", "at = 1", "of = 1"] {
+                    let error = viewer_refused(&format!("{viewer} = {{ closed = true, {more} }}"));
+                    assert!(error.ends_with(&format!("{viewer}: `closed` is said alone")), "{error}");
+                }
+                let failed = viewer_refused(&format!("{viewer} = {{ closed = true, failed = \"core.x\" }}"));
+                assert!(failed.contains("said alone"), "{failed}");
+            }
+        }
+
+        #[test]
+        fn rejects_a_viewer_expectation_that_says_nothing() {
+            for said in ["{}", "{ closed = false }", "{ closed = false, name = \"a\" }"] {
+                let error = viewer_refused(&format!("viewer = {said}"));
+                assert!(error.contains("says nothing") || error.contains("only `closed = true`"), "{said}: {error}");
+            }
+        }
+
+        #[test]
+        fn rejects_a_word_that_is_no_mode_of_the_viewer() {
+            for said in ["mode = \"pictures\"", "modes = [\"text\", \"Hex\"]"] {
+                let error = viewer_refused(&format!("quick-view = {{ {said} }}"));
+                assert!(error.contains("is no mode"), "{error}");
+            }
+        }
+
+        #[test]
+        fn a_view_step_without_a_name_is_refused() {
+            let error = refused(&one_case("[[case.step]]\ndo = \"view\"\npanel = \"left\"\n"));
+            assert!(matches!(&error, CaseFileError::Parse { message, .. } if message.contains("name")), "{error}");
         }
 
         #[test]
@@ -1414,6 +1496,23 @@ value = true
         }
 
         #[test]
+        fn view_is_read() {
+            let text = "feature = \"demo\"\n[[case]]\nname = \"one\"\nkind = \"positive\"\n\
+                        [[case.step]]\ndo = \"view\"\npanel = \"left\"\nname = \"a.txt\"\n\
+                        [case.expect]\nviewer = { name = \"a.txt\", mode = \"text\", modes = [\"text\", \"hex\"], notes = [], \
+                        at = 1, of = 2 }\nquick-view = { closed = true }\n";
+
+            let case = CaseFile::parse("demo", text).unwrap().cases.remove(0);
+
+            assert_eq!(case.steps, [Step::View { panel: Side::Left, name: "a.txt".to_owned() }]);
+            let viewer = case.expect.viewer.unwrap();
+            assert_eq!((viewer.name.as_deref(), viewer.mode.as_deref()), (Some("a.txt"), Some("text")));
+            assert_eq!(viewer.modes, Some(vec!["text".to_owned(), "hex".to_owned()]));
+            assert_eq!((viewer.notes, viewer.at, viewer.of), (Some(Vec::new()), Some(1), Some(2)));
+            assert_eq!(case.expect.quick_view.unwrap().closed, Some(true));
+        }
+
+        #[test]
         fn every_case_file_of_the_repository_is_valid() {
             let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sandboxes");
             let features = CaseFile::features(&folder).unwrap();
@@ -1430,6 +1529,7 @@ value = true
                     "select-by-mask",
                     "selection",
                     "sorting",
+                    "viewer",
                     "volumes"
                 ]
             );
@@ -1502,6 +1602,8 @@ after = [{ path = "home/right/photos/a.jpg", size = 2048 }]
                 disks: vec![],
                 steps: vec![],
                 expect: Expect {
+                    viewer: None,
+                    quick_view: None,
                     after: vec![Expected { text: Some("old".to_owned()), ..expected("home/right/report.txt") }],
                     phone: vec![],
                 },
@@ -1518,6 +1620,8 @@ after = [{ path = "home/right/photos/a.jpg", size = 2048 }]
                 disks: vec![],
                 steps: vec![],
                 expect: Expect {
+                    viewer: None,
+                    quick_view: None,
                     after: vec![Expected { size: Some(2048), ..expected("home/right/photos/a.jpg") }],
                     phone: vec![],
                 },

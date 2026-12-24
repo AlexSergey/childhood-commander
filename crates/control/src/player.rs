@@ -23,8 +23,8 @@ use commander_engine::{Engine, MAX_WINDOW};
 use crate::words::Words;
 
 pub use calls::plays;
-use end::End;
 pub use end::settled;
+use end::{End, quick_viewed, viewed};
 pub use values::{Given, typed};
 
 /// Told every event the player receives; `true` when it says something a step may wait for. The runner writes its
@@ -557,7 +557,12 @@ impl<'e> Player<'e> {
 
     /// Receives the next event within the guard and tells `witness`; `NoBarrier` when none comes.
     pub fn next(&mut self, witness: &mut dyn Witness) -> Result<(), PlayError> {
-        let event = self.receive(self.guard)?.ok_or(PlayError::NoBarrier)?;
+        self.next_within(self.guard, witness)
+    }
+
+    /// `next`, within `limit`: what is left of its caller's own wait.
+    pub fn next_within(&mut self, limit: Duration, witness: &mut dyn Witness) -> Result<(), PlayError> {
+        let event = self.receive(limit)?.ok_or(PlayError::NoBarrier)?;
         self.tell(&event, witness)?;
         Ok(())
     }
@@ -698,6 +703,8 @@ impl<'e> Player<'e> {
         }
         let ended = match end {
             End::Nothing => true,
+            End::Viewed => self.viewed_ends(witness)?,
+            End::QuickViewed => self.quick_viewed_ends(witness)?,
             End::Program => self.program_ends(witness)?,
             End::Arrived { panels } => {
                 let sent = std::mem::take(&mut self.sent);
@@ -730,6 +737,35 @@ impl<'e> Player<'e> {
                 Some(_) => {}
             }
         }
+    }
+
+    /// Tells `witness` the next event within the guard, whether it says something of it or not: the runner says nothing
+    /// of a viewer's events, which a wait for a viewer looks past at what is shown. `false` when the guard came first.
+    fn hears(&mut self, witness: &mut dyn Witness) -> Result<bool, PlayError> {
+        let Some(event) = self.receive(self.guard)? else { return Ok(false) };
+        self.tell(&event, witness)?;
+        Ok(true)
+    }
+
+    /// The viewer's file looked at, by what is shown now: an event may be of what was shown before the call, as the
+    /// numbers of the lines come after the text. `false` when it was not within the guard.
+    fn viewed_ends(&mut self, witness: &mut dyn Witness) -> Result<bool, PlayError> {
+        while !viewed(self.engine.peek()?.viewer.as_ref()) {
+            if !self.hears(witness)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// The quick view's file read, by what is shown now, as `viewed_ends`. `false` when it was not within the guard.
+    fn quick_viewed_ends(&mut self, witness: &mut dyn Witness) -> Result<bool, PlayError> {
+        while !quick_viewed(self.engine.peek()?.quick_view.as_ref()) {
+            if !self.hears(witness)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// The panels of the operation that just ended, listed again; `false` when they were not within the guard, or

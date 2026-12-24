@@ -5,6 +5,9 @@
   --duration-3: 200ms;
   --duration-4: 320ms;
   --duration-5: 480ms;
+
+  /* A wait before something is said, not a motion: reduced motion keeps it. */
+  --delay-reveal: 200ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-enter: cubic-bezier(0, 0, 0.2, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);

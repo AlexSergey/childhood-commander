@@ -16,6 +16,7 @@ import {
   rightPanel,
   snapshot,
   text,
+  viewerView,
 } from '../test/fixtures';
 import { matches, useKeymap } from './use-keymap';
 
@@ -101,11 +102,13 @@ const onQuickSearchKey = vi.fn<(event: KeyboardEvent, bound: boolean) => boolean
 
 const peek: KeyCommand = { action: 'demo.peek', kind: 'run-action' };
 const selectAll: KeyCommand = { how: { kind: 'all' }, kind: 'select' };
+const saveSelection: KeyCommand = { kind: 'save-selection' };
+const moveToTrash: KeyCommand = { action: 'file-operations.trash', kind: 'run-action' };
 
 // The native menu's ids as `useNativeMenu` gives them: `m1` runs the peek action, `m2` selects all, any other id is
 // unknown.
 const menu: NativeMenuApi = {
-  commandOf: (id) => ({ m1: peek, m2: selectAll })[id] ?? null,
+  commandOf: (id) => ({ m1: peek, m2: selectAll, m3: moveToTrash, m4: saveSelection })[id] ?? null,
   favouriteActOf: (id) =>
     (
       ({
@@ -156,6 +159,7 @@ const answers = {
   toggleFoldersFirst: (): null => null,
   toggleHidden: (): null => null,
   toggleLinked: (): null => null,
+  viewer: (): null => null,
   zoneMenu: (): never[] => [],
 };
 
@@ -193,6 +197,7 @@ afterEach(() => {
 });
 
 const lastCall = (): unknown => calls().at(-1);
+const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 const toggleAgentControl: KeyCommand = { kind: 'toggle-agent-control' };
 const toggleDebugJournal: KeyCommand = { kind: 'toggle-debug-journal' };
@@ -287,6 +292,64 @@ describe('matches', () => {
 
 describe('useKeymap', () => {
   describe('negative cases', () => {
+    it('Move to Trash chosen in the menu over the viewer, unconfirmed or not, only closes the viewer', async () => {
+      mockCore(answers);
+      const store = setup({ viewer: viewerView });
+
+      act(() => {
+        store.dispatch({ item: 'm3', type: 'menu-activated' });
+      });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { request: { kind: 'close' } }, command: 'viewer' }]);
+      });
+      await settled();
+      expect(calls()).toHaveLength(1);
+    });
+
+    it('Save Selection chosen over the viewer closes it and opens no form', async () => {
+      mockCore(answers);
+      const store = setup({ viewer: viewerView });
+
+      act(() => {
+        store.dispatch({ item: 'm4', type: 'menu-activated' });
+      });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { request: { kind: 'close' } }, command: 'viewer' }]);
+      });
+      await settled();
+      expect(calls()).toHaveLength(1);
+    });
+
+    it("a user's command chosen over the viewer only closes it", async () => {
+      mockCore(answers);
+      const { run } = mount(false, { viewer: viewerView });
+
+      act(() => {
+        run({ command: 3, kind: 'run-user-command' });
+      });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { request: { kind: 'close' } }, command: 'viewer' }]);
+      });
+      await settled();
+      expect(calls()).toHaveLength(1);
+    });
+
+    it('no key reaches a panel while the viewer is open', () => {
+      mockCore(answers);
+      setup({ viewer: viewerView });
+
+      for (const init of [{ key: 'F2' }, { key: 'ArrowDown' }, { key: 'Tab' }, { key: 'x' }, { key: 'F9' }]) {
+        fireEvent.keyDown(window, init);
+      }
+
+      expect(calls()).toEqual([]);
+      expect(onQuickSearchKey).not.toHaveBeenCalled();
+      expect(showBar).not.toHaveBeenCalled();
+    });
+
     it('an unbound key sends nothing and is left alone', () => {
       mockCore(answers);
       setup();
@@ -1043,6 +1106,74 @@ describe('useKeymap', () => {
 
       await waitFor(() => {
         expect(lastCall()).toEqual({ args: { entry: null, panel: 'left' }, command: 'context_menu' });
+      });
+    });
+
+    it('the same choice with the viewer closed moves to the trash', async () => {
+      mockCore(answers);
+      const store = setup({ viewer: viewerView });
+
+      act(() => {
+        store.dispatch({ type: 'viewer-changed', viewer: null });
+        store.dispatch({ item: 'm3', type: 'menu-activated' });
+      });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { action: 'file-operations.trash', panel: 'left' }, command: 'run_action' }]);
+      });
+    });
+
+    it('Save Selection chosen again with the viewer closed opens its form', async () => {
+      mockCore(answers);
+      const store = setup({ viewer: viewerView });
+
+      act(() => {
+        store.dispatch({ type: 'viewer-changed', viewer: null });
+        store.dispatch({ item: 'm4', type: 'menu-activated' });
+      });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { panel: 'left' }, command: 'save_selection' }]);
+      });
+    });
+
+    it('a held quick view key toggles it once', async () => {
+      mockCore(answers);
+      setup({ keymap: [{ chord: { key: 'F3', modifiers: ['shift'] }, command: { kind: 'quick-view' } }] });
+
+      expect(fireEvent.keyDown(window, { key: 'F3', repeat: true, shiftKey: true })).toBe(false);
+      fireEvent.keyDown(window, { key: 'F3', shiftKey: true });
+      fireEvent.keyDown(window, { key: 'F3', repeat: true, shiftKey: true });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([{ args: { request: { kind: 'toggle-quick-view' } }, command: 'viewer' }]);
+      });
+    });
+
+    it('view opens the entry under the cursor', async () => {
+      mockCore(answers);
+      setup({ keymap: [{ chord: { key: 'F3', modifiers: [] }, command: { kind: 'view' } }] });
+
+      expect(fireEvent.keyDown(window, { key: 'F3' })).toBe(false);
+
+      await waitFor(() => {
+        expect(lastCall()).toEqual({ args: { request: { kind: 'open', panel: 'left' } }, command: 'viewer' });
+      });
+    });
+
+    it("a menu's choice closes the viewer first", async () => {
+      mockCore(answers);
+      const store = setup({ viewer: viewerView });
+
+      act(() => {
+        store.dispatch({ item: 'm2', type: 'menu-activated' });
+      });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([
+          { args: { request: { kind: 'close' } }, command: 'viewer' },
+          { args: { panel: 'left', request: selectAll.how }, command: 'select' },
+        ]);
       });
     });
 

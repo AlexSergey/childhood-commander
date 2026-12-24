@@ -30,11 +30,11 @@ pub(crate) fn availability(state: &State) -> Availability {
     state.panels.get(state.panels.active()).availability()
 }
 
-/// The bar now, with the user menu of the provider's commands; six items are checkable: the button bar toggle, checked
-/// from `commands.button-bar`, "folders before files" and "Show hidden files", each checked from its setting, "Let an
-/// agent control this window",
-/// checked while the app's socket listens, "Write a debug journal of operations", checked while the journal is on, and
-/// "Link the panels", checked while they are linked.
+/// The bar now, with the user menu of the provider's commands. Seven items are checkable: the button bar toggle,
+/// checked from `commands.button-bar`; "folders before files" and "Show hidden files", each checked from its setting;
+/// "Let an agent control this window", checked while the app's socket listens; "Write a debug journal of operations",
+/// checked while the journal is on; "Link the panels", checked while they are linked; "Quick View", checked while it
+/// is on.
 /// The sort lines have no check: a panel's order is shown by its column headers, and each panel has its own.
 pub(crate) fn menu_bar_of(registry: &Registry, state: &State) -> MenuBar {
     let shown = button_bar_shown(registry, state);
@@ -46,9 +46,10 @@ pub(crate) fn menu_bar_of(registry: &Registry, state: &State) -> MenuBar {
         KeyCommand::ToggleAgentControl => Some(state.agent.listening),
         KeyCommand::ToggleDebugJournal => Some(state.agent.journal),
         KeyCommand::ToggleLinked => Some(state.navigation.linked),
+        KeyCommand::QuickView => Some(state.viewers.is_quick_on()),
         _ => None,
     };
-    let (bindings, at) = (&state.keys.merged.bindings, availability(state));
+    let (bindings, at) = (&state.keys.panels.bindings, availability(state));
     let user = user_menu(&user_commands_of(registry, state), bindings, at);
     menu_bar(&registry.described(), &user, bindings, at, &checked)
 }
@@ -106,7 +107,7 @@ pub(crate) fn context_menu_of(
         state.queue(Event::ActivePanelChanged { panel });
     }
     let at = state.panels.get(panel).availability();
-    let items = context_menu(&inner.registry.described(), place, &state.keys.merged.bindings, at);
+    let items = context_menu(&inner.registry.described(), place, &state.keys.panels.bindings, at);
     drop(state);
     inner.send_events();
     Ok(items)
@@ -167,8 +168,8 @@ pub(crate) fn favourite_menu_of(
 #[cfg(test)]
 mod tests {
     use commander_core::{
-        ActionDescriptor, Applies, CursorMove, Entry, EntryKind, FunctionKeys, KeyChord, Location, MenuId, MenuItem,
-        MenuPlace, ModuleDescriptor, Order, PanelId, SettingsSchema, ZoneId, merge_keymap,
+        ActionDescriptor, Applies, CursorMove, Entry, EntryKind, FunctionKeys, KeyChord, KeyContext, Location, MenuId,
+        MenuItem, MenuPlace, MergedKeymap, ModuleDescriptor, Order, PanelId, SettingsSchema, ZoneId, merge_keymap,
     };
     use commander_testing::MemorySettingsStore;
 
@@ -205,14 +206,15 @@ mod tests {
         let right = Panel::loading(Location { zone: ZoneId::new(1), path: "/root".into() }, "/root".into());
         let schema = SettingsSchema::new(&registry.settings()).unwrap();
         let settings = SettingsState::load(&schema, &MemorySettingsStore::new());
-        let merged = merge_keymap(&[], &[], &registry.default_keys(), &|command| registry.knows(command));
+        let merged =
+            merge_keymap(&[], &[], &registry.default_keys(), &|command| registry.knows(command, KeyContext::Panels));
         State::new(
             ZoneTable::default(),
             IdCounter::new(),
             Panels::new(left, right),
             "/root".into(),
             settings,
-            Keys { merged },
+            Keys { panels: merged, viewer: MergedKeymap::default() },
             FunctionKeys::Standard,
         )
     }

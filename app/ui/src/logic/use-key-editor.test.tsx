@@ -140,6 +140,31 @@ describe('useKeyEditor', () => {
   });
 
   describe('positive cases', () => {
+    it("a chord is added in the row's own context", async () => {
+      const close = { act: 'close', kind: 'viewer' } as const;
+      const rows: KeyEditorView['rows'] = [
+        {
+          changed: false,
+          chords: [{ chord: { key: 'Escape', modifiers: [] }, warning: null }],
+          command: close,
+          context: 'viewer',
+          description: text('core.command.viewer-close.description'),
+          title: text('core.command.viewer-close.name'),
+        },
+      ];
+      const { model } = await started({ getKeyEditor: () => ({ ...editor, rows }) });
+
+      expect(model().rows[0]?.context).toBe('viewer');
+      act(() => {
+        model().rows[0]?.record();
+      });
+      press({ key: 'F5' });
+
+      await waitFor(() => {
+        expect(edits()).toEqual([{ edit: { chord: F5, command: close, context: 'viewer', kind: 'bind' } }]);
+      });
+    });
+
     it('record then a chord sends bind', async () => {
       const { model } = await started();
 

@@ -47,6 +47,11 @@ struct LineState {
 }
 
 impl Breakdown {
+    /// The panel it was opened from, which it is drawn over.
+    pub(crate) fn panel(&self) -> PanelId {
+        self.panel
+    }
+
     /// The view of the last level (`breakdown_view`).
     pub(crate) fn view(&self) -> BreakdownView {
         let segments = self.levels.iter().map(|level| level.segment.clone()).collect();
@@ -180,8 +185,8 @@ fn key_of(zones: &ZoneTable, zone: ZoneId) -> Option<ZoneKey> {
     zones.info(zone).map(|info| info.key.clone())
 }
 
-/// Nothing of a zone that is leaving is walked.
-fn refuse_closed(zones: &ZoneTable, zone: ZoneId) -> Result<(), CommandError> {
+/// Nothing of a zone that is leaving is walked or shown.
+pub(crate) fn refuse_closed(zones: &ZoneTable, zone: ZoneId) -> Result<(), CommandError> {
     zones.closed(zone).map_or(Ok(()), |error| Err(CommandError::Source(error)))
 }
 

@@ -2,7 +2,7 @@
 
 use commander_core::{
     ActionId, CursorMove, DescriptorError, KeyBinding, KeyChord, KeyCommand, KeyContext, Keymap, MaskMode, Modifier,
-    PanelId, PickerKind, Place, Preset, SelectHow, SizeScope, SortKey,
+    PanelId, PickerKind, Place, Preset, SelectHow, SizeScope, SortKey, ViewerAct,
 };
 
 pub(crate) const CLASSIC: &str = "classic";
@@ -23,13 +23,19 @@ const OPTION_SHIFT: &[Modifier] = &[Modifier::Option, Modifier::Shift];
 
 /// One command and the keys each layout binds to it.
 struct Row {
+    context: KeyContext,
     command: KeyCommand,
     classic: &'static [Key],
     mac: &'static [Key],
 }
 
 fn row(command: KeyCommand, classic: &'static [Key], mac: &'static [Key]) -> Row {
-    Row { command, classic, mac }
+    Row { context: KeyContext::Panels, command, classic, mac }
+}
+
+/// A row of the viewer's keys, which count while it is open.
+fn viewer_row(act: ViewerAct, classic: &'static [Key], mac: &'static [Key]) -> Row {
+    Row { context: KeyContext::Viewer, command: KeyCommand::Viewer { act }, classic, mac }
 }
 
 fn go(to: CursorMove) -> KeyCommand {
@@ -74,6 +80,8 @@ fn table() -> Result<Vec<Row>, DescriptorError> {
             &[("Enter", &[]), ("ArrowDown", COMMAND)],
             &[("Enter", &[]), ("ArrowDown", COMMAND), ("o", COMMAND)],
         ),
+        row(KeyCommand::View, &[("F3", &[]), ("y", COMMAND)], &[("y", COMMAND)]),
+        row(KeyCommand::QuickView, &[("v", CONTROL_COMMAND), ("F3", SHIFT)], &[("v", CONTROL_COMMAND)]),
         row(KeyCommand::OpenParent, &[("Backspace", &[]), ("ArrowUp", COMMAND)], &[("ArrowUp", COMMAND)]),
         row(KeyCommand::SwitchPanel, &[("Tab", &[])], &[("Tab", &[])]),
         row(KeyCommand::GoBack, &[("[", COMMAND)], &[("[", COMMAND)]),
@@ -161,17 +169,64 @@ fn table() -> Result<Vec<Row>, DescriptorError> {
     ])
 }
 
-/// One preset: the table's keys of one layout, as a keymap of the panels.
+/// The keys of the two layouts while the viewer is open.
+fn viewer_table() -> Vec<Row> {
+    vec![
+        viewer_row(
+            ViewerAct::Close,
+            &[("Escape", &[]), ("F3", &[]), ("y", COMMAND)],
+            &[("Escape", &[]), ("y", COMMAND)],
+        ),
+        viewer_row(ViewerAct::Rendered, &[("1", &[])], &[("1", &[])]),
+        viewer_row(ViewerAct::Text, &[("2", &[])], &[("2", &[])]),
+        viewer_row(ViewerAct::Hex, &[("3", &[])], &[("3", &[])]),
+        viewer_row(ViewerAct::Info, &[("4", &[])], &[("4", &[])]),
+        viewer_row(ViewerAct::Reload, &[("r", COMMAND)], &[("r", COMMAND)]),
+        viewer_row(
+            ViewerAct::ZoomIn,
+            &[("=", COMMAND), ("+", &[]), ("+", SHIFT)],
+            &[("=", COMMAND), ("+", &[]), ("+", SHIFT)],
+        ),
+        viewer_row(ViewerAct::ZoomOut, &[("-", COMMAND), ("-", &[])], &[("-", COMMAND), ("-", &[])]),
+        viewer_row(ViewerAct::ActualSize, &[("0", COMMAND)], &[("0", COMMAND)]),
+        viewer_row(ViewerAct::Fit, &[("9", COMMAND)], &[("9", COMMAND)]),
+        viewer_row(ViewerAct::RotateRight, &[("r", &[])], &[("r", &[])]),
+        viewer_row(ViewerAct::RotateLeft, &[("r", SHIFT)], &[("r", SHIFT)]),
+        viewer_row(ViewerAct::Next, &[("n", &[])], &[("n", &[])]),
+        viewer_row(ViewerAct::Previous, &[("p", &[])], &[("p", &[])]),
+        viewer_row(ViewerAct::Mark, &[("m", &[]), ("Insert", &[])], &[("m", &[])]),
+        viewer_row(ViewerAct::Slideshow, &[("s", &[])], &[("s", &[])]),
+        viewer_row(ViewerAct::Wrap, &[("w", &[])], &[("w", &[])]),
+        viewer_row(ViewerAct::Encoding, &[("e", &[])], &[("e", &[])]),
+        viewer_row(ViewerAct::Find, &[("f", COMMAND), ("F7", &[])], &[("f", COMMAND)]),
+        viewer_row(ViewerAct::FindNext, &[("g", COMMAND)], &[("g", COMMAND)]),
+        viewer_row(ViewerAct::FindPrevious, &[("g", SHIFT_COMMAND)], &[("g", SHIFT_COMMAND)]),
+        viewer_row(ViewerAct::GoTo, &[("l", COMMAND)], &[("l", COMMAND)]),
+        viewer_row(ViewerAct::SelectAll, &[("a", COMMAND)], &[("a", COMMAND)]),
+        viewer_row(ViewerAct::Copy, &[("c", COMMAND)], &[("c", COMMAND)]),
+        viewer_row(ViewerAct::Outline, &[("o", &[])], &[("o", &[])]),
+        viewer_row(ViewerAct::Back, &[("[", COMMAND)], &[("[", COMMAND)]),
+        viewer_row(ViewerAct::QuickLook, &[("Space", &[])], &[("Space", &[])]),
+    ]
+}
+
+/// One preset: the table's keys of one layout, as a keymap of each context.
 fn preset(id: &'static str, keys: fn(&Row) -> &'static [Key]) -> Result<Preset, DescriptorError> {
-    let mut bindings = Vec::new();
-    for row in table()? {
-        for (key, modifiers) in keys(&row) {
-            let chord =
-                KeyChord::new(key, modifiers).map_err(|_| DescriptorError::Provision { key: (*key).to_owned() })?;
-            bindings.push(KeyBinding { chord, command: row.command.clone() });
+    let mut table = table()?;
+    table.extend(viewer_table());
+    let mut keymaps = Vec::new();
+    for context in KeyContext::ALL {
+        let mut bindings = Vec::new();
+        for row in table.iter().filter(|row| row.context == context) {
+            for (key, modifiers) in keys(row) {
+                let chord =
+                    KeyChord::new(key, modifiers).map_err(|_| DescriptorError::Provision { key: (*key).to_owned() })?;
+                bindings.push(KeyBinding { chord, command: row.command.clone() });
+            }
         }
+        keymaps.push(Keymap { context, bindings });
     }
-    Ok(Preset { id, keymaps: vec![Keymap { context: KeyContext::Panels, bindings }] })
+    Ok(Preset { id, keymaps })
 }
 
 /// The classic two-panel layout: the function keys and their command-key twins.
@@ -186,7 +241,7 @@ pub(crate) fn mac() -> Result<Preset, DescriptorError> {
 
 #[cfg(test)]
 mod tests {
-    use commander_core::KeyContext;
+    use commander_core::{KeyContext, ViewerAct, core_commands};
 
     use super::*;
     use crate::reserved::reserved;
@@ -220,9 +275,9 @@ mod tests {
         }
 
         #[test]
-        fn no_preset_binds_a_chord_twice() {
-            for preset in presets() {
-                let list = bindings(&preset);
+        fn no_preset_binds_a_chord_twice_in_a_context() {
+            for (preset, context) in presets().iter().flat_map(|preset| KeyContext::ALL.map(|at| (preset, at))) {
+                let list = preset.bindings(context);
                 for (at, binding) in list.iter().enumerate() {
                     assert!(
                         list[..at].iter().all(|earlier| earlier.chord != binding.chord),
@@ -238,7 +293,7 @@ mod tests {
         fn no_preset_binds_a_reserved_chord() {
             let reserved = reserved().unwrap();
             for preset in presets() {
-                for binding in bindings(&preset) {
+                for binding in KeyContext::ALL.iter().flat_map(|context| preset.bindings(*context)) {
                     assert!(!reserved.contains(&binding.chord), "{} binds {}", preset.id, binding.chord.label());
                 }
             }
@@ -273,6 +328,10 @@ mod tests {
                 pair("PageDown", &go(CursorMove::PageDown)),
                 pair("Enter", &KeyCommand::Open),
                 pair("⌘ArrowDown", &KeyCommand::Open),
+                pair("F3", &KeyCommand::View),
+                pair("⌘Y", &KeyCommand::View),
+                pair("⌃⌘V", &KeyCommand::QuickView),
+                pair("⇧F3", &KeyCommand::QuickView),
                 pair("Backspace", &KeyCommand::OpenParent),
                 pair("⌘ArrowUp", &KeyCommand::OpenParent),
                 pair("Tab", &KeyCommand::SwitchPanel),
@@ -362,6 +421,8 @@ mod tests {
                 pair("Enter", &KeyCommand::Open),
                 pair("⌘ArrowDown", &KeyCommand::Open),
                 pair("⌘O", &KeyCommand::Open),
+                pair("⌘Y", &KeyCommand::View),
+                pair("⌃⌘V", &KeyCommand::QuickView),
                 pair("⌘ArrowUp", &KeyCommand::OpenParent),
                 pair("Tab", &KeyCommand::SwitchPanel),
                 pair("⌘[", &KeyCommand::GoBack),
@@ -417,6 +478,79 @@ mod tests {
                 pair("⌘F", &KeyCommand::QuickFilter),
             ];
             assert_eq!(pairs(&mac().unwrap()), expected);
+        }
+
+        fn act(act: ViewerAct) -> KeyCommand {
+            KeyCommand::Viewer { act }
+        }
+
+        #[test]
+        fn the_viewers_keys_are_the_table() {
+            let keys = |preset: &Preset| -> Vec<(String, KeyCommand)> {
+                let bindings = preset.bindings(KeyContext::Viewer).iter();
+                bindings.map(|binding| (binding.chord.label(), binding.command.clone())).collect()
+            };
+            let close = act(ViewerAct::Close);
+            let mark = act(ViewerAct::Mark);
+            let rest = [
+                pair("1", &act(ViewerAct::Rendered)),
+                pair("2", &act(ViewerAct::Text)),
+                pair("3", &act(ViewerAct::Hex)),
+                pair("4", &act(ViewerAct::Info)),
+                pair("⌘R", &act(ViewerAct::Reload)),
+                pair("⌘=", &act(ViewerAct::ZoomIn)),
+                pair("+", &act(ViewerAct::ZoomIn)),
+                pair("⇧+", &act(ViewerAct::ZoomIn)),
+                pair("⌘-", &act(ViewerAct::ZoomOut)),
+                pair("-", &act(ViewerAct::ZoomOut)),
+                pair("⌘0", &act(ViewerAct::ActualSize)),
+                pair("⌘9", &act(ViewerAct::Fit)),
+                pair("R", &act(ViewerAct::RotateRight)),
+                pair("⇧R", &act(ViewerAct::RotateLeft)),
+                pair("N", &act(ViewerAct::Next)),
+                pair("P", &act(ViewerAct::Previous)),
+                pair("M", &mark),
+            ];
+            let last = [
+                pair("S", &act(ViewerAct::Slideshow)),
+                pair("W", &act(ViewerAct::Wrap)),
+                pair("E", &act(ViewerAct::Encoding)),
+                pair("⌘F", &act(ViewerAct::Find)),
+            ];
+            let again = [
+                pair("⌘G", &act(ViewerAct::FindNext)),
+                pair("⇧⌘G", &act(ViewerAct::FindPrevious)),
+                pair("⌘L", &act(ViewerAct::GoTo)),
+                pair("⌘A", &act(ViewerAct::SelectAll)),
+                pair("⌘C", &act(ViewerAct::Copy)),
+                pair("O", &act(ViewerAct::Outline)),
+                pair("⌘[", &act(ViewerAct::Back)),
+                pair("Space", &act(ViewerAct::QuickLook)),
+            ];
+            let mut classic_keys = vec![pair("Escape", &close), pair("F3", &close), pair("⌘Y", &close)];
+            classic_keys.extend(rest.clone());
+            classic_keys.push(pair("Insert", &mark));
+            classic_keys.extend(last.clone());
+            classic_keys.push(pair("F7", &act(ViewerAct::Find)));
+            classic_keys.extend(again.clone());
+            let mut mac_keys = vec![pair("Escape", &close), pair("⌘Y", &close)];
+            mac_keys.extend(rest);
+            mac_keys.extend(last);
+            mac_keys.extend(again);
+            assert_eq!(keys(&classic().unwrap()), classic_keys);
+            assert_eq!(keys(&mac().unwrap()), mac_keys);
+        }
+
+        #[test]
+        fn every_act_of_the_viewer_has_a_key_in_both_presets() {
+            let acts = core_commands().into_iter().filter(|command| command.at == KeyContext::Viewer);
+            let presets = [classic().unwrap(), mac().unwrap()];
+            for command in acts {
+                for preset in &presets {
+                    let bound = preset.bindings(KeyContext::Viewer).iter().any(|key| key.command == command.command);
+                    assert!(bound, "{} binds no key to {}", preset.id, command.id);
+                }
+            }
         }
 
         #[test]

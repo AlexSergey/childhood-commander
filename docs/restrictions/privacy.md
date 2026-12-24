@@ -21,6 +21,14 @@ A file manager sees every folder the user opens. These rules keep what it sees o
   `disallowed-types` refuses `std::net`'s listener, stream and datagram socket (`TcpListener`, `TcpStream`,
   `UdpSocket`) in every crate of the workspace: the app's only listener, the one an agent connects to, is a Unix
   domain socket of this user (`app/tauri/src/control/`), never a port, not even the loopback one.
+- **A shown page** asks for nothing on the web: its markup loses such addresses (`make_safe`), and the policy of the
+  answer lets nothing but the channel's own load. What its CSS asks for (`url()`, `@import`, a font) is kept from the
+  network by that policy alone ([`shown-files.md`](./shown-files.md), "A page runs nothing and loads nothing from the
+  web"; `app/ui/e2e/barriers.spec.ts`).
+- **The viewer** itself asks nothing of the network. An address in a document or a page goes to the user's own browser
+  or mail program, only after a question that shows it whole and whose default is Cancel. A `mailto:` address loses the
+  headers `attach` and `attachment`, by which a mail program may take a file of the user's, and one with nothing else is
+  refused (`mailto_loses_the_headers_that_attach_a_file`, `crates/core/src/address/tests.rs`).
 - **Letting an agent in** is a Unix domain socket of the Mac's own file system, `0600` in a `0700` folder of the
   user's temporary folder, made only while the user has turned it on in the Help menu ("Let an agent control this
   window") for this launch: no port, no address, no crate of the network, and nothing of it stored, so every start
@@ -55,9 +63,53 @@ A file manager sees every folder the user opens. These rules keep what it sees o
   nor the setting changes it, and the user may remove it by hand. A connected agent can read the lists the window shows,
   back, forward and the recent folders of earlier launches too. No navigation is written to the debug journal, which
   holds the operations alone.
+- **The viewer:** it reads the file shown and what its document or page names below its own folder, keeps no copy of
+  either, and writes no list of what was seen. Its four settings (`core.viewer.wrap`, `keep-zoom`, `around` and
+  `slideshow-seconds`) hold no path.
 - **The favourites:** `favourites.json` in the same folder holds the user's own list of favourite folders: their names
   and letters, the groups, and each folder's path with its volume's mount point and UUID as in the session, on this Mac
   only, never sent; an agent reads its tabs and never changes them.
+
+## The clipboard
+
+- **Rule:** the clipboard is written by the user's own Copy in the viewer alone, with exactly what is selected there,
+  and it is never read. The text copied is in no log, event, `Debug` text, journal or answer to an agent, and no agent
+  can copy. In a sandbox and a dry run it works as in a release: no file is written.
+- **Why:** what is on the clipboard is the user's, often a secret of another app, and what is copied is a part of a
+  file.
+- **Enforced by:** the general pasteboard is named in one function, `MacDesktop::copy_text`
+  (`crates/macos/src/desktop.rs`), so no test reaches it; `viewer-copy` is in `NOT_EXPOSED`; the test
+  `no_event_and_no_debug_text_holds_what_was_copied`. That nothing reads it is held by review.
+
+## An address in a file
+
+- **Rule:** an address of the web that a shown file holds goes to the user's browser, or mail program, only by the
+  user's own Open on a question that shows the whole of it, with the host in ASCII too when it is written in other
+  letters. Cancel is the default, no setting skips the question, and exactly what it showed is opened. An agent can
+  neither give that answer nor read the address, and the address is in no log, journal, event's line, error or `Debug`
+  text. Only `http`, `https` and `mailto` are opened, without a user's name, a control character or one that is not
+  seen; the app itself connects to nothing. Of the characters that are not seen two kinds may be there, and neither in a
+  host: the variation selector of an emoji, right after it, and the two joiners, which some scripts and emoji are
+  written with. A `mailto` names a host after each `@`. A sandbox and a dry run open nothing. The window never holds an
+  address: a link is drawn without one and followed by its number.
+- **The question is seen before it is answered:** its title, the beginning of the address and both answers are in view
+  whatever the address. The address scrolls, a stop of Tab when it is higher than its place, and breaks at any place
+  in every script, so that no part of it is beside the view. While something of it is below the view, a line under it
+  says so ("The address goes on below."), as a scroll bar may not be drawn. The ASCII form of a page's host stands
+  outside of what scrolls, whole: one of more than 253 characters is refused. Those of a mail scroll after the address,
+  each named once. Open takes a press that began on it half a second after the question was drawn or later, and no
+  second press of a double one; a key held since before answers nothing. Letters written from right to left may be drawn
+  in another order than they are read in, though the address is laid out from left to right: the host in ASCII is the
+  one that tells where it leads.
+- **Why:** an address may carry what the user did not mean to send, and lead to a place that only looks like the one
+  they know; a file must not be able to reach out by being looked at.
+- **Enforced by:** one function hands an address to another program, `MacDesktop::open_address`
+  (`crates/macos/src/desktop.rs`), which asks `is_web_address` (`crates/core/src/address.rs`) again;
+  `agent_may_answer` (`an_agent_never_opens_an_address`), `question_of` of `commander-control`
+  (`the_question_of_an_address_names_none`, `answer_with_open_needs_the_user`); `desktop_for`
+  (`app/tauri/src/desktop.rs`: `a_sandbox_opens_no_address`, `a_dry_run_opens_no_address`); the engine's
+  `crates/engine/tests/it/viewer_links.rs`, and in the UI `a link has no address, whatever it is`, `useAnswerPress`
+  (`app/ui/src/kit/answer-press.ts`, for a question whose model is `guarded`) and `app/ui/e2e/viewer-links.spec.ts`.
 
 ## The dry run's log
 
@@ -70,6 +122,18 @@ A file manager sees every folder the user opens. These rules keep what it sees o
   `None` in a release build, so no build machine's path is compiled into the release binary); `NO_COMMIT/` is
   git-ignored, so a log is never committed; the records (`DryRunRecord` and `ProgramRecord` in
   `commander-operations`) have no field for contents.
+
+## A file's content and an agent
+
+- **Rule:** no word of what a shown file holds reaches a connected agent or the debug journal. An agent is told the
+  name, the mode, the viewer's notes, why nothing is shown and the place among the pictures; not the text, a cell, a
+  key, a title, a property of the file, a preview, what was searched for or copied, or a link's address.
+- **Why:** a file is opened for the user to read; an agent that drives the window has no need of its content, and a
+  journal is kept on the disk.
+- **Enforced by:** `viewer_of` of `commander-control` (`crates/control/src/tools/reads.rs`), which takes nothing of a
+  body but why it failed (`viewer_of_takes_nothing_of_a_body`); the hand-written `Debug` of the bodies; the canary of
+  `crates/e2e/tests/it/agent/viewer.rs` (`no_word_of_a_shown_file_reaches_an_agent`,
+  `no_word_of_a_shown_file_is_in_the_journal`, `no_error_and_no_debug_text_holds_a_word_of_a_shown_file`).
 
 ## The debug journal
 

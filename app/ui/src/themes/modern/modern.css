@@ -159,6 +159,14 @@
   min-height: 0;
 }
 
+[data-theme='modern'] .mk-frame-viewer {
+  grid-area: panels;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  padding: var(--space-2);
+}
+
 /* Laid out, so the lists keep their scroll and ask for no rows. */
 [data-theme='modern'] [data-covered] {
   visibility: hidden;
@@ -167,6 +175,24 @@
 [data-theme='modern'] .mk-frame-notice {
   grid-area: notice;
   padding: var(--space-2) var(--space-2) 0;
+}
+
+/* A panel and what may cover it lie in one place. */
+[data-theme='modern'] .mk-panel-place {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+[data-theme='modern'] .mk-panel-place > * {
+  grid-area: 1 / 1;
+}
+
+[data-theme='modern'] .mk-panel-cover {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
 }
 
 [data-theme='modern'] .mk-panel {

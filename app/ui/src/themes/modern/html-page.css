@@ -1,0 +1,29 @@
+/* An HTML file as its page: the frame fills the body, on the white ground a page expects whatever the appearance. */
+
+[data-theme='modern'] .mk-html {
+  position: relative;
+  height: 100%;
+}
+
+[data-theme='modern'] .mk-html-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--page-ground);
+  color-scheme: light;
+}
+
+[data-theme='modern'] .mk-html:focus-visible {
+  box-shadow: none;
+}
+
+/* Over the frame, which would cover what is drawn inside the sheet. */
+[data-theme='modern'] .mk-html:is(:focus-visible, :has(.mk-html-frame:focus-visible))::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-shadow: inset 0 0 0 var(--size-accent-edge) var(--accent-text);
+  pointer-events: none;
+}

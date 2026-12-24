@@ -1,6 +1,7 @@
-import type { CursorMove, KeyBinding, KeyChord, PanelId } from '../ipc/bindings.generated';
+import type { CursorMove, KeyChord, PanelId, Snapshot } from '../ipc/bindings.generated';
 
 import { isFileCommand, matches } from './use-keymap';
+import { matchesByPlace } from './viewer-binding';
 
 /** What a bare key of the filter's field does in place of typing: on the panel's rows, or on the list over them. */
 export type FilterKey =
@@ -40,12 +41,25 @@ const TEXT_CHORDS: readonly KeyChord[] = [
   { key: 'z', modifiers: ['shift', 'command'] },
 ];
 
+// Whether the native menu could run `event`'s chord in place of a text field: it has ⌘ or is a function key, as only
+// those are the menu's (`accelerator`, in the shell), and it is none of the text's chords.
+const isOfTheMenu = (event: KeyboardEvent): boolean =>
+  (event.metaKey || FUNCTION_KEY.test(event.key)) && !TEXT_CHORDS.some((chord) => matches(event, chord));
+
+// ⌘ and an arrow, ⇧ or not: the caret's moves to the ends of the line and of the text.
+const isCaretMove = (event: KeyboardEvent): boolean =>
+  event.metaKey && !event.altKey && !event.ctrlKey && event.key.startsWith('Arrow');
+
 /**
- * Whether the native menu would run a file command for `event` pressed in a text field: its key has ⌘ or is a function
- * key, as only those are the menu's (`accelerator`, in the shell). A plain Delete or character bound to one is the
- * text's.
+ * Whether `event`, pressed in a text field over the viewer, is a chord the native menu must not get: none of the keys
+ * of text editing, whatever they are bound to and, as the viewer's keys are read, in whatever layout.
  */
-export const isFileCommandOfTheMenu = (event: KeyboardEvent, keymap: readonly KeyBinding[]): boolean =>
-  (event.metaKey || FUNCTION_KEY.test(event.key)) &&
-  !TEXT_CHORDS.some((chord) => matches(event, chord)) &&
-  isFileCommand(event, keymap);
+export const isMenuChordOverText = (event: KeyboardEvent): boolean =>
+  isOfTheMenu(event) && !isCaretMove(event) && !TEXT_CHORDS.some((chord) => matchesByPlace(event, chord));
+
+/**
+ * Whether the native menu would run a file command for `event` pressed in a text field. A plain Delete or character
+ * bound to one is the text's.
+ */
+export const isFileCommandOfTheMenu = (event: KeyboardEvent, snapshot: Snapshot): boolean =>
+  isOfTheMenu(event) && isFileCommand(event, snapshot);

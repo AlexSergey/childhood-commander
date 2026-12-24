@@ -2,6 +2,7 @@
 //! played through the engine's commands, the tree and the expectations checked, one report per feature.
 
 pub(crate) mod agent;
+mod viewer;
 mod zones;
 
 use std::collections::BTreeMap;
@@ -19,9 +20,9 @@ use commander_control::{Call, PlayError, Played, Player, Witness, plays, settled
 use commander_core::{
     ActionId, ActionView, Answerer, Arg, CaseRule, DestinationLimits, Dictionary, EntryKind, EntryView, Event,
     FOLDERS_FIRST_SETTING, FolderArg, FunctionKeys, KeyBinding, KeyChord, KeyCommand, KeyContext, KeymapEdit,
-    ListingState, MaskMode, Modifier, Output, PanelId, PanelView, PickerKind, PlaceState, Placeholder, QuestionView,
-    Refusal, SettingUpdate, SizeView, Snapshot, Sort, Text, TextArg, Timestamp, UserCommandDraft, UserCommandsEdit,
-    VolumeFacts, Volumes, ZoneView, core_commands,
+    ListingState, MaskMode, Modifier, Output, PanelId, PanelView, PickerKind, PlaceState, Placeholder, PreviewError,
+    QuestionView, Refusal, SettingUpdate, SizeView, Snapshot, Sort, Text, TextArg, Timestamp, UserCommandDraft,
+    UserCommandsEdit, VolumeFacts, Volumes, ZoneView, core_commands,
 };
 use commander_engine::Engine;
 use commander_macos::{is_locked, set_flags};
@@ -29,7 +30,9 @@ use commander_operations::SandboxRoot;
 use commander_sandbox::{Case, CaseFile, CaseKind, DiskAct, Expected, Side, Step, generate, setting_words};
 use commander_store::DataFolder;
 use commander_system::{LocalVolumes, SystemPrograms};
-use commander_testing::{FakeClock, FakeVolumes, FixedKeyboard, FixtureTree, Node, TreeSnapshot};
+use commander_testing::{
+    FakeClock, FakeDesktop, FakePreviews, FakeVolumes, FixedKeyboard, FixtureTree, Node, TreeSnapshot,
+};
 use serde::Serialize;
 
 use crate::lines::{Names, SANDBOX_PATH, remember, text_line};
@@ -142,6 +145,9 @@ pub(crate) struct UiCase {
     zones: Vec<ZoneView>,
     folders: BTreeMap<String, Vec<UiEntry>>,
     steps: Vec<UiStep>,
+    /// Whether the case expects something of a viewer: the UI's mock has none of its own and leaves such a case out.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    expects_viewer: bool,
     /// The case's sandbox, written `SANDBOX_PATH` in the JSON.
     #[serde(skip)]
     sandbox: String,
@@ -378,6 +384,8 @@ fn host_of(case: &Case, sandbox: &Path, disks: &CaseDisks, phones: &CasePhones) 
         volumes: volumes_of(case, sandbox)?,
         keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
         programs: Arc::new(SystemPrograms),
+        previews: Arc::new(FakePreviews::refusing(PreviewError::Unreadable)),
+        desktop: Arc::new(FakeDesktop::new()),
         usb: phones.usb(),
         phone_rules: phone_rules(),
     })
@@ -419,6 +427,16 @@ pub(crate) struct ComposedCase {
 /// sandbox mode on the case's disks and on `phones`. The disks are made here, since their roots are below the sandbox
 /// the app opens.
 pub(crate) fn compose_case(case_file: &CaseFile, case: &Case, phones: &CasePhones) -> Result<ComposedCase, String> {
+    compose_case_with(case_file, case, phones, |_| {})
+}
+
+/// `compose_case`, the host changed by `prepare` before the app is composed on it.
+pub(crate) fn compose_case_with(
+    case_file: &CaseFile,
+    case: &Case,
+    phones: &CasePhones,
+    prepare: impl FnOnce(&mut Host),
+) -> Result<ComposedCase, String> {
     let tree = FixtureTree::build(&[Node::Folder("sandbox"), Node::File("outside/canary.txt", 6)])
         .map_err(|error| error.to_string())?;
     let folder = tree.root().join("sandbox");
@@ -435,7 +453,8 @@ pub(crate) fn compose_case(case_file: &CaseFile, case: &Case, phones: &CasePhone
         applications: root.applications(),
     };
     let disks = CaseDisks::of(case, &sandbox);
-    let host = host_of(case, &sandbox, &disks, phones)?;
+    let mut host = host_of(case, &sandbox, &disks, phones)?;
+    prepare(&mut host);
     let composition = compose(paths, host, Mode::Sandbox { root }).map_err(|error| error.to_string())?;
     let outside = tree.root().join("outside");
     Ok(ComposedCase { composition, restore, disks, sandbox, data, outside, tree })
@@ -447,7 +466,15 @@ enum Plays<'e> {
     Agent(AgentRun<'e>),
 }
 
-impl Plays<'_> {
+impl<'e> Plays<'e> {
+    /// The player the steps are played on: an agent's session has its own.
+    fn player(&mut self) -> &mut Player<'e> {
+        match self {
+            Plays::Direct(player) => player,
+            Plays::Agent(agent) => agent.player(),
+        }
+    }
+
     /// Ends the play: in agent mode, every answer counted was reported, and what the session left.
     fn finish(self, recorder: &Recorder<'_>) -> Result<Option<AgentCase>, String> {
         match self {
@@ -507,6 +534,7 @@ fn run_with(
         kept_secret.extend(secrets(step, question.as_ref()));
         let events = recorder.end_step();
         recorder.lines.extend(recorder.phones.opened_line(step).map(|line| format!("    {line}")));
+        recorder.lines.extend(viewer::switched(step, engine)?);
         let panel = panel_for(engine, step_side(step))?;
         let (folder, folder_zone) = (folder_of(engine, panel)?.join("/"), recorder.seen.zone_of(panel));
         let refusal = recorder.refusal.take();
@@ -514,6 +542,7 @@ fn run_with(
         let step = masked(step, question.as_ref());
         ui_steps.push(UiStep { step, folder_zone, folder, events, refusal, listed });
     }
+    viewer::check(plays.player(), &mut recorder, &case.expect, GUARD)?;
     // A report's check that failed after the last step's own check, in its end.
     if let Some(failure) = recorder.failure.take() {
         return Err(failure);
@@ -539,6 +568,7 @@ fn run_with(
         zones: std::mem::take(&mut recorder.seen.at_start),
         folders: std::mem::take(&mut recorder.folders),
         steps: ui_steps,
+        expects_viewer: case.expect.viewer.is_some() || case.expect.quick_view.is_some(),
         sandbox: sandbox.to_string_lossy().into_owned(),
         agent,
     };
@@ -570,9 +600,12 @@ fn run_with(
     Ok((lines, ui_case))
 }
 
-/// Why `text` may not be a golden: it holds a serial number or a key of a phone, or the id or the key of a disk.
+/// Why `text` may not be a golden: it holds an address of the view channel, a serial number or a key of a phone, or the
+/// id or the key of a disk.
 fn leaked(text: &str) -> Option<&'static str> {
-    if holds_a_key(text) {
+    if text.contains("view://") {
+        Some("a golden would hold an address of the view channel")
+    } else if holds_a_key(text) {
         Some("a golden would hold a serial number or a key of a phone")
     } else if disks::holds_a_key(text) {
         Some("a golden would hold the id or the key of a disk")
@@ -611,6 +644,7 @@ fn step_words(step: &Step, question: Option<&QuestionView>, keymap: &[KeyBinding
     match step {
         Step::Open { panel, name } => format!("open {} {name}", side_word(*panel)),
         Step::Parent { panel } => format!("parent {}", side_word(*panel)),
+        Step::View { panel, name } => format!("view {} {name}", side_word(*panel)),
         Step::Cursor { panel, name } => format!("cursor {} {name}", side_word(*panel)),
         Step::Select { panel, names } => format!("select {} {}", side_word(*panel), names.join(", ")),
         Step::Activate { panel } => format!("activate {}", side_word(*panel)),
@@ -665,6 +699,7 @@ fn step_side(step: &Step) -> Option<Side> {
         Step::Open { panel, .. }
         | Step::Parent { panel }
         | Step::Cursor { panel, .. }
+        | Step::View { panel, .. }
         | Step::Select { panel, .. }
         | Step::Activate { panel }
         | Step::Run { panel, .. }
@@ -764,6 +799,11 @@ impl<'a> Recorder<'a> {
 impl Witness for Recorder<'_> {
     /// Writes the line of `event`, if it has one; `false` for one that no step waits for.
     fn saw(&mut self, event: &Event) -> bool {
+        // How many of a viewer's events come depends on how fast a file is read, and their bodies hold what is in it:
+        // no line, and no wait ends on one by what the recorder says (`viewer::check` looks at the snapshot).
+        if matches!(event, Event::ViewerChanged { .. } | Event::QuickViewChanged { .. }) {
+            return false;
+        }
         let Some(event) = self.as_direct(event) else { return false };
         let event = event.as_ref();
         if self.seen.is_only_space(event) {
@@ -842,6 +882,12 @@ fn play_step(
             let panel = panel_of(*panel);
             let entry = player.entry(panel, name, None).map_err(words)?;
             play(player, recorder, Call::Cursor { panel, entry }).map(drop)
+        }
+        Step::View { panel, name } => {
+            let panel = panel_of(*panel);
+            let entry = player.entry(panel, name, None).map_err(words)?;
+            play(player, recorder, Call::Cursor { panel, entry })?;
+            play_command(player, recorder, panel, &KeyCommand::View)
         }
         Step::Select { panel, names } => {
             let panel = panel_of(*panel);

@@ -1,15 +1,16 @@
 //! The JSON-RPC helpers of the agent's tests: a session past `initialize`, a tool's call answered through
 //! `Session::answer`, and a case of the sandboxes composed for a session.
 
+use commander_app::Host;
 use commander_control::Session;
 use commander_core::AgentPlace;
 use commander_engine::Engine;
-use commander_sandbox::CaseFile;
+use commander_sandbox::{Case, CaseFile};
 use commander_testing::TreeSnapshot;
 use serde_json::{Value, json};
 
 use crate::sandboxes::phones::CasePhones;
-use crate::sandboxes::run::{ComposedCase, case_files_folder, compose_case, listed_with};
+use crate::sandboxes::run::{ComposedCase, case_files_folder, compose_case_with, listed_with};
 
 /// Turns the control on, opens a session in `place` and initializes its protocol.
 pub(crate) fn initialized(engine: &Engine, place: AgentPlace) -> Session<'_> {
@@ -45,8 +46,13 @@ impl Composed {
     pub(crate) fn case(feature: &str, case: &str) -> Self {
         let case_file = CaseFile::read(&case_files_folder(), feature).expect("the case file");
         let case = case_file.cases.iter().find(|each| each.name == case).expect("the case");
+        Self::of(&case_file, case, |_| {})
+    }
+
+    /// `case` of `case_file` composed as `Composed::case` does, the app's host changed by `prepare`.
+    pub(crate) fn of(case_file: &CaseFile, case: &Case, prepare: impl FnOnce(&mut Host)) -> Self {
         let phones = CasePhones::of(case);
-        let composed = compose_case(&case_file, case, &phones).expect("the case composed");
+        let composed = compose_case_with(case_file, case, &phones, prepare).expect("the case composed");
         let engine = &composed.composition.engine;
         let events = engine.subscribe();
         listed_with(engine, &events, &phones, &composed.disks).expect("the panels listed");

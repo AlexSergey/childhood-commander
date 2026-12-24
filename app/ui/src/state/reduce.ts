@@ -132,6 +132,7 @@ export const reduce = (state: CoreState, action: Action): CoreState => {
         actions: action.actions,
         keymap: action.keymap,
         menu: action.menu,
+        viewerKeymap: action.viewerKeymap,
       }));
     case 'linked-changed': {
       const linked = withSnapshot(state, (snapshot) => ({ ...snapshot, linked: action.linked }));
@@ -185,6 +186,8 @@ export const reduce = (state: CoreState, action: Action): CoreState => {
       return state.snapshot === null ? state : { ...state, question: action.question };
     case 'question-closed':
       return withoutQuestion(state, action.question);
+    case 'quick-view-changed':
+      return withSnapshot(state, (snapshot) => ({ ...snapshot, quickView: action.quickView }));
     case 'quit-confirmed':
       // The shell ends the app on it; nothing to show.
       return state;
@@ -205,6 +208,8 @@ export const reduce = (state: CoreState, action: Action): CoreState => {
       return state.views.some((view) => view.id === action.view)
         ? { ...state, views: state.views.filter((view) => view.id !== action.view) }
         : state;
+    case 'viewer-changed':
+      return withSnapshot(state, (snapshot) => ({ ...snapshot, viewer: action.viewer }));
     case 'zone-act-failed':
       return { ...state, notice: action.reason };
     case 'zones-changed':

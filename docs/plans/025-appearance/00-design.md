@@ -81,8 +81,8 @@ kit-swap test; the settings screen with sections, descriptions and its search; `
 
 - A text size and a density reach the virtual list: the row height becomes a value of the kit computed from the two
   (`ROW_HEIGHT` turns into a function the test checks against the tokens), so the row window stays exact.
-- The settings screen draws a `Number` setting (a stepper), left undrawn by plan 003. `⌘+` and `⌘−` change the text
-  size (in tiles, the tile size).
+- The settings screen draws a `Number` setting as a stepper (built by plan 013, step 02/04). `⌘+` and `⌘−` change the
+  text size (in tiles, the tile size).
 - Fonts are the system's only, never downloaded ([`../../restrictions/privacy.md`](../../restrictions/privacy.md)).
 
 ### Colour schemes of the file list

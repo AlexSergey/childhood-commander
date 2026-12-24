@@ -1,16 +1,21 @@
-import { type ReactElement, type RefObject, useEffect, useId, useRef } from 'react';
+import { type ReactElement, type ReactNode, type RefObject, useEffect, useId, useRef } from 'react';
 
 import type { QuestionProps } from '../../kit';
 import type { AnswerModel, QuestionBodyModel } from '../../logic/models';
 
 import { useI18n } from '../../i18n';
-import { isComposing, nextFocus, noteIds } from '../../kit';
+import { isComposing, nextFocus, noteIds, useAnswerPress } from '../../kit';
 import { Dialog } from './dialog';
 import { Icon, type IconName } from './icons';
 import { QuestionBody } from './question-body';
 import { QuestionFields } from './question-fields';
+import { useBelow } from './use-below';
+import { useOutgrown } from './use-outgrown';
 
-const CONTROLS = 'button, input, select, textarea';
+// The last is a part that the keys scroll.
+const CONTROLS = 'button, input, select, textarea, [role="group"][tabindex="0"]';
+
+const isHigher = (box: HTMLElement): boolean => box.scrollHeight > box.clientHeight;
 
 const variantOf = (answer: AnswerModel): 'danger' | 'primary' | 'secondary' => {
   if (answer.tone === 'danger') {
@@ -40,7 +45,11 @@ const trapTab = (event: KeyboardEvent, within: Element | null): void => {
   controls[nextFocus(controls.length, current, event.shiftKey)]?.focus();
 };
 
-/** The question in the kit's dialog: message, body, fields, danger, answers and "for all". */
+/**
+ * The question in the kit's dialog: message, body, fields, danger, answers and "for all". An address is drawn whole,
+ * from left to right, on as many lines as it takes. The one host of a page stands beside what scrolls; the hosts of a
+ * mail may be many, and scroll with it, so that they never take its place.
+ */
 export function Question({ question }: QuestionProps): ReactElement {
   const messageId = useId();
   const dangerId = useId();
@@ -48,14 +57,26 @@ export function Question({ question }: QuestionProps): ReactElement {
   const ref = useRef<HTMLDivElement>(null);
   const lastFocusRef = useRef<HTMLElement | null>(null);
 
+  const pressOf = useAnswerPress(question);
+
   useFocusAfterWait(question.pending, ref, lastFocusRef);
   const { danger, forAll, message, pending } = question;
   const icon = iconOf(question.body);
+  const isAddress = question.body.kind === 'address';
+  const isDangerInside = question.body.kind === 'address' && question.body.by === 'mail';
   const described = [
     ...(message === null ? [] : [messageId]),
     ...noteIds(question.body, notesId),
     ...(danger === null ? [] : [dangerId]),
   ];
+
+  const dangerLine =
+    danger === null ? null : (
+      <p className="mk-question-danger" id={dangerId}>
+        <Icon name="alert" />
+        {danger}
+      </p>
+    );
 
   return (
     <Dialog
@@ -89,21 +110,21 @@ export function Question({ question }: QuestionProps): ReactElement {
         }}
         ref={ref}
       >
-        <div className="mk-question-content">
-          {message === null ? null : (
+        <Content isAddress={isAddress}>
+          {message === null ? null : isAddress ? (
+            <p className="mk-question-address" dir="ltr" id={messageId}>
+              {message}
+            </p>
+          ) : (
             <p className="mk-question-size" id={messageId}>
               {message}
             </p>
           )}
           <QuestionBody body={question.body} notesId={notesId} />
           <QuestionFields disabled={pending} fields={question.fields} />
-        </div>
-        {danger === null ? null : (
-          <p className="mk-question-danger" id={dangerId}>
-            <Icon name="alert" />
-            {danger}
-          </p>
-        )}
+          {isDangerInside ? dangerLine : null}
+        </Content>
+        {isDangerInside ? null : dangerLine}
         <div className="mk-question-answers">
           {question.answers.map((answer) => (
             <button
@@ -113,8 +134,8 @@ export function Question({ question }: QuestionProps): ReactElement {
               data-variant={variantOf(answer)}
               disabled={pending}
               key={answer.key}
-              onClick={answer.choose}
               type="button"
+              {...pressOf(answer)}
             >
               {answer.label}
               {answer.letter === null ? null : <Letter letter={answer.letter} />}
@@ -136,6 +157,42 @@ export function Question({ question }: QuestionProps): ReactElement {
         )}
       </div>
     </Dialog>
+  );
+}
+
+/**
+ * The part that scrolls. An address higher than its place is a stop of Tab, so that the keys reach its end, and a line
+ * under it says that it goes on: a scroll bar may not be drawn, and a cut between two lines is not seen. The line keeps
+ * its place at the end, so that nothing moves.
+ */
+function Content({ children, isAddress }: { readonly children: ReactNode; readonly isAddress: boolean }): ReactElement {
+  const { t } = useI18n();
+  const ref = useRef<HTMLDivElement>(null);
+  const belowId = useId();
+  const [isStop, onBlur] = useOutgrown(ref, isHigher);
+  const [below, look] = useBelow(ref);
+  const stop =
+    isAddress && isStop
+      ? ({
+          'aria-describedby': below === 'more' ? belowId : undefined,
+          'aria-label': t('ui.question.address'),
+          onBlur,
+          role: 'group',
+          tabIndex: 0,
+        } as const)
+      : {};
+
+  return (
+    <>
+      <div className="mk-question-content" onScroll={isAddress ? look : undefined} ref={ref} {...stop}>
+        {children}
+      </div>
+      {isAddress && below !== 'none' ? (
+        <p className="mk-question-below" data-end={below === 'end' ? '' : undefined} id={belowId}>
+          {t('ui.question.address-below')}
+        </p>
+      ) : null}
+    </>
   );
 }
 

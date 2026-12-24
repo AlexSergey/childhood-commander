@@ -30,6 +30,27 @@ describe('reduce', () => {
       expect(reduce(initialState, events.breakdownChanged)).toBe(initialState);
     });
 
+    it('a viewer-changed before the snapshot is ignored', () => {
+      expect(reduce(initialState, events.viewerChanged)).toBe(initialState);
+    });
+
+    it('a quick-view-changed with null takes the quick view out of the snapshot', () => {
+      const on = reduce(loaded, events.quickViewChanged);
+
+      const off = reduce(on, { quickView: null, type: 'quick-view-changed' });
+
+      expect(off.snapshot?.quickView).toBeNull();
+    });
+
+    it('a closed viewer leaves the snapshot', () => {
+      const opened = reduce(loaded, events.viewerChanged);
+
+      const closed = reduce(opened, { type: 'viewer-changed', viewer: null });
+
+      expect(closed.snapshot?.viewer).toBeNull();
+      expect(closed.snapshot?.left).toBe(snapshot.left);
+    });
+
     it("ignores an agent's command with no agent shown", () => {
       expect(reduce(loaded, events.agentCommand)).toEqual(loaded);
       expect(reduce(initialState, events.agentConnected)).toBe(initialState);
@@ -360,6 +381,14 @@ describe('reduce', () => {
       expect(next?.left).toBe(snapshot.left);
     });
 
+    it('both keymaps are kept', () => {
+      const next = reduce(loaded, events.keymapChanged).snapshot;
+
+      expect(next?.keymap).toEqual(events.keymapChanged.keymap);
+      expect(next?.viewerKeymap).toEqual(events.keymapChanged.viewerKeymap);
+      expect(next?.viewerKeymap).not.toEqual(snapshot.viewerKeymap);
+    });
+
     it('keymap-changed replaces the menu too', () => {
       const next = reduce(loaded, events.keymapChanged).snapshot;
 
@@ -374,6 +403,20 @@ describe('reduce', () => {
 
       const closed = reduce(opened, { breakdown: null, type: 'breakdown-changed' });
       expect(closed.snapshot?.breakdown).toBeNull();
+    });
+
+    it('a quick view that is on is kept in the snapshot beside the viewer', () => {
+      const on = reduce(reduce(loaded, events.viewerChanged), events.quickViewChanged);
+
+      expect(on.snapshot?.quickView).toEqual(events.quickViewChanged.quickView);
+      expect(on.snapshot?.viewer).toEqual(events.viewerChanged.viewer);
+    });
+
+    it('an open viewer is kept in the snapshot', () => {
+      const opened = reduce(loaded, events.viewerChanged);
+
+      expect(opened.snapshot?.viewer).toEqual(events.viewerChanged.viewer);
+      expect(opened.snapshot?.left).toBe(snapshot.left);
     });
 
     it("a picker-changed sets the snapshot's picker, and null closes it", () => {

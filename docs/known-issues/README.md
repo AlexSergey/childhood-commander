@@ -41,7 +41,9 @@ moves to the table of fixed issues below. Links to it are updated in the same ch
 | [Nothing may be copied to a network disk](./operations-nothing-is-copied-to-network-disks.md) | operations | open | the ways round the missing renames follow an `ENOTSUP` alone; what a share answers is not measured; loses nothing |
 | [A disk of an unknown kind may hang in the kernel after a refused swap](./operations-unknown-disk-may-hang-after-a-refused-swap.md) | operations | parked | every disk but FAT, exFAT and HFS+ is asked for the swap; FAT hangs on the next one; the user's accepted risk |
 | [Copying the ACL carries the quarantine mark too](./macos-acl-copy-carries-quarantine.md) | macos | open | `fcopyfile` copies the mark whatever its flags; the app always keeps the mark, so nothing is lost or misreported |
+| [A HEIF of several pictures may show its primary one smaller than it is](./macos-heif-picture-no-longer-than-the-first.md) | macos | open | `ImageIO` keeps a reduced picture within the longer side of frame 0; the viewer says the real size |
 | [A double click in the space breakdown may open another folder while it counts](./ui-breakdown-double-click-on-moving-lines.md) | ui | open | the lines move as they are counted; `dblclick` goes to the line under the second click |
+| [A right-to-left line wider than the viewer begins out of sight when lines are not wrapped](./ui-long-right-to-left-line-not-wrapped.md) | ui | open | the rows scroll to the right from their numbers, and such a line grows to the left |
 | [Some goldens hold the length of the machine's temp path](./repo-goldens-hold-the-length-of-the-temp-path.md) | repo | open | the cursor's place in a destination is counted in the real path, its value written as `/sandbox` |
 | [A dead share reached through the startup disk has no limit](./system-dead-share-through-the-startup-disk.md) | system | open | the 5 s, the refusals and the readers of an eject go by the zone, not the path: `/Volumes/SHARE`, a link or a mount point met by a walk is read without a limit; read in the code, not reproduced |
 | [A run inside the system on a network disk that died cannot be cancelled](./operations-run-hangs-on-a-dead-network-disk.md) | operations | open | the token is heard between calls, never inside one; the window goes on; read in the code |
@@ -58,6 +60,12 @@ moves to the table of fixed issues below. Links to it are updated in the same ch
 | [A volume's folders leave the history when it is away](./engine-history-of-a-volume-ends-with-its-absence.md) | engine | open | one start without a stick, or an eject and a plug-in, drops its folders from back, forward and recent |
 | [Go to folder: a corrected text may count from another folder, a link to a file may get no cursor](./engine-go-to-folder-two-rare-misses.md) | engine | open | a mistyped relative path while a folder is opening; a link to a file typed in another case |
 | [An agent's command that lists a panel may be told done before the panel is listed](./control-player-may-end-before-a-panel-lists.md) | control | open | when another thread sends the events at that instant and the listing has ended; not seen |
+| [Page Up may pass over a few rows in a view higher than its window](./ui-page-up-passes-over-rows-in-a-high-view.md) | ui | open | long and short rows mixed, the wrap off, a view over about 1 150 px: up to 8 rows a press were never on screen |
+| [A page or a drawing that is dear to draw stops the window while it is shown](./ui-dear-drawing-stops-the-window.md) | ui | open | copies and most markers are counted; a marker on many points, a page's own sheet, selectors and filters are not: some KB gave no answer in 10 s |
+| [An Enter held after it closed an outcome opens the folder under the cursor](./ui-held-enter-goes-on-from-the-outcome.md) | ui | open | the outcome dialog does not take its key as a question does; read in the code |
+| [A press at the start of a right-to-left line may fall after its first spaces](./ui-press-before-a-tab-in-a-right-to-left-line.md) | ui | open | WebKit's own answer for one to three spaces and a tab |
+| [A volume mounted below the shown file's folder is read as a part of that folder's disk](./engine-viewer-reads-another-volume-as-the-roots.md) | engine | open | an eject of that volume does not wait for the read and may be told that it is in use |
+| [A viewer that hangs may use up the time a quit has for the phones and the disks](./app-quit-shares-its-five-seconds.md) | app | open | one limit of 5 s for all; the phone is left without a goodbye |
 
 ## Fixed
 

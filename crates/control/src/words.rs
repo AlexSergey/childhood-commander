@@ -5,7 +5,8 @@ mod tests;
 
 use commander_core::{
     AgentPlace, AgentSessionId, AnswerKey, CommandError, Dictionary, EntryKind, FavouriteKind, FieldId, LineKind,
-    OperationId, PanelId, Phase, PickerItemKind, PickerKind, PlaceState, QuestionId, Text, TextArg, TextKey, ZoneKind,
+    OperationId, PanelId, Phase, PickerItemKind, PickerKind, PlaceState, QuestionId, Text, TextArg, TextKey,
+    ViewerMode, ZoneKind,
 };
 use commander_engine::Engine;
 use serde::Serialize;
@@ -21,6 +22,12 @@ impl Words {
     pub(crate) fn of(engine: &Engine) -> Result<Words, CommandError> {
         let locale = String::from(engine.peek()?.locale);
         Ok(Self { dictionary: engine.dictionary(&locale)? })
+    }
+
+    /// The words of a dictionary given as JSON.
+    #[cfg(test)]
+    pub(crate) fn of_english(json: &str) -> Words {
+        Words { dictionary: Dictionary::parse("core", json).unwrap() }
     }
 
     /// `text` in words: `Dictionary::words`, and for a key the dictionary has only as plural forms, the form its
@@ -93,9 +100,29 @@ pub(crate) struct WindowRead {
     pub(crate) question: Option<QuestionRead>,
     /// The picker open now, worded; `null` without one.
     pub(crate) picker: Option<PickerRead>,
+    /// The full viewer; `null` while no file is shown.
+    pub(crate) viewer: Option<ViewerRead>,
+    /// The quick view; `null` while it is off.
+    pub(crate) quick_view: Option<ViewerRead>,
     pub(crate) operation: Option<OperationRead>,
     pub(crate) agent: Option<AgentRead>,
     pub(crate) linked: bool,
+}
+
+/// A viewer as an agent reads it: what is shown and how, never what is in it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ViewerRead {
+    pub(crate) name: String,
+    pub(crate) mode: ViewerMode,
+    pub(crate) modes: Vec<ViewerMode>,
+    /// The viewer's notes, worded.
+    pub(crate) notes: Vec<String>,
+    /// Why nothing is shown, worded; `null` when something is.
+    pub(crate) failed: Option<String>,
+    /// The place among the folder's pictures, from 1, and their number; `null` for what is not browsed.
+    pub(crate) at: Option<u32>,
+    pub(crate) of: Option<u32>,
 }
 
 /// Both panels; with `panel` given, the other is `None`.

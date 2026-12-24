@@ -23,7 +23,7 @@ const HOME: &[Node<'_>] =
     &[Node::Folder("docs"), Node::File("a.txt", 5), Node::File("b.txt", 7), Node::File("c.txt", 9)];
 
 /// The core commands an agent never runs.
-const NOT_EXPOSED: [&str; 15] = [
+const NOT_EXPOSED: [&str; 32] = [
     "open-settings",
     "show-keys",
     "toggle-agent-control",
@@ -39,6 +39,23 @@ const NOT_EXPOSED: [&str; 15] = [
     "add-favourite",
     "add-favourite-both",
     "quit",
+    "viewer-zoom-in",
+    "viewer-zoom-out",
+    "viewer-actual-size",
+    "viewer-fit",
+    "viewer-rotate-right",
+    "viewer-rotate-left",
+    "viewer-slideshow",
+    "viewer-wrap",
+    "viewer-encoding",
+    "viewer-find",
+    "viewer-find-next",
+    "viewer-find-previous",
+    "viewer-go-to",
+    "viewer-select-all",
+    "viewer-copy",
+    "viewer-outline",
+    "viewer-quick-look",
 ];
 
 /// The engine's trees, removed when this is dropped.
@@ -148,6 +165,22 @@ mod negative {
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn the_viewers_commands_are_listed() {
+        let trees = Trees::new();
+        let (engine, _events) = started(&trees);
+        let mut session = initialized(&engine, AgentPlace::Sandbox);
+
+        let (listed, is_error) = call(&mut session, "list_commands", json!({}));
+
+        assert!(!is_error, "{listed}");
+        let ids = ids(&listed);
+        let viewers = ["view", "viewer-close", "viewer-rendered", "viewer-text", "viewer-hex", "viewer-info"];
+        for id in viewers.iter().chain(&["viewer-reload", "viewer-next", "viewer-previous", "viewer-mark"]) {
+            assert!(ids.iter().any(|listed| listed == id), "{id} is not listed: {ids:?}");
+        }
+    }
 
     #[test]
     fn the_window_is_read_in_the_windows_words() {

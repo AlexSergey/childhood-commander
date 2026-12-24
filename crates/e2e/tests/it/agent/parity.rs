@@ -11,12 +11,16 @@ use commander_core::{
 use commander_sandbox::{Case, CaseFile, Side, Step};
 use serde_json::{Value, json};
 
-use crate::sandboxes::TESTED;
 use crate::sandboxes::run::agent::{AgentAnswers, AgentCase, is_never_the_agents};
 use crate::sandboxes::run::{Driver, case_files_folder, root_reads_a_locked_folder, run_case, run_feature_with};
 
-/// The features whose cases read a folder of mode `0o000`: skipped when the tests run as root.
-const READ_A_LOCKED_FOLDER: [&str; 2] = ["panels", "selection"];
+/// The features whose cases read a folder or a file of mode `0o000`: skipped when the tests run as root.
+const READ_A_LOCKED_FOLDER: [&str; 3] = ["panels", "selection", "viewer"];
+
+/// The features among `case_files` that no test of `played` plays.
+fn left_out<'a>(case_files: &'a [String], played: &[&str]) -> Vec<&'a str> {
+    case_files.iter().map(String::as_str).filter(|feature| !played.contains(feature)).collect()
+}
 
 fn golden(name: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sandboxes/golden").join(name);
@@ -49,6 +53,7 @@ fn tool_steps_of(case: &Case, left_to_user: &[usize]) -> Vec<usize> {
                 Step::Command { command, .. } => !NOT_EXPOSED.contains(&command.as_str()),
                 Step::Open { .. }
                 | Step::Cursor { .. }
+                | Step::View { .. }
                 | Step::Parent { .. }
                 | Step::Activate { .. }
                 | Step::Select { .. }
@@ -116,6 +121,16 @@ mod negative {
     const LOCKED: &str = "a locked item is replaced after its own answer";
 
     #[test]
+    fn no_case_file_is_left_out_by_the_tests_below() {
+        let case_files = CaseFile::features(&case_files_folder()).unwrap();
+        assert_eq!(left_out(&case_files, positive::PLAYED), Vec::<&str>::new(), "a case file needs its test here");
+        assert_eq!(positive::PLAYED.len(), case_files.len());
+
+        let one_more = [case_files, vec!["one-more".to_owned()]].concat();
+        assert_eq!(left_out(&one_more, positive::PLAYED), ["one-more"]);
+    }
+
+    #[test]
     fn an_answer_only_the_user_may_give_is_never_sent_as_the_agents() {
         let file = CaseFile::read(&case_files_folder(), "file-operations").unwrap();
         let case = file.cases.iter().find(|case| case.name == LOCKED).unwrap();
@@ -177,26 +192,56 @@ mod negative {
 mod positive {
     use super::*;
 
-    #[test]
-    fn every_sandbox_case_played_by_an_agent_gives_its_golden() {
-        let skips_locked = root_reads_a_locked_folder();
-        for feature in TESTED {
-            if skips_locked && READ_A_LOCKED_FOLDER.contains(&feature) {
-                continue;
-            }
-            let file = CaseFile::read(&case_files_folder(), feature).unwrap();
-            match run_feature_with(feature, Driver::Agent) {
-                Ok(run) => {
-                    assert_eq!(run.report, golden(&format!("{feature}.txt")), "the report of {feature}");
-                    assert_eq!(run.answers, golden(&format!("{feature}.json")), "the answers of {feature}");
-                    assert_eq!(run.agent.len(), file.cases.len(), "{feature}");
-                    for (case, agent) in file.cases.iter().zip(&run.agent) {
-                        assert_played_by_the_agent(feature, case, agent);
-                    }
-                    assert!(run.agent.iter().any(|agent| !agent.tool_steps.is_empty()), "{feature}");
+    /// A test for each case file, so that each has its own time: `PLAYED` are the features of these tests.
+    macro_rules! each_case_is_played_by_an_agent {
+        ($($test:ident: $feature:literal),+ $(,)?) => {
+            pub(super) const PLAYED: &[&str] = &[$($feature),+];
+
+            $(
+                #[test]
+                fn $test() {
+                    assert_every_case_gives_its_golden($feature);
                 }
-                Err(failure) => assert!(failure.is_empty(), "{failure}"),
+            )+
+        };
+    }
+
+    each_case_is_played_by_an_agent! {
+        every_case_of_android_gives_its_golden: "android",
+        every_case_of_commands_gives_its_golden: "commands",
+        every_case_of_demo_gives_its_golden: "demo",
+        every_case_of_file_operations_gives_its_golden: "file-operations",
+        every_case_of_hotkeys_gives_its_golden: "hotkeys",
+        every_case_of_navigation_gives_its_golden: "navigation",
+        every_case_of_panels_gives_its_golden: "panels",
+        every_case_of_select_by_mask_gives_its_golden: "select-by-mask",
+        every_case_of_selection_gives_its_golden: "selection",
+        every_case_of_sorting_gives_its_golden: "sorting",
+        every_case_of_viewer_gives_its_golden: "viewer",
+        every_case_of_volumes_gives_its_golden: "volumes",
+    }
+
+    /// Every case of the case file of `feature`, by its steps and its goldens.
+    fn assert_every_case_gives_its_golden(feature: &str) {
+        // The other tests rewrite the goldens meanwhile: the next run without the variable compares them.
+        if std::env::var_os("UPDATE_GOLDEN").is_some() {
+            return;
+        }
+        if READ_A_LOCKED_FOLDER.contains(&feature) && root_reads_a_locked_folder() {
+            return;
+        }
+        let file = CaseFile::read(&case_files_folder(), feature).unwrap();
+        match run_feature_with(feature, Driver::Agent) {
+            Ok(run) => {
+                assert_eq!(run.report, golden(&format!("{feature}.txt")), "the report of {feature}");
+                assert_eq!(run.answers, golden(&format!("{feature}.json")), "the answers of {feature}");
+                assert_eq!(run.agent.len(), file.cases.len(), "{feature}");
+                for (case, agent) in file.cases.iter().zip(&run.agent) {
+                    assert_played_by_the_agent(feature, case, agent);
+                }
+                assert!(run.agent.iter().any(|agent| !agent.tool_steps.is_empty()), "{feature}");
             }
+            Err(failure) => assert!(failure.is_empty(), "{failure}"),
         }
     }
 }

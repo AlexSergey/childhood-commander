@@ -50,8 +50,8 @@ const enterOutcome = (focus: FocusKind, question: QuestionKeys): KeyOutcome => {
 
 /**
  * What a key does in a question: a press with ⌘, Control or Option nothing; Escape is Cancel; Enter the default (a
- * focused button's own, a focused check box toggled); a letter in a text field or on a choice option answers nothing; else the "for all" letter or an
- * answer's letter, case ignored. Shift is not a modifier here.
+ * focused button's own, a focused check box toggled); a letter in a text field or on a choice option answers nothing;
+ * else the "for all" letter or an answer's letter, case ignored. Shift is not a modifier here.
  */
 export const keyOutcome = (press: KeyPress, question: QuestionKeys): KeyOutcome => {
   if (press.composing || press.meta || press.ctrl || press.alt) {
@@ -73,6 +73,10 @@ export const keyOutcome = (press: KeyPress, question: QuestionKeys): KeyOutcome 
 
   return answer === undefined ? null : { key: answer.key, kind: 'answer' };
 };
+
+/** Whether the browser presses the focused button, check box or option by the key. */
+export const pressesControl = ({ focus, key }: KeyPress): boolean =>
+  (key === 'Enter' || key === ' ') && focus !== 'other' && focus !== 'text';
 
 const CHECK_ROLES: ReadonlySet<null | string> = new Set(['checkbox', 'switch']);
 
@@ -98,7 +102,7 @@ const focusOf = (target: EventTarget | null): FocusKind => {
 
 /**
  * `input[type=checkbox]` and `role=switch|checkbox` → 'check'; another input, a textarea, a select, an editable text
- a segmented choice's `role=radio` → 'option'; a press during an input method's composition is `composing`.
+ * → 'text'; a segmented choice's `role=radio` → 'option'; a press during an input method's composition is `composing`.
  */
 export const keyPressOf = (event: KeyboardEvent): KeyPress => ({
   alt: event.altKey,

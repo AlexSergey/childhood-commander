@@ -118,6 +118,12 @@ fn known_first<T: Ord>(left: Option<&T>, right: Option<&T>, turned: impl Fn(Orde
     }
 }
 
+/// A text as bytes whose plain comparison is the order the names of a panel have.
+#[must_use]
+pub fn text_order_key(text: &str) -> Box<[u8]> {
+    name_key(text, OsStr::new(text))
+}
+
 /// A name as bytes whose plain comparison is the order of names: its tokens, `0`, then the exact name's bytes.
 pub(crate) fn name_key(name: &str, exact: &OsStr) -> Box<[u8]> {
     let mut key = tokens(name);

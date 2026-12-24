@@ -13,7 +13,7 @@ use commander_core::{
     PANEL_LIST_NOT_A_FILE, PANEL_LIST_NOT_TEXT, PANEL_LIST_TOO_LARGE, PANEL_LIST_UNREADABLE, PANEL_SAVE_UNLISTABLE,
     PanelId, PanelView, QUESTION_SAVE_SELECTION_TITLE, QuestionId, SelectRequest, Text, TextArg, core_text,
 };
-use commander_testing::{FakeContent, MemorySettingsStore, Node, RecordingOperations};
+use commander_testing::{ContentRead, FakeContent, MemorySettingsStore, Node, RecordingOperations};
 use helpers::*;
 
 #[cfg(test)]
@@ -383,7 +383,10 @@ mod positive {
         load(&setup, "list.txt").unwrap();
 
         wait_status(&setup, &loaded_all(1));
-        assert_eq!(setup.content.reads(), [(root().join("home/list.txt"), LIST_LIMIT + 1)]);
+        assert_eq!(
+            setup.content.reads(),
+            [ContentRead { path: root().join("home/list.txt"), offset: 0, len: LIST_LIMIT + 1 }]
+        );
     }
 
     #[test]

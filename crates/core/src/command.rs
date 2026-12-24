@@ -25,6 +25,7 @@ use crate::texts::{
     SETTING_FILE_READ_ONLY_TEXT, SETTING_FILE_UNREADABLE_TITLE, core_text,
 };
 use crate::user_command::{Button, ButtonId, ButtonSymbol, UserCommand, runnable_title};
+use crate::viewer::ViewerView;
 use crate::zone::ZoneView;
 
 /// The UI's first answer: the whole state it draws, after which events keep it current.
@@ -61,6 +62,15 @@ pub struct Snapshot {
     pub breakdown: Option<BreakdownView>,
     /// The picker open now, if any.
     pub picker: Option<PickerView>,
+    /// The viewer open now, if any.
+    pub viewer: Option<ViewerView>,
+    /// The quick view, drawn over the panel other than its `panel`; `None` while it is off.
+    pub quick_view: Option<ViewerView>,
+    /// The keys that count while the viewer is open.
+    pub viewer_keymap: Vec<KeyBinding>,
+    /// The `kind`s of the commands that start, or ask for, an operation on the files (`KeyCommand::works_on_files`).
+    #[ts(type = "Array<KeyCommand[\"kind\"]>")]
+    pub file_command_kinds: Vec<String>,
     /// Whether the panels are linked.
     pub linked: bool,
     /// The agent's session, while one is open.
@@ -437,6 +447,7 @@ mod tests {
             applies,
             menu: None,
             context: Vec::new(),
+            at: crate::KeyContext::Panels,
         }
     }
 
@@ -609,6 +620,10 @@ mod tests {
                 buttons: ButtonBarView::none(),
                 breakdown: None,
                 picker: None,
+                viewer: None,
+                quick_view: None,
+                viewer_keymap: Vec::new(),
+                file_command_kinds: Vec::new(),
                 linked: false,
                 agent: None,
                 favourites: FavouritesView::default(),
@@ -617,6 +632,7 @@ mod tests {
             assert_eq!(json["functionKeys"], "standard");
             assert!(json["question"].is_null());
             assert!(json["operation"].is_null());
+            assert_eq!(json.get("quickView"), Some(&serde_json::Value::Null));
             assert_eq!(json["active"], "left");
             assert_eq!(json["left"]["zone"], 1);
             assert_eq!(json["theme"], "classic");

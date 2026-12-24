@@ -28,6 +28,8 @@ import { browseSnapshot, panelView } from './fixtures/browse';
 
 export type SandboxCase = {
   readonly actions: readonly ActionView[];
+  /** The case expects something of a viewer, which the mocked core has none of. */
+  readonly expectsViewer?: boolean;
   readonly folders: Folders;
   readonly keymap: readonly KeyBinding[];
   readonly kind: 'negative' | 'positive';
@@ -58,6 +60,7 @@ export type SandboxStep = (
   | (PanelStep & { readonly do: 'select'; readonly names: readonly string[] })
   | (PanelStep & { readonly do: 'select-by-mask' })
   | (PanelStep & { readonly do: 'unselect-by-mask' })
+  | (PanelStep & { readonly do: 'view'; readonly name: string })
   | {
       readonly answer: AnswerKey;
       readonly do: 'answer';
@@ -125,6 +128,7 @@ type StepCore = {
  * unmount and a mount are in the native menu of a tab alone: their flow is `eject.spec.ts`. A text typed in the
  * quick filter or the quick search is on the screen, but its flow is `filters.spec.ts` (plan 010, 08/01). A pick of
  * a picker's item is one too: it follows a command that opens the picker, and its flow on screen is `pickers.spec.ts`.
+ * A file viewed is read by the core: the viewer's flows are `viewer*.spec.ts`.
  */
 const CORE_ONLY_STEPS: ReadonlySet<SandboxStep['do']> = new Set([
   'allow-access',
@@ -143,6 +147,7 @@ const CORE_ONLY_STEPS: ReadonlySet<SandboxStep['do']> = new Set([
   'unlock',
   'unplug',
   'unplug-disk',
+  'view',
 ]);
 
 const GOLDEN = fileURLToPath(new URL('../../../fixtures/sandboxes/golden/', import.meta.url));
@@ -366,9 +371,10 @@ const boundTo = (sandboxCase: SandboxCase, step: SandboxStep): KeyCommand | unde
 /**
  * Whether the case holds a step only the core's runner plays: the UI does not replay it. A key bound to Go to folder
  * or to a picker is one too: its dialog's flow on screen is `go-to-folder.spec.ts`, and what a picker lists is the
- * core's.
+ * core's. So is a case that expects something of a viewer.
  */
 export const coreOnly = (sandboxCase: SandboxCase): boolean =>
+  sandboxCase.expectsViewer === true ||
   sandboxCase.steps.some(
     (step) =>
       CORE_ONLY_STEPS.has(step.do) ||
@@ -409,6 +415,7 @@ export const effective = (sandboxCase: SandboxCase, step: SandboxStep): null | S
     case 'open-place':
     case 'open-settings':
     case 'quick-filter':
+    case 'quick-view':
     case 'quit':
     case 'run-user-command':
     case 'save-selection':
@@ -426,7 +433,10 @@ export const effective = (sandboxCase: SandboxCase, step: SandboxStep): null | S
     case 'toggle-hidden':
     case 'toggle-linked':
     case undefined:
-    case 'user-menu': {
+    case 'user-menu':
+    // The viewer is not drawn by the replay: its cases are the core runner's until it has steps of its own.
+    case 'view':
+    case 'viewer': {
       return null;
     }
     case 'move-cursor': {

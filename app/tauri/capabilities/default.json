@@ -62,6 +62,8 @@
     "allow-run-user-command",
     "allow-find-commands",
     "allow-breakdown",
+    "allow-viewer",
+    "allow-read-viewer-text",
     "allow-set-agent-control",
     "allow-disconnect-agent",
     "allow-set-debug-journal",

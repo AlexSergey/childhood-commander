@@ -330,6 +330,943 @@ others: BreakdownOthers | null,
 note: Text | null, };
 
 /**
+ * A file shown in the viewer: a new number for each; never reused within a session.
+ */
+export type ViewerId = number;
+
+/**
+ * A way to show a file.
+ */
+export type ViewerMode = "image" | "markdown" | "html" | "table" | "tree" | "text" | "hex" | "info";
+
+/**
+ * A way through the pictures of a folder.
+ */
+export type BrowseStep = "next" | "previous";
+
+/**
+ * A place in a text, in bytes, in a table or in a tree. One of another kind than the mode has changes nothing: a table
+ * and a tree have neither an `Offset` nor a `Line`, and they alone have a `Row`.
+ */
+export type ViewerPlace = { "kind": "start" } | { "kind": "end" } | { "kind": "offset", 
+/**
+ * The byte.
+ */
+offset: number, } | { "kind": "line", 
+/**
+ * The line, from 1.
+ */
+line: number, } | { "kind": "fraction", 
+/**
+ * The part, of 10 000; from there on it is `End`.
+ */
+of: number, } | { "kind": "row", 
+/**
+ * Its place in the order shown, from 0.
+ */
+row: number, };
+
+/**
+ * How the text of a search is meant.
+ */
+export type FindHow = "text" | "regex" | "bytes";
+
+/**
+ * What is searched for.
+ */
+export type FindQuery = { 
+/**
+ * The text or the regular expression.
+ */
+text: string, 
+/**
+ * How it is meant.
+ */
+how: FindHow, 
+/**
+ * Whether a capital letter is another one than the small one.
+ */
+matchCase: boolean, 
+/**
+ * Whether it is found only where no word goes on beside it.
+ */
+wholeWords: boolean, };
+
+/**
+ * What `viewer` does.
+ */
+export type ViewerRequest = { "kind": "open", 
+/**
+ * The panel whose cursor names the file.
+ */
+panel: PanelId, } | { "kind": "set-mode", 
+/**
+ * The viewer.
+ */
+viewer: ViewerId, 
+/**
+ * The mode, one of its `modes`.
+ */
+mode: ViewerMode, } | { "kind": "show", 
+/**
+ * The viewer.
+ */
+viewer: ViewerId, 
+/**
+ * The place.
+ */
+at: ViewerPlace, 
+/**
+ * How many rows before the one at the place are wished for.
+ */
+before: number, 
+/**
+ * Whether they only fill the view, which the user did not move: a line that is waited for stays waited for.
+ */
+fills: boolean, 
+/**
+ * The number of the request, of its sender's own: each `Show`, `GoTo`, `Find`, `SortTable` and `Fold`
+ * has a higher one than those before. `TextBody::answers` says it back. One that a newer one overtook on its
+ * way changes nothing.
+ */
+asked: number, } | { "kind": "sort-table", 
+/**
+ * The viewer.
+ */
+viewer: ViewerId, 
+/**
+ * The column, from 0.
+ */
+column: number, 
+/**
+ * The number of the request, as of `Show`: `TableBody::gone` says it once the order is shown.
+ */
+asked: number, } | { "kind": "fold", 
+/**
+ * The viewer.
+ */
+viewer: ViewerId, 
+/**
+ * The branch, `TreeRow::node`.
+ */
+node: number, 
+/**
+ * Whether its children are to be shown.
+ */
+open: boolean, 
+/**
+ * The number of the request, as of `Show`: `TreeBody::answers` says it once the rows show it.
+ */
+asked: number, } | { "kind": "set-encoding", 
+/**
+ * The viewer.
+ */
+viewer: ViewerId, 
+/**
+ * The encoding, one of `TextBody::encodings`; `None` for the one the file's first bytes tell.
+ */
+encoding: string | null, } | { "kind": "reload", 
+/**
+ * The viewer.
+ */
+viewer: ViewerId, } | { "kind": "browse", 
+/**
+ * The viewer.
+ */
+viewer: ViewerId, 
+/**
+ * Which way.
+ */
+step: BrowseStep, } | { "kind": "mark", 
+/**
+ * The viewer.
+ */
+viewer: ViewerId, } | { "kind": "find", 
+/**
+ * The viewer.
+ */
+viewer: ViewerId, 
+/**
+ * What is searched for.
+ */
+query: FindQuery, 
+/**
+ * Whether the place before is searched for.
+ */
+back: boolean, 
+/**
+ * The number of the request, as of `Show`: `TextBody::gone` says it once the place found is shown.
+ */
+asked: number, } | { "kind": "end-find", 
+/**
+ * The viewer.
+ */
+viewer: ViewerId, } | { "kind": "go-to", 
+/**
+ * The viewer.
+ */
+viewer: ViewerId, 
+/**
+ * What is typed; never printed.
+ */
+text: string, 
+/**
+ * The number of the request, as of `Show`: `TextBody::gone` says it once the place is shown.
+ */
+asked: number, } | { "kind": "copy", 
+/**
+ * The viewer.
+ */
+viewer: ViewerId, 
+/**
+ * What is copied.
+ */
+what: CopyWhat, 
+/**
+ * `TextBody::read`, or that of the bytes, the table or the tree it was selected in: once the file was read
+ * again nothing is copied.
+ */
+read: number, } | { "kind": "follow", 
+/**
+ * The viewer.
+ */
+viewer: ViewerId, 
+/**
+ * The link, `Inline::Link::link`.
+ */
+link: number, } | { "kind": "back", 
+/**
+ * The viewer.
+ */
+viewer: ViewerId, } | { "kind": "quick-look", 
+/**
+ * The viewer.
+ */
+viewer: ViewerId, } | { "kind": "close" } | { "kind": "toggle-quick-view" };
+
+/**
+ * One line of the info.
+ */
+export type FactView = { 
+/**
+ * What it says.
+ */
+label: Text, 
+/**
+ * Its value.
+ */
+value: Text, };
+
+/**
+ * A place in the text shown: the row's offset and the UTF-16 units before it in the row.
+ */
+export type TextPoint = { 
+/**
+ * Where the row starts in the file.
+ */
+offset: number, 
+/**
+ * The UTF-16 units before the place in its row.
+ */
+column: number, };
+
+/**
+ * What is copied.
+ */
+export type CopyWhat = { "kind": "all" } | { "kind": "text", 
+/**
+ * The one place.
+ */
+from: TextPoint, 
+/**
+ * The other one.
+ */
+to: TextPoint, } | { "kind": "bytes", 
+/**
+ * The one offset.
+ */
+from: number, 
+/**
+ * The other one; past the end of the file it is its end.
+ */
+to: number, 
+/**
+ * Whether they are copied as the text they are; as pairs of hex digits otherwise.
+ */
+asText: boolean, } | { "kind": "cell", 
+/**
+ * The number of its row in the file, `TableRow::row`.
+ */
+row: number, 
+/**
+ * Its column.
+ */
+column: number, } | { "kind": "row", 
+/**
+ * Its number in the file, `TableRow::row`.
+ */
+row: number, } | { "kind": "node", 
+/**
+ * The node, `TreeRow::node`.
+ */
+node: number, };
+
+/**
+ * A line of a text, or a part of a long one.
+ */
+export type TextRow = { 
+/**
+ * Its first byte in the file.
+ */
+offset: number, 
+/**
+ * Where it ends, its line end included.
+ */
+end: number, 
+/**
+ * Its text without its line end.
+ */
+text: string, 
+/**
+ * The number of its line, from 1; `None` until the lines are counted up to it, and on a row that goes on.
+ */
+line: number | null, 
+/**
+ * What the search finds in it, from and to in UTF-16 units; none overlaps another.
+ */
+marks: Array<[number, number]>, 
+/**
+ * The UTF-16 units before the row in the whole text; `None` unless it is `whole`.
+ */
+start: number | null, };
+
+/**
+ * How the lines of a text end.
+ */
+export type LineEndings = "lf" | "crlf" | "cr" | "mixed" | "none";
+
+/**
+ * A window of the rows of a text: at most `VIEWER_ROWS` and `WINDOW_BYTES` of it.
+ */
+export type TextBody = { 
+/**
+ * The rows in the file's order, each from where the one before ends; none for an empty file.
+ */
+rows: Array<TextRow>, 
+/**
+ * The size of the file in bytes.
+ */
+size: number, 
+/**
+ * The offset of the row that was asked for.
+ */
+anchor: number, 
+/**
+ * The encoding it is read in.
+ */
+encoding: string, 
+/**
+ * Whether nothing proves that encoding.
+ */
+guessed: boolean, 
+/**
+ * How its lines end, as far as they are counted.
+ */
+endings: LineEndings, 
+/**
+ * The encodings it may be read in.
+ */
+encodings: Array<string>, 
+/**
+ * The number of the last request that they answer, 0 for none: no `Show` up to it is waited for any more. It is
+ * told also when the rows are those told before, or when a newer request took its place.
+ */
+answers: number, 
+/**
+ * The number of the last request that moved the text and was shown, 0 for none: a `GoTo`, whose row is at
+ * `anchor`, or a `Find`, whose place `ViewerView::find` says. Another number is another move, to a row held before
+ * or not.
+ */
+gone: number, 
+/**
+ * How many times the file was read anew: another number is another text, also one as long as the text before.
+ */
+read: number, 
+/**
+ * The language it is written in, by a name of `commander-content`'s list; `None` for plain text and a log.
+ */
+language: string | null, 
+/**
+ * Whether the text is kept and may be asked whole: told only once it is. Only a text of a language and of at most
+ * `WHOLE_TEXT` bytes is.
+ */
+whole: boolean, };
+
+/**
+ * Sixteen bytes of a file; fewer at its end.
+ */
+export type HexRow = { 
+/**
+ * Its first byte in the file, a multiple of 16.
+ */
+offset: number, 
+/**
+ * The bytes.
+ */
+bytes: Array<number>, 
+/**
+ * One character a byte: the ASCII one, or a dot.
+ */
+text: string, 
+/**
+ * What the search finds in it, from and to in bytes of the row; none overlaps another.
+ */
+marks: Array<[number, number]>, };
+
+/**
+ * A window of the bytes of a file: at most `VIEWER_ROWS`.
+ */
+export type HexBody = { 
+/**
+ * The rows in the file's order, each from where the one before ends; none for an empty file.
+ */
+rows: Array<HexRow>, 
+/**
+ * The size of the file in bytes.
+ */
+size: number, 
+/**
+ * The offset of the row that was asked for.
+ */
+anchor: number, 
+/**
+ * As `TextBody::answers`.
+ */
+answers: number, 
+/**
+ * As `TextBody::gone`.
+ */
+gone: number, 
+/**
+ * As `TextBody::read`.
+ */
+read: number, };
+
+/**
+ * A column of a table.
+ */
+export type TableColumn = { 
+/**
+ * Its name in the header; its number, from 1, when it has none.
+ */
+name: string, 
+/**
+ * How wide it is wished, in characters.
+ */
+width: number, 
+/**
+ * Whether it holds numbers alone.
+ */
+numeric: boolean, };
+
+/**
+ * A row of a table.
+ */
+export type TableRow = { 
+/**
+ * Its number in the file, from 0, whatever the sort.
+ */
+row: number, 
+/**
+ * Its cells, as many as there are columns; a long one is cut and ends with `…`.
+ */
+cells: Array<string>, 
+/**
+ * Whether a cell of it matches the search.
+ */
+marked: boolean, };
+
+/**
+ * What a table is sorted by.
+ */
+export type TableSort = { 
+/**
+ * The column, from 0.
+ */
+column: number, 
+/**
+ * Whether the highest is first.
+ */
+descending: boolean, };
+
+/**
+ * A window of the rows of a table: at most `VIEWER_ROWS`, and at most `WINDOW_BYTES` of it, though one row at least.
+ */
+export type TableBody = { 
+/**
+ * The columns, in the order of the file.
+ */
+columns: Array<TableColumn>, 
+/**
+ * The place of the first of `rows` in the order shown, from 0.
+ */
+first: number, 
+/**
+ * The rows in the order shown.
+ */
+rows: Array<TableRow>, 
+/**
+ * How many rows the table has.
+ */
+total: number, 
+/**
+ * The column they are sorted by; `None` for the order of the file.
+ */
+sort: TableSort | null, 
+/**
+ * As `TextBody::answers`.
+ */
+answers: number, 
+/**
+ * The number of the last request that moved the table and was shown, 0 for none: a `SortTable`, which goes to the
+ * first row, or a `Find`, whose row `ViewerView::find` says.
+ */
+gone: number, 
+/**
+ * As `TextBody::read`.
+ */
+read: number, };
+
+/**
+ * What a node of a tree is.
+ */
+export type TreeKind = "object" | "array" | "text" | "number" | "flag" | "null" | "element" | "attribute" | "comment";
+
+/**
+ * A node of a tree.
+ */
+export type TreeRow = { 
+/**
+ * Its number, by its place in the file, from 0, whatever is folded.
+ */
+node: number, 
+/**
+ * How many nodes it is inside of.
+ */
+depth: number, 
+/**
+ * The place among the nodes shown of the one it is in; `None` for the root.
+ */
+parent: number | null, 
+/**
+ * Its place among the children of that one, from 1.
+ */
+at: number, 
+/**
+ * How many children that one has.
+ */
+of: number, 
+/**
+ * The name of a member, of an element or of an attribute, the place of an item; `None` for the root of JSON and
+ * for a text and a comment of XML. A long one is cut and ends with `…`.
+ */
+name: string | null, 
+/**
+ * A text without its quotes, its escapes or references read, a comment without its marks, anything else as it is
+ * written; empty for an object, an array and an element. A text and a comment of XML are without the white space
+ * at their ends. Cut as `name`.
+ */
+value: string, 
+/**
+ * What it is.
+ */
+kind: TreeKind, 
+/**
+ * How many children it has.
+ */
+children: number, 
+/**
+ * Whether they are shown.
+ */
+open: boolean, 
+/**
+ * Whether its name or its value matches the search.
+ */
+marked: boolean, };
+
+/**
+ * A window of the rows of a tree, the nodes that are not folded away: at most `VIEWER_ROWS`, and at most
+ * `WINDOW_BYTES` of it, though one row at least.
+ */
+export type TreeBody = { 
+/**
+ * The place of the first of `rows` among the nodes shown, from 0.
+ */
+first: number, 
+/**
+ * The rows in the order of the file.
+ */
+rows: Array<TreeRow>, 
+/**
+ * How many nodes are shown.
+ */
+total: number, 
+/**
+ * Another number once branches were folded or opened: each row may be at another place since.
+ */
+folds: number, 
+/**
+ * As `TextBody::answers`; a `Fold` is answered once the rows show it.
+ */
+answers: number, 
+/**
+ * The number of the last request that moved the tree and was shown, 0 for none: a `Find`, whose row
+ * `ViewerView::find` says. A `Fold` moves nothing.
+ */
+gone: number, 
+/**
+ * As `TextBody::read`.
+ */
+read: number, };
+
+/**
+ * How a column of a table is aligned.
+ */
+export type Align = "none" | "left" | "centre" | "right";
+
+/**
+ * A style of a text.
+ */
+export type InlineStyle = "strong" | "emphasis" | "strikethrough" | "sub" | "sup" | "key";
+
+/**
+ * A part of a line.
+ */
+export type Inline = { "kind": "text", 
+/**
+ * As it is shown.
+ */
+text: string, } | { "kind": "code", 
+/**
+ * As it is shown.
+ */
+text: string, } | { "kind": "break" } | { "kind": "styled", 
+/**
+ * Its style.
+ */
+style: InlineStyle, 
+/**
+ * What has it.
+ */
+inlines: Array<Inline>, } | { "kind": "link", 
+/**
+ * Its number, by which it is followed.
+ */
+link: number, 
+/**
+ * The anchor of a link into this very document; the engine sets it.
+ */
+here: string | null, 
+/**
+ * What it says.
+ */
+inlines: Array<Inline>, } | { "kind": "image", 
+/**
+ * The address the web view loads it from; `None` for one that is not shown.
+ */
+address: string | null, 
+/**
+ * What it shows, in words.
+ */
+alt: string, } | { "kind": "footnote-ref", 
+/**
+ * The name of the footnote.
+ */
+label: string, };
+
+/**
+ * An item of a list.
+ */
+export type DocumentItem = { 
+/**
+ * Whether the task is done; `None` for an item that is no task.
+ */
+task: boolean | null, 
+/**
+ * What it says.
+ */
+blocks: Array<Block>, };
+
+/**
+ * A part of a document that stands on its own.
+ */
+export type Block = { "kind": "heading", 
+/**
+ * From 1 to 6.
+ */
+level: number, 
+/**
+ * What it says.
+ */
+inlines: Array<Inline>, 
+/**
+ * The name a link of the document goes to it by; no other heading has it.
+ */
+anchor: string, } | { "kind": "paragraph", 
+/**
+ * What it says.
+ */
+inlines: Array<Inline>, } | { "kind": "quote", 
+/**
+ * What is quoted.
+ */
+blocks: Array<Block>, } | { "kind": "list", 
+/**
+ * The number of its first item; `None` for a list without numbers.
+ */
+start: number | null, 
+/**
+ * Its items.
+ */
+items: Array<DocumentItem>, } | { "kind": "code", 
+/**
+ * The word after its fence.
+ */
+language: string | null, 
+/**
+ * The code without its last line end.
+ */
+text: string, } | { "kind": "table", 
+/**
+ * How each column is aligned.
+ */
+align: Array<Align>, 
+/**
+ * The cells of its head.
+ */
+head: Array<Array<Inline>>, 
+/**
+ * The cells of each row.
+ */
+rows: Array<Array<Array<Inline>>>, } | { "kind": "footnote", 
+/**
+ * The name its marks have.
+ */
+label: string, 
+/**
+ * What it says.
+ */
+blocks: Array<Block>, } | { "kind": "details", 
+/**
+ * What is shown while they are closed.
+ */
+summary: Array<Inline>, 
+/**
+ * What opens.
+ */
+blocks: Array<Block>, } | { "kind": "rule" };
+
+/**
+ * A heading: its level, its text without styles, and the place of its block among `Document::blocks`: a heading inside
+ * a quote or a list has the place of that block.
+ */
+export type OutlineItem = { 
+/**
+ * From 1 to 6.
+ */
+level: number, 
+/**
+ * Its text without styles.
+ */
+text: string, 
+/**
+ * The place of the block it is in.
+ */
+block: number, };
+
+/**
+ * A Markdown file read into blocks.
+ */
+export type Document = { 
+/**
+ * The names and values between the `---` at its start.
+ */
+frontMatter: Array<[string, string]>, 
+/**
+ * The blocks from the top.
+ */
+blocks: Array<Block>, 
+/**
+ * The headings in their order.
+ */
+outline: Array<OutlineItem>, 
+/**
+ * Whether the file has more than is here.
+ */
+cut: boolean, };
+
+/**
+ * What the mode shows.
+ */
+export type ViewerBody = { "kind": "opening" } | { "kind": "failed", 
+/**
+ * Why.
+ */
+reason: Text, } | { "kind": "info", 
+/**
+ * The address of the system's picture of the file.
+ */
+preview: string | null, 
+/**
+ * Whether Quick Look can show it.
+ */
+quickLook: boolean, } | { "kind": "image", 
+/**
+ * The address of the file on the view channel.
+ */
+address: string, 
+/**
+ * The width of the picture as it is seen; `None` for an SVG.
+ */
+width: number | null, 
+/**
+ * The height of the picture as it is seen; `None` for an SVG.
+ */
+height: number | null, 
+/**
+ * The address of the next picture, to be loaded ahead; `None` when there is none, or when the window does not
+ * draw it as it is.
+ */
+next: string | null, } | { "kind": "text" } & TextBody | { "kind": "hex" } & HexBody | { "kind": "table" } & TableBody | { "kind": "tree" } & TreeBody | { "kind": "markdown", 
+/**
+ * The document. Shared: each view that is told is a copy of the one kept.
+ */
+document: Document, 
+/**
+ * As `TextBody::read`; also another one once it is read in another encoding.
+ */
+read: number, } | { "kind": "html", 
+/**
+ * The address of the page on the view channel; another one each time the file is read.
+ */
+address: string, };
+
+/**
+ * The place of the picture shown among those of its folder, as its panel lists them.
+ */
+export type BrowseView = { 
+/**
+ * The place, from 1.
+ */
+at: number, 
+/**
+ * How many there are, the one shown counted also when the panel does not list it any more.
+ */
+of: number, 
+/**
+ * Whether it is selected in the panel.
+ */
+marked: boolean, };
+
+/**
+ * What came of a search.
+ */
+export type FindState = { "kind": "searching", 
+/**
+ * The part of the file that was looked through, of 10 000.
+ */
+done: number, } | { "kind": "found", 
+/**
+ * The offset of its row; in the hex mode that of its first byte, and in a table or a tree the place of its row
+ * in the order shown: there `column` is 0. In a tree it follows the row when branches are folded; for one that
+ * is folded away it is the place of the branch.
+ */
+offset: number, 
+/**
+ * The UTF-16 units before it in its row.
+ */
+column: number, 
+/**
+ * Where it ends: in its row, or in the next one when it goes over a cut.
+ */
+to: TextPoint, } | { "kind": "not-found" } | { "kind": "invalid", 
+/**
+ * Why.
+ */
+reason: Text, };
+
+/**
+ * A search and how far it is.
+ */
+export type FindView = { 
+/**
+ * What is searched for.
+ */
+query: FindQuery, 
+/**
+ * What came of it.
+ */
+state: FindState, };
+
+/**
+ * The open viewer as the UI draws it.
+ */
+export type ViewerView = { 
+/**
+ * The file shown: another number for each.
+ */
+viewer: ViewerId, 
+/**
+ * The panel whose entry it is.
+ */
+panel: PanelId, 
+/**
+ * The entry's name.
+ */
+name: string, 
+/**
+ * The modes the file has, in the order of the enum.
+ */
+modes: Array<ViewerMode>, 
+/**
+ * The mode shown.
+ */
+mode: ViewerMode, 
+/**
+ * The info; it fills in as it is known.
+ */
+facts: Array<FactView>, 
+/**
+ * What the mode shows.
+ */
+body: ViewerBody, 
+/**
+ * What the user must know of the file.
+ */
+notes: Array<Text>, 
+/**
+ * Its place among the pictures of the panel; `None` for what is no picture, and once the panel left the folder.
+ */
+browse: BrowseView | null, 
+/**
+ * The search in its text; `None` while there is none.
+ */
+find: FindView | null, 
+/**
+ * What came of the last act, until the next request of this viewer: what was copied is never in it.
+ */
+said: Text | null, 
+/**
+ * Whether a link led here: `ViewerRequest::Back` shows the file it is in.
+ */
+canGoBack: boolean, 
+/**
+ * The number the file had when it was first shown on this way: after `Back` it is that of before, so that what the
+ * window keeps of the place in it is found again.
+ */
+origin: ViewerId, };
+
+/**
  * One row of a panel; `size` says what is known of the size, `extension` for anything but a file with one, `modified`
  * when the source does not know the date.
  */
@@ -810,7 +1747,16 @@ key: SortKey, } | { "kind": "toggle-folders-first" } | { "kind": "toggle-hidden"
 /**
  * The command to run.
  */
-command: UserCommandId, } | { "kind": "user-menu" } | { "kind": "show-menu" } | { "kind": "context-menu" } | { "kind": "eject-zone" } | { "kind": "open-palette" } | { "kind": "show-keys" } | { "kind": "toggle-agent-control" } | { "kind": "toggle-debug-journal" } | { "kind": "toggle-button-bar" } | { "kind": "quit" };
+command: UserCommandId, } | { "kind": "user-menu" } | { "kind": "show-menu" } | { "kind": "context-menu" } | { "kind": "eject-zone" } | { "kind": "open-palette" } | { "kind": "show-keys" } | { "kind": "toggle-agent-control" } | { "kind": "toggle-debug-journal" } | { "kind": "toggle-button-bar" } | { "kind": "quit" } | { "kind": "view" } | { "kind": "quick-view" } | { "kind": "viewer", 
+/**
+ * What it does.
+ */
+act: ViewerAct, };
+
+/**
+ * What a key does to the open viewer.
+ */
+export type ViewerAct = "close" | "rendered" | "text" | "hex" | "info" | "reload" | "zoom-in" | "zoom-out" | "actual-size" | "fit" | "rotate-right" | "rotate-left" | "next" | "previous" | "mark" | "slideshow" | "wrap" | "encoding" | "find" | "find-next" | "find-previous" | "go-to" | "select-all" | "copy" | "outline" | "back" | "quick-look";
 
 /**
  * A key chord and what it does.
@@ -828,7 +1774,7 @@ command: KeyCommand, };
 /**
  * Where a keymap applies.
  */
-export type KeyContext = "panels";
+export type KeyContext = "panels" | "viewer";
 
 /**
  * A chord of a row.
@@ -1034,6 +1980,11 @@ name: string,
 reason: Text, };
 
 /**
+ * The program that an address is given to.
+ */
+export type OpenedBy = "browser" | "mail";
+
+/**
  * What the question is about, drawn by every kit; the facts are data, the wording is the core's texts.
  */
 export type QuestionBody = { "kind": "delete", 
@@ -1144,7 +2095,11 @@ note: Text, } | { "kind": "form" } | { "kind": "notes",
 /**
  * The lines, in order.
  */
-notes: Array<Text>, };
+notes: Array<Text>, } | { "kind": "address", 
+/**
+ * What opens it.
+ */
+by: OpenedBy, };
 
 /**
  * A text field's selection as the browser takes it (`setSelectionRange`), in UTF-16 code units.
@@ -2425,6 +3380,22 @@ breakdown: BreakdownView | null,
  */
 picker: PickerView | null, 
 /**
+ * The viewer open now, if any.
+ */
+viewer: ViewerView | null, 
+/**
+ * The quick view, drawn over the panel other than its `panel`; `None` while it is off.
+ */
+quickView: ViewerView | null, 
+/**
+ * The keys that count while the viewer is open.
+ */
+viewerKeymap: Array<KeyBinding>, 
+/**
+ * The `kind`s of the commands that start, or ask for, an operation on the files (`KeyCommand::works_on_files`).
+ */
+fileCommandKinds: Array<KeyCommand["kind"]>, 
+/**
  * Whether the panels are linked.
  */
 linked: boolean, 
@@ -2554,6 +3525,10 @@ theme: string, } | { "type": "keymap-changed",
  */
 keymap: Array<KeyBinding>, 
 /**
+ * The viewer's bindings now.
+ */
+viewerKeymap: Array<KeyBinding>, 
+/**
  * The actions, with their keys now.
  */
 actions: Array<ActionView>, 
@@ -2600,7 +3575,15 @@ breakdown: BreakdownView | null, } | { "type": "picker-changed",
 /**
  * The picker now.
  */
-picker: PickerView | null, } | { "type": "linked-changed", 
+picker: PickerView | null, } | { "type": "viewer-changed", 
+/**
+ * The viewer now.
+ */
+viewer: ViewerView | null, } | { "type": "quick-view-changed", 
+/**
+ * The quick view now.
+ */
+quickView: ViewerView | null, } | { "type": "linked-changed", 
 /**
  * Linked now.
  */

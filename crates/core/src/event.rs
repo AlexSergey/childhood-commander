@@ -20,6 +20,7 @@ use crate::settings::SettingValue;
 use crate::text::Text;
 use crate::user_command::UserCommandId;
 use crate::view::ModuleView;
+use crate::viewer::ViewerView;
 use crate::zone::ZoneView;
 
 /// Everything that goes up, through one channel.
@@ -142,6 +143,8 @@ pub enum Event {
     KeymapChanged {
         /// The bindings now.
         keymap: Vec<KeyBinding>,
+        /// The viewer's bindings now.
+        viewer_keymap: Vec<KeyBinding>,
         /// The actions, with their keys now.
         actions: Vec<ActionView>,
         /// The bar with the keys now.
@@ -196,6 +199,18 @@ pub enum Event {
     PickerChanged {
         /// The picker now.
         picker: Option<PickerView>,
+    },
+    /// The viewer opened, changed or closed (`None`).
+    #[serde(rename_all = "camelCase")]
+    ViewerChanged {
+        /// The viewer now.
+        viewer: Option<ViewerView>,
+    },
+    /// The quick view was turned on, changed or was turned off (`None`): the whole view.
+    #[serde(rename_all = "camelCase")]
+    QuickViewChanged {
+        /// The quick view now.
+        quick_view: Option<ViewerView>,
     },
     /// The panels were linked or unlinked; `reason` is `core.linked.off` when the link turned itself off.
     #[serde(rename_all = "camelCase")]
@@ -302,9 +317,17 @@ mod tests {
 
         #[test]
         fn keymap_changed_is_tagged_with_its_fields() {
-            let event = Event::KeymapChanged { keymap: Vec::new(), actions: Vec::new(), menu: MenuBar::default() };
+            let event = Event::KeymapChanged {
+                keymap: Vec::new(),
+                viewer_keymap: Vec::new(),
+                actions: Vec::new(),
+                menu: MenuBar::default(),
+            };
             let json = serde_json::to_string(&event).unwrap();
-            assert_eq!(json, r#"{"type":"keymap-changed","keymap":[],"actions":[],"menu":{"menus":[],"user":[]}}"#);
+            assert_eq!(
+                json,
+                r#"{"type":"keymap-changed","keymap":[],"viewerKeymap":[],"actions":[],"menu":{"menus":[],"user":[]}}"#
+            );
         }
 
         #[test]
@@ -382,8 +405,13 @@ mod tests {
         #[test]
         fn keymap_changed_carries_the_menu() {
             let menu = MenuBar { menus: Vec::new(), user: vec![MenuItem::Separator] };
-            let json =
-                serde_json::to_value(Event::KeymapChanged { keymap: Vec::new(), actions: Vec::new(), menu }).unwrap();
+            let json = serde_json::to_value(Event::KeymapChanged {
+                keymap: Vec::new(),
+                viewer_keymap: Vec::new(),
+                actions: Vec::new(),
+                menu,
+            })
+            .unwrap();
             assert_eq!(json["menu"]["user"][0]["kind"], "separator");
         }
 
@@ -505,6 +533,46 @@ mod tests {
         fn breakdown_changed_is_tagged() {
             let event = Event::BreakdownChanged { breakdown: None };
             assert_eq!(serde_json::to_string(&event).unwrap(), r#"{"type":"breakdown-changed","breakdown":null}"#);
+        }
+
+        fn a_view() -> ViewerView {
+            use crate::{ViewerBody, ViewerId, ViewerMode};
+            ViewerView {
+                viewer: ViewerId::new(2),
+                panel: PanelId::Right,
+                name: "a.txt".to_owned(),
+                modes: vec![ViewerMode::Info],
+                mode: ViewerMode::Info,
+                facts: Vec::new(),
+                body: ViewerBody::Opening,
+                notes: Vec::new(),
+                browse: None,
+                find: None,
+                said: None,
+                can_go_back: false,
+                origin: ViewerId::new(2),
+            }
+        }
+
+        #[test]
+        fn quick_view_changed_is_tagged() {
+            let on = Event::QuickViewChanged { quick_view: Some(a_view()) };
+            let json = serde_json::to_value(&on).unwrap();
+            assert_eq!(json["type"], "quick-view-changed");
+            assert_eq!(json["quickView"], serde_json::to_value(a_view()).unwrap());
+            let off = Event::QuickViewChanged { quick_view: None };
+            assert_eq!(serde_json::to_string(&off).unwrap(), r#"{"type":"quick-view-changed","quickView":null}"#);
+        }
+
+        #[test]
+        fn viewer_changed_has_its_wire_form() {
+            let opened = Event::ViewerChanged { viewer: Some(a_view()) };
+            assert_eq!(
+                serde_json::to_string(&opened).unwrap(),
+                r#"{"type":"viewer-changed","viewer":{"viewer":2,"panel":"right","name":"a.txt","modes":["info"],"mode":"info","facts":[],"body":{"kind":"opening"},"notes":[],"browse":null,"find":null,"said":null,"canGoBack":false,"origin":2}}"#
+            );
+            let closed = Event::ViewerChanged { viewer: None };
+            assert_eq!(serde_json::to_string(&closed).unwrap(), r#"{"type":"viewer-changed","viewer":null}"#);
         }
 
         #[test]

@@ -61,11 +61,14 @@ const CONTROL_USERS: ReadonlySet<string> = new Set(['commander-app', 'commander-
 // Who may depend on whom; a crate that does not exist yet keeps its row, so later plans add crates without editing it.
 const TABLE: ReadonlyMap<string, Allowed> = new Map<string, Allowed>([
   ['commander-app', 'anything'],
+  ['commander-content', ['commander-core']],
   ['commander-control', ['commander-core', 'commander-engine']],
   ['commander-core', []],
   ['commander-e2e', 'anything'],
-  ['commander-engine', ['commander-core']],
+  ['commander-engine', ['commander-content', 'commander-core', 'commander-html', 'commander-markdown']],
+  ['commander-html', ['commander-core']],
   ['commander-macos', ['commander-core']],
+  ['commander-markdown', ['commander-core']],
   ['commander-mtp', ['commander-core']],
   ['commander-operations', ['commander-core', 'commander-macos']],
   ['commander-sandbox', ['commander-core', 'commander-macos']],

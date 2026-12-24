@@ -1,0 +1,342 @@
+feature viewer
+case 1 negative: the parent row shows nothing
+  step 1 open left n1
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n1 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 cursor left ..
+    panel-changed panel=Left folder=/home/n1 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 command left view
+    refused nothing-to-view
+  viewer closed: ok
+  tree unchanged
+case 2 negative: a file without permission says so
+  step 1 open left n2
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n2 total=2 rows=0..2 [.. .. locked.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 view left locked.txt
+    panel-changed panel=Left folder=/home/n2 total=2 rows=0..2 [.. .. locked.txt] cursor=locked.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  viewer locked.txt mode=info modes=info notes=none failed=core.viewer.failed.permission: ok
+  tree unchanged
+case 3 negative: a mode the file does not have changes nothing
+  step 1 open left n3
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n3 total=2 rows=0..2 [.. .. a.bin] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 view left a.bin
+    panel-changed panel=Left folder=/home/n3 total=2 rows=0..2 [.. .. a.bin] cursor=a.bin@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 command left viewer-rendered
+  viewer a.bin mode=hex modes=text,hex,info notes=none: ok
+  tree unchanged
+case 4 negative: an act of the viewer with none open is refused
+  step 1 open left n4
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n4 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 command left viewer-text
+    refused unknown-viewer
+  viewer closed: ok
+  tree unchanged
+case 5 negative: a CSV with an open quote is shown as text
+  step 1 open left n5
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n5 total=2 rows=0..2 [.. .. bad.csv] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 view left bad.csv
+    panel-changed panel=Left folder=/home/n5 total=2 rows=0..2 [.. .. bad.csv] cursor=bad.csv@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  viewer bad.csv mode=text modes=text,hex,info notes=not-csv: ok
+  tree unchanged
+case 6 negative: a JSON that does not read is shown as text
+  step 1 open left n6
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n6 total=2 rows=0..2 [.. .. bad.json] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 view left bad.json
+    panel-changed panel=Left folder=/home/n6 total=2 rows=0..2 [.. .. bad.json] cursor=bad.json@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  viewer bad.json mode=text modes=text,hex,info notes=not-json: ok
+  tree unchanged
+case 7 negative: a page's scripts are never run
+  step 1 open left n7
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n7 total=2 rows=0..2 [.. .. page.html] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 view left page.html
+    panel-changed panel=Left folder=/home/n7 total=2 rows=0..2 [.. .. page.html] cursor=page.html@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  viewer page.html mode=html modes=html,text,hex,info notes=scripts: ok
+  tree unchanged
+case 8 negative: a document's pictures on the web are not loaded
+  step 1 open left n8
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n8 total=2 rows=0..2 [.. .. web.md] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 view left web.md
+    panel-changed panel=Left folder=/home/n8 total=2 rows=0..2 [.. .. web.md] cursor=web.md@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  viewer web.md mode=markdown modes=markdown,text,hex,info notes=remote-images: ok
+  tree unchanged
+case 9 negative: the quick view does not follow a link
+  step 1 open left n9
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n9 total=3 rows=0..3 [.. .. link] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 cursor left link
+    panel-changed panel=Left folder=/home/n9 total=3 rows=0..3 [.. .. link] cursor=link@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 3 command left quick-view
+    quick-view on
+  quick-view link mode=info modes=info notes=quick-link: ok
+  tree unchanged
+case 10 negative: the quick view of an empty folder has nothing to show
+  step 1 open left n10
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n10 total=2 rows=0..2 [.. .. empty] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 open left empty
+    panel-changed panel=Left folder=/home/n10 total=2 rows=0..2 [.. .. empty] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n10/empty total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 3 command left quick-view
+    quick-view on
+  quick-view  mode=info modes= notes=none failed=core.error.nothing-to-view: ok
+  tree unchanged
+case 11 negative: the quick view ends with a switch of the panels
+  step 1 open left n11
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n11 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 cursor left a.txt
+    panel-changed panel=Left folder=/home/n11 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 command left quick-view
+    quick-view on
+  step 4 key left Tab
+    active-panel-changed panel=Right
+  quick-view closed: ok
+  tree unchanged
+case 12 negative: Escape ends the quick view
+  step 1 open left n12
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/n12 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 cursor left a.txt
+    panel-changed panel=Left folder=/home/n12 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 command left quick-view
+    quick-view on
+  step 4 key left Escape
+  quick-view closed: ok
+  tree unchanged
+case 13 positive: a text is shown as text
+  step 1 open left p1
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p1 total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 view left a.txt
+    panel-changed panel=Left folder=/home/p1 total=2 rows=0..2 [.. .. a.txt] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  viewer a.txt mode=text modes=text,hex,info notes=none: ok
+  tree unchanged
+case 14 positive: a text in an old encoding is shown
+  step 1 open left p2
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p2 total=2 rows=0..2 [.. .. old.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 view left old.txt
+    panel-changed panel=Left folder=/home/p2 total=2 rows=0..2 [.. .. old.txt] cursor=old.txt@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  viewer old.txt mode=text modes=text,hex,info notes=none: ok
+  tree unchanged
+case 15 positive: a Markdown file is shown as a document
+  step 1 open left p3
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p3 total=2 rows=0..2 [.. .. a.md] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 view left a.md
+    panel-changed panel=Left folder=/home/p3 total=2 rows=0..2 [.. .. a.md] cursor=a.md@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  viewer a.md mode=markdown modes=markdown,text,hex,info notes=none: ok
+  tree unchanged
+case 16 positive: an HTML file is shown as a page
+  step 1 open left p4
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p4 total=2 rows=0..2 [.. .. a.html] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 view left a.html
+    panel-changed panel=Left folder=/home/p4 total=2 rows=0..2 [.. .. a.html] cursor=a.html@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  viewer a.html mode=html modes=html,text,hex,info notes=none: ok
+  tree unchanged
+case 17 positive: a CSV file is shown as a table
+  step 1 open left p5
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p5 total=2 rows=0..2 [.. .. a.csv] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 view left a.csv
+    panel-changed panel=Left folder=/home/p5 total=2 rows=0..2 [.. .. a.csv] cursor=a.csv@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  viewer a.csv mode=table modes=table,text,hex,info notes=none: ok
+  tree unchanged
+case 18 positive: a JSON file is shown as a tree
+  step 1 open left p6
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p6 total=2 rows=0..2 [.. .. a.json] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 view left a.json
+    panel-changed panel=Left folder=/home/p6 total=2 rows=0..2 [.. .. a.json] cursor=a.json@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  viewer a.json mode=tree modes=tree,text,hex,info notes=none: ok
+  tree unchanged
+case 19 positive: an XML file is shown as a tree
+  step 1 open left p7
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p7 total=2 rows=0..2 [.. .. a.xml] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 view left a.xml
+    panel-changed panel=Left folder=/home/p7 total=2 rows=0..2 [.. .. a.xml] cursor=a.xml@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  viewer a.xml mode=tree modes=tree,text,hex,info notes=none: ok
+  tree unchanged
+case 20 positive: an SVG file is shown as a picture
+  step 1 open left p8
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p8 total=2 rows=0..2 [.. .. a.svg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 view left a.svg
+    panel-changed panel=Left folder=/home/p8 total=2 rows=0..2 [.. .. a.svg] cursor=a.svg@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  viewer a.svg mode=image modes=image,text,hex,info notes=none at=1 of=1: ok
+  tree unchanged
+case 21 positive: text, hex and info of one file
+  step 1 open left p9
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p9 total=2 rows=0..2 [.. .. a.md] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 view left a.md
+    panel-changed panel=Left folder=/home/p9 total=2 rows=0..2 [.. .. a.md] cursor=a.md@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 3 command left viewer-text
+  step 4 command left viewer-hex
+  step 5 command left viewer-info
+  viewer a.md mode=info modes=markdown,text,hex,info notes=none: ok
+  tree unchanged
+case 22 positive: unknown bytes are shown as hex
+  step 1 open left p10
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p10 total=2 rows=0..2 [.. .. a.bin] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 view left a.bin
+    panel-changed panel=Left folder=/home/p10 total=2 rows=0..2 [.. .. a.bin] cursor=a.bin@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  viewer a.bin mode=hex modes=text,hex,info notes=none: ok
+  tree unchanged
+case 23 positive: a folder shows its info
+  step 1 open left p11
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p11 total=2 rows=0..2 [.. .. photos] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  step 2 view left photos
+    panel-changed panel=Left folder=/home/p11 total=2 rows=0..2 [.. .. photos] cursor=photos@1 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  viewer photos mode=info modes=info notes=none: ok
+  tree unchanged
+case 24 positive: a link shows what it points to
+  step 1 open left p12
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p12 total=3 rows=0..3 [.. .. link] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 view left link
+    panel-changed panel=Left folder=/home/p12 total=3 rows=0..3 [.. .. link] cursor=link@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  viewer a.md mode=markdown modes=markdown,text,hex,info notes=link: ok
+  tree unchanged
+case 25 positive: through the pictures of a folder
+  step 1 open left p13
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p13 total=4 rows=0..4 [.. .. 3.svg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 2 view left 1.svg
+    panel-changed panel=Left folder=/home/p13 total=4 rows=0..4 [.. .. 3.svg] cursor=1.svg@1 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 3 command left viewer-next
+    panel-changed panel=Left folder=/home/p13 total=4 rows=0..4 [.. .. 3.svg] cursor=2.svg@2 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 4 command left viewer-next
+    panel-changed panel=Left folder=/home/p13 total=4 rows=0..4 [.. .. 3.svg] cursor=3.svg@3 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 5 command left viewer-previous
+    panel-changed panel=Left folder=/home/p13 total=4 rows=0..4 [.. .. 3.svg] cursor=2.svg@2 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  viewer 2.svg mode=image modes=image,text,hex,info notes=none at=2 of=3: ok
+  tree unchanged
+case 26 positive: a picture marked is selected
+  step 1 open left p14
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p14 total=4 rows=0..4 [.. .. 2.svg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 2 open right p14
+    panel-changed panel=Right folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p14 total=4 rows=0..4 [.. .. 2.svg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 3 open right dst
+    panel-changed panel=Right folder=/home/p14 total=4 rows=0..4 [.. .. 2.svg] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p14/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 4 view left 1.svg
+    panel-changed panel=Left folder=/home/p14 total=4 rows=0..4 [.. .. 2.svg] cursor=1.svg@2 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 5 command left viewer-mark
+    panel-changed panel=Left folder=/home/p14 total=4 rows=0..4 [.. .. 2.svg] cursor=1.svg@2 selected=1 listing=Ready status=core.panel.summary.sized(count=3, selected=1, size=95B)
+  step 6 command left viewer-close
+  step 7 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 8 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p14 total=4 rows=0..4 [.. .. 2.svg] cursor=1.svg@2 selected=1 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p14 total=4 rows=0..4 [.. .. 2.svg] cursor=1.svg@2 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+    panel-changed panel=Right folder=/home/p14/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p14/dst total=2 rows=0..2 [.. .. 1.svg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  viewer closed: ok
+  tree changed
+    ~ home/p14/dst
+    + home/p14/dst/1.svg
+  after home/p14/dst/1.svg size 95: ok
+  after home/p14/dst/2.svg absent: ok
+case 27 positive: the viewer closes and the cursor is on the last picture
+  step 1 open left p15
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p15 total=4 rows=0..4 [.. .. 2.svg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 2 open right p15
+    panel-changed panel=Right folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p15 total=4 rows=0..4 [.. .. 2.svg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 3 open right dst
+    panel-changed panel=Right folder=/home/p15 total=4 rows=0..4 [.. .. 2.svg] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p15/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 4 view left 1.svg
+    panel-changed panel=Left folder=/home/p15 total=4 rows=0..4 [.. .. 2.svg] cursor=1.svg@2 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 5 command left viewer-next
+    panel-changed panel=Left folder=/home/p15 total=4 rows=0..4 [.. .. 2.svg] cursor=2.svg@3 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 6 command left viewer-close
+  step 7 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 8 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p15 total=4 rows=0..4 [.. .. 2.svg] cursor=2.svg@3 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p15 total=4 rows=0..4 [.. .. 2.svg] cursor=2.svg@3 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+    panel-changed panel=Right folder=/home/p15/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p15/dst total=2 rows=0..2 [.. .. 2.svg] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  viewer closed: ok
+  tree changed
+    ~ home/p15/dst
+    + home/p15/dst/2.svg
+  after home/p15/dst/2.svg size 95: ok
+  after home/p15/dst/1.svg absent: ok
+case 28 positive: the quick view follows the cursor
+  step 1 open left p16
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p16 total=4 rows=0..4 [.. .. c.md] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 2 cursor left a.txt
+    panel-changed panel=Left folder=/home/p16 total=4 rows=0..4 [.. .. c.md] cursor=a.txt@1 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 3 command left quick-view
+    quick-view on
+  step 4 cursor left b.txt
+    panel-changed panel=Left folder=/home/p16 total=4 rows=0..4 [.. .. c.md] cursor=b.txt@2 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  step 5 cursor left c.md
+    panel-changed panel=Left folder=/home/p16 total=4 rows=0..4 [.. .. c.md] cursor=c.md@3 selected=0 listing=Ready status=core.panel.summary(count=3, selected=0)
+  quick-view c.md mode=markdown modes=markdown,text,hex,info notes=none: ok
+  tree unchanged
+case 29 positive: a copy under the quick view goes to the folder below it
+  step 1 open left p17
+    panel-changed panel=Left folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p17 total=3 rows=0..3 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 2 open right p17
+    panel-changed panel=Right folder=/home total=31 rows=0..31 [.. .. p17] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p17 total=3 rows=0..3 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 3 open right dst
+    panel-changed panel=Right folder=/home/p17 total=3 rows=0..3 [.. .. a.txt] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p17/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=0, selected=0)
+  step 4 cursor left a.txt
+    panel-changed panel=Left folder=/home/p17 total=3 rows=0..3 [.. .. a.txt] cursor=a.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+  step 5 command left quick-view
+    quick-view on
+  step 6 run left file-operations.copy
+    operation-started id=1 kind=copy title=core.operation.title.copy(count=1)
+    operation-progress id=1 phase=planning items=0/?
+    operation-progress id=1 phase=confirming items=0/1
+    question-asked id=1 kind=transfer title=core.question.copy.title(count=1) fields=[destination:text verify:check] answers=[confirm* cancel]
+  step 7 answer confirm
+    question-closed id=1
+    operation-progress id=1 phase=acting items=0/1
+    operation-progress id=1 phase=acting items=1/1
+    operation-finished id=1 outcome=done display=strip summary=core.outcome.copy.done(count=1, failed=0) lines=[]
+    panel-changed panel=Left folder=/home/p17 total=3 rows=0..3 [.. .. a.txt] cursor=a.txt@2 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Left folder=/home/p17 total=3 rows=0..3 [.. .. a.txt] cursor=a.txt@2 selected=0 listing=Ready status=core.panel.summary(count=2, selected=0)
+    panel-changed panel=Right folder=/home/p17/dst total=1 rows=0..1 [.. .. ..] cursor=..@0 selected=0 listing=Loading status=core.panel.loading()
+    panel-changed panel=Right folder=/home/p17/dst total=2 rows=0..2 [.. .. a.txt] cursor=..@0 selected=0 listing=Ready status=core.panel.summary(count=1, selected=0)
+  quick-view a.txt mode=text modes=text,hex,info notes=none: ok
+  tree changed
+    ~ home/p17/dst
+    + home/p17/dst/a.txt
+  after home/p17/dst/a.txt text "first line\nsecond line\n": ok

@@ -35,6 +35,8 @@ import type {
   UserCommandId,
   UserCommandsEdit,
   UserCommandsView,
+  ViewerId,
+  ViewerRequest,
   ViewId,
   ZoneAct,
   ZoneId,
@@ -204,6 +206,12 @@ export const runUserCommand = (command: UserCommandId, panel: PanelId): Promise<
 
 /** Opens, enters, leaves or closes the breakdown; the view comes by `breakdown-changed`. */
 export const breakdown = (request: BreakdownRequest): Promise<void> => call('breakdown', { request });
+
+/** Opens, changes or closes the viewer; the view comes by `viewer-changed`. */
+export const viewer = (request: ViewerRequest): Promise<void> => call('viewer', { request });
+
+/** The whole text of the file `viewer` shows, when its body says it is `whole`; refused otherwise. */
+export const readViewerText = (shown: ViewerId): Promise<string> => call('readViewerText', { viewer: shown });
 
 /** Turns "Let an agent control this window" on or off for this launch. */
 export const setAgentControl = (on: boolean): Promise<void> => call('setAgentControl', { on });

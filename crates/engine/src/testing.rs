@@ -1,20 +1,21 @@
 //! Helpers of the unit tests of this crate; `tests/it/support/mod.rs` holds the same engine helpers for the
 //! integration tests.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use commander_core::{
-    ActionDescriptor, ActionId, Applies, Clock, Entry, EntryKind, Event, FunctionKeys, KeyChord, Keymaps, Locales,
-    Location, Module, ModuleContext, ModuleDescriptor, ModuleError, ModuleId, NoZoneOperations, NullTrace, Operations,
-    Order, Outcome, Outcomes, Preset, SettingDescriptor, SettingKey, SettingKind, SettingValue, SettingsSchema, Shape,
-    Structured, Target, UserCommands, ZoneId, ZoneInfo, ZoneKey, ZoneKind, ZoneOperations, ZoneState, Zones,
+    ActionDescriptor, ActionId, Applies, Clock, CursorMove, Entry, EntryKind, Event, FunctionKeys, KeyChord, Keymaps,
+    ListingState, Locales, Location, Module, ModuleContext, ModuleDescriptor, ModuleError, ModuleId, NoZoneOperations,
+    NullTrace, Operations, Order, Outcome, Outcomes, PanelId, Preset, SettingDescriptor, SettingKey, SettingKind,
+    SettingValue, SettingsSchema, Shape, Structured, Target, UserCommands, ViewerRequest, ViewerView, VolumeInfo,
+    VolumeKind, ZoneId, ZoneInfo, ZoneKey, ZoneKind, ZoneOperations, ZoneState, ZoneView, Zones,
 };
 use commander_testing::{
-    FakeClock, FakeContent, FakeFolderSource, FakePrograms, FakeZones, FixedKeyboard, Gate, MemoryNavigation,
-    MemoryRecent, MemorySelectionList, MemorySettingsStore, Node, RecordingOperations, startup_disk,
+    FakeClock, FakeContent, FakeDesktop, FakeFolderSource, FakePreviews, FakePrograms, FakeZones, FixedKeyboard, Gate,
+    MemoryNavigation, MemoryRecent, MemorySelectionList, MemorySettingsStore, Node, RecordingOperations, startup_disk,
 };
 
 use crate::engine::{LIMITS, Limits};
@@ -134,8 +135,36 @@ pub(crate) fn engine_with_limits(tree: &[Node<'_>], modules: Vec<Box<dyn Module>
 
 /// `engine_on` with no modules whose list files are read from `content`.
 pub(crate) fn engine_over_content(tree: &[Node<'_>], content: Arc<FakeContent>) -> Setup {
+    engine_over_content_with_limits(tree, content, LIMITS)
+}
+
+/// `engine_over_content` with other limits on how long the engine waits for its threads.
+pub(crate) fn engine_over_content_with_limits(tree: &[Node<'_>], content: Arc<FakeContent>, limits: Limits) -> Setup {
+    engine_with_previews(tree, content, Arc::new(FakePreviews::of(8, 6)), limits)
+}
+
+/// `engine_over_content_with_limits` whose pictures `previews` decodes; every other engine here takes each for one of
+/// 8 × 6.
+pub(crate) fn engine_with_previews(
+    tree: &[Node<'_>],
+    content: Arc<FakeContent>,
+    previews: Arc<FakePreviews>,
+    limits: Limits,
+) -> Setup {
+    engine_with_mac(tree, content, previews, Arc::new(FakeDesktop::new()), limits)
+}
+
+/// `engine_with_previews` whose files open with the app `desktop` names; every other engine here knows of none.
+pub(crate) fn engine_with_mac(
+    tree: &[Node<'_>],
+    content: Arc<FakeContent>,
+    previews: Arc<FakePreviews>,
+    desktop: Arc<FakeDesktop>,
+    limits: Limits,
+) -> Setup {
     let (clock, store) = (Arc::new(FakeClock::at(0)), Arc::new(MemorySettingsStore::new()));
-    assemble(tree_source(tree), Vec::new(), LIMITS, clock, recording(), store, Some(content))
+    let files = Some((content, previews, desktop));
+    assemble(tree_source(tree), Vec::new(), limits, clock, recording(), store, files)
 }
 
 /// `engine_on` with no modules over `source`, the startup disk's source (built at `root()`).
@@ -200,14 +229,14 @@ fn assemble(
     clock: Arc<dyn Clock>,
     (operations, zone_operations): OperationPorts,
     store: Arc<MemorySettingsStore>,
-    content: Option<Arc<FakeContent>>,
+    files: Option<Files>,
 ) -> Setup {
     let (source, gate) = source.held();
     let source = Arc::new(source);
     let zones = Arc::new(FakeZones::new().with(startup_disk(&root(), "Disk"), Arc::clone(&source) as _));
     let shared = Arc::clone(&zones) as Arc<dyn Zones>;
     let operations = (operations, zone_operations);
-    let ports = ports_over(shared, clock, operations, Arc::clone(&store), content.unwrap_or_default());
+    let ports = ports_over(shared, clock, operations, Arc::clone(&store), files.unwrap_or_else(files_of_its_own));
     let mut registry = Registry::new().expect("a registry");
     for module in modules {
         registry.register(module).expect("a registrable test module");
@@ -224,7 +253,7 @@ fn assemble(
 /// first listings' may be lost).
 pub(crate) fn engine_over_zones(zones: Arc<dyn Zones>, limit: Duration) -> (Engine, Receiver<Event>) {
     let (clock, store) = (Arc::new(FakeClock::at(0)), Arc::new(MemorySettingsStore::new()));
-    let ports = ports_over(zones, clock, recording(), store, Arc::default());
+    let ports = ports_over(zones, clock, recording(), store, files_of_its_own());
     let registry = Registry::new().expect("a registry");
     let limits = Limits { shutdown: limit, ..LIMITS };
     let engine =
@@ -234,12 +263,20 @@ pub(crate) fn engine_over_zones(zones: Arc<dyn Zones>, limit: Duration) -> (Engi
     (engine, events)
 }
 
+/// What the files hold, and what macOS makes and says of them.
+type Files = (Arc<FakeContent>, Arc<FakePreviews>, Arc<FakeDesktop>);
+
+/// No file has any content or app, and every picture is one of 8 × 6.
+fn files_of_its_own() -> Files {
+    (Arc::default(), Arc::new(FakePreviews::of(8, 6)), Arc::new(FakeDesktop::new()))
+}
+
 fn ports_over(
     zones: Arc<dyn Zones>,
     clock: Arc<dyn Clock>,
     (operations, zone_operations): OperationPorts,
     store: Arc<MemorySettingsStore>,
-    content: Arc<FakeContent>,
+    (content, previews, desktop): Files,
 ) -> Ports {
     Ports {
         zones,
@@ -253,6 +290,8 @@ fn ports_over(
         recent: Arc::new(MemoryRecent::new()),
         navigation: Arc::new(MemoryNavigation::new()),
         content,
+        previews,
+        desktop,
         journal: Arc::new(NullTrace),
     }
 }
@@ -267,6 +306,75 @@ pub(crate) fn next_event(events: &Receiver<Event>, wanted: impl Fn(&Event) -> bo
             return event;
         }
     }
+}
+
+/// Every event published before this call, whichever thread sends them: up to a barrier's own `ActivePanelChanged`, so
+/// not for a test that switches panels.
+pub(crate) fn events_so_far(engine: &Engine, events: &Receiver<Event>) -> Vec<Event> {
+    engine.activate_panel_again().expect("the barrier");
+    let mut before = Vec::new();
+    loop {
+        match next_event(events, |_| true) {
+            Event::ActivePanelChanged { .. } => return before,
+            event => before.push(event),
+        }
+    }
+}
+
+/// The viewer as the next event says it.
+pub(crate) fn next_viewer(setup: &Setup) -> Option<ViewerView> {
+    let event = next_event(&setup.events, |event| matches!(event, Event::ViewerChanged { .. }));
+    let Event::ViewerChanged { viewer } = event else { unreachable!("only viewers are awaited") };
+    viewer
+}
+
+/// The quick view as the next event says it.
+pub(crate) fn next_quick_view(setup: &Setup) -> Option<ViewerView> {
+    let event = next_event(&setup.events, |event| matches!(event, Event::QuickViewChanged { .. }));
+    let Event::QuickViewChanged { quick_view } = event else { unreachable!("only quick views are awaited") };
+    quick_view
+}
+
+/// Moves the left panel's cursor to `name`.
+pub(crate) fn cursor_on(setup: &Setup, name: &str) {
+    let rows = setup.engine.snapshot().expect("a snapshot").left.rows.entries;
+    let entry = rows.iter().find(|entry| entry.name == name).expect("a row of that name").id;
+    setup.engine.move_cursor(PanelId::Left, CursorMove::To { entry }).expect("the cursor moves");
+}
+
+/// Opens what the left panel's cursor is on.
+pub(crate) fn open_left(setup: &Setup) {
+    setup.engine.viewer(ViewerRequest::Open { panel: PanelId::Left }).expect("the viewer opens");
+}
+
+/// Plugs a stick at `/Volumes/STICK` that holds `tree` and shows it in the left panel.
+pub(crate) fn open_stick(setup: &Setup, tree: &[Node<'_>]) -> ZoneId {
+    let root = Path::new("/Volumes/STICK");
+    let volume = VolumeInfo {
+        kind: VolumeKind::Removable,
+        read_only: false,
+        device: "disk4".to_owned(),
+        acts: VolumeKind::Removable.acts().to_vec(),
+        uuid: None,
+    };
+    let info = ZoneInfo { volume: Some(volume), ..zone_info("/Volumes/STICK", ZoneKind::Volume, root.to_path_buf()) };
+    open_new_zone(setup, info, FakeFolderSource::new(root, tree).expect("a fake tree"))
+}
+
+/// Connects the zone `info` that lists `source` and shows its root in the left panel.
+pub(crate) fn open_new_zone(setup: &Setup, info: ZoneInfo, source: FakeFolderSource) -> ZoneId {
+    let name = info.name.clone();
+    setup.zones.add(info, Arc::new(source));
+    let is_it = |zone: &ZoneView| zone.name == name;
+    let came = |event: &Event| matches!(event, Event::ZonesChanged { zones } if zones.iter().any(is_it));
+    let Event::ZonesChanged { zones } = next_event(&setup.events, came) else { unreachable!("only zones are awaited") };
+    let zone = zones.into_iter().find(is_it).expect("the zone that came").id;
+    setup.engine.open_zone(PanelId::Left, zone).expect("the zone opens");
+    next_event(
+        &setup.events,
+        |event| matches!(event, Event::PanelChanged { view, .. } if view.zone == zone && view.listing == ListingState::Ready),
+    );
+    zone
 }
 
 type Run =

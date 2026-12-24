@@ -7,7 +7,8 @@ use crate::favourites::{FavouriteName, favourite_question};
 use crate::form::form_question;
 use crate::program_question::program_question;
 use crate::question::{
-    Transfer, TransferFacts, delete_question, no_trash_question, quit_question, transfer_fields, transfer_question,
+    Transfer, TransferFacts, delete_question, no_trash_question, open_address_question, quit_question, transfer_fields,
+    transfer_question,
 };
 use crate::run_policies::{Why, error_question, protected_question};
 use crate::size::ByteSize;
@@ -35,10 +36,17 @@ const WRITES_OVER: [AnswerKey; 4] =
 
 const PLACES: [AgentPlace; 2] = [AgentPlace::Sandbox, AgentPlace::RealDisk];
 
-const ASKERS: [AskedBy; 6] =
-    [AskedBy::Operation, AskedBy::Action, AskedBy::Dialog, AskedBy::Program, AskedBy::Quit, AskedBy::Favourites];
+const ASKERS: [AskedBy; 7] = [
+    AskedBy::Operation,
+    AskedBy::Action,
+    AskedBy::Dialog,
+    AskedBy::Program,
+    AskedBy::Quit,
+    AskedBy::Favourites,
+    AskedBy::Viewer,
+];
 
-/// Every asker but `Program`, `Quit` and `Favourites`, whose questions are the user's whatever they are.
+/// Every asker but `Program`, `Quit`, `Favourites` and `Viewer`, whose questions are the user's whatever they are.
 const OTHER_ASKERS: [AskedBy; 3] = [AskedBy::Operation, AskedBy::Action, AskedBy::Dialog];
 
 fn text(key: &str) -> Text {
@@ -99,6 +107,10 @@ fn program() -> Question {
     program_question("Write args", &invocation)
 }
 
+fn address() -> Question {
+    open_address_question("https://ok.example")
+}
+
 fn form() -> Question {
     form_question(text("demo.form.title"), None, Vec::new(), text("demo.form.confirm")).unwrap()
 }
@@ -128,6 +140,7 @@ fn every_question() -> Vec<(&'static str, Question)> {
         ("program", program()),
         ("form", form()),
         ("notes", notes()),
+        ("address", address()),
     ]
 }
 
@@ -142,7 +155,7 @@ fn expected(body: &str, answer: AnswerKey, place: AgentPlace, asked_by: AskedBy)
     if answer == Cancel {
         return true;
     }
-    if matches!(asked_by, AskedBy::Program | AskedBy::Quit | AskedBy::Favourites) {
+    if matches!(asked_by, AskedBy::Program | AskedBy::Quit | AskedBy::Favourites | AskedBy::Viewer) {
         return false;
     }
     match (body, answer) {
@@ -234,6 +247,21 @@ mod negative {
             assert!(!agent_may_answer(&form(), AskedBy::Program, AnswerKey::Confirm, place), "{place:?}");
         }
     }
+
+    #[test]
+    fn an_agent_never_opens_an_address() {
+        for answer in ANSWERS.into_iter().filter(|answer| *answer != AnswerKey::Cancel) {
+            for place in PLACES {
+                // Neither by its body, whoever asks it, nor by who asks, whatever is asked.
+                for asked_by in ASKERS {
+                    let given = agent_may_answer(&address(), asked_by, answer, place);
+                    assert!(!given, "{asked_by:?} {answer:?} {place:?}");
+                }
+                assert!(!agent_may_answer(&form(), AskedBy::Viewer, answer, place), "{answer:?} {place:?}");
+            }
+        }
+    }
+
     #[test]
     fn an_agent_never_confirms_a_favourites_name() {
         for name in [FavouriteName::Add, FavouriteName::Rename, FavouriteName::Group] {
@@ -323,6 +351,13 @@ mod positive {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn an_agent_may_cancel_it() {
+        for place in PLACES {
+            assert!(agent_may_answer(&address(), AskedBy::Viewer, AnswerKey::Cancel, place), "{place:?}");
         }
     }
 

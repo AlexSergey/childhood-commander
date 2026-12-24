@@ -257,6 +257,136 @@ pub enum KeyCommand {
     ToggleButtonBar,
     /// Asks whether to quit (F10); the system's Quit (⌘Q) does not ask.
     Quit,
+    /// Opens the entry under the cursor in the viewer.
+    View,
+    /// Shows the entry under the cursor over the other panel, or stops showing it.
+    QuickView,
+    /// An act of the open viewer.
+    Viewer {
+        /// What it does.
+        act: ViewerAct,
+    },
+}
+
+impl KeyCommand {
+    /// Whether the command starts, or asks for, an operation on the files. Chosen over the viewer, such a command only
+    /// closes it: the entries it would act on were covered. A new kind must answer here.
+    pub fn works_on_files(&self) -> bool {
+        match self {
+            // Whether an action starts an operation is its module's to know, so every action counts.
+            Self::RunAction { .. } | Self::RunUserCommand { .. } | Self::SaveSelection => true,
+            Self::MoveCursor { .. }
+            | Self::ToggleSelect
+            | Self::Open
+            | Self::SwitchPanel
+            | Self::OpenParent
+            | Self::GoBack
+            | Self::GoForward
+            | Self::OpenPlace { .. }
+            | Self::ClearHistory
+            | Self::OpenInOther
+            | Self::SwapPanels
+            | Self::MirrorPanel
+            | Self::ToggleLinked
+            | Self::GoToFolder
+            | Self::ShowPicker { .. }
+            | Self::AddFavourite { .. }
+            | Self::OpenSettings
+            | Self::SelectByMask { .. }
+            | Self::Select { .. }
+            | Self::SizeFolders { .. }
+            | Self::CancelSizing
+            | Self::SortBy { .. }
+            | Self::ToggleFoldersFirst
+            | Self::ToggleHidden
+            | Self::QuickFilter
+            | Self::FilterByMask
+            | Self::ClearFilters
+            | Self::CountEntries
+            | Self::ShowBreakdown
+            | Self::ComparePanels
+            | Self::LoadSelection
+            | Self::UserMenu
+            | Self::ShowMenu
+            | Self::ContextMenu
+            | Self::EjectZone
+            | Self::OpenPalette
+            | Self::ShowKeys
+            | Self::ToggleAgentControl
+            | Self::ToggleDebugJournal
+            | Self::ToggleButtonBar
+            | Self::Quit
+            | Self::View
+            | Self::QuickView
+            | Self::Viewer { .. } => false,
+        }
+    }
+}
+
+/// What a key does to the open viewer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum ViewerAct {
+    /// Goes back to the panels.
+    Close,
+    /// Shows the file as it is meant to look.
+    Rendered,
+    /// Shows the file as text.
+    Text,
+    /// Shows the bytes of the file.
+    Hex,
+    /// Shows what the system knows of the file.
+    Info,
+    /// Reads the file from the disk again.
+    Reload,
+    /// Shows the picture larger.
+    ZoomIn,
+    /// Shows the picture smaller.
+    ZoomOut,
+    /// Shows a point of the picture as a point of the screen.
+    ActualSize,
+    /// Shows the whole picture.
+    Fit,
+    /// Turns the picture on the screen to the right.
+    RotateRight,
+    /// Turns the picture on the screen to the left.
+    RotateLeft,
+    /// Shows the next picture of the folder.
+    Next,
+    /// Shows the picture before it in the folder.
+    Previous,
+    /// Selects the picture shown in its panel, or takes the mark off.
+    Mark,
+    /// Shows the pictures of the folder one after the other.
+    Slideshow,
+    /// Wraps the long lines of a text, or lets them run to the side.
+    Wrap,
+    /// Goes to the list of the encodings a text may be read in.
+    Encoding,
+    /// Opens the field of the search in a text.
+    Find,
+    /// Goes to the next place found.
+    FindNext,
+    /// Goes to the place found before.
+    FindPrevious,
+    /// Opens the field that goes to a line, a part or an offset of a text.
+    GoTo,
+    /// Selects all that the mode shows.
+    SelectAll,
+    /// Copies what is selected to the clipboard.
+    Copy,
+    /// Shows the headings of a document, or hides them.
+    Outline,
+    /// Shows the file whose link led to the one shown.
+    Back,
+    /// Opens the Quick Look panel of macOS on the file shown.
+    QuickLook,
+}
+
+/// The viewer's keys where no module gives a keymap: Escape closes it.
+pub fn default_viewer_keymap() -> Vec<KeyBinding> {
+    let close = KeyCommand::Viewer { act: ViewerAct::Close };
+    KeyChord::new("Escape", &[]).ok().map(|chord| KeyBinding { chord, command: close }).into_iter().collect()
 }
 
 /// A key chord and what it does.
@@ -310,6 +440,59 @@ mod tests {
         use super::super::*;
 
         #[test]
+        fn a_command_that_starts_no_operation_works_on_no_file() {
+            let commands = [
+                KeyCommand::MoveCursor { to: CursorMove::Next },
+                KeyCommand::ToggleSelect,
+                KeyCommand::Open,
+                KeyCommand::SwitchPanel,
+                KeyCommand::OpenParent,
+                KeyCommand::GoBack,
+                KeyCommand::GoForward,
+                KeyCommand::OpenPlace { place: Place::Home },
+                KeyCommand::ClearHistory,
+                KeyCommand::OpenInOther,
+                KeyCommand::SwapPanels,
+                KeyCommand::MirrorPanel,
+                KeyCommand::ToggleLinked,
+                KeyCommand::GoToFolder,
+                KeyCommand::ShowPicker { list: PickerKind::History, panel: None },
+                KeyCommand::AddFavourite { both: false },
+                KeyCommand::OpenSettings,
+                KeyCommand::SelectByMask { mode: MaskMode::Add },
+                KeyCommand::Select { how: SelectHow::All },
+                KeyCommand::SizeFolders { which: SizeScope::All },
+                KeyCommand::CancelSizing,
+                KeyCommand::SortBy { key: SortKey::Name },
+                KeyCommand::ToggleFoldersFirst,
+                KeyCommand::ToggleHidden,
+                KeyCommand::QuickFilter,
+                KeyCommand::FilterByMask,
+                KeyCommand::ClearFilters,
+                KeyCommand::CountEntries,
+                KeyCommand::ShowBreakdown,
+                KeyCommand::ComparePanels,
+                KeyCommand::LoadSelection,
+                KeyCommand::UserMenu,
+                KeyCommand::ShowMenu,
+                KeyCommand::ContextMenu,
+                KeyCommand::EjectZone,
+                KeyCommand::OpenPalette,
+                KeyCommand::ShowKeys,
+                KeyCommand::ToggleAgentControl,
+                KeyCommand::ToggleDebugJournal,
+                KeyCommand::ToggleButtonBar,
+                KeyCommand::Quit,
+                KeyCommand::QuickView,
+                KeyCommand::View,
+                KeyCommand::Viewer { act: ViewerAct::Reload },
+            ];
+            for command in commands {
+                assert!(!command.works_on_files(), "{command:?}");
+            }
+        }
+
+        #[test]
         fn rejects_an_empty_key() {
             assert_eq!(KeyChord::new("", &[]), Err(KeyChordError::EmptyKey));
         }
@@ -346,6 +529,18 @@ mod tests {
 
     mod positive {
         use super::super::*;
+
+        #[test]
+        fn an_action_a_users_command_and_saving_the_selection_work_on_files() {
+            let commands = [
+                KeyCommand::RunAction { action: ActionId::parse("demo.peek").unwrap() },
+                KeyCommand::RunUserCommand { command: UserCommandId::new(3) },
+                KeyCommand::SaveSelection,
+            ];
+            for command in commands {
+                assert!(command.works_on_files(), "{command:?}");
+            }
+        }
 
         fn command_of(key: &str) -> Option<KeyCommand> {
             command_with(key, &[])
@@ -432,6 +627,15 @@ mod tests {
         }
 
         #[test]
+        fn the_default_viewer_keymap_closes_with_escape() {
+            let close = KeyCommand::Viewer { act: ViewerAct::Close };
+            let expected = KeyBinding { chord: chord("Escape", &[]), command: close.clone() };
+            assert_eq!(default_viewer_keymap(), [expected]);
+            assert_eq!(serde_json::to_string(&close).unwrap(), r#"{"kind":"viewer","act":"close"}"#);
+            assert_eq!(serde_json::to_string(&KeyCommand::View).unwrap(), r#"{"kind":"view"}"#);
+        }
+
+        #[test]
         fn the_same_key_with_different_modifiers_is_a_different_chord() {
             let plain = KeyChord::new("F2", &[]).unwrap();
             let shifted = KeyChord::new("F2", &[Modifier::Shift]).unwrap();
@@ -509,6 +713,14 @@ mod tests {
                 KeyCommand::ComparePanels,
                 KeyCommand::SaveSelection,
                 KeyCommand::LoadSelection,
+                KeyCommand::View,
+                KeyCommand::QuickView,
+                KeyCommand::Viewer { act: ViewerAct::Close },
+                KeyCommand::Viewer { act: ViewerAct::Rendered },
+                KeyCommand::Viewer { act: ViewerAct::Text },
+                KeyCommand::Viewer { act: ViewerAct::Hex },
+                KeyCommand::Viewer { act: ViewerAct::Info },
+                KeyCommand::Viewer { act: ViewerAct::Reload },
             ];
             for command in commands {
                 let json = serde_json::to_string(&command).unwrap();

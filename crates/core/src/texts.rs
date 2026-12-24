@@ -173,6 +173,122 @@ catalog! {
     COMMAND_OPEN_NAME = "core.command.open.name";
     /// The description of the core command `open`.
     COMMAND_OPEN_DESCRIPTION = "core.command.open.description";
+    /// The name of the core command `quick-view`.
+    COMMAND_QUICK_VIEW_NAME = "core.command.quick-view.name";
+    /// The description of the core command `quick-view`.
+    COMMAND_QUICK_VIEW_DESCRIPTION = "core.command.quick-view.description";
+    /// The name of the core command `view`.
+    COMMAND_VIEW_NAME = "core.command.view.name";
+    /// The description of the core command `view`.
+    COMMAND_VIEW_DESCRIPTION = "core.command.view.description";
+    /// The name of the core command `viewer-close`.
+    COMMAND_VIEWER_CLOSE_NAME = "core.command.viewer-close.name";
+    /// The description of the core command `viewer-close`.
+    COMMAND_VIEWER_CLOSE_DESCRIPTION = "core.command.viewer-close.description";
+    /// The name of the core command `viewer-rendered`.
+    COMMAND_VIEWER_RENDERED_NAME = "core.command.viewer-rendered.name";
+    /// The description of the core command `viewer-rendered`.
+    COMMAND_VIEWER_RENDERED_DESCRIPTION = "core.command.viewer-rendered.description";
+    /// The name of the core command `viewer-text`.
+    COMMAND_VIEWER_TEXT_NAME = "core.command.viewer-text.name";
+    /// The description of the core command `viewer-text`.
+    COMMAND_VIEWER_TEXT_DESCRIPTION = "core.command.viewer-text.description";
+    /// The name of the core command `viewer-hex`.
+    COMMAND_VIEWER_HEX_NAME = "core.command.viewer-hex.name";
+    /// The description of the core command `viewer-hex`.
+    COMMAND_VIEWER_HEX_DESCRIPTION = "core.command.viewer-hex.description";
+    /// The name of the core command `viewer-info`.
+    COMMAND_VIEWER_INFO_NAME = "core.command.viewer-info.name";
+    /// The description of the core command `viewer-info`.
+    COMMAND_VIEWER_INFO_DESCRIPTION = "core.command.viewer-info.description";
+    /// The name of the core command `viewer-reload`.
+    COMMAND_VIEWER_RELOAD_NAME = "core.command.viewer-reload.name";
+    /// The description of the core command `viewer-reload`.
+    COMMAND_VIEWER_RELOAD_DESCRIPTION = "core.command.viewer-reload.description";
+    /// The name of the core command `viewer-zoom-in`.
+    COMMAND_VIEWER_ZOOM_IN_NAME = "core.command.viewer-zoom-in.name";
+    /// The description of the core command `viewer-zoom-in`.
+    COMMAND_VIEWER_ZOOM_IN_DESCRIPTION = "core.command.viewer-zoom-in.description";
+    /// The name of the core command `viewer-zoom-out`.
+    COMMAND_VIEWER_ZOOM_OUT_NAME = "core.command.viewer-zoom-out.name";
+    /// The description of the core command `viewer-zoom-out`.
+    COMMAND_VIEWER_ZOOM_OUT_DESCRIPTION = "core.command.viewer-zoom-out.description";
+    /// The name of the core command `viewer-actual-size`.
+    COMMAND_VIEWER_ACTUAL_SIZE_NAME = "core.command.viewer-actual-size.name";
+    /// The description of the core command `viewer-actual-size`.
+    COMMAND_VIEWER_ACTUAL_SIZE_DESCRIPTION = "core.command.viewer-actual-size.description";
+    /// The name of the core command `viewer-fit`.
+    COMMAND_VIEWER_FIT_NAME = "core.command.viewer-fit.name";
+    /// The description of the core command `viewer-fit`.
+    COMMAND_VIEWER_FIT_DESCRIPTION = "core.command.viewer-fit.description";
+    /// The name of the core command `viewer-rotate-right`.
+    COMMAND_VIEWER_ROTATE_RIGHT_NAME = "core.command.viewer-rotate-right.name";
+    /// The description of the core command `viewer-rotate-right`.
+    COMMAND_VIEWER_ROTATE_RIGHT_DESCRIPTION = "core.command.viewer-rotate-right.description";
+    /// The name of the core command `viewer-rotate-left`.
+    COMMAND_VIEWER_ROTATE_LEFT_NAME = "core.command.viewer-rotate-left.name";
+    /// The description of the core command `viewer-rotate-left`.
+    COMMAND_VIEWER_ROTATE_LEFT_DESCRIPTION = "core.command.viewer-rotate-left.description";
+    /// The name of the core command `viewer-next`.
+    COMMAND_VIEWER_NEXT_NAME = "core.command.viewer-next.name";
+    /// The description of the core command `viewer-next`.
+    COMMAND_VIEWER_NEXT_DESCRIPTION = "core.command.viewer-next.description";
+    /// The name of the core command `viewer-previous`.
+    COMMAND_VIEWER_PREVIOUS_NAME = "core.command.viewer-previous.name";
+    /// The description of the core command `viewer-previous`.
+    COMMAND_VIEWER_PREVIOUS_DESCRIPTION = "core.command.viewer-previous.description";
+    /// The name of the core command `viewer-mark`.
+    COMMAND_VIEWER_MARK_NAME = "core.command.viewer-mark.name";
+    /// The description of the core command `viewer-mark`.
+    COMMAND_VIEWER_MARK_DESCRIPTION = "core.command.viewer-mark.description";
+    /// The name of the core command `viewer-slideshow`.
+    COMMAND_VIEWER_SLIDESHOW_NAME = "core.command.viewer-slideshow.name";
+    /// The description of the core command `viewer-slideshow`.
+    COMMAND_VIEWER_SLIDESHOW_DESCRIPTION = "core.command.viewer-slideshow.description";
+    /// The name of the core command `viewer-wrap`.
+    COMMAND_VIEWER_WRAP_NAME = "core.command.viewer-wrap.name";
+    /// The description of the core command `viewer-wrap`.
+    COMMAND_VIEWER_WRAP_DESCRIPTION = "core.command.viewer-wrap.description";
+    /// The name of the core command `viewer-encoding`.
+    COMMAND_VIEWER_ENCODING_NAME = "core.command.viewer-encoding.name";
+    /// The description of the core command `viewer-encoding`.
+    COMMAND_VIEWER_ENCODING_DESCRIPTION = "core.command.viewer-encoding.description";
+    /// The name of the core command `viewer-find`.
+    COMMAND_VIEWER_FIND_NAME = "core.command.viewer-find.name";
+    /// The description of the core command `viewer-find`.
+    COMMAND_VIEWER_FIND_DESCRIPTION = "core.command.viewer-find.description";
+    /// The name of the core command `viewer-find-next`.
+    COMMAND_VIEWER_FIND_NEXT_NAME = "core.command.viewer-find-next.name";
+    /// The description of the core command `viewer-find-next`.
+    COMMAND_VIEWER_FIND_NEXT_DESCRIPTION = "core.command.viewer-find-next.description";
+    /// The name of the core command `viewer-find-previous`.
+    COMMAND_VIEWER_FIND_PREVIOUS_NAME = "core.command.viewer-find-previous.name";
+    /// The description of the core command `viewer-find-previous`.
+    COMMAND_VIEWER_FIND_PREVIOUS_DESCRIPTION = "core.command.viewer-find-previous.description";
+    /// The name of the core command `viewer-go-to`.
+    COMMAND_VIEWER_GO_TO_NAME = "core.command.viewer-go-to.name";
+    /// The description of the core command `viewer-go-to`.
+    COMMAND_VIEWER_GO_TO_DESCRIPTION = "core.command.viewer-go-to.description";
+    /// The name of the core command `viewer-select-all`.
+    COMMAND_VIEWER_SELECT_ALL_NAME = "core.command.viewer-select-all.name";
+    /// The description of the core command `viewer-select-all`.
+    COMMAND_VIEWER_SELECT_ALL_DESCRIPTION = "core.command.viewer-select-all.description";
+    /// The name of the core command `viewer-copy`.
+    COMMAND_VIEWER_COPY_NAME = "core.command.viewer-copy.name";
+    /// The description of the core command `viewer-copy`.
+    COMMAND_VIEWER_COPY_DESCRIPTION = "core.command.viewer-copy.description";
+    /// The name of the core command `viewer-outline`.
+    COMMAND_VIEWER_OUTLINE_NAME = "core.command.viewer-outline.name";
+    /// The description of the core command `viewer-outline`.
+    COMMAND_VIEWER_OUTLINE_DESCRIPTION = "core.command.viewer-outline.description";
+    /// The name of the core command `viewer-back`.
+    COMMAND_VIEWER_BACK_NAME = "core.command.viewer-back.name";
+    /// The description of the core command `viewer-back`.
+    COMMAND_VIEWER_BACK_DESCRIPTION = "core.command.viewer-back.description";
+    /// The name of the core command `viewer-quick-look`.
+    COMMAND_VIEWER_QUICK_LOOK_NAME = "core.command.viewer-quick-look.name";
+    /// The description of the core command `viewer-quick-look`.
+    COMMAND_VIEWER_QUICK_LOOK_DESCRIPTION = "core.command.viewer-quick-look.description";
     /// The name of the core command `open-parent`.
     COMMAND_OPEN_PARENT_NAME = "core.command.open-parent.name";
     /// The description of the core command `open-parent`.
@@ -499,6 +615,10 @@ catalog! {
     SETTING_SECTION_CONFIRMATIONS_TITLE = "core.setting.section.confirmations.title";
     /// The description of the `Confirmations` settings section.
     SETTING_SECTION_CONFIRMATIONS_DESCRIPTION = "core.setting.section.confirmations.description";
+    /// The title of the `Viewer` settings section.
+    SETTING_SECTION_VIEWER_TITLE = "core.setting.section.viewer.title";
+    /// The description of the `Viewer` settings section.
+    SETTING_SECTION_VIEWER_DESCRIPTION = "core.setting.section.viewer.description";
     /// The title of the notice for `SettingsFile::Broken`.
     SETTING_FILE_BROKEN_TITLE = "core.setting.file.broken.title";
     /// The text of the notice for `SettingsFile::Broken`.
@@ -1042,6 +1162,16 @@ catalog! {
     ANSWER_QUIT_LABEL = "core.answer.quit.label";
     /// The letter of the quit question's confirm.
     ANSWER_QUIT_KEY = "core.answer.quit.key";
+    /// The title of the question before the browser is opened.
+    QUESTION_OPEN_ADDRESS_TITLE = "core.question.open-address.title";
+    /// The title of the question before the mail program is opened.
+    QUESTION_OPEN_ADDRESS_MAIL_TITLE = "core.question.open-address.mail-title";
+    /// Its message: the whole `address`.
+    QUESTION_OPEN_ADDRESS_TEXT = "core.question.open-address.text";
+    /// The ASCII form of a host that is not written in it; argument `host`.
+    QUESTION_OPEN_ADDRESS_HOST = "core.question.open-address.host";
+    /// The label of its confirm.
+    ANSWER_OPEN_ADDRESS_LABEL = "core.question.open-address.open";
     /// The label of the confirm that adds matches to the selection.
     ANSWER_SELECT_LABEL = "core.answer.select.label";
     /// The label of the confirm that removes matches from the selection.
@@ -1267,6 +1397,181 @@ catalog! {
     QUESTION_TRANSFER_KEEP_BOTH_NO_DATES = "core.question.transfer.keep-both-no-dates";
     /// The refused names a transfer question left out; argument `count`.
     QUESTION_TRANSFER_MORE_REFUSED = "core.question.transfer.more-refused";
+    /// `CommandError::NothingToView`.
+    ERROR_NOTHING_TO_VIEW = "core.error.nothing-to-view";
+    /// `CommandError::UnknownViewer`.
+    ERROR_UNKNOWN_VIEWER = "core.error.unknown-viewer";
+    /// `CommandError::ViewerBusy`.
+    ERROR_VIEWER_BUSY = "core.error.viewer-busy";
+    /// The label of the fact `dimensions` in the viewer's info: the sides of a picture.
+    VIEWER_FACT_DIMENSIONS = "core.viewer.fact.dimensions";
+    /// The value of the fact `dimensions`; arguments `width` and `height`.
+    VIEWER_FACT_DIMENSIONS_VALUE = "core.viewer.fact.dimensions.value";
+    /// The viewer's mode `image`; the UI reads it by the mode's name.
+    VIEWER_MODE_IMAGE = "core.viewer.mode.image";
+    /// The viewer's mode `markdown`; the UI reads it by the mode's name.
+    VIEWER_MODE_MARKDOWN = "core.viewer.mode.markdown";
+    /// The viewer's mode `html`; the UI reads it by the mode's name.
+    VIEWER_MODE_HTML = "core.viewer.mode.html";
+    /// The viewer's mode `table`; the UI reads it by the mode's name.
+    VIEWER_MODE_TABLE = "core.viewer.mode.table";
+    /// The viewer's mode `tree`; the UI reads it by the mode's name.
+    VIEWER_MODE_TREE = "core.viewer.mode.tree";
+    /// The viewer's mode `text`; the UI reads it by the mode's name.
+    VIEWER_MODE_TEXT = "core.viewer.mode.text";
+    /// The viewer's mode `hex`; the UI reads it by the mode's name.
+    VIEWER_MODE_HEX = "core.viewer.mode.hex";
+    /// The viewer's mode `info`; the UI reads it by the mode's name.
+    VIEWER_MODE_INFO = "core.viewer.mode.info";
+    /// The label of the fact `name` in the viewer's info.
+    VIEWER_FACT_NAME = "core.viewer.fact.name";
+    /// The label of the fact `kind` in the viewer's info.
+    VIEWER_FACT_KIND = "core.viewer.fact.kind";
+    /// The label of the fact `size` in the viewer's info.
+    VIEWER_FACT_SIZE = "core.viewer.fact.size";
+    /// The label of the fact `created` in the viewer's info.
+    VIEWER_FACT_CREATED = "core.viewer.fact.created";
+    /// The label of the fact `modified` in the viewer's info.
+    VIEWER_FACT_MODIFIED = "core.viewer.fact.modified";
+    /// The label of the fact `app` in the viewer's info: the app that opens the file.
+    VIEWER_FACT_APP = "core.viewer.fact.app";
+    /// The label of the fact `permissions` in the viewer's info.
+    VIEWER_FACT_PERMISSIONS = "core.viewer.fact.permissions";
+    /// The label of the fact `owner` in the viewer's info.
+    VIEWER_FACT_OWNER = "core.viewer.fact.owner";
+    /// The label of the fact `group` in the viewer's info.
+    VIEWER_FACT_GROUP = "core.viewer.fact.group";
+    /// The label of the fact `link` in the viewer's info: where a link leads.
+    VIEWER_FACT_LINK = "core.viewer.fact.link";
+    /// The label of the fact `holds` in the viewer's info: how many items are in a folder.
+    VIEWER_FACT_HOLDS = "core.viewer.fact.holds";
+    /// The value of the fact `holds`; argument `count` (plural).
+    VIEWER_FACT_HOLDS_VALUE = "core.viewer.fact.holds.value";
+    /// The label of the fact `encoding` in the viewer's info: the encoding a text is read in.
+    VIEWER_FACT_ENCODING = "core.viewer.fact.encoding";
+    /// The label of the fact `endings` in the viewer's info: how the lines of a text end.
+    VIEWER_FACT_ENDINGS = "core.viewer.fact.endings";
+    /// The label of the fact `lines` in the viewer's info: how many lines a text has.
+    VIEWER_FACT_LINES = "core.viewer.fact.lines";
+    /// An encoding that was guessed; argument `encoding`.
+    VIEWER_ENCODING_GUESSED = "core.viewer.encoding.guessed";
+    /// The lines of a text end in more than one way.
+    VIEWER_ENDINGS_MIXED = "core.viewer.endings.mixed";
+    /// No line of a text ends.
+    VIEWER_ENDINGS_NONE = "core.viewer.endings.none";
+    /// The value of a fact; argument `value`.
+    VIEWER_FACT_VALUE = "core.viewer.fact.value";
+    /// The kind `picture` of a file, the value of its fact.
+    VIEWER_KIND_PICTURE = "core.viewer.kind.picture";
+    /// The kind `markdown` of a file, the value of its fact.
+    VIEWER_KIND_MARKDOWN = "core.viewer.kind.markdown";
+    /// The kind `html` of a file, the value of its fact.
+    VIEWER_KIND_HTML = "core.viewer.kind.html";
+    /// The kind `csv` of a file, the value of its fact.
+    VIEWER_KIND_CSV = "core.viewer.kind.csv";
+    /// The kind `tsv` of a file, the value of its fact.
+    VIEWER_KIND_TSV = "core.viewer.kind.tsv";
+    /// The kind `json` of a file, the value of its fact.
+    VIEWER_KIND_JSON = "core.viewer.kind.json";
+    /// The kind `xml` of a file, the value of its fact.
+    VIEWER_KIND_XML = "core.viewer.kind.xml";
+    /// The kind `text` of a file, the value of its fact.
+    VIEWER_KIND_TEXT = "core.viewer.kind.text";
+    /// The kind `drawn` of a file, the value of its fact.
+    VIEWER_KIND_DRAWN = "core.viewer.kind.drawn";
+    /// The kind `binary` of a file, the value of its fact.
+    VIEWER_KIND_BINARY = "core.viewer.kind.binary";
+    /// The kind of a folder, the value of its fact.
+    VIEWER_KIND_FOLDER = "core.viewer.kind.folder";
+    /// The kind of a link that is shown itself, the value of its fact.
+    VIEWER_KIND_LINK = "core.viewer.kind.link";
+    /// A file that is gone cannot be shown.
+    VIEWER_FAILED_GONE = "core.viewer.failed.gone";
+    /// A file that may not be read cannot be shown.
+    VIEWER_FAILED_PERMISSION = "core.viewer.failed.permission";
+    /// A file that could not be read cannot be shown.
+    VIEWER_FAILED_UNREADABLE = "core.viewer.failed.unreadable";
+    /// A file that changed each time it was read cannot be shown.
+    VIEWER_FAILED_CHANGING = "core.viewer.failed.changing";
+    /// A phone's file above the limit is not read; argument `limit`.
+    VIEWER_FAILED_PHONE_TOO_LARGE = "core.viewer.failed.phone-too-large";
+    /// A picture macOS could not decode, or one too large to be decoded.
+    VIEWER_FAILED_PICTURE = "core.viewer.failed.picture";
+    /// The viewer's note on a file a link led to; argument `name`, the link's.
+    VIEWER_NOTE_LINK = "core.viewer.note.link";
+    /// The viewer's note on a file that is longer than when it was looked at.
+    VIEWER_NOTE_GROWN = "core.viewer.note.grown";
+    /// The viewer's note on a file that changed and was read again.
+    VIEWER_NOTE_CHANGED = "core.viewer.note.changed";
+    /// The viewer's note on a picture drawn smaller than it is; arguments `width` and `height`, its own sides.
+    VIEWER_NOTE_SCALED = "core.viewer.note.scaled";
+    /// The viewer's note on a file too large for the mode of its kind; argument `limit`, a size or a list of one
+    /// `VIEWER_LIMIT_ROWS`, `VIEWER_LIMIT_COLUMNS` or `VIEWER_LIMIT_VALUES`.
+    VIEWER_NOTE_TOO_LARGE = "core.viewer.note.too-large";
+    /// The viewer's note on a CSV or TSV file that is no table.
+    VIEWER_NOTE_NOT_CSV = "core.viewer.note.not-csv";
+    /// The viewer's note on a JSON file that is not valid; argument `line`, a count.
+    VIEWER_NOTE_NOT_JSON = "core.viewer.note.not-json";
+    /// The viewer's note on an XML file that is not valid; argument `line`, a count.
+    VIEWER_NOTE_NOT_XML = "core.viewer.note.not-xml";
+    /// The viewer's note on a file whose values are nested too deep for a tree, and on a page too deep.
+    VIEWER_NOTE_TOO_DEEP = "core.viewer.note.too-deep";
+    /// The viewer's note on a document of which only the beginning was read.
+    VIEWER_NOTE_CUT = "core.viewer.note.cut";
+    /// The viewer's note on a page with scripts.
+    VIEWER_NOTE_SCRIPTS = "core.viewer.note.scripts";
+    /// The viewer's note on a page that embeds others: `{count}` of them (plural on `count`).
+    VIEWER_NOTE_FRAMES = "core.viewer.note.frames";
+    /// The viewer's note on a document or a page with images on the web: `{count}` of them (plural on `count`).
+    VIEWER_NOTE_REMOTE_IMAGES = "core.viewer.note.remote-images";
+    /// The viewer's note on a page with videos or sounds: `{count}` of them (plural on `count`).
+    VIEWER_NOTE_MEDIA = "core.viewer.note.media";
+    /// The viewer's note on a page with style sheets on the web: `{count}` of them (plural on `count`).
+    VIEWER_NOTE_REMOTE_STYLES = "core.viewer.note.remote-styles";
+    /// The quick view's note on a link, which it does not follow.
+    VIEWER_NOTE_QUICK_LINK = "core.viewer.note.quick-link";
+    /// The quick view's note on a file that is only in the cloud, which it does not fetch.
+    VIEWER_NOTE_QUICK_CLOUD = "core.viewer.note.quick-cloud";
+    /// The quick view's note on a file of a phone too large for it.
+    VIEWER_NOTE_QUICK_PHONE = "core.viewer.note.quick-phone";
+    /// The most rows of a table: `{count}` rows (plural on `count`).
+    VIEWER_LIMIT_ROWS = "core.viewer.limit.rows";
+    /// The most columns of a table: `{count}` columns (plural on `count`).
+    VIEWER_LIMIT_COLUMNS = "core.viewer.limit.columns";
+    /// The most values of a tree: `{count}` values (plural on `count`).
+    VIEWER_LIMIT_VALUES = "core.viewer.limit.values";
+    /// `CommandError::GoToRefused` in a text.
+    VIEWER_GO_TO_REFUSED = "core.viewer.go-to.refused";
+    /// `CommandError::GoToRefused` in bytes, which have no lines.
+    VIEWER_GO_TO_REFUSED_BYTES = "core.viewer.go-to.refused-bytes";
+    /// A search without a text.
+    VIEWER_FIND_EMPTY = "core.viewer.find.empty";
+    /// A search by what is no regular expression.
+    VIEWER_FIND_BAD_PATTERN = "core.viewer.find.bad-pattern";
+    /// A search by a regular expression that is too large.
+    VIEWER_FIND_TOO_LARGE = "core.viewer.find.too-large";
+    /// A search by bytes that are not written as pairs of hex digits.
+    VIEWER_FIND_BAD_BYTES = "core.viewer.find.bad-bytes";
+    /// A search for a text that the encoding of the file has not; argument `encoding`.
+    VIEWER_FIND_NOT_IN_ENCODING = "core.viewer.find.not-in-encoding";
+    /// What was selected in the viewer is on the clipboard.
+    VIEWER_COPIED = "core.viewer.copied";
+    /// More is selected in the viewer than it copies; argument `limit`.
+    VIEWER_COPY_TOO_LARGE = "core.viewer.copy.too-large";
+    /// What was selected in the viewer could not be copied.
+    VIEWER_COPY_FAILED = "core.viewer.copy.failed";
+    /// A link of the file shown that is not followed for what its address is.
+    VIEWER_LINK_REFUSED = "core.viewer.link.refused";
+    /// A link of the file shown that was found to lead outside the folder.
+    VIEWER_LINK_OUTSIDE = "core.viewer.link.outside";
+    /// The browser did not open what the user said Open to.
+    VIEWER_LINK_FAILED = "core.viewer.link.failed";
+    /// The mail program did not open what the user said Open to.
+    VIEWER_LINK_MAIL_FAILED = "core.viewer.link.mail-failed";
+    /// The Quick Look panel did not open.
+    VIEWER_QUICK_LOOK_FAILED = "core.viewer.quick-look.failed";
+    /// A phone's file, which the Quick Look panel cannot read.
+    VIEWER_QUICK_LOOK_PHONE = "core.viewer.quick-look.phone";
 }
 
 /// A text with no arguments under a catalog key; add arguments with `Text::with`.
@@ -1351,6 +1656,9 @@ mod tests {
     /// The two error codes that delegate their text (to `core.source.*` and `core.setting.problem.*`).
     const DELEGATING_CODES: [&str; 2] = ["source", "setting"];
 
+    /// The codes whose words are not under `core.error.`: said where they were asked.
+    const WORDED_ELSEWHERE: [&str; 1] = ["go-to-refused"];
+
     fn english() -> Dictionary {
         core_dictionary(&Locale::english()).unwrap().unwrap()
     }
@@ -1393,13 +1701,14 @@ mod tests {
         fn every_error_code_has_its_text() {
             let english = english();
             let catalog: BTreeSet<&str> = FIXED_KEYS.iter().map(|key| key.as_str()).collect();
-            for code in CommandError::CODES.iter().filter(|code| !DELEGATING_CODES.contains(code)) {
+            let elsewhere = [&DELEGATING_CODES[..], &WORDED_ELSEWHERE[..]].concat();
+            for code in CommandError::CODES.iter().filter(|code| !elsewhere.contains(code)) {
                 let key = format!("core.error.{code}");
                 assert!(catalog.contains(key.as_str()), "{key} is not in the catalog");
                 assert!(english.text_keys().contains(&key), "{key} is missing in English");
             }
             let catalog_errors = catalog.iter().filter(|key| key.starts_with("core.error.")).count();
-            assert_eq!(catalog_errors, CommandError::CODES.len() - DELEGATING_CODES.len());
+            assert_eq!(catalog_errors, CommandError::CODES.len() - elsewhere.len());
         }
 
         #[test]

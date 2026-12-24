@@ -12,6 +12,7 @@ use crate::settings::SettingProblem;
 use crate::source::SourceError;
 use crate::text::{Text, TextArg};
 use crate::texts;
+use crate::viewer::ViewerMode;
 
 /// Every refusal a command can give. `code()` is kebab-case, `CODES` lists every code, `text()` is
 /// `core.error.<code>` with the variant's fields as arguments, except the two that delegate: `Source(e)` gives
@@ -226,6 +227,22 @@ pub enum CommandError {
     /// A group was put into a group.
     #[error("a group cannot hold a group")]
     GroupInGroup,
+    /// The cursor is on no entry, or on the parent row.
+    #[error("there is no file under the cursor")]
+    NothingToView,
+    /// The viewer named is not the one shown, or its file has no such mode.
+    #[error("the file is no longer shown")]
+    UnknownViewer,
+    /// Too many files opened before wait for a disk that does not answer. Said by a viewer's body, `Failed`: no command
+    /// is refused with it.
+    #[error("the disk of the files opened before does not answer")]
+    ViewerBusy,
+    /// What was typed to go to is no place, or no rows are shown.
+    #[error("that is no place in the file")]
+    GoToRefused {
+        /// The mode shown, which says what a place is: bytes have no lines.
+        mode: ViewerMode,
+    },
 }
 
 /// What the UI gets when a command is refused: the code for tests and logic, the core's text to show.
@@ -285,6 +302,10 @@ impl CommandError {
         "favourite-letter-taken",
         "favourite-letter-invalid",
         "group-in-group",
+        "nothing-to-view",
+        "unknown-viewer",
+        "viewer-busy",
+        "go-to-refused",
     ];
 
     /// The kebab-case code of the refusal.
@@ -332,6 +353,10 @@ impl CommandError {
             Self::FavouriteLetterTaken { .. } => "favourite-letter-taken",
             Self::FavouriteLetterInvalid => "favourite-letter-invalid",
             Self::GroupInGroup => "group-in-group",
+            Self::NothingToView => "nothing-to-view",
+            Self::UnknownViewer => "unknown-viewer",
+            Self::ViewerBusy => "viewer-busy",
+            Self::GoToRefused { .. } => "go-to-refused",
         }
     }
 
@@ -415,6 +440,11 @@ impl CommandError {
             }
             Self::FavouriteLetterInvalid => texts::core_text(texts::ERROR_FAVOURITE_LETTER_INVALID),
             Self::GroupInGroup => texts::core_text(texts::ERROR_GROUP_IN_GROUP),
+            Self::NothingToView => texts::core_text(texts::ERROR_NOTHING_TO_VIEW),
+            Self::UnknownViewer => texts::core_text(texts::ERROR_UNKNOWN_VIEWER),
+            Self::ViewerBusy => texts::core_text(texts::ERROR_VIEWER_BUSY),
+            Self::GoToRefused { mode: ViewerMode::Hex } => texts::core_text(texts::VIEWER_GO_TO_REFUSED_BYTES),
+            Self::GoToRefused { .. } => texts::core_text(texts::VIEWER_GO_TO_REFUSED),
         }
     }
 
@@ -490,6 +520,10 @@ mod tests {
             CommandError::FavouriteLetterTaken { letter: 'p' },
             CommandError::FavouriteLetterInvalid,
             CommandError::GroupInGroup,
+            CommandError::NothingToView,
+            CommandError::UnknownViewer,
+            CommandError::ViewerBusy,
+            CommandError::GoToRefused { mode: ViewerMode::Text },
         ]
     }
 
@@ -537,6 +571,14 @@ mod tests {
 
     mod positive {
         use super::*;
+
+        #[test]
+        fn a_refused_place_is_told_in_the_words_of_the_mode() {
+            let key = |mode| CommandError::GoToRefused { mode }.text().key().as_str().to_owned();
+
+            assert_eq!(key(ViewerMode::Text), "core.viewer.go-to.refused");
+            assert_eq!(key(ViewerMode::Hex), "core.viewer.go-to.refused-bytes");
+        }
 
         #[test]
         fn a_source_error_speaks_with_the_source_text() {

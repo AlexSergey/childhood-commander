@@ -29,7 +29,12 @@ export const localOf = (view: QuestionView, over: Partial<QuestionLocal> = {}): 
 });
 
 /** Actions that record their calls. */
-export const recordedActions = (): QuestionActions => ({ answer: vi.fn(), setValue: vi.fn(), toggleForAll: vi.fn() });
+export const recordedActions = (): QuestionActions => ({
+  answer: vi.fn(),
+  setValue: vi.fn(),
+  take: vi.fn(),
+  toggleForAll: vi.fn(),
+});
 
 /** The model of `view` in English, with `over` changed in what the UI keeps. */
 export const modelOf = (

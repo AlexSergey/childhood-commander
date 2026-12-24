@@ -14,6 +14,13 @@ use crate::texts::{KEYS_DROPPED_TWICE, KEYS_DROPPED_UNKNOWN, core_text};
 pub enum KeyContext {
     /// The two panels.
     Panels,
+    /// The viewer, while it is open.
+    Viewer,
+}
+
+impl KeyContext {
+    /// Every context, in the key editor's order.
+    pub const ALL: [Self; 2] = [Self::Panels, Self::Viewer];
 }
 
 /// The bindings of one context.
@@ -180,8 +187,9 @@ pub fn chord_taken(bindings: &[KeyBinding], chord: &KeyChord, command: &KeyComma
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::core_commands;
     use crate::ids::ActionId;
-    use crate::keymap::Modifier;
+    use crate::keymap::{Modifier, ViewerAct};
     use crate::mask_question::MaskMode;
 
     fn chord(key: &str) -> KeyChord {
@@ -210,6 +218,17 @@ mod tests {
 
     mod negative {
         use super::*;
+
+        #[test]
+        fn a_viewer_change_in_the_panels_context_is_left_out() {
+            let close = KeyCommand::Viewer { act: ViewerAct::Close };
+            let known = |command: &KeyCommand| {
+                core_commands().iter().any(|core| core.command == *command && core.at == KeyContext::Panels)
+            };
+            let merged = merge_keymap(&[], &[change("F3", Some(close.clone()))], &[], &known);
+            assert_eq!(merged.bindings, Vec::new());
+            assert_eq!(merged.dropped, [Dropped::UnknownCommand { chord: chord("F3"), command: close }]);
+        }
 
         #[test]
         fn a_change_to_an_unknown_action_is_dropped_and_reported() {
@@ -271,6 +290,21 @@ mod tests {
 
     mod positive {
         use super::*;
+
+        #[test]
+        fn a_preset_has_bindings_per_context() {
+            let close = KeyCommand::Viewer { act: ViewerAct::Close };
+            let preset = Preset {
+                id: "one",
+                keymaps: vec![
+                    Keymap { context: KeyContext::Panels, bindings: vec![bind("F3", KeyCommand::View)] },
+                    Keymap { context: KeyContext::Viewer, bindings: vec![bind("F3", close.clone())] },
+                ],
+            };
+            assert_eq!(preset.bindings(KeyContext::Panels), [bind("F3", KeyCommand::View)]);
+            assert_eq!(preset.bindings(KeyContext::Viewer), [bind("F3", close)]);
+            assert_eq!(KeyContext::ALL, [KeyContext::Panels, KeyContext::Viewer]);
+        }
 
         #[test]
         fn the_base_is_kept_in_order() {

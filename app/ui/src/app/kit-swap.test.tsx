@@ -18,7 +18,12 @@ import {
   readOnlySettingsView,
   settingsView,
   snapshot,
+  tableRows,
+  tableView,
   text,
+  treeRow,
+  treeView,
+  viewerView,
   volumeZone,
   ZONE_LOCKED,
 } from '../test/fixtures';
@@ -131,7 +136,7 @@ let restoreLayout: () => void = () => undefined;
 
 beforeEach(() => {
   // happy-dom lays nothing out: the list gets a height, so a virtual list draws its rows.
-  restoreLayout = withLayout({ height: 480 });
+  restoreLayout = withLayout({ height: 480, width: 800 });
   // happy-dom has no modal dialog: showModal opens it.
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement): void {
     this.setAttribute('open', '');
@@ -217,6 +222,87 @@ describe.each(KITS)('the %s kit', (_name, kit) => {
   });
 
   describe('positive cases', () => {
+    it('draws a table: the name of a column sorts by it, and the arrows and ⌘C go through its cells', async () => {
+      const viewer = tableView({ read: 3, rows: tableRows(0, 4), sort: { column: 1, descending: false } });
+      const viewerKeymap: Snapshot['viewerKeymap'] = [
+        { chord: { key: 'c', modifiers: ['command'] }, command: { act: 'copy', kind: 'viewer' } },
+      ];
+      await show(kit, { hello: () => ({ ...withKeys, viewerKeymap }), viewer: () => null });
+      pushEvents({ type: 'viewer-changed', viewer });
+      const grid = within(await screen.findByRole('grid', { name: 'Table of prices.csv' }));
+
+      expect(grid.getByRole('columnheader', { name: 'Price' })).toHaveAttribute('aria-sort', 'ascending');
+      expect(grid.getAllByRole('rowheader').map(({ textContent }) => textContent)).toEqual(['1', '2', '3', '4']);
+      fireEvent.click(grid.getByRole('button', { name: 'Name' }));
+      fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+      fireEvent.keyDown(document.body, { code: 'KeyC', key: 'c', metaKey: true });
+
+      await waitFor(() => {
+        expect(sent().map(({ args }) => args)).toEqual([
+          { request: { asked: 1, column: 0, kind: 'sort-table', viewer: 1 } },
+          // The user went on: the first row is not gone to.
+          { request: { asked: 2, at: { kind: 'row', row: 0 }, before: 96, fills: false, kind: 'show', viewer: 1 } },
+          { request: { kind: 'copy', read: 3, viewer: 1, what: { column: 0, kind: 'cell', row: 1 } } },
+        ]);
+      });
+      expect(grid.getByRole('gridcell', { selected: true })).toHaveTextContent('name 1');
+    });
+
+    it('covers the other panel with the quick view, and its tab asks under its number', async () => {
+      await show(kit, { viewer: () => null });
+      const quickView = { ...viewerView, modes: ['text' as const, 'info' as const], viewer: 7 };
+
+      pushEvents({ quickView, type: 'quick-view-changed' });
+      const region = await screen.findByRole('region', { name: 'Quick view of a.txt' });
+      fireEvent.click(within(region).getByRole('tab', { name: 'Text' }));
+
+      // A hidden region has no name to be found by.
+      // eslint-disable-next-line testing-library/no-node-access
+      const right = document.querySelector('[data-panel="right"]');
+      expect(right).toHaveAttribute('inert');
+      expect(right).toHaveAttribute('data-covered');
+      expect(screen.getByRole('region', { name: 'Left panel' })).not.toHaveAttribute('inert');
+      await waitFor(() => {
+        expect(sent().map(({ args }) => args)).toEqual([{ request: { kind: 'set-mode', mode: 'text', viewer: 7 } }]);
+      });
+      pushEvents({ quickView: null, type: 'quick-view-changed' });
+      await waitFor(() => {
+        expect(screen.getByRole('region', { name: 'Right panel' })).not.toHaveAttribute('inert');
+      });
+      expect(screen.queryByRole('region', { name: 'Quick view of a.txt' })).not.toBeInTheDocument();
+    });
+
+    it('draws a tree: → opens a branch, a press on its sign too, and ⌘C copies its value', async () => {
+      const root = treeRow(0, { at: 1, children: 2, kind: 'object', of: 1, open: true, value: '' });
+      const list = treeRow(2, { children: 3, kind: 'array', value: '' });
+      const viewer = treeView({ read: 3, rows: [root, treeRow(1), list] });
+      const viewerKeymap: Snapshot['viewerKeymap'] = [
+        { chord: { key: 'c', modifiers: ['command'] }, command: { act: 'copy', kind: 'viewer' } },
+      ];
+      await show(kit, { hello: () => ({ ...withKeys, viewerKeymap }), viewer: () => null });
+      pushEvents({ type: 'viewer-changed', viewer });
+      const tree = within(await screen.findByRole('tree', { name: 'Tree of thing.json' }));
+
+      expect(tree.getAllByRole('treeitem').map((each) => each.getAttribute('aria-expanded'))).toEqual([
+        'true',
+        null,
+        'false',
+      ]);
+      expect(tree.getAllByRole('treeitem')[1]).toHaveTextContent('name 1: "value 1"');
+      fireEvent.keyDown(document.body, { key: 'End' });
+      fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+      fireEvent.mouseDown(tree.getByTitle('Collapse'));
+      fireEvent.keyDown(document.body, { code: 'KeyC', key: 'c', metaKey: true });
+
+      await waitFor(() => {
+        expect(sent().map(({ args }) => args)).toEqual([
+          { request: { asked: 1, kind: 'fold', node: 2, open: true, viewer: 1 } },
+          { request: { asked: 2, kind: 'fold', node: 0, open: false, viewer: 1 } },
+          { request: { kind: 'copy', read: 3, viewer: 1, what: { kind: 'node', node: 0 } } },
+        ]);
+      });
+    });
+
     it('Escape sends Cancel with no value', async () => {
       await show(kit);
       const dialog = await asked(formQuestion());

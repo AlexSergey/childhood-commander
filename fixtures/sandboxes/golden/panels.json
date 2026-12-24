@@ -352,6 +352,49 @@
     },
     {
       "chord": {
+        "key": "F3",
+        "modifiers": []
+      },
+      "command": {
+        "kind": "view"
+      }
+    },
+    {
+      "chord": {
+        "key": "y",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "view"
+      }
+    },
+    {
+      "chord": {
+        "key": "v",
+        "modifiers": [
+          "control",
+          "command"
+        ]
+      },
+      "command": {
+        "kind": "quick-view"
+      }
+    },
+    {
+      "chord": {
+        "key": "F3",
+        "modifiers": [
+          "shift"
+        ]
+      },
+      "command": {
+        "kind": "quick-view"
+      }
+    },
+    {
+      "chord": {
         "key": "Backspace",
         "modifiers": []
       },

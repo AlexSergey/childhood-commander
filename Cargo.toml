@@ -12,14 +12,30 @@ license = "MIT OR Apache-2.0"
 [workspace.dependencies]
 blake3 = { version = "=1.8.9", default-features = false, features = ["std"] }
 block2 = { version = "=0.6.2", default-features = false }
+chardetng = "=1.0.0"
+csv = "=1.4.0"
+encoding_rs = "=0.8.44"
 futures-core = { version = "=0.3.34", default-features = false }
+html5ever = "=0.40.1"
+idna = { version = "=1.1.0", default-features = false, features = ["alloc", "compiled_data"] }
 icu_normalizer = { version = "=2.4.0", default-features = false, features = ["compiled_data"] }
 libc = "=0.2.191"
+memchr = "=2.8.3"
 nusb = "=0.2.9"
 objc2 = "=0.6.5"
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "NSApplication",
+  "NSPanel",
+  "NSPasteboard",
+  "NSResponder",
+  "NSWindow",
+  "NSWorkspace",
+] }
 objc2-core-foundation = { version = "=0.3.2", default-features = false, features = [
   "std",
   "CFArray",
+  "CFData",
   "CFDate",
   "CFDictionary",
   "CFNumber",
@@ -29,6 +45,7 @@ objc2-core-foundation = { version = "=0.3.2", default-features = false, features
   "CFUUID",
   "block2",
 ] }
+objc2-core-graphics = { version = "=0.3.2", default-features = false, features = ["std", "CGImage"] }
 objc2-disk-arbitration = { version = "=0.3.2", default-features = false, features = [
   "DADisk",
   "DADissenter",
@@ -47,7 +64,33 @@ objc2-foundation = { version = "=0.3.2", default-features = false, features = [
   "NSUserDefaults",
   "NSValue",
 ] }
+objc2-image-io = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "CGImageDestination",
+  "CGImageProperties",
+  "CGImageSource",
+  "objc2-core-graphics",
+] }
+objc2-quick-look-thumbnailing = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "QLThumbnailGenerationRequest",
+  "QLThumbnailGenerator",
+  "QLThumbnailRepresentation",
+  "block2",
+  "objc2-core-foundation",
+  "objc2-core-graphics",
+] }
+objc2-quick-look-ui = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "QLPreviewItem",
+  "QLPreviewPanel",
+  "objc2-app-kit",
+] }
 proptest = "=1.12.0"
+pulldown-cmark = { version = "=0.13.6", default-features = false }
+regex = "=1.13.2"
+regex-syntax = "=0.8.12"
+quick-xml = { version = "=0.42.0", default-features = false }
 rustix = { version = "=1.1.6", features = ["fs"] }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.157"

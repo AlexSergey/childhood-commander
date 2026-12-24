@@ -8,7 +8,8 @@ use std::time::Duration;
 use commander_app::{Composition, Host, HostDisks, Mode, Paths, Usb, compose};
 use commander_core::{
     ActionId, AnswerKey, CursorMove, EntryId, Event, FunctionKeys, ListingState, LocalTime, ModuleId, OperationOutcome,
-    PanelId, PanelView, QuestionView, SANDBOX_MARKER, SandboxMarker, Snapshot, Text, Timestamp, ZoneKind, ZoneView,
+    PanelId, PanelView, PreviewError, QuestionView, SANDBOX_MARKER, SandboxMarker, Snapshot, Text, Timestamp, ZoneKind,
+    ZoneView,
 };
 use commander_engine::Engine;
 use commander_mtp::HostRules;
@@ -16,8 +17,8 @@ use commander_operations::SandboxRoot;
 use commander_store::DataFolder;
 use commander_system::LocalVolumes;
 use commander_testing::{
-    FakeClock, FakeDisks, FakePhone, FakePrograms, FakeUsbBus, FixedKeyboard, FixtureTree, Node, PhoneCall,
-    PhoneOperation, TreeSnapshot, startup_volume,
+    FakeClock, FakeDesktop, FakeDisks, FakePhone, FakePreviews, FakePrograms, FakeUsbBus, FixedKeyboard, FixtureTree,
+    Node, PhoneCall, PhoneOperation, TreeSnapshot, startup_volume,
 };
 
 use crate::support::{GUARD, NO_LIMIT, settle_with_space, spaces, view_of};
@@ -96,6 +97,8 @@ impl App {
             volumes: Arc::new(LocalVolumes::default()),
             keyboard: Arc::new(FixedKeyboard::new(FunctionKeys::Standard)),
             programs: Arc::<FakePrograms>::clone(&programs),
+            previews: Arc::new(FakePreviews::refusing(PreviewError::Unreadable)),
+            desktop: Arc::new(FakeDesktop::new()),
             usb: usb(&bus),
             phone_rules: phone_rules(),
         };

@@ -5,7 +5,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use crate::cancel::CancelToken;
-use crate::content::{ContentError, Head};
+use crate::content::{ContentError, Head, read_blocks};
 use crate::entry::EntryKind;
 use crate::run_policies::Why;
 use crate::size::{ByteSize, Timestamp};
@@ -21,6 +21,9 @@ use crate::volume::DestinationLimits;
 
 /// So many of a file's first bytes prove it; a phone's reader asks for no more first.
 pub const FIRST_BYTES: u64 = 64 * 1024;
+
+/// How much of a file `zone_whole` asks for before it looks at its token again.
+const BLOCK: u64 = 64 * 1024;
 
 /// The kind of a failed write whose entry the zone put into another place than it was sent to, or under a number that is
 /// known already. It may be there still.
@@ -368,10 +371,7 @@ pub trait ZoneFiles: Send + Sync {
 /// At most `limit` bytes of the file `path`, as `ContentSource::read_head` answers. The reader's end says whether it is
 /// `whole`, never the size the zone told.
 pub fn zone_head(files: &dyn ZoneFiles, path: &Path, limit: u64, cancel: &CancelToken) -> Result<Head, ContentError> {
-    let item = files.look(path, cancel).map_err(|error| content_error(&error))?.ok_or(ContentError::NotFound)?;
-    if item.kind != EntryKind::File {
-        return Err(ContentError::NotAFile);
-    }
+    let item = file_at(files, path, cancel)?;
     let reader = files.open(&item, cancel).map_err(|error| content_error(&error))?;
     let mut bytes = Vec::new();
     // One byte more than asked tells whether the file goes on.
@@ -381,6 +381,33 @@ pub fn zone_head(files: &dyn ZoneFiles, path: &Path, limit: u64, cancel: &Cancel
     let whole = bytes.len() <= wanted;
     bytes.truncate(wanted);
     Ok(Head { bytes, whole })
+}
+
+/// The file `path` of a zone, whole: read 64 KiB at a time, `cancel` looked at between two; `TooLarge` above `limit`,
+/// by the size the zone tells before a byte is asked for, and by the bytes that came.
+pub fn zone_whole(
+    files: &dyn ZoneFiles,
+    path: &Path,
+    limit: u64,
+    cancel: &CancelToken,
+) -> Result<Vec<u8>, ContentError> {
+    let item = file_at(files, path, cancel)?;
+    if item.size.get() > limit {
+        return Err(ContentError::TooLarge);
+    }
+    let reader = files.open(&item, cancel).map_err(|error| content_error(&error))?;
+    read_blocks(reader, Vec::new(), BLOCK, limit, cancel, |error| content_error(&ZoneError::of(error)))
+}
+
+/// What is at `path`, asked of the zone now.
+pub fn zone_item(files: &dyn ZoneFiles, path: &Path, cancel: &CancelToken) -> Result<ZoneItem, ContentError> {
+    files.look(path, cancel).map_err(|error| content_error(&error))?.ok_or(ContentError::NotFound)
+}
+
+/// The file at `path`, asked of the zone now; `NotAFile` for anything else.
+fn file_at(files: &dyn ZoneFiles, path: &Path, cancel: &CancelToken) -> Result<ZoneItem, ContentError> {
+    let item = zone_item(files, path, cancel)?;
+    if item.kind == EntryKind::File { Ok(item) } else { Err(ContentError::NotAFile) }
 }
 
 fn content_error(error: &ZoneError) -> ContentError {
@@ -393,10 +420,15 @@ fn content_error(error: &ZoneError) -> ContentError {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use super::*;
     use crate::dictionary::Dictionary;
     use crate::locale::Locale;
     use crate::texts::core_dictionary;
+
+    /// `super::BLOCK` as a length.
+    const BLOCK: usize = 64 * 1024;
 
     fn failed(kind: &str) -> ZoneError {
         ZoneError::Failed { kind: kind.to_owned() }
@@ -451,8 +483,140 @@ mod tests {
         ]
     }
 
+    /// A zone of the one file `/a`, that tells `told` for its size and gives `bytes`; it cancels `stops` once it gave
+    /// so many.
+    struct OneFile {
+        told: u64,
+        bytes: Vec<u8>,
+        stops: Option<(usize, CancelToken)>,
+        opened: AtomicUsize,
+        given: AtomicUsize,
+    }
+
+    impl OneFile {
+        fn new(told: u64, bytes: Vec<u8>) -> Self {
+            Self { told, bytes, stops: None, opened: AtomicUsize::new(0), given: AtomicUsize::new(0) }
+        }
+
+        fn given(&self) -> usize {
+            self.given.load(Ordering::SeqCst)
+        }
+
+        fn whole(&self, limit: u64, cancel: &CancelToken) -> Result<Vec<u8>, ContentError> {
+            zone_whole(self, Path::new("/a"), limit, cancel)
+        }
+    }
+
+    /// Gives a few bytes a call, as a phone's reader may.
+    struct Given<'a>(&'a OneFile);
+
+    impl Read for Given<'_> {
+        fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+            let at = self.0.given();
+            let few = into.len().min(1000);
+            let read = self.0.bytes[at..].as_ref().read(&mut into[..few])?;
+            self.0.given.fetch_add(read, Ordering::SeqCst);
+            if let Some((after, cancel)) = &self.0.stops
+                && at + read >= *after
+            {
+                cancel.cancel();
+            }
+            Ok(read)
+        }
+    }
+
+    /// What no read of a file asks.
+    fn not_asked<T>() -> T {
+        unreachable!("a read of a file asks for the file alone")
+    }
+
+    impl ZoneFiles for OneFile {
+        fn look(&self, path: &Path, _: &CancelToken) -> Result<Option<ZoneItem>, ZoneError> {
+            Ok(Some(ZoneItem {
+                path: path.to_path_buf(),
+                kind: EntryKind::File,
+                size: ByteSize::new(self.told),
+                modified: None,
+                id: ItemId::new("a"),
+                protected: None,
+                one_file_with: Vec::new(),
+                twins: Vec::new(),
+                own_name: true,
+            }))
+        }
+
+        fn open<'a>(&'a self, _: &ZoneItem, _: &'a CancelToken) -> Result<Box<dyn Read + Send + 'a>, ZoneError> {
+            self.opened.fetch_add(1, Ordering::SeqCst);
+            Ok(Box::new(Given(self)))
+        }
+
+        fn facts(&self) -> Result<ZoneFacts, ZoneError> {
+            not_asked()
+        }
+
+        fn children(&self, _: &ZoneItem, _: &CancelToken) -> Result<Vec<ZoneItem>, ZoneError> {
+            not_asked()
+        }
+
+        fn write_new(
+            &self,
+            _: &Path,
+            _: &NewFile,
+            _: &mut dyn Read,
+            _: &CancelToken,
+            _: &mut dyn FnMut(u64),
+        ) -> Result<ZoneItem, WriteFailure> {
+            not_asked()
+        }
+
+        fn make_folder(&self, _: &Path) -> Result<ZoneItem, ZoneError> {
+            not_asked()
+        }
+
+        fn rename(&self, _: &ZoneItem, _: &OsStr) -> Result<ZoneItem, ZoneError> {
+            not_asked()
+        }
+
+        fn move_to(&self, _: &ZoneItem, _: &ZoneItem) -> Result<ZoneItem, ZoneError> {
+            not_asked()
+        }
+
+        fn remove(&self, _: &ZoneItem) -> Result<(), ZoneError> {
+            not_asked()
+        }
+    }
+
     mod negative {
         use super::*;
+
+        #[test]
+        fn a_file_above_the_limit_is_not_opened() {
+            let zone = OneFile::new(11, vec![b'x'; 11]);
+
+            assert_eq!(zone.whole(10, &CancelToken::new()), Err(ContentError::TooLarge));
+
+            assert_eq!(zone.opened.load(Ordering::SeqCst), 0);
+        }
+
+        #[test]
+        fn a_file_longer_than_the_zone_told_is_too_large() {
+            let zone = OneFile::new(1, vec![b'x'; 1_000_000]);
+
+            assert_eq!(zone.whole(10, &CancelToken::new()), Err(ContentError::TooLarge));
+
+            assert!(zone.given() <= BLOCK, "{} bytes were taken", zone.given());
+        }
+
+        #[test]
+        fn a_cancelled_read_stops_between_two_blocks() {
+            let cancel = CancelToken::new();
+            let bytes = vec![b'x'; 4 * BLOCK];
+            let zone = OneFile { stops: Some((BLOCK + 1, cancel.clone())), ..OneFile::new(4 * BLOCK as u64, bytes) };
+
+            assert_eq!(zone.whole(u64::MAX, &cancel), Err(ContentError::Failed));
+
+            assert_eq!(zone.given(), 2 * BLOCK);
+        }
 
         #[test]
         fn a_zone_error_in_a_reader_is_never_interrupted() {
@@ -482,6 +646,16 @@ mod tests {
 
     mod positive {
         use super::*;
+
+        #[test]
+        fn a_file_of_a_zone_is_read_whole() {
+            for size in [0, 1, BLOCK - 1, BLOCK, BLOCK + 1, 3 * BLOCK] {
+                let bytes: Vec<u8> = (0..size).map(|at| u8::try_from(at % 251).unwrap()).collect();
+                let zone = OneFile::new(size as u64, bytes.clone());
+
+                assert!(zone.whole(size as u64, &CancelToken::new()) == Ok(bytes), "{size} bytes");
+            }
+        }
 
         #[test]
         fn a_zone_error_comes_back_from_an_io_error() {

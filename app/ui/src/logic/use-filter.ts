@@ -7,6 +7,7 @@ import { useI18n } from '../i18n';
 import { filter, moveCursor, openEntry } from '../ipc';
 import { isComposing } from '../kit/composing';
 import { useCore } from '../state/store';
+import { deleteToStart } from './delete-to-start';
 import { filterKeyOf, isDeleteToStart, isFileCommandOfTheMenu } from './filter-keys';
 import { filterText, filterTextOf } from './filter-text';
 import { useCoreStore, useSend } from './use-send';
@@ -14,25 +15,6 @@ import { useCoreStore, useSend } from './use-send';
 /** The filter's field of `panel`, through the `data-filter-field` a kit puts on it; null while none is drawn. */
 const fieldOf = (panel: PanelId): HTMLElement | null =>
   document.querySelector<HTMLElement>(`[data-panel="${panel}"] [data-filter-field]`);
-
-/**
- * Deletes what is selected in the field, else the text before the caret, as the user's own edit: the field tells its
- * change and keeps it for ⌘Z, as any deletion.
- */
-const deleteToStart = (field: EventTarget | null): void => {
-  if (!(field instanceof HTMLInputElement)) {
-    return;
-  }
-  const end = field.selectionEnd ?? 0;
-
-  if (field.selectionStart === end) {
-    field.setSelectionRange(0, end);
-  }
-  if (end > 0) {
-    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the only edit from code that keeps the undo
-    document.execCommand('delete');
-  }
-};
 
 /** Puts the focus in the filter's field of `panel`, when it is drawn. */
 export const focusFilterField = (panel: PanelId): void => {
@@ -106,7 +88,7 @@ export const useFilter = (panel: PanelId, asked: boolean, onClosed: () => void):
 
       return;
     }
-    if (isFileCommandOfTheMenu(event, snapshot.keymap)) {
+    if (isFileCommandOfTheMenu(event, snapshot)) {
       event.preventDefault();
 
       return;

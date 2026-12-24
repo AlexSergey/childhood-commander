@@ -19,6 +19,11 @@ export function QuestionBody({
   readonly notesId: string;
 }): null | ReactElement {
   switch (body.kind) {
+    // The message is all of it.
+    case 'address':
+    case 'form': {
+      return null;
+    }
     case 'conflict': {
       return <ConflictBody existing={body.existing} incoming={body.incoming} />;
     }
@@ -37,9 +42,6 @@ export function QuestionBody({
           <p>{body.reason}</p>
         </>
       );
-    }
-    case 'form': {
-      return null;
     }
     case 'notes': {
       return <Notes ids={noteIds(body, notesId)} notes={body.notes} />;

@@ -72,6 +72,32 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   16 baseline lacks (`color-mix()`, nesting, `@property`, `@starting-style`, `linear()` easing, an unprefixed
   `backdrop-filter`) and on motion that lays the page out again or transitions `all`; its rules are
   `src/test/css-rules.ts`, the parsing `src/test/css.ts`. Container queries are allowed.
+- **`fixtures/viewer/`** holds what the viewer is tested on, small files written by our own code or by hand:
+  `pictures/` has one of each kind the window draws (the PNG with a clear quarter, the JPEG turned by its orientation).
+  `encodings/` has a few lines in each encoding of `ENCODINGS`, `<name>.txt` in lower case, those of UTF-16 with their
+  byte order mark; `each_fixture_is_read_in_its_encoding` (`crates/content/src/encodings.rs`) compares them with what
+  the encoding writes, and `UPDATE_GOLDEN=1 cargo nextest run -p commander-content` writes them.
+  `languages.json` is the golden of the names of the languages the core knows, written by hand: `the_list_is_the_golden`
+  (`crates/content/src/language.rs`) compares it with `LANGUAGES`, and `highlighter.test.ts` that the UI has a parser
+  for each name.
+  `markdown/` has one file with every construct of a document and its golden, the document and its addresses as JSON:
+  `every_construct_is_as_the_golden` (`crates/markdown/tests/it/golden.rs`), which also counts that each kind is there.
+  `hostile.html`, `hostile-refresh.html` and `hostile-base.html` hold every way we know in which a page runs a script or
+  asks for something, each line with its number (`s` a script, `n` a request by the markup, `l` a link, `w` a link that
+  leaves its frame, `c` a request by CSS, `r` a refresh, `b` a base); `hostile.svg` is the file that four lines of
+  `hostile.html` draw; `page.html` is an ordinary page. `<name>.safe.html` is what `make_safe` writes of each
+  (`crates/html/tests/it/hostile.rs`). **A new way to run a script or to ask for something gets its number there
+  first**, then its rule. `page-policy.txt` is the policy a page is sent with, byte for byte and without a line's end:
+  `the_policy_of_a_page_is_the_fixture` (`app/tauri/src/view_channel/tests.rs`) holds it to the code, and the tests of
+  the barriers read it.
+  Neither the formatter nor a checkout rewrites their bytes (`.prettierignore`, `.gitattributes`).
+- **The barriers of a page** (`app/ui/e2e/barriers.spec.ts`) are tested in both browsers over the hostile files, each
+  with the other two taken out, and a control with none shows what the browser does then. The host page is the test's
+  own; `http://view.test` stands for the channel and `http://outside.test` for the web, two hosts that exist nowhere:
+  every request is answered by the test, and what no route sees would go to a proxy that is not there. Every element
+  with a number as its id is pressed with the mouse, each in a fresh load. No wait is by the clock: after the presses
+  the host page loads another frame twice, and what has not come by then is judged not to come. A new line of a hostile
+  file is covered by itself; what it does in the control is added to the lists there.
 - **`fixtures/sandboxes/`** holds the case files (`<feature>.toml`), their golden reports (`golden/<feature>.txt`)
   and the core's answers the UI plays (`golden/<feature>.json`), see "Sandboxes".
 - **`fixtures/mtp/*.hex`** holds messages of the phones' file protocol as text: pairs of hexadecimal digits, `#` for a
@@ -155,10 +181,16 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
 - **Property tests**: `crates/core/src/entry.rs` holds that `sort_for_panel` gives the same order whatever the input
   order (proptest); `crates/core/src/order/tests.rs` holds that different names have different keys and that numbers
   sort as numbers; `crates/mtp/src/codec.rs` and `container.rs` hold that what is written is read back and that any
-  bytes are read or refused. `crates/mtp/src/fuzz.rs` puts any bytes, and every fixture of `fixtures/mtp/` and
-  two bare values with bits flipped, ends cut, parts repeated or bytes raised, through every decoder of the crate: no
-  panic, and no more memory kept than the bytes given allow; a decoder that refused every one of them unchanged would
-  fail too.
+  bytes are read or refused; `crates/content/src/json/tests.rs` holds that a text is a tree exactly when the parser of
+  our own data takes it, and that any value is read as that parser reads it. `crates/content/src/xml/tests.rs` puts any
+  text of XML's marks through the second reader: a tree or a refusal, and every node of a tree can be read.
+  `crates/mtp/src/fuzz.rs` puts any bytes, and every fixture of `fixtures/mtp/` and two bare values with bits flipped,
+  ends cut, parts repeated or bytes raised, through every decoder of the crate: no panic, and no more memory kept than
+  the bytes given allow; a decoder that refused every one of them unchanged would fail too.
+- **A text of 2 GB is computed, never written**: `Computed` (`crates/content/src/bytes.rs`) gives each byte by its place
+  and counts what is read, so the tests of the viewer's rows and index hold how little of a large file they read. The
+  properties of the rows (`crates/content/src/rows/tests.rs`) run over texts of every encoding and over any bytes, and
+  compare them with the whole file decoded at once.
 - **Measurements** are `#[ignore]`d tests, run by hand in release and never by a hook; they print times on 100 000
   generated entries and assert none: `measures_the_order_of_100_000_names` (`crates/core/src/order/tests.rs`, sorting by
   name) and `measures_the_lock_of_a_100_000_row_sort` (`crates/engine/src/panels/sort_tests.rs`, `Panel::listed` and
@@ -170,6 +202,10 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   commander-operations --run-ignored only --no-capture measures_a_copy_of_1000_files`; its numbers before and after the
   journal's steps are in plan [029/05](./plans/029-agent-control/05-the-debug-journal/readme.md)'s conclusions. They
   were taken on a loaded Mac; a run on a quiet one waits in [`deferred/`](./deferred/journal-cost-on-a-quiet-mac.md).
+- **The slow kinds of a page**, `crates/html/tests/it/measured.rs`, are `#[ignore]`d and run by hand, in release, when
+  `html5ever` is updated: `cargo nextest run --release -p commander-html --run-ignored only --no-capture`. Each kind is
+  a page of up to 16 MiB and a test of its own, which fails when `make_safe` takes over 2 s, as nothing can stop it; the
+  names made to stand in one list of the parser's table have 4 s.
 - **The long fuzzing** of the phones' decoders, `ten_million_cases_end_without_a_panic` (`crates/mtp/src/fuzz.rs`), is
   `#[ignore]`d too and run by hand, in release; it opens no device and takes about 12 s: `cargo nextest run --release -p
   commander-mtp --run-ignored only ten_million`. The session has its own, `a_million_cases_end_the_turn_without_a_panic`
@@ -260,6 +296,11 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   - `FakeClock::at(secs)` — a `Clock` that moves only on `set` and `advance`; `Gate` — opens a held fake, which
     also wakes on a cancel; `wait_until_reached()` waits for the fake to come to it, `wait_until_left()` for it
     to stop waiting (behind a closed gate only a cancel does that).
+  - `FakeDesktop` — a `Desktop` that records each text it was given (`copied()`); `failing()` refuses, `held()` waits at
+    a `Gate`. The user's clipboard is touched by no test: the one test over `NSPasteboard`
+    (`crates/macos/src/desktop.rs`) has a pasteboard of its own with a unique name, released at its end, and in the
+    browser tests `mockCore`, which opens every page, keeps the browser from acting on `⌘C`, `⌘X` and `⌘V`
+    (`app/ui/e2e/clipboard-guard.ts`); the page is not told, so `defaultPrevented` says what the page did.
   - `FakeFolderSource::new(root, &nodes)` — an in-memory `FolderSource` built from the same `Node`s (pages, links,
     capabilities, `held()`, `disappear()`, `remove(path)`, a count of listings); `is_folder` answers from its tree, a
     link as no folder, nothing there as `NotFound`.
@@ -445,17 +486,18 @@ so the UI e2e run against the web build with the Tauri IPC mocked, and the core 
   `tests/it/smoke.rs` proves the harness: a fixture tree is built and its report matches `fixtures/golden/smoke.txt`.
   `tests/it/selection.rs` sizes folders and opens the breakdown on real trees: a hard link counted twice, a link never
   followed, an unreadable folder making the size partial, the breakdown's lines largest first, in and back.
-  `tests/it/demo.rs` runs the engine with the demo module on the real local folder source over a fixture tree: the events
-  from the user's first command on (the cursor, `demo.peek`, `close_view`) are written one per line, entries by name,
-  and compared with `fixtures/golden/demo-peek.txt` and `demo-peek-file.txt`. `tests/it/settings.rs` runs the real
-  settings file in a temporary data folder: it survives a restart, a newer file stays byte for byte. `tests/it/browse.rs`
-  browses real folders: the engine on the real local folder source and the real `LocalZones` over disks in memory
-  (`FakeDisks`, `FakeSpace`); going down and up, the path's ancestors, paging a folder of 1 001 rows, a folder of mode
-  `000` refused while the panel stays, the zones listed; compared with `fixtures/golden/browse-down-up.txt`,
-  `browse-ancestor.txt`, `browse-window.txt` and `browse-open-failed.txt`; the engine starts, lists and quits while no
-  volume says its space. **`settle_with_space`** (`tests/it/support/mod.rs`) is `settle` for a test over `LocalZones`,
-  whose space comes a moment after the zones: it waits until every zone on the disk has it. Run with `--no-capture`, it
-  prints the size of one `PanelChanged` (8 605 bytes of JSON for 64 rows of 1 001).
+  `tests/it/demo.rs` runs the engine with the demo module on the real local folder source over a fixture tree: the
+  events from the user's first command on (the cursor, `demo.peek`, `close_view`) are written one per line, entries by
+  name, and compared with `fixtures/golden/demo-peek.txt` and `demo-peek-file.txt`. `tests/it/settings.rs` runs the real
+  settings file in a temporary data folder: it survives a restart, a newer file stays byte for byte.
+  `tests/it/browse.rs` browses real folders: the engine on the real local folder source and the real `LocalZones` over
+  disks in memory (`FakeDisks`, `FakeSpace`); going down and up, the path's ancestors, paging a folder of 1 001 rows, a
+  folder of mode `000` refused while the panel stays, the zones listed; compared with
+  `fixtures/golden/browse-down-up.txt`, `browse-ancestor.txt`, `browse-window.txt` and `browse-open-failed.txt`; the
+  engine starts, lists and quits while no volume says its space. **`settle_with_space`** (`tests/it/support/mod.rs`) is
+  `settle` for a test over `LocalZones`, whose space comes a moment after the zones: it waits until every zone on the
+  disk has it. Run with `--no-capture`, it prints the size of one `PanelChanged` (8 605 bytes of JSON for 64 rows of 1
+  001).
 - **The two limits of a slow volume** (`SlowLimits`, `Host.slow`): `Duration::ZERO` only where a source is held, so that
   it is late for sure (the tests of `slow_source.rs` and `local_zones.rs`), and `Duration::MAX` in every host of a test
   (`NO_LIMIT`), as with zero a network disk that does answer might be called silent. No test waits for a limit to pass.
@@ -577,16 +619,18 @@ Development only; the app never depends on it.
   goes (a mode change, never a removal); run as root, which reads such a folder, the `panels` test is skipped. The
   report is compared with `fixtures/sandboxes/golden/<feature>.txt`, rewritten by `UPDATE_GOLDEN=1 npm run
   test:e2e:core`, and `every_case_file_has_its_test` fails for a case file the runner does not run. Every case is played
-  a second time by an agent's session in the sandbox (`Driver::Agent`, `crates/e2e/tests/it/agent/parity.rs`): each step
+  a second time by an agent's session in the sandbox (`Driver::Agent`, `crates/e2e/tests/it/agent/parity.rs`; one test
+  for each case file, and `no_case_file_is_left_out_by_the_tests_below` fails for a file without one): each step
   with a tool is sent as the protocol's message through `Session::answer_with`, the others are played on the session's
   own player, and an answer only the user may give (`Engine::agent_may`, and every question of a user command's program)
   and a command an agent never runs (`NOT_EXPOSED`) are played as the user's; the test checks that every other step with
   a tool was played by it. The agent's own events are no line; each `answered-by-agent` line of a report is checked
   against the agent's accepted answers of that operation, in order, and taken out; so is the Help menu's agent switch,
   which the session turns on, shown off in `KeymapChanged` and `MenuChanged` as in the direct run. The report and the
-  JSON are the same goldens, and the agent's run never writes one. The parity leaves to the user what `agent_may` says,
-  so it cannot catch a rule too permissive: that is the core's table test and the per-kind refusals of
-  `crates/e2e/tests/it/agent/acts.rs`.
+  JSON are the same goldens, and the agent's run never writes one. Under `UPDATE_GOLDEN` it is skipped, as the other
+  tests rewrite the goldens it reads: the second run, without the variable, checks it. The parity leaves to the user
+  what `agent_may` says, so it cannot catch a rule too permissive: that is the core's table test and the per-kind
+  refusals of `crates/e2e/tests/it/agent/acts.rs`.
 - **The UI plays the same cases**: the same run writes `fixtures/sandboxes/golden/<feature>.json` (compared like the
   report, left alone by Prettier through `.prettierignore`): once for the feature its actions, its keymap and the rows
   of each folder every case listed the same (`home`), then per case the rows of every other folder a panel showed (no
@@ -654,6 +698,24 @@ Development only; the app never depends on it.
   `reset-keys`, `save-command` and `run-command`, whose keymap or settings change under the replay's fixed snapshot, and
   `command`, which has no key to press), and `sandboxes.spec.ts` reports it skipped. `hotkeys.toml` proves the presets
   by their keys.
+- **The viewer's cases**: `viewer.toml`, 12 negative and 17 positive cases, each in its own folder. `do = "view"`
+  (`panel`, `name`) puts the cursor on an entry and runs `view`, as F3 does; an agent's run does it with `put_cursor`
+  and `run_command`. `[case.expect]` may hold `viewer` and `quick-view`: `{ closed = true }`, or any of `name`, `mode`,
+  `modes`, `notes` (the last part of each note's key), `failed` (the reason's key), `at` and `of` (the place among the
+  pictures). The events of the viewers are no line of a golden: how many come depends on how fast a file is read, and
+  their bodies hold what is in it. Instead, after the last step the runner receives events until the snapshot is as the
+  case expects, at most the player's guard, then writes one line such as
+  `viewer a.md mode=markdown modes=markdown,text,hex,info notes=none: ok`, or fails with what is shown. The quick
+  view's rest is waited for the same way; no step sleeps. A golden holding an address of the view channel (`view://`)
+  fails the case, and the UI replays none of these cases (`view` is the core's, as is a case with such an expectation).
+  `closed = true` alone does not say that a viewer was open before: a `command quick-view` step is followed by the line
+  `quick-view on` or `quick-view off`. Under root the whole feature is skipped, as it reads the locked file of n2.
+- **What no agent reads of a shown file**: `crates/e2e/tests/it/agent/viewer.rs` writes one made-up word into files of
+  every kind (a first line, a cell, a heading, a key, a title, a comment, an address) and into no name, shows each in
+  each of its modes, in full and in the quick view, and searches for the word in every whole answer of the tools, the
+  refusals, the errors and `Debug` texts, the events, the journal (turned on) and the whole data folder.
+  `the_canary_is_found_where_it_must_be` finds it in the window in each mode first, so a file that was never shown
+  cannot pass.
 - **The key editor's steps**: `do = "bind"` (`chord` as `{ key = "F5", modifiers = [] }`, `command` a core command's id
   such as `open` or an action's id such as `file-operations.make-folder`), `do = "unbind"` (`chord`) and
   `do = "reset-keys"` (no field) call `edit_keymap` as the key editor does (context `panels`). A refusal is a line as
@@ -835,9 +897,9 @@ Development only; the app never depends on it.
   zone's id; a zone act while a question is shown is passed over, its dialog being modal (n4, n5).
 - **The rule**: every module the app registers (`commander_app::module_ids()`) and every feature of the core with
   behaviour a person can try (`CORE_FEATURES` in `sandboxes.rs`, now `android`, `navigation`, `panels`,
-  `select-by-mask`, `selection`, `sorting` and `volumes`) has its case file. `missing_case_files` lists the registered
-  modules without one, `unknown_case_files` the case files of a feature that is neither a module nor in `CORE_FEATURES`;
-  the test `every_registered_module_has_a_case_file` fails for either.
+  `select-by-mask`, `selection`, `sorting`, `viewer` and `volumes`) has its case file. `missing_case_files` lists the
+  registered modules without one, `unknown_case_files` the case files of a feature that is neither a module nor in
+  `CORE_FEATURES`; the test `every_registered_module_has_a_case_file` fails for either.
 
 ## Checks by hand
 
@@ -882,12 +944,15 @@ variable rewrites it, and the diff is reviewed before it is committed, like code
 | ---------------------------- | ---------------------------------------------------------------------- |
 | `fixtures/golden/`           | `UPDATE_GOLDEN=1 npm run test:e2e:core`                                |
 | `fixtures/sandboxes/golden/` | `UPDATE_GOLDEN=1 npm run test:e2e:core`                                |
+| `fixtures/viewer/markdown/`  | `UPDATE_GOLDEN=1 cargo nextest run -p commander-markdown`              |
+| `fixtures/viewer/*.safe.html` | `UPDATE_GOLDEN=1 cargo nextest run -p commander-html`                 |
 | IPC bindings                 | `UPDATE_BINDINGS=1 cargo nextest run -p commander-app --test bindings` |
 | Screenshots                  | `npm run test:e2e:update --workspace app/ui`; look at every new image  |
 
 `fixtures/golden/menu-bar-classic.json` and `menu-bar-mac.json` are the menu bar of the release build's modules
-with each keymap preset (`crates/e2e/tests/it/menu.rs`), which also holds the one-keymap check: the keymap's chord, File's
-item, the button's command and the palette's line of one command agree, with a freed chord and a greyed entry action.
+with each keymap preset (`crates/e2e/tests/it/menu.rs`), which also holds the one-keymap check: the keymap's chord,
+File's item, the button's command and the palette's line of one command agree, with a freed chord and a greyed entry
+action.
 
 Prettier and ESLint skip `*.generated.ts`, so the file stays exactly what ts-rs writes. CI runs the UI e2e with
 `--ignore-snapshots`: the runner's macOS draws text a few pixels differently from the Mac the baselines were taken on,

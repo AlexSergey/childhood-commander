@@ -1,10 +1,13 @@
 //! `EXPECTED.md`: the checklist of a run by hand, written from the case file.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 use commander_core::{KeyChord, Locale, core_dictionary};
 
-use crate::case_file::{Case, CaseFile, CaseKind, CaseValue, Expected, Side, Step, VolumeSpec, setting_words};
+use crate::case_file::{
+    Case, CaseFile, CaseKind, CaseValue, Expected, Side, Step, ViewerExpected, VolumeSpec, setting_words,
+};
 use crate::disk_spec::DiskAct;
 use crate::phone_spec::PhoneExpected;
 
@@ -37,6 +40,10 @@ fn case_block(number: usize, case: &Case) -> String {
             .map(|line| format!("  - {line}")),
     );
     lines.extend(case.expect.phone.iter().filter_map(phone_expected_line).map(|line| format!("  - {line}")));
+    let viewers = [("The viewer", &case.expect.viewer), ("The quick view", &case.expect.quick_view)];
+    for (who, expected) in viewers {
+        lines.extend(expected.as_ref().map(|expected| format!("  - {}", viewer_line(who, expected))));
+    }
     if negative {
         lines.push("  - Nothing in the sandbox changed.".to_owned());
     }
@@ -125,6 +132,7 @@ fn step_line(step: &Step) -> String {
     match step {
         Step::Open { panel, name } => format!("In the {} panel, open `{name}`.", side(*panel)),
         Step::Parent { panel } => format!("In the {} panel, go up.", side(*panel)),
+        Step::View { panel, name } => format!("Put the cursor on `{name}` in the {} panel and press F3.", side(*panel)),
         Step::Cursor { panel, name } => format!("In the {} panel, put the cursor on `{name}`.", side(*panel)),
         Step::Select { panel, names } => {
             let names: Vec<String> = names.iter().map(|name| format!("`{name}`")).collect();
@@ -185,9 +193,13 @@ fn step_line(step: &Step) -> String {
 
 /// The English name of a core command, as the menu shows it; the id itself when the dictionary has none.
 fn command_name(command: &str) -> String {
-    let key = format!("core.command.{command}.name");
-    let english = core_dictionary(&Locale::english()).ok().flatten();
-    english.and_then(|words| words.get(&key).map(str::to_owned)).unwrap_or_else(|| command.to_owned())
+    english(&format!("core.command.{command}.name")).unwrap_or_else(|| command.to_owned())
+}
+
+/// The core's English of `key`, when it has one.
+fn english(key: &str) -> Option<String> {
+    let words = core_dictionary(&Locale::english()).ok().flatten()?;
+    words.get(key).map(str::to_owned)
 }
 
 fn answer_line(answer: &str, for_all: bool, values: &BTreeMap<String, CaseValue>) -> String {
@@ -241,6 +253,54 @@ fn phone_expected_line(expected: &PhoneExpected) -> Option<String> {
         return None;
     };
     Some(format!("On “{zone}”, `{path}` {said}."))
+}
+
+/// What a person must see of `who`, a viewer.
+fn viewer_line(who: &str, expected: &ViewerExpected) -> String {
+    if expected.closed == Some(true) {
+        let gone = if who == "The viewer" { "is closed" } else { "is off" };
+        return format!("{who} {gone}.");
+    }
+    if let Some(failed) = &expected.failed {
+        return format!("{who} says: “{}”", english(failed).unwrap_or_else(|| failed.clone()));
+    }
+    let name = expected.name.as_ref().map_or_else(|| "the file".to_owned(), |name| format!("`{name}`"));
+    let mut said = format!("{who} shows {name}");
+    if let Some(mode) = &expected.mode {
+        let _ = write!(said, " as {}", mode_word(mode));
+    }
+    if let (Some(at), Some(of)) = (expected.at, expected.of) {
+        let _ = write!(said, ", picture {at} of {of}");
+    }
+    if let Some(modes) = &expected.modes {
+        let modes: Vec<&str> = modes.iter().map(|mode| mode_word(mode)).collect();
+        let _ = write!(said, ", offering {}", modes.join(", "));
+    }
+    match expected.notes.as_deref() {
+        Some([]) => said.push_str(", with no note"),
+        Some(notes) => {
+            let notes: Vec<String> = notes.iter().map(|note| format!("`{note}`")).collect();
+            let _ = write!(said, ", with the notes {}", notes.join(", "));
+        }
+        None => {}
+    }
+    said.push('.');
+    said
+}
+
+/// A mode as the window names it.
+fn mode_word(mode: &str) -> &str {
+    match mode {
+        "image" => "Image",
+        "markdown" => "Markdown",
+        "html" => "HTML",
+        "table" => "Table",
+        "tree" => "Tree",
+        "text" => "Text",
+        "hex" => "Hex",
+        "info" => "Info",
+        other => other,
+    }
 }
 
 /// The permission bits as `rwxr-xr-x`.
@@ -495,6 +555,42 @@ absent = true
                 "  - `home/g` is gone.",
             ] {
                 assert!(text.lines().any(|found| found == line), "{line}\n{text}");
+            }
+        }
+
+        #[test]
+        fn a_view_step_says_to_press_f3() {
+            let body = "[[case.step]]\ndo = \"view\"\npanel = \"left\"\nname = \"a.txt\"\n";
+
+            let text = checklist(&one_case("positive", body));
+
+            let line = "  - Put the cursor on `a.txt` in the left panel and press F3.";
+            assert!(text.lines().any(|found| found == line), "{text}");
+        }
+
+        #[test]
+        fn what_a_viewer_is_expected_to_show_has_its_sentence() {
+            let shown = |expect: &str| {
+                checklist(&parse(&format!(
+                    "feature = \"demo\"\n[[case]]\nname = \"one\"\nkind = \"positive\"\n[case.expect]\n{expect}\n"
+                )))
+            };
+            for (expect, line) in [
+                ("viewer = { name = \"a.md\", mode = \"text\" }", "The viewer shows `a.md` as Text."),
+                ("quick-view = { mode = \"html\" }", "The quick view shows the file as HTML."),
+                (
+                    "viewer = { name = \"a.md\", notes = [\"scripts\", \"link\"], at = 2, of = 3 }",
+                    "The viewer shows `a.md`, picture 2 of 3, with the notes `scripts`, `link`.",
+                ),
+                (
+                    "viewer = { failed = \"core.viewer.failed.permission\" }",
+                    "The viewer says: “You have no permission to read this file.”",
+                ),
+                ("viewer = { closed = true }", "The viewer is closed."),
+                ("quick-view = { closed = true }", "The quick view is off."),
+            ] {
+                let text = shown(expect);
+                assert!(text.lines().any(|found| found == format!("  - {line}")), "{line}\n{text}");
             }
         }
 

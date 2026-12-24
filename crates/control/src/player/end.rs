@@ -1,8 +1,9 @@
 //! What a played command waits for after the engine took it, before the barrier.
 
 use commander_core::{
-    Event, ListingState, PANEL_COUNTING, PANEL_LIST_READING, PANEL_SAVE_UNLISTABLE, PanelId, PanelView, SizeView,
-    ZoneId, ZoneView,
+    Event, FactView, ListingState, PANEL_COUNTING, PANEL_LIST_READING, PANEL_SAVE_UNLISTABLE, PanelId, PanelView,
+    SizeView, TextArg, VIEWER_ENCODING_GUESSED, VIEWER_FACT_ENCODING, VIEWER_FACT_VALUE, ViewerBody, ViewerView,
+    ZoneId, ZoneView, core_text,
 };
 
 /// What a command waits for after it was taken, before the barrier.
@@ -50,6 +51,12 @@ pub(super) enum End {
     /// An answer to Go to folder: the panel listed (`Ready`, or `Failed` when it had no rows), its `OpenFailed`, or the
     /// dialog asked again (`QuestionAsked`). The panel's `Loading` comes first, so a `Ready` is the listing's own.
     GoneTo { panel: PanelId },
+    /// The viewer's file looked at: no viewer, or one whose body is no longer `Opening` nor rows of the encoding before.
+    /// The worker may be done before the wait begins, so it is looked at after the call and after each event received,
+    /// by `viewed` of the snapshot: no one event says it.
+    Viewed,
+    /// The quick view has something to show, or is off: looked at as `Viewed`, by `quick_viewed`.
+    QuickViewed,
 }
 
 impl End {
@@ -125,8 +132,33 @@ impl End {
                 Event::QuestionAsked { .. } => true,
                 _ => false,
             },
+            // Ends of what is shown, not of an event: `viewed_ends` and `quick_viewed_ends`.
+            End::Viewed | End::QuickViewed => false,
         }
     }
+}
+
+/// Whether nothing of the viewer is still being looked at.
+pub(super) fn viewed(viewer: Option<&ViewerView>) -> bool {
+    viewer.is_none_or(|view| match &view.body {
+        ViewerBody::Opening => false,
+        // The rows shown stay while they are read in another encoding, which the facts say at once.
+        ViewerBody::Text(text) => {
+            let name = TextArg::Text(text.encoding.clone());
+            let value = if text.guessed {
+                core_text(VIEWER_ENCODING_GUESSED).with("encoding", name)
+            } else {
+                core_text(VIEWER_FACT_VALUE).with("value", name)
+            };
+            view.facts.contains(&FactView { label: core_text(VIEWER_FACT_ENCODING), value })
+        }
+        _ => true,
+    })
+}
+
+/// Whether the quick view is off or has something to show.
+pub(super) fn quick_viewed(quick_view: Option<&ViewerView>) -> bool {
+    quick_view.is_none_or(|view| view.body != ViewerBody::Opening)
 }
 
 /// Whether `zone` is mounted: a zone that is no volume always is.

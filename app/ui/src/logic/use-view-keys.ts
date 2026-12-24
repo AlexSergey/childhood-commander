@@ -62,10 +62,11 @@ export const useWindowKeys = (
     const onKeyDown = (event: KeyboardEvent): void => {
       const snapshot = runnable(store.getState(), false);
 
-      if (snapshot === null || !(isAppKey(event) || isFilterKeyIn(panel, event))) {
+      // With the viewer open over it the keys are the viewer's (`useViewerKeys`).
+      if (snapshot?.viewer !== null || !(isAppKey(event) || isFilterKeyIn(panel, event))) {
         return;
       }
-      if (isFileCommand(event, snapshot.keymap)) {
+      if (isFileCommand(event, snapshot)) {
         event.preventDefault();
       }
 

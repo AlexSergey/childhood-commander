@@ -21,7 +21,7 @@ mod phone_spec;
 
 pub use case_file::{
     Case, CaseFile, CaseFileError, CaseKind, CaseValue, DirSpec, Expect, Expected, FileSpec, LinkSpec, Side, Step,
-    setting_words,
+    ViewerExpected, setting_words,
 };
 pub use checklist::checklist;
 pub use cli::{Line, Run, run};

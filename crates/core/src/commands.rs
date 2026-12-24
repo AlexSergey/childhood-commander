@@ -1,7 +1,8 @@
 //! The core's own commands, described as a module's actions are.
 
-use crate::ids::PanelId;
-use crate::keymap::KeyCommand;
+use crate::ids::{ActionId, PanelId};
+use crate::keymap::{KeyCommand, ViewerAct};
+use crate::keymaps::KeyContext;
 use crate::mask_question::MaskMode;
 use crate::menu::{ContextPlace, MenuId, MenuPlace};
 use crate::module::Applies;
@@ -11,6 +12,7 @@ use crate::place::Place;
 use crate::selection::{SelectHow, SizeScope};
 use crate::text::Text;
 use crate::texts::{self, CoreKey, core_text};
+use crate::user_command::UserCommandId;
 
 /// A command of the core's, described as an action is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,6 +31,8 @@ pub struct CoreCommand {
     pub menu: Option<MenuPlace>,
     /// The right-click menus it is in.
     pub context: Vec<ContextPlace>,
+    /// The key context it belongs to.
+    pub at: KeyContext,
 }
 
 /// A described command: the core's or an action, with its texts and the rule where it applies.
@@ -46,6 +50,8 @@ pub struct Described {
     pub menu: Option<MenuPlace>,
     /// The right-click menus it is in.
     pub context: Vec<ContextPlace>,
+    /// The key context it belongs to.
+    pub at: KeyContext,
 }
 
 impl CoreCommand {
@@ -58,8 +64,27 @@ impl CoreCommand {
             applies: self.applies,
             menu: self.menu,
             context: self.context.clone(),
+            at: self.at,
         }
     }
+}
+
+/// The wire `kind`s of the commands that work on files (`KeyCommand::works_on_files`), in order: the UI reads them
+/// from the snapshot.
+pub fn file_command_kinds() -> Vec<String> {
+    // Every command there is: the core's own, and one of each kind that names a module's or a user's.
+    let named = ActionId::parse("any.action")
+        .ok()
+        .map(|action| KeyCommand::RunAction { action })
+        .into_iter()
+        .chain([KeyCommand::RunUserCommand { command: UserCommandId::new(0) }]);
+    let mut kinds: Vec<String> = named
+        .chain(core_commands().into_iter().map(|command| command.command))
+        .filter(KeyCommand::works_on_files)
+        .filter_map(|command| serde_json::to_value(command).ok()?.get("kind")?.as_str().map(str::to_owned))
+        .collect();
+    kinds.sort();
+    kinds
 }
 
 /// Every command of the core's, in the key editor's order.
@@ -74,6 +99,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: None,
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "move-cursor-next",
@@ -83,6 +109,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: None,
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "move-cursor-first",
@@ -92,6 +119,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: None,
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "move-cursor-last",
@@ -101,6 +129,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: None,
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "move-cursor-page-up",
@@ -110,6 +139,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: None,
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "move-cursor-page-down",
@@ -119,6 +149,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: None,
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "open",
@@ -128,6 +159,27 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Entry,
             menu: Some(MenuPlace::new(MenuId::File, 0, 0)),
             context: vec![ContextPlace::Entry],
+            at: KeyContext::Panels,
+        },
+        CoreCommand {
+            id: "view",
+            command: KeyCommand::View,
+            name: texts::COMMAND_VIEW_NAME,
+            description: texts::COMMAND_VIEW_DESCRIPTION,
+            applies: Applies::Entry,
+            menu: Some(MenuPlace::new(MenuId::File, 0, 1)),
+            context: vec![ContextPlace::Entry],
+            at: KeyContext::Panels,
+        },
+        CoreCommand {
+            id: "quick-view",
+            command: KeyCommand::QuickView,
+            name: texts::COMMAND_QUICK_VIEW_NAME,
+            description: texts::COMMAND_QUICK_VIEW_DESCRIPTION,
+            applies: Applies::Anywhere,
+            menu: Some(MenuPlace::new(MenuId::View, 4, 0)),
+            context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "open-parent",
@@ -137,6 +189,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 0, 0)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "switch-panel",
@@ -146,6 +199,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 0, 1)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "go-back",
@@ -155,6 +209,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 1, 0)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "go-forward",
@@ -164,6 +219,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 1, 1)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "open-home",
@@ -173,6 +229,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 2, 0)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "open-desktop",
@@ -182,6 +239,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 2, 1)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "open-documents",
@@ -191,6 +249,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 2, 2)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "open-downloads",
@@ -200,6 +259,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 2, 3)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "open-applications",
@@ -209,6 +269,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 2, 4)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "open-root",
@@ -218,6 +279,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 2, 5)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "clear-history",
@@ -227,6 +289,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 1, 4)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "open-in-other",
@@ -236,6 +299,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Entry,
             menu: Some(MenuPlace::new(MenuId::Go, 5, 0)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "swap-panels",
@@ -245,6 +309,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Commands, 1, 0)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "mirror-panel",
@@ -254,6 +319,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Commands, 1, 1)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "toggle-linked",
@@ -263,6 +329,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 5, 1)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "go-to-folder",
@@ -272,6 +339,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 3, 0)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "show-history",
@@ -281,6 +349,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 1, 2)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "show-recent",
@@ -290,6 +359,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 1, 3)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "show-places",
@@ -299,6 +369,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 2, 6)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "show-places-left",
@@ -308,6 +379,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: None,
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "show-places-right",
@@ -317,6 +389,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: None,
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "add-favourite",
@@ -326,6 +399,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 4, 1)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "add-favourite-both",
@@ -335,6 +409,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 4, 2)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "show-favourites",
@@ -344,6 +419,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Go, 4, 0)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "toggle-select",
@@ -353,6 +429,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Entry,
             menu: Some(MenuPlace::new(MenuId::Selection, 0, 0)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "select-by-mask",
@@ -362,6 +439,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Selection, 1, 0)),
             context: vec![ContextPlace::Background],
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "unselect-by-mask",
@@ -371,6 +449,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Selection, 1, 1)),
             context: vec![ContextPlace::Background],
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "select-moving-previous",
@@ -380,6 +459,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: None,
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "select-moving-next",
@@ -389,6 +469,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: None,
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "select-all",
@@ -398,6 +479,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Selection, 2, 0)),
             context: vec![ContextPlace::Background],
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "unselect-all",
@@ -407,6 +489,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Selection, 2, 1)),
             context: vec![ContextPlace::Background],
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "invert-selection",
@@ -416,6 +499,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Selection, 2, 2)),
             context: vec![ContextPlace::Background],
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "select-same-extension",
@@ -425,6 +509,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Entry,
             menu: Some(MenuPlace::new(MenuId::Selection, 2, 3)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "restore-selection",
@@ -434,6 +519,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Selection, 2, 4)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "compare-panels",
@@ -443,6 +529,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Selection, 3, 0)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "save-selection",
@@ -452,6 +539,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Selection,
             menu: Some(MenuPlace::new(MenuId::Selection, 4, 0)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "load-selection",
@@ -461,6 +549,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Entry,
             menu: Some(MenuPlace::new(MenuId::Selection, 4, 1)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "size-selected-folders",
@@ -470,6 +559,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Selection,
             menu: Some(MenuPlace::new(MenuId::View, 1, 0)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "size-all-folders",
@@ -479,6 +569,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::View, 1, 1)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "count-entries",
@@ -488,6 +579,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Selection,
             menu: Some(MenuPlace::new(MenuId::View, 1, 2)),
             context: vec![ContextPlace::Entry, ContextPlace::Selection],
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "show-breakdown",
@@ -497,6 +589,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Entry,
             menu: Some(MenuPlace::new(MenuId::View, 1, 3)),
             context: vec![ContextPlace::Entry],
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "cancel-sizing",
@@ -506,6 +599,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: None,
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "eject-zone",
@@ -515,6 +609,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::File, 7, 0)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "sort-by-name",
@@ -524,6 +619,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::View, 2, 0)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "sort-by-extension",
@@ -533,6 +629,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::View, 2, 1)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "sort-by-size",
@@ -542,6 +639,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::View, 2, 2)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "sort-by-modified",
@@ -551,6 +649,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::View, 2, 3)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "toggle-folders-first",
@@ -560,6 +659,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::View, 2, 4)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "toggle-hidden",
@@ -569,6 +669,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::View, 3, 0)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "quick-filter",
@@ -578,6 +679,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::View, 3, 1)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "filter-by-mask",
@@ -587,6 +689,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::View, 3, 2)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "clear-filters",
@@ -596,6 +699,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::View, 3, 3)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "open-settings",
@@ -605,6 +709,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::App, 1, 0)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "show-keys",
@@ -614,6 +719,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Help, 0, 0)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "toggle-agent-control",
@@ -623,6 +729,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Help, 1, 0)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "toggle-debug-journal",
@@ -632,6 +739,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Help, 1, 1)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "user-menu",
@@ -641,6 +749,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Commands, 0, 1)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "show-menu",
@@ -650,6 +759,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: None,
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "context-menu",
@@ -659,6 +769,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: None,
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "open-palette",
@@ -668,6 +779,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::Commands, 0, 0)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "toggle-button-bar",
@@ -677,6 +789,7 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: Some(MenuPlace::new(MenuId::View, 0, 0)),
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
         CoreCommand {
             id: "quit",
@@ -686,8 +799,185 @@ pub fn core_commands() -> Vec<CoreCommand> {
             applies: Applies::Anywhere,
             menu: None,
             context: Vec::new(),
+            at: KeyContext::Panels,
         },
+        of_the_viewer(
+            "viewer-close",
+            ViewerAct::Close,
+            texts::COMMAND_VIEWER_CLOSE_NAME,
+            texts::COMMAND_VIEWER_CLOSE_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-rendered",
+            ViewerAct::Rendered,
+            texts::COMMAND_VIEWER_RENDERED_NAME,
+            texts::COMMAND_VIEWER_RENDERED_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-text",
+            ViewerAct::Text,
+            texts::COMMAND_VIEWER_TEXT_NAME,
+            texts::COMMAND_VIEWER_TEXT_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-hex",
+            ViewerAct::Hex,
+            texts::COMMAND_VIEWER_HEX_NAME,
+            texts::COMMAND_VIEWER_HEX_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-info",
+            ViewerAct::Info,
+            texts::COMMAND_VIEWER_INFO_NAME,
+            texts::COMMAND_VIEWER_INFO_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-reload",
+            ViewerAct::Reload,
+            texts::COMMAND_VIEWER_RELOAD_NAME,
+            texts::COMMAND_VIEWER_RELOAD_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-zoom-in",
+            ViewerAct::ZoomIn,
+            texts::COMMAND_VIEWER_ZOOM_IN_NAME,
+            texts::COMMAND_VIEWER_ZOOM_IN_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-zoom-out",
+            ViewerAct::ZoomOut,
+            texts::COMMAND_VIEWER_ZOOM_OUT_NAME,
+            texts::COMMAND_VIEWER_ZOOM_OUT_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-actual-size",
+            ViewerAct::ActualSize,
+            texts::COMMAND_VIEWER_ACTUAL_SIZE_NAME,
+            texts::COMMAND_VIEWER_ACTUAL_SIZE_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-fit",
+            ViewerAct::Fit,
+            texts::COMMAND_VIEWER_FIT_NAME,
+            texts::COMMAND_VIEWER_FIT_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-rotate-right",
+            ViewerAct::RotateRight,
+            texts::COMMAND_VIEWER_ROTATE_RIGHT_NAME,
+            texts::COMMAND_VIEWER_ROTATE_RIGHT_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-rotate-left",
+            ViewerAct::RotateLeft,
+            texts::COMMAND_VIEWER_ROTATE_LEFT_NAME,
+            texts::COMMAND_VIEWER_ROTATE_LEFT_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-next",
+            ViewerAct::Next,
+            texts::COMMAND_VIEWER_NEXT_NAME,
+            texts::COMMAND_VIEWER_NEXT_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-previous",
+            ViewerAct::Previous,
+            texts::COMMAND_VIEWER_PREVIOUS_NAME,
+            texts::COMMAND_VIEWER_PREVIOUS_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-mark",
+            ViewerAct::Mark,
+            texts::COMMAND_VIEWER_MARK_NAME,
+            texts::COMMAND_VIEWER_MARK_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-slideshow",
+            ViewerAct::Slideshow,
+            texts::COMMAND_VIEWER_SLIDESHOW_NAME,
+            texts::COMMAND_VIEWER_SLIDESHOW_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-wrap",
+            ViewerAct::Wrap,
+            texts::COMMAND_VIEWER_WRAP_NAME,
+            texts::COMMAND_VIEWER_WRAP_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-encoding",
+            ViewerAct::Encoding,
+            texts::COMMAND_VIEWER_ENCODING_NAME,
+            texts::COMMAND_VIEWER_ENCODING_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-find",
+            ViewerAct::Find,
+            texts::COMMAND_VIEWER_FIND_NAME,
+            texts::COMMAND_VIEWER_FIND_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-find-next",
+            ViewerAct::FindNext,
+            texts::COMMAND_VIEWER_FIND_NEXT_NAME,
+            texts::COMMAND_VIEWER_FIND_NEXT_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-find-previous",
+            ViewerAct::FindPrevious,
+            texts::COMMAND_VIEWER_FIND_PREVIOUS_NAME,
+            texts::COMMAND_VIEWER_FIND_PREVIOUS_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-go-to",
+            ViewerAct::GoTo,
+            texts::COMMAND_VIEWER_GO_TO_NAME,
+            texts::COMMAND_VIEWER_GO_TO_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-select-all",
+            ViewerAct::SelectAll,
+            texts::COMMAND_VIEWER_SELECT_ALL_NAME,
+            texts::COMMAND_VIEWER_SELECT_ALL_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-copy",
+            ViewerAct::Copy,
+            texts::COMMAND_VIEWER_COPY_NAME,
+            texts::COMMAND_VIEWER_COPY_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-outline",
+            ViewerAct::Outline,
+            texts::COMMAND_VIEWER_OUTLINE_NAME,
+            texts::COMMAND_VIEWER_OUTLINE_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-back",
+            ViewerAct::Back,
+            texts::COMMAND_VIEWER_BACK_NAME,
+            texts::COMMAND_VIEWER_BACK_DESCRIPTION,
+        ),
+        of_the_viewer(
+            "viewer-quick-look",
+            ViewerAct::QuickLook,
+            texts::COMMAND_VIEWER_QUICK_LOOK_NAME,
+            texts::COMMAND_VIEWER_QUICK_LOOK_DESCRIPTION,
+        ),
     ]
+}
+
+/// A command of the open viewer: in no menu, as the menu bar is the panels'.
+fn of_the_viewer(id: &'static str, act: ViewerAct, name: CoreKey, description: CoreKey) -> CoreCommand {
+    CoreCommand {
+        id,
+        command: KeyCommand::Viewer { act },
+        name,
+        description,
+        applies: Applies::Anywhere,
+        menu: None,
+        context: Vec::new(),
+        at: KeyContext::Viewer,
+    }
 }
 
 #[cfg(test)]
@@ -713,6 +1003,13 @@ mod tests {
         }
 
         #[test]
+        fn no_command_of_the_viewer_is_in_a_menu() {
+            for command in core_commands().iter().filter(|command| command.at == KeyContext::Viewer) {
+                assert_eq!((command.menu, command.context.len()), (None, 0), "{}", command.id);
+            }
+        }
+
+        #[test]
         fn no_core_command_is_repeated() {
             let commands = core_commands();
             for (at, command) in commands.iter().enumerate() {
@@ -729,6 +1026,34 @@ mod tests {
         }
 
         #[test]
+        fn the_kinds_that_work_on_files_are_named() {
+            assert_eq!(file_command_kinds(), ["run-action", "run-user-command", "save-selection"]);
+        }
+
+        #[test]
+        fn view_is_after_open_in_the_file_menu() {
+            let commands = core_commands();
+            let view = commands.iter().find(|command| command.id == "view").unwrap();
+            assert_eq!(view.command, KeyCommand::View);
+            assert_eq!(view.menu, Some(MenuPlace::new(MenuId::File, 0, 1)));
+            assert_eq!(view.context, [ContextPlace::Entry]);
+            assert_eq!((view.applies, view.at), (Applies::Entry, KeyContext::Panels));
+        }
+
+        #[test]
+        fn only_the_viewers_acts_are_of_its_context() {
+            for command in core_commands() {
+                let act = matches!(command.command, KeyCommand::Viewer { .. });
+                assert_eq!(command.at == KeyContext::Viewer, act, "{}", command.id);
+                assert_eq!(command.described().at, command.at, "{}", command.id);
+                if act {
+                    assert_eq!(command.applies, Applies::Anywhere, "{}", command.id);
+                }
+            }
+        }
+
+        #[test]
+        #[expect(clippy::too_many_lines, reason = "a table: one line per command")]
         fn the_core_commands_are_in_order() {
             let ids: Vec<&str> = core_commands().iter().map(|command| command.id).collect();
             assert_eq!(
@@ -741,6 +1066,8 @@ mod tests {
                     "move-cursor-page-up",
                     "move-cursor-page-down",
                     "open",
+                    "view",
+                    "quick-view",
                     "open-parent",
                     "switch-panel",
                     "go-back",
@@ -803,8 +1130,39 @@ mod tests {
                     "open-palette",
                     "toggle-button-bar",
                     "quit",
+                    "viewer-close",
+                    "viewer-rendered",
+                    "viewer-text",
+                    "viewer-hex",
+                    "viewer-info",
+                    "viewer-reload",
+                    "viewer-zoom-in",
+                    "viewer-zoom-out",
+                    "viewer-actual-size",
+                    "viewer-fit",
+                    "viewer-rotate-right",
+                    "viewer-rotate-left",
+                    "viewer-next",
+                    "viewer-previous",
+                    "viewer-mark",
+                    "viewer-slideshow",
+                    "viewer-wrap",
+                    "viewer-encoding",
+                    "viewer-find",
+                    "viewer-find-next",
+                    "viewer-find-previous",
+                    "viewer-go-to",
+                    "viewer-select-all",
+                    "viewer-copy",
+                    "viewer-outline",
+                    "viewer-back",
+                    "viewer-quick-look",
                 ]
             );
+        }
+
+        #[test]
+        fn a_core_command_says_what_it_does_and_what_it_applies_to() {
             let by_id = |id: &str| core_commands().into_iter().find(|command| command.id == id).unwrap();
             assert_eq!(by_id("move-cursor-page-down").command, KeyCommand::MoveCursor { to: CursorMove::PageDown });
             assert_eq!(by_id("unselect-by-mask").command, KeyCommand::SelectByMask { mode: MaskMode::Remove });

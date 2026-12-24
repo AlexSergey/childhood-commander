@@ -46,6 +46,19 @@ describe('OutcomeDialog', () => {
       expect(close).not.toHaveBeenCalled();
     });
 
+    it('a held Enter or Escape, with a modifier too, does not close it', () => {
+      const close = vi.fn();
+      show(outcome({ close }));
+      const ok = screen.getByRole('button', { name: 'OK' });
+
+      for (const held of [{ key: 'Enter' }, { key: 'Escape' }, { key: 'Escape', metaKey: true }]) {
+        // Prevented: Enter would click OK, and Escape cancel the dialog.
+        expect(fireEvent.keyDown(ok, { ...held, repeat: true })).toBe(false);
+      }
+
+      expect(close).not.toHaveBeenCalled();
+    });
+
     it('draws its lines alone, with no dry-run note, without one', () => {
       show(outcome());
 

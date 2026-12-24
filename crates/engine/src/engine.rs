@@ -10,13 +10,14 @@ use std::time::{Duration, Instant};
 
 use commander_core::{
     ActionId, AgentOutcome, AgentPlace, AgentSessionId, AnswerKey, Answerer, BreakdownRequest, CancelToken, Clock,
-    CommandError, ContentSource, CursorMove, Dictionary, EntryId, Event, FavouriteEdit, FavouriteId, FieldAnswer,
-    FilterRequest, Journal, JournalError, JournalPage, JournalRead, KeyEditorView, KeyboardSettings, KeymapEdit,
-    Locale, Location, MaskMode, MenuItem, NavigationStore, OperationId, Operations, PaletteEntry, PanelId, PickTarget,
-    PickerRequest, Place, Programs, QuestionId, RecentStore, RowWindow, SHOW_HIDDEN_SETTING, SelectRequest,
-    SelectionList, SettingUpdate, SettingValue, SettingsSchema, SettingsStore, SettingsView, SizeScope, Snapshot,
-    SortKey, SourceError, Structured, Text, UserCommandId, UserCommandsEdit, UserCommandsView, ViewId, ZoneAct, ZoneId,
-    ZoneKey, ZoneOperations, Zones, core_dictionary, shipped_locales,
+    CommandError, ContentSource, CursorMove, Desktop, Dictionary, EntryId, Event, FavouriteEdit, FavouriteId,
+    FieldAnswer, FilterRequest, Journal, JournalError, JournalPage, JournalRead, KeyContext, KeyEditorView,
+    KeyboardSettings, KeymapEdit, Locale, Location, MaskMode, MenuItem, NavigationStore, OperationId, Operations,
+    PaletteEntry, PanelId, PickTarget, PickerRequest, Place, Previews, Programs, QuestionId, RecentStore, RowWindow,
+    SHOW_HIDDEN_SETTING, SelectRequest, SelectionList, SettingUpdate, SettingValue, SettingsSchema, SettingsStore,
+    SettingsView, SizeScope, Snapshot, SortKey, SourceError, Structured, Text, UserCommandId, UserCommandsEdit,
+    UserCommandsView, ViewId, ViewerId, ViewerRequest, ZoneAct, ZoneId, ZoneKey, ZoneOperations, Zones,
+    core_dictionary, file_command_kinds, shipped_locales,
 };
 
 use crate::actions::start_action;
@@ -28,7 +29,7 @@ use crate::compare::{apply_compare, ask_compare};
 use crate::dictionary::merged;
 use crate::error::EngineError;
 use crate::ids::IdCounter;
-use crate::keys::{self, Keys};
+use crate::keys;
 use crate::listing::{
     Arrival, Prepared, list_stale_again, prepare, prepare_answered, spawn_listing, spawn_prepared, start_listing,
 };
@@ -50,21 +51,32 @@ use crate::settings::{self, SettingsState};
 use crate::sizes;
 use crate::sorting;
 use crate::state::{SharedState, State};
+use crate::viewer::{self, QUICK_REST, Rest, VIEWER_PATIENCE};
 use crate::workers::Workers;
 use crate::zone_acts;
 use crate::zone_worker::{self, ZoneWakes};
 use crate::zones::ZoneTable;
 
-/// How long the engine waits: 5 s for its threads at shutdown, 2 s for its readers of a disk before an act on it.
-pub(crate) const LIMITS: Limits = Limits { shutdown: Duration::from_secs(5), readers: Duration::from_secs(2) };
+/// How long the engine waits: 5 s for its threads at shutdown, 2 s for its readers of a disk before an act on it, and
+/// as long as the viewer says for the cursor and for its held threads.
+pub(crate) const LIMITS: Limits = Limits {
+    shutdown: Duration::from_secs(5),
+    readers: Duration::from_secs(2),
+    quick_rest: Rest::For(QUICK_REST),
+    patience: Rest::For(VIEWER_PATIENCE),
+};
 
-/// How long the engine waits for its own threads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// How long the engine waits for its own threads, and the quick view for the cursor.
+#[derive(Clone, Debug)]
 pub(crate) struct Limits {
     /// For every thread at shutdown, before they are left to the app's exit.
     pub(crate) shutdown: Duration,
     /// For the readers of a disk before an act on it; then the system is asked whatever they do.
     pub(crate) readers: Duration,
+    /// For the cursor to stay, before the quick view reads its file.
+    pub(crate) quick_rest: Rest,
+    /// For a held thread of the viewer to come back, before a file opened says that too many are.
+    pub(crate) patience: Rest,
 }
 
 /// The most rows a panel sends at once.
@@ -97,6 +109,11 @@ pub struct Ports {
     pub navigation: Arc<dyn NavigationStore>,
     /// Reads a list file's content.
     pub content: Arc<dyn ContentSource>,
+    /// Decodes the pictures the window does not draw itself.
+    pub previews: Arc<dyn Previews>,
+    /// What the viewer asks of the Mac; called without the state's lock, and with a reader held for the Quick Look
+    /// panel alone, which an eject waits for.
+    pub desktop: Arc<dyn Desktop>,
     /// The debug journal's switch and reader (`NullTrace` until plan 05 composes the file's).
     pub journal: Arc<dyn Journal>,
 }
@@ -114,6 +131,34 @@ pub struct EngineConfig {
     pub home: PathBuf,
     /// The Applications folder: `/Applications` on the Mac, the sandbox's own in a sandbox, a fixture in a test.
     pub applications: PathBuf,
+}
+
+/// What the channel answers.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Served {
+    /// A file, whole.
+    Found {
+        /// Its content.
+        bytes: Vec<u8>,
+        /// Its media type.
+        media: &'static str,
+        /// Whether it is a page, which has a policy of its own.
+        page: bool,
+    },
+    /// Nothing is given, and nothing says why.
+    NotFound,
+}
+
+/// Prints how many bytes there are, never one of them.
+impl fmt::Debug for Served {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Found { bytes, media, page } => {
+                f.debug_struct("Found").field("bytes", &bytes.len()).field("media", media).field("page", page).finish()
+            }
+            Self::NotFound => f.write_str("NotFound"),
+        }
+    }
 }
 
 /// What the engine's threads share with it.
@@ -146,6 +191,7 @@ impl Inner {
     pub(crate) fn send_events(&self) {
         let mut batch = {
             let mut state = self.state.lock_lenient();
+            viewer::look(&self.registry, &mut state);
             check_availability(&self.registry, &mut state);
             state.take_outbox()
         };
@@ -220,7 +266,7 @@ impl Engine {
             loading.with_order(loaded.order(panel)).with_filter(filter)
         };
         let panels = Panels::new(loading(PanelId::Left, &left), loading(PanelId::Right, &right));
-        let keys = Keys { merged: keys::merged_keymap(&registry, &loaded) };
+        let keys = keys::merged_keys(&registry, &loaded);
         let function_keys = ports.keyboard.function_keys();
         let mut state = State::new(zones, zone_ids, panels, config.home.clone(), loaded, keys, function_keys);
         state.recent_lists = ports.recent.load().unwrap_or_default();
@@ -343,11 +389,17 @@ impl Engine {
         dictionary_of(&self.inner, &parsed)
     }
 
-    /// The palette's lines for `query`, best first: every described command and every user command whose title the
-    /// query's letters match in order, titles in the current locale, ties broken by the recent runs, then menu order.
-    /// An empty query lists the recent runs first, then the rest in menu order.
+    /// The palette's lines for `query`, best first: every described command of the panels and every user command whose
+    /// title the query's letters match in order, titles in the current locale, ties broken by the recent runs, then
+    /// menu order. An empty query lists the recent runs first, then the rest in menu order.
     pub fn find_commands(&self, query: &str) -> Result<Vec<PaletteEntry>, CommandError> {
-        palette::find_commands(&self.inner, query)
+        palette::find_commands(&self.inner, KeyContext::Panels, query)
+    }
+
+    /// The lines of `find_commands` for the commands of `context`, with that context's chords: the viewer's are in no
+    /// palette, an agent lists them beside it.
+    pub fn find_commands_in(&self, context: KeyContext, query: &str) -> Result<Vec<PaletteEntry>, CommandError> {
+        palette::find_commands(&self.inner, context, query)
     }
 
     /// The settings page: every setting with its value, and what became of the file.
@@ -640,6 +692,39 @@ impl Engine {
         sizes::cancel_sizing(&self.inner, panel)
     }
 
+    /// Opens, changes or closes the viewer: refused or accepted at once, the first word in the snapshot before it
+    /// returns; the rest comes as `ViewerChanged`. After shutdown nothing opens.
+    #[expect(clippy::needless_pass_by_value, reason = "the request is the command's whole argument")]
+    pub fn viewer(&self, request: ViewerRequest) -> Result<(), CommandError> {
+        viewer::request(&self.inner, &request)
+    }
+
+    /// The whole text of the file `viewer` shows, decoded, for the colours of its language; only one that the body said
+    /// is `whole`. It is what the session keeps: no disk is read. `UnknownViewer` for another viewer and for a text
+    /// that is not kept.
+    pub fn viewer_text(&self, viewer: ViewerId) -> Result<String, CommandError> {
+        // The lock is held for the `Arc` alone.
+        let text = self.inner.state.lock_lenient().viewers.text_of(viewer);
+        text.map(|text| text.to_string()).ok_or(CommandError::UnknownViewer)
+    }
+
+    /// The channel: `path` is the address's path, its escapes as they came. Reads the disk: never on the main thread.
+    pub fn serve(&self, path: &str) -> Served {
+        viewer::serve(&self.inner, path)
+    }
+
+    /// Whether an address with `token` may still be served; reads nothing. Whatever ends a token is told by a
+    /// `ViewerChanged` published after it.
+    pub fn is_token_alive(&self, token: &str) -> bool {
+        self.inner.state.lock_lenient().viewers.is_token_alive(token)
+    }
+
+    /// What a click in the shown page asks for. `true`: the address is the page shown, and the web view may go on.
+    /// `false`: it may not; what the address means was handed to the viewer's worker. Reads nothing and never waits.
+    pub fn page_navigates(&self, address: &str) -> bool {
+        viewer::page_navigates(&self.inner, address)
+    }
+
     /// Opens, enters, leaves or closes the breakdown; returns at once, the walk reports through `BreakdownChanged`.
     /// `NotAFolder` for a `Show` whose cursor is not a folder or an `Into` a file's line, `UnknownLine` for an `Into`
     /// a line not shown. After shutdown nothing starts.
@@ -843,6 +928,7 @@ impl Engine {
         let mut launch = None;
         let mut listing = None;
         let mut named = None;
+        let mut opening = None;
         match answered.asker() {
             Asker::Operation(id) => {
                 if cancelled {
@@ -888,6 +974,12 @@ impl Engine {
             Asker::Favourite(ask) => {
                 named = answered.reply().and_then(|reply| navigation::favourites::answered(ask, reply));
             }
+            Asker::OpenAddress(ask) => {
+                if answered.reply().is_some_and(|reply| reply.answer == AnswerKey::Confirm) {
+                    viewer::begin_opening(&mut state);
+                    opening = Some(ask.clone());
+                }
+            }
         }
         answered.wake();
         drop(state);
@@ -897,6 +989,9 @@ impl Engine {
         }
         if let Some(listing) = listing {
             spawn_prepared(&self.inner, listing);
+        }
+        if let Some(ask) = opening {
+            viewer::open_answered(&self.inner, ask);
         }
         // A failed save keeps the lists in memory and says nothing: it loses none of the user's files.
         if let Some(lists) = remembered {
@@ -1010,6 +1105,8 @@ impl Engine {
             if let Some(open) = &state.breakdown {
                 open.cancel();
             }
+            state.viewers.end();
+            viewer::end_quick_view(&self.inner.registry, &mut state);
             if let Some(open) = &state.navigation.picker {
                 open.cancel();
             }
@@ -1026,6 +1123,8 @@ impl Engine {
                 running.cancel();
             }
         }
+        // Before any wait: on the main thread it is closed right here.
+        viewer::settle_quick_look(&self.inner);
         self.inner.session.close();
         self.inner.zone_wakes.close();
         self.inner.workers.close();
@@ -1092,13 +1191,15 @@ fn sent_snapshot(registry: &Registry, state: &mut State) -> Snapshot {
 /// The snapshot, the state unchanged.
 fn snapshot_of(registry: &Registry, state: &State) -> Snapshot {
     let buttons = buttons_view(registry, state);
-    let actions = registry.actions(&state.keys.merged.bindings);
+    let actions = registry.actions(&state.keys.panels.bindings);
     Snapshot {
         left: state.panel_view(PanelId::Left),
         right: state.panel_view(PanelId::Right),
         active: state.panels.active(),
         zones: state.zones.views(),
-        keymap: state.keys.merged.bindings.clone(),
+        keymap: state.keys.panels.bindings.clone(),
+        viewer_keymap: state.keys.viewer.bindings.clone(),
+        file_command_kinds: file_command_kinds(),
         actions,
         locale: state.settings.locale(&shipped_locales()),
         theme: state.settings.theme(),
@@ -1109,6 +1210,8 @@ fn snapshot_of(registry: &Registry, state: &State) -> Snapshot {
         buttons,
         breakdown: state.breakdown.as_ref().map(Breakdown::view),
         picker: state.navigation.picker.as_ref().map(|open| open.view(state)),
+        viewer: state.viewers.view(),
+        quick_view: state.viewers.quick_view(),
         linked: state.navigation.linked,
         agent: state.agent.session.as_ref().map(Session::view),
         favourites: navigation::favourites::view_of(state),
@@ -1129,6 +1232,7 @@ fn look_at_zones(inner: &Arc<Inner>) {
     for prepared in listings {
         spawn_prepared(inner, prepared);
     }
+    viewer::settle_quick_look(inner);
     if !came.is_empty() {
         navigation::favourites::look(inner, Some(&came));
     }
@@ -1153,6 +1257,7 @@ fn refresh_table(inner: &Inner) -> Option<(Vec<Prepared>, Vec<ZoneId>)> {
         operations::zones_gone(state, &gone);
         state.queue(Event::ZonesChanged { zones: state.zones.views() });
         breakdown::zones_changed(state);
+        viewer::zones_changed(&inner.registry, state);
         navigation::pickers::zones_changed(state);
     }
     navigation::favourites::zones_changed(state, &favourites);

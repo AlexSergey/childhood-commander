@@ -65,6 +65,7 @@ import {
   toggleHidden,
   toggleLinked,
   updateSetting,
+  viewer,
   zoneMenu,
 } from '.';
 import { calls, mockCore, pushEvents, refuse } from './mock';
@@ -337,6 +338,26 @@ describe('ipc', () => {
       await breakdown({ kind: 'into', line: 3 });
 
       expect(calls()).toEqual([{ args: { request: { kind: 'into', line: 3 } }, command: COMMANDS.breakdown }]);
+    });
+
+    it('sends a viewer request as it is', async () => {
+      mockCore({ viewer: () => null });
+
+      await viewer({ kind: 'open', panel: LEFT });
+
+      expect(calls()).toEqual([{ args: { request: { kind: 'open', panel: LEFT } }, command: COMMANDS.viewer }]);
+    });
+
+    it('sends a mode and a reload of the viewer with its number', async () => {
+      mockCore({ viewer: () => null });
+
+      await viewer({ kind: 'set-mode', mode: 'info', viewer: 3 });
+      await viewer({ kind: 'reload', viewer: 3 });
+
+      expect(calls()).toEqual([
+        { args: { request: { kind: 'set-mode', mode: 'info', viewer: 3 } }, command: COMMANDS.viewer },
+        { args: { request: { kind: 'reload', viewer: 3 } }, command: COMMANDS.viewer },
+      ]);
     });
 
     it('sends size_folders with the panel and the scope', async () => {

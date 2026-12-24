@@ -12,6 +12,11 @@
   --surface-tile: linear-gradient(180deg, var(--p-graphite-875), var(--p-graphite-900));
   --surface-row-hover: var(--p-white-a3);
   --surface-scrim: var(--p-black-a55);
+  /* The two squares of the ground under a transparent picture: both black and white stand out on each. */
+  --picture-check: var(--p-graphite-400);
+  --picture-check-other: var(--p-graphite-500);
+  /* Under an HTML page, which is written for a white window. */
+  --page-ground: var(--p-white);
 
   --border-subtle: var(--p-white-a6);
   --border-default: var(--p-white-a10);
@@ -61,6 +66,20 @@
   --notice-warning-surface: var(--p-amber-400-tint);
   --notice-warning-border: var(--p-amber-400-a32);
   --notice-warning-icon: var(--p-amber-400);
+  --find-mark: var(--p-amber-400-a32);
+  --find-mark-current: var(--p-amber-400);
+  --text-selection: var(--p-iris-500-a45);
+  --text-selection-weak: var(--p-iris-500-a24);
+  --code-keyword: var(--p-code-violet);
+  --code-string: var(--p-code-green);
+  --code-number: var(--p-code-orange);
+  --code-comment: var(--p-code-grey);
+  --code-name: var(--p-code-blue);
+  --code-type: var(--p-code-teal);
+  --code-meta: var(--p-code-yellow);
+  --code-invalid: var(--p-code-red);
+  /* Graphite 100 is 1.6:1 on amber 400. */
+  --find-mark-current-text: var(--p-graphite-950);
   --focus-ring: 0 0 0 2px var(--surface-window), 0 0 0 4px var(--accent-text), 0 0 16px 2px var(--p-iris-400-a45);
 
   --elevation-1-surface: var(--surface-raised);
@@ -100,10 +119,12 @@
 
   --size-divider: 8px;
   --size-row: 24px;
+  --size-picture-check: 16px;
   --size-titlebar: 40px;
   --size-titlebar-inset: 80px;
   --size-icon: 16px;
   --size-loading-bar: 2px;
+  --size-dialog-address: 560px;
   --size-dialog-min: 320px;
   --size-palette: 560px;
   --size-palette-list: 320px;
@@ -112,6 +133,8 @@
   --size-search-field: 32px;
   --size-settings-sidebar: 220px;
   --size-settings-page: 760px;
+  --size-document: 760px;
+  --size-document-outline: 220px;
   --size-check: 16px;
   --size-switch-width: 30px;
   --size-switch-height: 18px;

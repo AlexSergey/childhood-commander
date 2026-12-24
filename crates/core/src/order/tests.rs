@@ -1,7 +1,7 @@
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 
-use super::{Order, RowKeys, arranged, name_key, tokens};
+use super::{Order, RowKeys, arranged, name_key, text_order_key, tokens};
 use crate::entry::{Entry, EntryKind, sort_for_panel};
 use crate::panel::{Sort, SortDirection, SortKey};
 use crate::size::{ByteSize, Timestamp};
@@ -349,6 +349,15 @@ mod positive {
     use proptest::prelude::*;
 
     use super::*;
+
+    #[test]
+    fn a_text_sorts_as_a_name() {
+        let mut texts = ["b10", "\u{e4}pfel", "Zebra", "b9", "apfel", ""];
+        texts.sort_by_key(|text| text_order_key(text));
+
+        assert_eq!(texts, ["", "apfel", "\u{e4}pfel", "b9", "b10", "Zebra"]);
+        assert_eq!(text_order_key("Report 7.txt"), key("Report 7.txt"));
+    }
 
     #[test]
     fn a_name_comes_before_the_longer_names_that_start_with_it() {

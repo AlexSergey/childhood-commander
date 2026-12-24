@@ -11,9 +11,13 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+commander-content = { path = "../content" }
 commander-core = { path = "../core" }
+commander-html = { path = "../html" }
+commander-markdown = { path = "../markdown" }
 thiserror.workspace = true
 
 [dev-dependencies]
 commander-testing = { path = "../testing" }
+proptest.workspace = true
 serde_json.workspace = true

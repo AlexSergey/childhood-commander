@@ -96,6 +96,27 @@ describe('findViolations', () => {
       assert.equal(check(crate('commander-sandbox', [normal('commander-engine')])).length, 1);
     });
 
+    it('refuses commander-content depending on commander-engine', () => {
+      const violations = check(crate('commander-content', [normal('commander-core'), normal('commander-engine')]));
+
+      assert.equal(violations.length, 1);
+      assert.match(violations[0]?.reason ?? '', /normal dependency on commander-engine/);
+    });
+
+    it('refuses commander-html depending on commander-engine', () => {
+      const violations = check(crate('commander-html', [normal('commander-core'), normal('commander-engine')]));
+
+      assert.equal(violations.length, 1);
+      assert.match(violations[0]?.reason ?? '', /normal dependency on commander-engine/);
+    });
+
+    it('refuses commander-markdown depending on commander-engine', () => {
+      const violations = check(crate('commander-markdown', [normal('commander-core'), normal('commander-engine')]));
+
+      assert.equal(violations.length, 1);
+      assert.match(violations[0]?.reason ?? '', /normal dependency on commander-engine/);
+    });
+
     it('refuses engine depending on system', () => {
       assert.equal(check(crate('commander-engine', [normal('commander-system')])).length, 1);
     });
@@ -205,7 +226,7 @@ describe('findViolations', () => {
         check(
           crate('commander-system', [normal('commander-core'), normal('commander-macos')]),
           crate('commander-store', [normal('commander-core')]),
-          crate('commander-engine', [normal('commander-core')]),
+          crate('commander-engine', [normal('commander-core'), normal('commander-html'), normal('commander-markdown')]),
           crate('commander-macos', [normal('commander-core')]),
           crate('commander-module-demo', [normal('commander-core')]),
         ),
@@ -215,6 +236,10 @@ describe('findViolations', () => {
 
     it('allows operations on core and macos', () => {
       assert.deepEqual(check(crate('commander-operations', [normal('commander-core'), normal('commander-macos')])), []);
+    });
+
+    it('allows commander-html on the core', () => {
+      assert.deepEqual(check(crate('commander-html', [normal('commander-core'), normal('html5ever')])), []);
     });
 
     it('allows mtp on core', () => {

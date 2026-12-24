@@ -1,5 +1,7 @@
 [data-theme='modern'] .mk-dialog {
   min-width: var(--size-dialog-min);
+  /* Without its padding: the whole of it stays inside the window, however long a name in its title is. */
+  max-width: calc(100vw - 2 * var(--space-8) - 2 * var(--space-5));
   padding: var(--space-5);
   border: 1px solid var(--elevation-3-border);
   border-radius: var(--radius-6);
@@ -89,7 +91,28 @@
   overflow-y: auto;
 }
 
+/* A name has no place to break at, and none of it may be out of view. */
+[data-theme='modern'] .mk-dialog-title,
+[data-theme='modern'] .mk-question-content {
+  overflow-wrap: anywhere;
+}
+
+[data-theme='modern'] .mk-question-content:focus-visible {
+  border-radius: var(--radius-2);
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
+[data-theme='modern'] .mk-question-below {
+  color: var(--text-secondary);
+}
+
+[data-theme='modern'] .mk-question-below[data-end] {
+  visibility: hidden;
+}
+
 [data-theme='modern'] .mk-question-answers,
+[data-theme='modern'] .mk-question-below,
 [data-theme='modern'] .mk-question-danger,
 [data-theme='modern'] .mk-question-for-all {
   flex: none;
@@ -177,8 +200,34 @@
   color: var(--accent-text);
 }
 
+/* The hosts of an address may take many lines: the sign stands at the first of them. */
+[data-theme='modern'] .mk-question:has(.mk-question-address) .mk-question-danger {
+  align-items: flex-start;
+}
+
+[data-theme='modern'] .mk-question:has(.mk-question-address) .mk-question-danger > .mk-icon {
+  height: var(--type-body-line);
+}
+
+/* No line of an address is as wide as the window. */
+[data-theme='modern'] .mk-question:has(.mk-question-address) {
+  max-width: var(--size-dialog-address);
+}
+
+/* An address is read before it is opened: every character of it is there, its spaces too. */
+[data-theme='modern'] .mk-question-address {
+  font-family: var(--font-mono);
+  white-space: break-spaces;
+}
+
+/* WebKit breaks no line of Hebrew with slashes for `overflow-wrap`. */
+[data-theme='modern'] .mk-question-address,
+[data-theme='modern'] .mk-question-args,
 [data-theme='modern'] .mk-question-path {
-  overflow-wrap: anywhere;
+  line-break: anywhere;
+}
+
+[data-theme='modern'] .mk-question-path {
   color: var(--text-secondary);
 }
 
@@ -198,13 +247,17 @@
   align-items: center;
   gap: var(--space-2);
   color: var(--text-danger);
+  overflow-wrap: anywhere;
 }
 
+/* A button has the height of one line: answers that do not fit side by side go on in a further row. */
 [data-theme='modern'] .mk-question-answers {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
   margin-top: var(--space-2);
+  white-space: nowrap;
 }
 
 [data-theme='modern'] .mk-question-key {

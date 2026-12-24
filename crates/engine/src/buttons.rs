@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use commander_core::{
-    Button, ButtonBarView, ButtonId, CommandError, KeyCommand, SettingValue, UserCommandsEdit, decode_buttons,
-    encode_buttons,
+    Button, ButtonBarView, ButtonId, CommandError, KeyCommand, KeyContext, SettingValue, UserCommandsEdit,
+    decode_buttons, encode_buttons,
 };
 
 use crate::engine::Inner;
@@ -97,7 +97,7 @@ pub(crate) fn edit_buttons(inner: &Arc<Inner>, edit: UserCommandsEdit) -> Result
         let users = commands_in(&inner.registry, &state.settings);
         let known = |command: &KeyCommand| match command {
             KeyCommand::RunUserCommand { command } => users.iter().any(|user| user.id == *command),
-            other => inner.registry.knows(other),
+            other => inner.registry.knows(other, KeyContext::Panels),
         };
         let buttons = edited(buttons_in(&inner.registry, &state.settings), edit, &known)?;
         encode_buttons(&buttons).map(|value| Some(SettingValue::Structured(value)))

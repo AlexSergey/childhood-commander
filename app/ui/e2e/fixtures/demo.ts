@@ -103,6 +103,7 @@ export const demoSnapshot = (cursor: number = PHOTOS.id): Snapshot => ({
   breakdown: null,
   buttons: { buttons: [], setting: 'commands.button-bar', shown: false },
   favourites: { readOnly: false, tabs: [] },
+  fileCommandKinds: ['run-action', 'run-user-command', 'save-selection'],
   functionKeys: 'standard',
   keymap: KEYMAP,
   left: panel(1, [PHOTOS, NOTES], cursor, ['Users', 'me']),
@@ -112,8 +113,11 @@ export const demoSnapshot = (cursor: number = PHOTOS.id): Snapshot => ({
   operation: null,
   picker: null,
   question: null,
+  quickView: null,
   right: panel(2, [], null, ['Volumes', 'Backup']),
   theme: 'modern',
+  viewer: null,
+  viewerKeymap: [],
   zones: [...ZONES],
 });
 

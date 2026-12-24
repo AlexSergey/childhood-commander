@@ -22,6 +22,7 @@ use crate::panels::Panels;
 use crate::questions::QuestionQueue;
 use crate::selection::Kept;
 use crate::settings::SettingsState;
+use crate::viewer::{self, Viewers};
 use crate::zones::ZoneTable;
 
 /// How many commands the palette remembers.
@@ -81,6 +82,9 @@ pub(crate) struct State {
     pub(crate) kept: BTreeMap<PanelId, Kept>,
     /// The breakdown open now, if any.
     pub(crate) breakdown: Option<Breakdown>,
+    /// The files shown in the viewer.
+    pub(crate) viewers: Viewers,
+    pub(crate) viewer_ids: IdCounter,
     /// The tokens of the running acts on zones: set at shutdown, each taken out at its end.
     pub(crate) zone_acts: Vec<CancelToken>,
     /// The agent's switches, its open session and its answers not yet in a report.
@@ -133,6 +137,8 @@ impl State {
             compare: CompareOptions::default(),
             kept: BTreeMap::new(),
             breakdown: None,
+            viewers: Viewers::default(),
+            viewer_ids: IdCounter::new(),
             zone_acts: Vec::new(),
             agent: AgentState::default(),
             navigation: NavigationState::default(),
@@ -157,10 +163,11 @@ impl State {
         self.zones.info(self.panels.get(panel).location().zone).and_then(|info| info.space)
     }
 
-    /// Queues a `PanelChanged` with the panel's current view.
+    /// Queues a `PanelChanged` with the panel's current view, and what it changes of the file shown.
     pub(crate) fn queue_panel(&mut self, panel: PanelId) {
         let view = self.panel_view(panel);
         self.queue(Event::PanelChanged { panel, view });
+        viewer::panel_changed(self, panel);
     }
 
     /// Puts `command` first, dropping an equal one further down and the oldest past `RECENT_RUNS`.

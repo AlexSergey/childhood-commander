@@ -1,0 +1,126 @@
+/* A table: one place that scrolls both ways, with the names at its top and the numbers at its edge. The script puts each
+   row and each cell at its place, of the widths and the height it counts by. */
+
+[data-theme='modern'] .mk-table {
+  position: relative;
+  height: 100%;
+  overflow: auto;
+  overflow-anchor: none;
+  color: var(--text-primary);
+  font-size: var(--type-body-size);
+  line-height: var(--size-row);
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+[data-theme='modern'] .mk-table:focus-visible {
+  box-shadow: none;
+}
+
+[data-theme='modern'] .mk-text-area:has(.mk-table:focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  box-shadow: inset 0 0 0 var(--size-accent-edge) var(--accent-text);
+  pointer-events: none;
+}
+
+/* Over the rows and their numbers. */
+[data-theme='modern'] .mk-table-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  min-width: 100%;
+  height: var(--size-row);
+  background-color: var(--surface-raised);
+  color: var(--list-header-text);
+  font-size: var(--type-label-size);
+  font-weight: var(--type-label-weight);
+}
+
+[data-theme='modern'] .mk-table-sheet {
+  position: relative;
+  min-width: 100%;
+}
+
+[data-theme='modern'] .mk-table-row {
+  position: absolute;
+  inset-inline: 0;
+  box-sizing: border-box;
+  height: var(--size-row);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+[data-theme='modern'] .mk-table-number,
+[data-theme='modern'] .mk-table-cell {
+  box-sizing: border-box;
+  height: 100%;
+  padding-inline: var(--space-3);
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+
+/* Opaque: the cells go under it. */
+[data-theme='modern'] .mk-table-number {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  display: block;
+  border-inline-end: 1px solid var(--border-subtle);
+  background-color: var(--elevation-2-surface);
+  color: var(--text-tertiary);
+  text-align: end;
+}
+
+[data-theme='modern'] .mk-table-head .mk-table-number {
+  background-color: var(--surface-raised);
+  color: inherit;
+}
+
+[data-theme='modern'] .mk-table-cell {
+  position: absolute;
+  top: 0;
+  unicode-bidi: isolate;
+}
+
+[data-theme='modern'] .mk-table-cell[data-numeric] {
+  text-align: end;
+}
+
+[data-theme='modern'] .mk-table-head .mk-table-cell {
+  padding-inline: var(--space-2);
+}
+
+[data-theme='modern'] .mk-table-name {
+  overflow: hidden;
+  min-width: 0;
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+
+/* The arrow goes before the name: the name stays above the numbers' end. */
+[data-theme='modern'] .mk-table-cell[data-numeric] .mk-column {
+  flex-direction: row-reverse;
+}
+
+[data-theme='modern'] .mk-table-row[data-marked] .mk-table-cell {
+  background-color: var(--find-mark);
+}
+
+[data-theme='modern'] .mk-table-row[data-cursor] .mk-table-number {
+  color: var(--accent-text);
+}
+
+[data-theme='modern'] .mk-table-row[aria-selected='true'] .mk-table-cell {
+  background-color: var(--text-selection);
+}
+
+/* Also in a row with a match. */
+[data-theme='modern'] .mk-table-row .mk-table-cell[data-chosen] {
+  background-color: var(--text-selection);
+  box-shadow: inset 0 0 0 1px var(--accent-text);
+}

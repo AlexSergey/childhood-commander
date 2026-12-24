@@ -7,7 +7,7 @@ import type { SettingRowModel, SettingsScreenModel, TextPart } from './models';
 import { calls, mockCore, refuse } from '../ipc/mock';
 import { createCoreStore } from '../state/store';
 import { coreWrapper } from '../test/core-wrapper';
-import { readOnlySettingsView, settingsView } from '../test/fixtures';
+import { readOnlySettingsView, settingsView, viewerSettings } from '../test/fixtures';
 import { useSettingsModel } from './use-settings';
 
 const loadedWith = (settings = settingsView): ReturnType<typeof createCoreStore> => {
@@ -218,6 +218,41 @@ describe('useSettingsModel', () => {
           command: 'update_setting',
         });
       });
+    });
+
+    it('a number sends its new value', async () => {
+      mockCore({ updateSetting: () => null });
+      const seconds = viewerSettings({ seconds: 7 }).map((setting) => ({ ...setting, section: 'general' }));
+      const { model } = screen({ ...settingsView, settings: seconds });
+      const control = model().page?.rows.at(-1)?.control;
+      expect(control).toMatchObject({ disabled: false, kind: 'number', max: 60, min: 1, value: 7 });
+
+      act(() => {
+        if (control?.kind === 'number') {
+          void control.set(8);
+        }
+      });
+
+      await waitFor(() => {
+        expect(calls()).toEqual([
+          { args: { update: { key: 'core.viewer.slideshow-seconds', value: 8 } }, command: 'update_setting' },
+        ]);
+      });
+    });
+
+    it('a number that is set back before the core answered is sent too', async () => {
+      mockCore({ updateSetting: () => null });
+      const seconds = viewerSettings({ seconds: 7 }).map((setting) => ({ ...setting, section: 'general' }));
+      const { model } = screen({ ...settingsView, settings: seconds });
+      const control = model().page?.rows.at(-1)?.control;
+
+      await act(async () => {
+        if (control?.kind === 'number') {
+          await Promise.all([control.set(8), control.set(7)]);
+        }
+      });
+
+      expect(calls().map(({ args }) => (args.update as { readonly value: number }).value)).toEqual([8, 7]);
     });
 
     it('a toggle sends its new value', async () => {

@@ -63,6 +63,15 @@
   --p-iris-600-a35: rgba(84, 101, 235, 0.35);
   --p-red-400-a30: rgba(255, 107, 112, 0.3);
   --p-red-400-a45: rgba(255, 107, 112, 0.45);
+  /* The colours of a source text: light enough to be read on a mark and on the selection too. */
+  --p-code-violet: #f0b8ff;
+  --p-code-green: #a5e8b8;
+  --p-code-orange: #ffc999;
+  --p-code-grey: #c4cad5;
+  --p-code-blue: #a8dcff;
+  --p-code-teal: #86e6da;
+  --p-code-yellow: #f2d98a;
+  --p-code-red: #ffbcbf;
   /* The cursor's tint: at 16 % the hidden text on it is 4.46:1, under AA; at 14 % it is 4.64:1. */
   --p-iris-500-a14: rgba(124, 140, 255, 0.14);
   --p-iris-500-a24: rgba(124, 140, 255, 0.24);

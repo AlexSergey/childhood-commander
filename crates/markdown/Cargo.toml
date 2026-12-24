@@ -1,0 +1,19 @@
+[package]
+name = "commander-markdown"
+description = "A Markdown text read into the typed document of Childhood Commander; pure, no IO."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+commander-core = { path = "../core" }
+pulldown-cmark.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+serde_json.workspace = true

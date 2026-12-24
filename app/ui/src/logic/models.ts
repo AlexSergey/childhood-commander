@@ -1,13 +1,17 @@
 import type {
   AgentOutcome,
   AnswerKey,
+  Block,
   ButtonSymbol,
   DeleteMode,
+  Document,
   EntryId,
   EntryKind,
   FavouriteId,
   FavouriteKind,
+  KeyContext,
   LineKind,
+  OpenedBy,
   OutcomeDisplay,
   Output,
   PanelId,
@@ -16,13 +20,19 @@ import type {
   SectionEditor,
   SortDirection,
   SortKey,
+  TextPoint,
   Tone,
+  TreeKind,
   UserCommandId,
+  ViewerMode,
   VolumeKind,
   Why,
   ZoneKind,
   ZoneParts,
 } from '../ipc/bindings.generated';
+import type { HexPane, HexPoint } from './hex-selection';
+import type { SlidingText } from './sliding-text';
+import type { SelectedPart } from './text-selection';
 import type { MenuPoint } from './use-native-menu';
 
 export type ActionModel = {
@@ -204,6 +214,12 @@ export type ChordModel = {
   readonly warning: null | string;
 };
 
+/** A block of code in a document. */
+export type CodeBlock = Extract<Block, { readonly kind: 'code' }>;
+
+/** A run of a row that the language of the text names: from, to in UTF-16 units of the row, and what it is. */
+export type CodeRunModel = { readonly classes: string; readonly from: number; readonly to: number };
+
 /** One column header of a panel. */
 export type ColumnModel = {
   readonly id: SortKey;
@@ -255,6 +271,52 @@ export type DividerModel = {
   readonly min: number;
   /** The places the divider takes across the width (per mille): the panels' columns are whole steps of it. */
   readonly steps: number;
+};
+
+/** The colours of the code of a document, which come block by block once a block is in view. */
+export type DocumentColours = {
+  /** Asks for those of a block in view, until what is returned is called. */
+  readonly ask: (block: CodeBlock) => () => void;
+  /** The runs of a block in the units of its text, in their order; none while it is plain. */
+  readonly runsOf: (block: CodeBlock) => readonly CodeRunModel[];
+  readonly subscribe: (changed: () => void) => () => void;
+};
+
+/** A Markdown file as a finished document. The kit draws it, from its start on as far as it is scrolled. */
+export type DocumentModel = {
+  /** Whether all of it is selected. */
+  readonly all: boolean;
+  readonly colours: DocumentColours;
+  /** The same one for as long as it is the same document. */
+  readonly document: Document;
+  /** Follows the link of that number; `null` where none is followed, and a link is text. */
+  readonly follow: ((link: number) => void) | null;
+  /**
+   * Goes to the heading a link of the document names, its `here`; to the start for none. `null` where no link is
+   * followed.
+   */
+  readonly goTo: ((anchor: string) => void) | null;
+  /** Its name for VoiceOver: the file's. */
+  readonly name: string;
+  /** Its headings while they are shown, to go to one of them; `null` while they are not. */
+  readonly outline: null | readonly OutlineItemModel[];
+  /** Where it was scrolled to before another mode, or the file of a link, was shown. */
+  readonly place: DocumentPlace;
+  /** A press of the mouse in it: not all of it is selected any more. */
+  readonly press: () => void;
+  /** What came of a copy. */
+  readonly said: null | string;
+  /**
+   * The block to go to, among the blocks at the top; another one each time it is asked for. `take` is true the first
+   * time alone: who has it goes there, and nobody again.
+   */
+  readonly target: null | { readonly block: number; readonly take: () => boolean };
+};
+
+/** The place in a document: how much of it was drawn, in the kit's own steps, and the scroll, in px. */
+export type DocumentPlace = {
+  readonly keep: (place: { readonly drawn: number; readonly top: number }) => void;
+  readonly now: () => { readonly drawn: number; readonly top: number };
 };
 
 /** A text the user edits, with the core's problem under it. */
@@ -355,7 +417,66 @@ export type FilterBarModel = {
   readonly text: string;
 };
 
+/** The bar over a text: it searches in it, or goes to a place of it. Nothing is asked for before Enter or a button. */
+export type FindBarModel = {
+  readonly close: () => void;
+  /** The name of the bar and of its field. */
+  readonly label: string;
+  /** Has `focus` called each time the field is asked for, at once if it is already, until what is returned is. */
+  readonly onFocus: (focus: () => void) => () => void;
+  /** Every key typed in the field. */
+  readonly onKeyDown: (event: KeyboardEvent) => void;
+  /** What a search has beside its field; `null` where the field goes to a place. */
+  readonly search: null | {
+    readonly next: () => void;
+    readonly previous: () => void;
+    readonly switches: readonly FindSwitchModel[];
+  };
+  readonly setText: (text: string) => void;
+  /**
+   * What came of it: of a search, or why what is typed is no place. `isPassing` while a search goes on, which is not
+   * said aloud.
+   */
+  readonly state: null | { readonly isPassing: boolean; readonly text: string };
+  readonly text: string;
+};
+
+/** How the text is meant: one of the switches beside it. */
+export type FindSwitchModel = {
+  readonly id: 'bytes' | 'match-case' | 'regex' | 'whole-words';
+  readonly label: string;
+  readonly on: boolean;
+  readonly toggle: () => void;
+};
+
 export type FolderChoice = 'active-folder' | 'fixed' | 'other-folder';
+
+export type HexPointerModel = PointerModel<HexPoint>;
+
+/** Sixteen bytes of a file, fewer at its end; the marks and what is selected count its bytes. */
+export type HexRowModel = {
+  readonly bytes: readonly number[];
+  readonly marks: readonly TextMarkModel[];
+  /** Of its first byte in the file. */
+  readonly offset: number;
+  readonly selected: null | Pick<SelectedModel, 'from' | 'to'>;
+  /** One character a byte. */
+  readonly text: string;
+};
+
+/** The rows of the bytes of a file and their place in it, which slide as those of a text do. */
+export type HexRowsModel = Pick<SlidingText, 'bar' | 'onArea' | 'onDrawn' | 'onResized' | 'onScrolled'> & {
+  /** How many hex digits each offset is written with. */
+  readonly digits: number;
+  /** Its name for VoiceOver: the file's. */
+  readonly label: string;
+  /** Where the selection was made: a copy is of what that pane shows. The other one shows it weaker. */
+  readonly pane: HexPane;
+  readonly pointer: HexPointerModel;
+  readonly rows: readonly HexRowModel[];
+  /** What came of the last copy; told without a move of the focus. */
+  readonly said: null | string;
+};
 
 /** One of the two items of a conflict. */
 export type ItemModel = {
@@ -382,6 +503,8 @@ export type KeyEditorModel = {
 export type KeyRowModel = {
   readonly changed: boolean;
   readonly chords: readonly ChordModel[];
+  /** Where the row's keys count. */
+  readonly context: KeyContext;
   readonly description: readonly TextPart[];
   /** A stable id of the row: its command as JSON. */
   readonly id: string;
@@ -398,6 +521,17 @@ export type ModuleViewModel = {
   readonly close: () => void;
   readonly id: number;
   readonly title: string;
+};
+
+/** A whole number from `min` to `max`. */
+export type NumberControl = {
+  readonly disabled: boolean;
+  readonly kind: 'number';
+  readonly max: number;
+  readonly min: number;
+  /** Asks for the number; done once the core has answered. */
+  readonly set: (value: number) => Promise<void>;
+  readonly value: number;
 };
 
 export type OperationModel = {
@@ -428,6 +562,17 @@ export type OutcomeModel = {
 };
 
 export type OutcomeTone = 'cancelled' | 'done' | 'failed' | 'refused' | 'warning';
+
+/** A heading in the outline: `go` shows it. */
+export type OutlineItemModel = { readonly go: () => void; readonly level: number; readonly text: string };
+
+/** An HTML file as its page: its address on the view channel and the name of the file. */
+export type PageModel = {
+  readonly address: string;
+  /** Whether it is the quick view's: the page never takes the keys. */
+  readonly quick: boolean;
+  readonly title: string;
+};
 
 export type PaletteLineModel = {
   /** Runs the line when enabled (as Enter on it). */
@@ -547,6 +692,30 @@ export type PickerRowModel = {
   readonly stateText: null | string;
 };
 
+/** A picture as the kit draws it: the kit draws, the logic moves it through the two elements it is given. */
+export type PictureModel = {
+  readonly address: string;
+  /** Whether it could not be drawn. */
+  readonly failed: boolean;
+  /** Its words for VoiceOver: "Picture: a.png". */
+  readonly label: string;
+  /** Takes the element the picture lies in; returns what lets go of it. */
+  readonly onArea: (element: HTMLElement | null) => (() => void) | undefined;
+  readonly onFailed: () => void;
+  readonly onImage: (element: HTMLImageElement | null) => void;
+  readonly onLoaded: (image: HTMLImageElement) => void;
+  /** Whether it has been waited for a moment and is not drawn yet. */
+  readonly reading: boolean;
+};
+
+/** What the pointer does to the selection: the kit tells the place it is at, and draws nothing of its own. */
+export type PointerModel<Point> = {
+  /** The end of the selection is taken to `to`. */
+  readonly onDrag: (to: Point) => void;
+  /** The first button is pressed at `at` for the `clicks`-th time in a row; `extend`: with ⇧, which moves the end. */
+  readonly onPress: (at: Point, clicks: number, extend: boolean) => void;
+};
+
 /** What the question is about; the size is in the question's `message`, `more` is the core's text resolved. */
 export type QuestionBodyModel =
   | {
@@ -559,6 +728,7 @@ export type QuestionBodyModel =
       readonly note: string;
       readonly program: string;
     }
+  | { readonly by: OpenedBy; readonly kind: 'address' }
   | { readonly existing: ItemModel; readonly incoming: ItemModel; readonly kind: 'conflict' }
   | { readonly item: string; readonly kind: 'error'; readonly reason: string }
   | { readonly item: string; readonly kind: 'protected'; readonly why: Why }
@@ -603,6 +773,11 @@ export type QuestionModel = {
     readonly on: boolean;
     readonly toggle: () => void;
   };
+  /**
+   * Only a press that is meant for this question answers it, but for Cancel: the kit gives its answers the handlers of
+   * `useAnswerPress`.
+   */
+  readonly guarded: boolean;
   readonly id: number;
   readonly message: null | string;
   /** Answers each key the question takes; the kit attaches it to the dialog (`event.nativeEvent`). */
@@ -625,8 +800,11 @@ export type QuickSearchModel = {
 /** An item the destination refuses, with its reason resolved. */
 export type RefusedModel = { readonly name: string; readonly reason: string };
 
+/** The part of a row that is selected, in UTF-16 units; it may be empty in a row whose end alone is. */
+export type SelectedModel = SelectedPart;
+
 export type SettingRowModel = {
-  readonly control: AlwaysControl | ChoiceControl | ToggleControl;
+  readonly control: AlwaysControl | ChoiceControl | NumberControl | ToggleControl;
   /** One unmarked part when no query is active. */
   readonly description: readonly TextPart[];
   readonly key: string;
@@ -668,14 +846,148 @@ export type SettingsSectionModel = {
   readonly title: string;
 };
 
+/** A column of a table: its name sorts by it. */
+export type TableColumnModel = {
+  readonly name: string;
+  readonly numeric: boolean;
+  readonly sort: 'ascending' | 'descending' | null;
+  readonly sortBy: () => void;
+  /** How wide it is wished, in characters. */
+  readonly width: number;
+};
+
+/** The chosen cell; `column` is `null` for the whole row, chosen by its number. */
+export type TableCursor = { readonly at: number; readonly column: null | number };
+
+/** The rows of a table, of which the kit draws those in view. */
+export type TableModel = {
+  /** Whether all of it is selected. */
+  readonly all: boolean;
+  readonly columns: readonly TableColumnModel[];
+  /** `null` for a table without a row. */
+  readonly cursor: null | TableCursor;
+  readonly label: string;
+  /** How many times the cursor was moved: it is brought into sight each time, also where it was. */
+  readonly moves: number;
+  readonly point: (at: number, column: null | number) => void;
+  /** The row at a place of the order shown; `null` while it is not held. */
+  readonly rowAt: (at: number) => null | TableRowModel;
+  /** What came of a copy. */
+  readonly said: null | string;
+  /** Says which rows are seen, `count` from `first`. */
+  readonly showRows: (first: number, count: number) => void;
+  /** The row at the top as the table is drawn anew. */
+  readonly top: number;
+  readonly total: number;
+};
+
+/** `number` is its number in the file, from 1. */
+export type TableRowModel = {
+  readonly cells: readonly string[];
+  readonly marked: boolean;
+  readonly number: number;
+};
+
+/** The line under a text: how it is read. */
+export type TextFootModel = {
+  readonly encoding: {
+    /** `null` in the quick view, which has no list to choose from: the one chosen is only said. */
+    readonly choose: ((value: string) => void) | null;
+    readonly label: string;
+    /** Has the list focused each time its key is pressed, until what is returned is called. */
+    readonly onFocus: (focus: () => void) => () => void;
+    /** To detect it first, then each one the text may be read in. */
+    readonly options: readonly { readonly label: string; readonly value: string }[];
+    readonly value: string;
+  };
+  /** How its lines end; `null` until it is known. */
+  readonly endings: null | string;
+  /** What came of the last copy; told without a move of the focus. */
+  readonly said: null | string;
+};
+
+/** A run of a row that the search found, in UTF-16 units; `current` for the place it is at. */
+export type TextMarkModel = { readonly current: boolean; readonly from: number; readonly to: number };
+
 /** A run of a text; `mark` when the settings search found it. */
 export type TextPart = { readonly mark: boolean; readonly text: string };
+
+export type TextPointerModel = PointerModel<TextPoint>;
+
+/** A row of a text as it is drawn; `line` is the number of the line it starts, once it is known. */
+export type TextRowModel = {
+  readonly code: readonly CodeRunModel[];
+  readonly line: null | number;
+  readonly marks: readonly TextMarkModel[];
+  readonly offset: number;
+  readonly selected: null | SelectedModel;
+  readonly text: string;
+};
+
+/** The rows of a text and their place in the file: the kit draws, measures and scrolls them, the logic decides where. */
+export type TextRowsModel = Pick<SlidingText, 'bar' | 'onArea' | 'onDrawn' | 'onResized' | 'onScrolled'> & {
+  /** How many digits the column of the numbers has room for. */
+  readonly digits: number;
+  readonly foot: TextFootModel;
+  /** Its name for VoiceOver: the file's. */
+  readonly label: string;
+  readonly pointer: TextPointerModel;
+  readonly rows: readonly TextRowModel[];
+  /** Whether a line wider than the view goes on below; else the rows scroll sideways. */
+  readonly wrapped: boolean;
+};
 
 export type ToggleControl = {
   readonly disabled: boolean;
   readonly kind: 'toggle';
   readonly set: (value: boolean) => void;
   readonly value: boolean;
+};
+
+/** The rows of a tree, those that are not folded away, of which the kit draws those in view. */
+export type TreeModel = {
+  /** Whether all of it is selected. */
+  readonly all: boolean;
+  /** The place of the chosen row. */
+  readonly cursor: number;
+  readonly label: string;
+  /** How many times the cursor was moved: it is brought into sight each time, also where it was. */
+  readonly moves: number;
+  readonly point: (at: number) => void;
+  /** The row at a place among those shown; `null` while it is not held. */
+  readonly rowAt: (at: number) => null | TreeRowModel;
+  /** What came of a copy. */
+  readonly said: null | string;
+  /** Says which rows are seen, `count` from `first`. */
+  readonly showRows: (first: number, count: number) => void;
+  /** The row at the top as the tree is drawn anew. */
+  readonly top: number;
+  readonly total: number;
+};
+
+export type TreeRowModel = {
+  /** Its place among the children of the node it is in, from 1, and how many there are. */
+  readonly at: number;
+  readonly children: number;
+  /** How many nodes it is inside of. */
+  readonly depth: number;
+  /** What stands between the name and the value: an attribute's `=`, an element's space, else a colon. */
+  readonly joint: string;
+  readonly kind: TreeKind;
+  readonly marked: boolean;
+  /** An element's in its angle brackets; `null` for a node that has none, as the root of JSON and a text of XML. */
+  readonly name: null | string;
+  /** Its number in the file: the same whatever is folded. */
+  readonly node: number;
+  readonly of: number;
+  readonly open: boolean;
+  /** Opens it or folds it; `null` for a node without children. */
+  readonly toggle: (() => void) | null;
+  /**
+   * As it is drawn: a text in its quotes, a comment between its marks, how many children a folded branch has; empty for
+   * an open one.
+   */
+  readonly value: string;
 };
 
 export type UserCommandRowModel = {
@@ -709,6 +1021,58 @@ export type ViewBodyModel =
   | { readonly done: number; readonly kind: 'progress'; readonly label: string; readonly total: null | number }
   | { readonly items: readonly string[]; readonly kind: 'list' }
   | { readonly kind: 'text'; readonly text: string };
+
+export type ViewerBodyModel =
+  | { readonly document: DocumentModel; readonly kind: 'markdown' }
+  | { readonly kind: 'failed'; readonly reason: string }
+  | { readonly kind: 'hex'; readonly rows: HexRowsModel }
+  | { readonly kind: 'html'; readonly page: PageModel }
+  | { readonly kind: 'image'; readonly picture: PictureModel }
+  | {
+      readonly kind: 'info';
+      readonly preview: null | string;
+      /** Opens the Quick Look panel of macOS on what is shown; `null` where it opens none. */
+      readonly quickLook: (() => void) | null;
+    }
+  | { readonly kind: 'opening' }
+  | { readonly kind: 'table'; readonly table: TableModel }
+  | { readonly kind: 'text'; readonly rows: TextRowsModel }
+  | { readonly kind: 'tree'; readonly tree: TreeModel };
+
+/** One line of the info, worded. */
+export type ViewerFactModel = { readonly label: string; readonly value: string };
+
+/** The open viewer as the kit draws it. */
+export type ViewerModel = {
+  /** Shows the file whose link led to this one; `null` when none did. */
+  readonly back: (() => void) | null;
+  readonly body: ViewerBodyModel;
+  readonly close: () => void;
+  readonly facts: readonly ViewerFactModel[];
+  /** The bar over a text while something is searched for in it. */
+  readonly find: FindBarModel | null;
+  readonly name: string;
+  readonly notes: readonly string[];
+  /** The place among the pictures of the folder, "2 of 7", and the word for a selected one; `null` for no picture. */
+  readonly place: null | { readonly at: string; readonly marked: null | string };
+  /** Whether it is the quick view, over one panel: looked at and used by the mouse, never by the keys. */
+  readonly quick: boolean;
+  /** What came of the last act, said aloud, where the body has no line of its own for it. */
+  readonly said: null | string;
+  /** There while the pictures are shown one after the other. */
+  readonly slideshow: null | { readonly stop: () => void };
+  readonly tabs: readonly ViewerTabModel[];
+  /** The number of the file shown: what is kept for one file is dropped when it changes. */
+  readonly viewer: number;
+};
+
+/** A mode the file has, as a tab. */
+export type ViewerTabModel = {
+  readonly label: string;
+  readonly mode: ViewerMode;
+  readonly select: () => void;
+  readonly selected: boolean;
+};
 
 /** What a volume is, for its tab. */
 export type VolumeModel = {

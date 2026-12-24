@@ -20,4 +20,6 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
   },
+  // The worker of the viewer's colours is a module: it loads the parser of one language as a chunk of its own.
+  worker: { format: 'es' },
 });

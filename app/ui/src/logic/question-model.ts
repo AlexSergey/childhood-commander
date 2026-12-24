@@ -20,11 +20,13 @@ import type {
 
 import { formatDateTime, formatSize } from '../i18n';
 import { type I18n } from '../i18n/i18n-context';
-import { keyOutcome, keyPressOf, type QuestionKeys } from './question-keys';
+import { keyOutcome, keyPressOf, pressesControl, type QuestionKeys } from './question-keys';
 
 export type QuestionActions = {
   readonly answer: (key: AnswerKey) => void;
   readonly setValue: (field: string, value: boolean | string) => void;
+  /** Keeps the repeats of a key that the question took from everything, until it is released. */
+  readonly take: (event: KeyboardEvent) => void;
   readonly toggleForAll: () => void;
 };
 
@@ -88,6 +90,9 @@ const argumentOf = (arg: string, i18n: Resolve): ArgumentModel =>
 
 const bodyOf = (body: QuestionBody, i18n: Resolve): QuestionBodyModel => {
   switch (body.kind) {
+    case 'address': {
+      return { by: body.by, kind: 'address' };
+    }
     case 'conflict': {
       return {
         existing: itemOf(body.existing, body.newer === 'existing', i18n),
@@ -270,6 +275,8 @@ export const questionModel = (
           toggle: actions.toggleForAll,
         };
   const keys = keysOf(answers, view, forAll?.letter ?? null);
+  // What it opens is named by a file, which also says where the press before it was.
+  const guarded = view.body.kind === 'address';
 
   return {
     answers,
@@ -280,11 +287,23 @@ export const questionModel = (
     danger: resolved(view.danger, i18n),
     fields: view.fields.map((field) => fieldOf(field, view, local, actions, i18n, completions)),
     forAll,
+    guarded,
     id: view.id,
     message: resolved(view.message, i18n),
     onKeyDown: (event): void => {
-      const outcome = keyOutcome(keyPressOf(event), keys);
+      const press = keyPressOf(event);
+      const outcome = keyOutcome(press, keys);
 
+      if (outcome !== null || pressesControl(press)) {
+        // Held since before any question: each is answered by a press of its own. The browser tells a repeat by itself,
+        // so a key-up that is lost leaves nothing held here.
+        if (event.repeat) {
+          event.preventDefault();
+
+          return;
+        }
+        actions.take(event);
+      }
       if (outcome === null) {
         return;
       }

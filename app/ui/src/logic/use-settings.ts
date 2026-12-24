@@ -1,14 +1,21 @@
 import { useState } from 'react';
 
-import type { AlwaysAskedView, SettingSectionView, SettingsView, SettingView } from '../ipc/bindings.generated';
+import type {
+  AlwaysAskedView,
+  SettingSectionView,
+  SettingsView,
+  SettingValue,
+  SettingView,
+} from '../ipc/bindings.generated';
 import type { SettingRowModel, SettingsPageModel, SettingsScreenModel, SettingsSectionModel, TextPart } from './models';
 import type { SectionMatch } from './settings-search';
 
 import { useI18n } from '../i18n';
 import { updateSetting } from '../ipc';
+import { send } from '../state/connect';
 import { useCore } from '../state/store';
 import { markParts, normalizeQuery, plainText, searchSettings } from './settings-search';
-import { useSend } from './use-send';
+import { useCoreStore } from './use-send';
 
 type Translate = ReturnType<typeof useI18n>['tText'];
 
@@ -18,7 +25,7 @@ const rowOf = (
   setting: SettingView,
   readOnly: boolean,
   tText: Translate,
-  change: (key: string, current: SettingView['value'], next: boolean | string) => void,
+  change: (key: string, next: SettingValue) => Promise<void>,
 ): null | SettingRowModel => {
   const { key, value } = setting;
   const base = {
@@ -28,8 +35,8 @@ const rowOf = (
     problem: setting.problem === null ? null : tText(setting.problem.text),
   };
   const set = (next: boolean | string): void => {
-    if (!readOnly) {
-      change(key, value, next);
+    if (!readOnly && next !== value) {
+      void change(key, next);
     }
   };
 
@@ -41,6 +48,19 @@ const rowOf = (
 
   if (setting.kind.kind === 'toggle' && typeof value === 'boolean') {
     return { ...base, control: { disabled: readOnly, kind: 'toggle', set, value } };
+  }
+
+  if (setting.kind.kind === 'number' && typeof value === 'number') {
+    const { max, min } = setting.kind;
+
+    // The number drawn is asked for too: another one may be under way.
+    const setNumber = async (next: number): Promise<void> => {
+      if (!readOnly) {
+        await change(key, next);
+      }
+    };
+
+    return { ...base, control: { disabled: readOnly, kind: 'number', max, min, set: setNumber, value } };
   }
 
   return null;
@@ -58,22 +78,20 @@ const alwaysRowOf = (
   problem: null,
 });
 
-/** The shown choices and toggles, in the core's order, with the core's texts resolved. */
+/** The shown choices, toggles and numbers, in the core's order, with the core's texts resolved. */
 const useRows = (): null | {
   readonly rows: readonly (readonly [string, SettingRowModel])[];
   readonly view: SettingsView;
 } => {
   const settings = useCore((state) => state.settings);
-  const send = useSend();
+  const store = useCoreStore();
   const { t, tText } = useI18n();
 
   if (settings === null) {
     return null;
   }
-  const change = (key: string, current: SettingView['value'], next: boolean | string): void => {
-    if (next !== current) {
-      send(() => updateSetting({ key, value: next }));
-    }
+  const change = async (key: string, value: SettingValue): Promise<void> => {
+    await send(store, () => updateSetting({ key, value }));
   };
   const shownRows = settings.settings
     .filter((setting) => setting.shown)

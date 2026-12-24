@@ -1,18 +1,29 @@
 import type {
   AppInfo,
+  Block,
   BreakdownView,
   Dictionary,
+  Document,
   EntryView,
   Event,
+  HexBody,
+  HexRow,
   ModuleView,
   OperationProgress,
   PanelView,
   PickerView,
   SettingsView,
+  SettingView,
   SizeView,
   Snapshot,
+  TableBody,
+  TableRow,
   Text,
   TextArg,
+  TextBody,
+  TreeBody,
+  TreeRow,
+  ViewerView,
   VolumeKind,
   ZoneView,
 } from '../ipc/bindings.generated';
@@ -202,6 +213,7 @@ export const snapshot: Snapshot = {
   breakdown: null,
   buttons: { buttons: [], setting: 'commands.button-bar', shown: false },
   favourites: { readOnly: false, tabs: [] },
+  fileCommandKinds: ['run-action', 'run-user-command', 'save-selection'],
   functionKeys: 'standard',
   keymap: [{ chord: { key: ',', modifiers: ['command'] }, command: { kind: 'open-settings' } }],
   left: leftPanel,
@@ -211,8 +223,11 @@ export const snapshot: Snapshot = {
   operation: null,
   picker: null,
   question: null,
+  quickView: null,
   right: rightPanel,
   theme: 'modern',
+  viewer: null,
+  viewerKeymap: [{ chord: { key: 'Escape', modifiers: [] }, command: { act: 'close', kind: 'viewer' } }],
   zones: [...ZONES],
 };
 
@@ -240,6 +255,7 @@ export const dictionary: Dictionary = {
   'core.confirm.trash.description': 'Ask before items are moved to the Trash.',
   'core.confirm.trash.label': 'Before moving to the Trash',
   'core.error.needs-the-user': 'Only you can answer this. The question stays in the window for you.',
+  'core.error.unknown-viewer': 'The file is no longer shown.',
   'core.files.count.one': '{count} file',
   'core.files.count.other': '{count} files',
   'core.files.empty': 'Empty',
@@ -283,6 +299,25 @@ export const dictionary: Dictionary = {
   'core.ui.theme.description': 'The look of the whole window.',
   'core.ui.theme.label': 'Theme',
   'core.ui.theme.option.modern': 'Modern',
+  'core.viewer.copied': 'Copied.',
+  'core.viewer.encoding.guessed': '{encoding}, detected',
+  'core.viewer.endings.mixed': 'Mixed',
+  'core.viewer.endings.none': 'None',
+  'core.viewer.fact.kind': 'Kind',
+  'core.viewer.fact.name': 'Name',
+  'core.viewer.fact.value': '{value}',
+  'core.viewer.failed.gone': 'The file is no longer there.',
+  'core.viewer.find.bad-bytes': 'Bytes are written like 4D 5A.',
+  'core.viewer.find.bad-pattern': 'Not a valid regular expression.',
+  'core.viewer.find.too-large': 'This expression is too large to search with.',
+  'core.viewer.go-to.refused': 'Type a line, a part such as 50%, or an offset such as 0x1F00.',
+  'core.viewer.go-to.refused-bytes': 'Type an offset such as 0x1F00, or a part such as 50%.',
+  'core.viewer.kind.text': 'Text',
+  'core.viewer.mode.html': 'Page',
+  'core.viewer.mode.info': 'Info',
+  'core.viewer.mode.markdown': 'Document',
+  'core.viewer.mode.text': 'Text',
+  'core.viewer.note.changed': 'The file changed and was read again.',
   'core.volume.disk-image': 'Disk image',
   'core.volume.external': 'External disk',
   'core.volume.internal': 'Disk in this Mac',
@@ -457,6 +492,206 @@ export const progress: OperationProgress = {
 
 export const operationTitle: Text = { args: { count: { kind: 'count', value: 4 } }, key: 'core.operation.title.copy' };
 
+/** `a.txt` of the left panel, its info known. */
+export const viewerView: ViewerView = {
+  body: { kind: 'info', preview: null, quickLook: true },
+  browse: null,
+  canGoBack: false,
+  facts: [
+    {
+      label: text('core.viewer.fact.name'),
+      value: text('core.viewer.fact.value', { value: { kind: 'text', value: 'a.txt' } }),
+    },
+    { label: text('core.viewer.fact.kind'), value: text('core.viewer.kind.text') },
+  ],
+  find: null,
+  mode: 'info',
+  modes: ['info'],
+  name: 'a.txt',
+  notes: [],
+  origin: 1,
+  panel: 'left',
+  said: null,
+  viewer: 1,
+};
+
+/** The picture `at` of `of` of the left panel, drawn; its number is its place unless another is given. */
+export const pictureView = (at: number, of: number, viewer = at): ViewerView => ({
+  ...viewerView,
+  body: { address: `view://localhost/t/f/${String(at)}.png`, height: 600, kind: 'image', next: null, width: 800 },
+  browse: { at, marked: false, of },
+  mode: 'image',
+  modes: ['image', 'info'],
+  name: `${String(at)}.png`,
+  origin: viewer,
+  viewer,
+});
+
+/** The rows of a text, none unless given, as the core sends them. */
+export const textBody = (over: Partial<TextBody> = {}): TextBody & { readonly kind: 'text' } => ({
+  anchor: 0,
+  answers: 0,
+  encoding: 'UTF-8',
+  encodings: ['UTF-8', 'windows-1251', 'KOI8-R'],
+  endings: 'none',
+  gone: 0,
+  guessed: false,
+  kind: 'text',
+  language: null,
+  read: 1,
+  rows: [],
+  size: 0,
+  whole: false,
+  ...over,
+});
+
+/** The rows of the bytes of a file, none unless given, as the core sends them. */
+export const hexBody = (over: Partial<HexBody> = {}): HexBody & { readonly kind: 'hex' } => ({
+  anchor: 0,
+  answers: 0,
+  gone: 0,
+  kind: 'hex',
+  read: 1,
+  rows: [],
+  size: 0,
+  ...over,
+});
+
+/** `count` rows of sixteen bytes from the row at `first`, a multiple of 16. */
+export const hexRows = (first: number, count: number): HexRow[] =>
+  Array.from({ length: count }, (_, index) => ({
+    bytes: Array.from({ length: 16 }, (_byte, at) => 65 + at),
+    marks: [],
+    offset: first + index * 16,
+    text: 'ABCDEFGHIJKLMNOP',
+  }));
+
+/** The rows of a table from the one at `first`: `name N` and `N`, of so many as `total` says. */
+export const tableRows = (first: number, count: number): TableRow[] =>
+  Array.from({ length: count }, (_, index) => ({
+    cells: [`name ${String(first + index)}`, String(first + index)],
+    marked: false,
+    row: first + index,
+  }));
+
+/** A table of names and numbers, without a row unless given, as the core sends it. */
+export const tableBody = (over: Partial<TableBody> = {}): TableBody & { readonly kind: 'table' } => ({
+  answers: 0,
+  columns: [
+    { name: 'Name', numeric: false, width: 12 },
+    { name: 'Price', numeric: true, width: 6 },
+  ],
+  first: 0,
+  gone: 0,
+  kind: 'table',
+  read: 1,
+  rows: [],
+  sort: null,
+  total: over.rows?.length ?? 0,
+  ...over,
+});
+
+/** `prices.csv` as a table. */
+export const tableView = (over: Partial<TableBody> = {}): ViewerView => ({
+  ...viewerView,
+  body: tableBody(over),
+  mode: 'table',
+  modes: ['table', 'text', 'hex', 'info'],
+  name: 'prices.csv',
+});
+
+/** A branch of a tree of one level under the root, folded unless given, or a text without `children`. */
+export const treeRow = (node: number, over: Partial<TreeRow> = {}): TreeRow => ({
+  at: node,
+  children: 0,
+  depth: node === 0 ? 0 : 1,
+  kind: 'text',
+  marked: false,
+  name: node === 0 ? null : `name ${String(node)}`,
+  node,
+  of: 4,
+  open: false,
+  parent: node === 0 ? null : 0,
+  value: `value ${String(node)}`,
+  ...over,
+});
+
+/** A tree, without a row unless given, as the core sends it. */
+export const treeBody = (over: Partial<TreeBody> = {}): TreeBody & { readonly kind: 'tree' } => ({
+  answers: 0,
+  first: 0,
+  folds: 0,
+  gone: 0,
+  kind: 'tree',
+  read: 1,
+  rows: [],
+  total: over.rows?.length ?? 0,
+  ...over,
+});
+
+/** `thing.json` as a tree. */
+export const treeView = (over: Partial<TreeBody> = {}): ViewerView => ({
+  ...viewerView,
+  body: treeBody(over),
+  mode: 'tree',
+  modes: ['tree', 'text', 'hex', 'info'],
+  name: 'thing.json',
+});
+
+/** `readme.md` as a document of `blocks`. */
+export const markdownView = (blocks: readonly Block[], over: Partial<Document> = {}, read = 1): ViewerView => ({
+  ...viewerView,
+  body: {
+    document: { blocks: [...blocks], cut: false, frontMatter: [], outline: [], ...over },
+    kind: 'markdown',
+    read,
+  },
+  mode: 'markdown',
+  modes: ['markdown', 'text', 'hex', 'info'],
+  name: 'readme.md',
+});
+
+/** `index.html` as its page. */
+export const htmlView: ViewerView = {
+  ...viewerView,
+  body: { address: 'view://localhost/t/f/index.html', kind: 'html' },
+  mode: 'html',
+  modes: ['html', 'text', 'hex', 'info'],
+  name: 'index.html',
+};
+
+/** The settings of the viewer, each its default unless it is given. */
+export const viewerSettings = ({
+  around = false,
+  keepZoom = false,
+  seconds = 5,
+  wrap = true,
+}: {
+  readonly around?: boolean;
+  readonly keepZoom?: boolean;
+  readonly seconds?: number;
+  readonly wrap?: boolean;
+}): SettingView[] => {
+  const setting = (name: string, kind: SettingView['kind'], value: boolean | number): SettingView => ({
+    description: text(`core.viewer.${name}.description`),
+    key: `core.viewer.${name}`,
+    kind,
+    label: text(`core.viewer.${name}.label`),
+    options: [],
+    problem: null,
+    section: 'viewer',
+    shown: true,
+    value,
+  });
+
+  return [
+    setting('wrap', { kind: 'toggle' }, wrap),
+    setting('keep-zoom', { kind: 'toggle' }, keepZoom),
+    setting('around', { kind: 'toggle' }, around),
+    setting('slideshow-seconds', { kind: 'number', max: 60, min: 1 }, seconds),
+  ];
+};
+
 export const events = {
   actionFailed: { action: 'demo.peek', reason: text('demo.error.failed'), type: 'action-failed' },
   activePanelChanged: { panel: 'right', type: 'active-panel-changed' },
@@ -497,6 +732,7 @@ export const events = {
     keymap: [{ chord: { key: 'F4', modifiers: [] }, command: { kind: 'open-settings' } }],
     menu: { menus: [], user: [{ kind: 'separator' }] },
     type: 'keymap-changed',
+    viewerKeymap: [{ chord: { key: 'F3', modifiers: [] }, command: { act: 'close', kind: 'viewer' } }],
   },
   localeChanged: { locale: 'ru', type: 'locale-changed' },
   menuActivated: { item: 'm3', type: 'menu-activated' },
@@ -530,9 +766,11 @@ export const events = {
   programFailed: { command: 1, reason: text('core.program.failed.not-found'), type: 'program-failed' },
   questionAsked: { question: formQuestion(5), type: 'question-asked' },
   questionClosed: { question: 5, type: 'question-closed' },
+  quickViewChanged: { quickView: { ...viewerView, viewer: viewerView.viewer + 1 }, type: 'quick-view-changed' },
   quitConfirmed: { type: 'quit-confirmed' },
   themeChanged: { theme: 'dark', type: 'theme-changed' },
   viewClosed: { type: 'view-closed', view: 7 },
+  viewerChanged: { type: 'viewer-changed', viewer: viewerView },
   zoneActFailed: { reason: text('core.disk.in-use'), type: 'zone-act-failed', zone: 4 },
   zonesChanged: { type: 'zones-changed', zones: [ZONE_STARTUP] },
 } as const satisfies Record<string, Event>;

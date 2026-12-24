@@ -7,15 +7,15 @@ use std::sync::mpsc::Receiver;
 use crate::support::{settle, wait_for};
 use commander_core::{
     CursorMove, EntryId, Event, FunctionKeys, KeyChord, KeyCommand, ListingState, MenuBar, MenuItem, Modifier,
-    NoZoneOperations, NullTrace, PanelId, SelectRequest, SettingUpdate, SettingValue,
+    NoZoneOperations, NullTrace, PanelId, PreviewError, SelectRequest, SettingUpdate, SettingValue,
 };
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_module_file_operations::FileOperationsModule;
 use commander_module_hotkeys::HotkeysModule;
 use commander_system::{LocalContent, LocalFolderSource};
 use commander_testing::{
-    FakeClock, FakePrograms, FakeZones, FixedKeyboard, FixtureTree, MemoryNavigation, MemoryRecent,
-    MemorySelectionList, MemorySettingsStore, Node, RecordingOperations, startup_disk,
+    FakeClock, FakeDesktop, FakePreviews, FakePrograms, FakeZones, FixedKeyboard, FixtureTree, MemoryNavigation,
+    MemoryRecent, MemorySelectionList, MemorySettingsStore, Node, RecordingOperations, startup_disk,
 };
 
 /// Both panels start in `home`, one folder below the zone's root, so its listing starts with the parent row.
@@ -44,6 +44,8 @@ fn settled(tree: &[Node<'_>]) -> Setup {
         recent: Arc::new(MemoryRecent::new()),
         navigation: Arc::new(MemoryNavigation::new()),
         content: Arc::new(LocalContent),
+        previews: Arc::new(FakePreviews::refusing(PreviewError::Unreadable)),
+        desktop: Arc::new(FakeDesktop::new()),
         journal: Arc::new(NullTrace),
     };
     let mut registry = Registry::new().unwrap();

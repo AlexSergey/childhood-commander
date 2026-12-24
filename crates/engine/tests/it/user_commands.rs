@@ -748,8 +748,7 @@ mod positive {
             users.iter().map(|row| row.command.clone()).collect::<Vec<_>>(),
             (1..=4).map(|number| KeyCommand::RunUserCommand { command: id(number) }).collect::<Vec<_>>()
         );
-        let last = rows.last().unwrap();
-        assert_eq!(last.context, KeyContext::Panels);
+        let last = rows.iter().rfind(|row| row.context == KeyContext::Panels).unwrap();
         assert_eq!(
             (last.title.key().as_str(), text_arg(&last.title, "name")),
             ("core.command.user.name", Some(plain("Show")))

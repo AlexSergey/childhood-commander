@@ -1,0 +1,55 @@
+/* The colours of a source text, by the classes of its runs: nothing but colour, so no row changes its size. A later
+   rule wins where a run has two. */
+
+[data-theme='modern'] .tok-variableName2,
+[data-theme='modern'] .tok-propertyName,
+[data-theme='modern'] .tok-labelName,
+[data-theme='modern'] .tok-macroName,
+[data-theme='modern'] .tok-definition {
+  color: var(--code-name);
+}
+
+[data-theme='modern'] .tok-typeName,
+[data-theme='modern'] .tok-className,
+[data-theme='modern'] .tok-namespace {
+  color: var(--code-type);
+}
+
+[data-theme='modern'] .tok-keyword,
+[data-theme='modern'] .tok-atom,
+[data-theme='modern'] .tok-bool {
+  color: var(--code-keyword);
+}
+
+[data-theme='modern'] .tok-string,
+[data-theme='modern'] .tok-string2,
+[data-theme='modern'] .tok-inserted,
+[data-theme='modern'] .tok-url,
+[data-theme='modern'] .tok-link {
+  color: var(--code-string);
+}
+
+[data-theme='modern'] .tok-number,
+[data-theme='modern'] .tok-literal {
+  color: var(--code-number);
+}
+
+[data-theme='modern'] .tok-meta,
+[data-theme='modern'] .tok-heading {
+  color: var(--code-meta);
+}
+
+[data-theme='modern'] .tok-comment {
+  color: var(--code-comment);
+}
+
+[data-theme='modern'] .tok-invalid,
+[data-theme='modern'] .tok-deleted {
+  color: var(--code-invalid);
+}
+
+/* On the current match, and on what is selected of a match, the letters keep the colour of what they lie on. */
+[data-theme='modern'] .mk-text-mark[data-current] [class*='tok-'],
+[data-theme='modern'] .mk-text-mark .mk-text-selected [class*='tok-'] {
+  color: inherit;
+}

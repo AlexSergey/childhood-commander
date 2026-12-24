@@ -67,7 +67,7 @@ the draft 029 (an agent drives the running app) next after 022.
 | 010 | [Navigation: favourites, history, go to folder, quick filter](./010-navigation/readme.md) | 🔨 in progress | 0.1.0 | core, engine, store, system, app, ui, testing, sandbox, docs |
 | 011 | [Folder tabs in the panels](./011-folder-tabs/readme.md) | 📝 draft | 0.1.0 | core, engine, store, app, ui, testing, sandbox, docs |
 | 012 | [Search](./012-search/readme.md) | 📝 draft | 0.1.0 | core, search, engine, system, macos, store, operations, app, ui, testing, sandbox, e2e, docs |
-| 013 | [The viewer on F3 and quick view](./013-viewer/readme.md) | 📝 draft | 0.1.0 | core, engine, content, system, macos, app, ui, testing, e2e, docs |
+| 013 | [The viewer on F3 and quick view](./013-viewer/readme.md) | 🔨 in progress | 0.1.0 | core, content, markdown, html, engine, system, macos, modules, control, testing, sandbox, e2e, app, ui, scripts, docs |
 | 014 | [The editor on F4 and comparing texts](./014-editor-and-text-compare/readme.md) | 📝 draft | 0.1.0 | core, engine, content, operations, system, macos, app, ui, testing, sandbox, e2e, docs |
 | 015 | [Multi-rename](./015-multi-rename/readme.md) | 📝 draft | 0.1.0 | core, modules, operations, macos, engine, store, app, ui, testing, sandbox, e2e, docs |
 | 016 | [Archives](./016-archives/readme.md) | 📝 draft | 0.1.0 | core, engine, archive, operations, system, macos, modules, app, ui, testing, sandbox, e2e, docs |

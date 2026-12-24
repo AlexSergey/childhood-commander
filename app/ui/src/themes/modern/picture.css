@@ -1,0 +1,36 @@
+/* A picture in the viewer's body: it alone is moved, by the logic; what leaves the area is not seen. */
+
+[data-theme='modern'] .mk-picture {
+  /* The logic says what scale the picture is drawn at. */
+  --picture-scale: 1;
+
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+[data-theme='modern'] .mk-picture[data-movable] {
+  cursor: grab;
+}
+
+[data-theme='modern'] .mk-picture[data-movable]:active {
+  cursor: grabbing;
+}
+
+/* A transparent picture lies on a chequered ground, its squares of one size on the screen at every scale. */
+[data-theme='modern'] .mk-picture-image {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+  background: conic-gradient(
+      var(--picture-check) 25%,
+      var(--picture-check-other) 0 50%,
+      var(--picture-check) 0 75%,
+      var(--picture-check-other) 0
+    )
+    0 0 / calc(var(--size-picture-check) / var(--picture-scale)) calc(var(--size-picture-check) / var(--picture-scale));
+}

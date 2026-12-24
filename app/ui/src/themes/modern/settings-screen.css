@@ -186,6 +186,10 @@
   min-width: 0;
 }
 
+[data-theme='modern'] .mk-settings-row-control {
+  display: flex;
+}
+
 [data-theme='modern'] .mk-settings-row-label {
   margin: 0;
   color: var(--text-primary);

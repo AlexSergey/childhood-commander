@@ -56,7 +56,9 @@ export function Dialog({
         onKeyDown?.(event.nativeEvent);
         if (event.key === 'Escape' && !event.nativeEvent.defaultPrevented && !isComposing(event.nativeEvent)) {
           event.preventDefault();
-          onClose();
+          if (!event.repeat) {
+            onClose();
+          }
         }
       }}
       ref={ref}

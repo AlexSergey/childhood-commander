@@ -7,7 +7,7 @@ import type { BreakdownModel } from './models';
 import { calls, mockCore } from '../ipc/mock';
 import { type CoreStore, createCoreStore } from '../state/store';
 import { coreWrapper, storeWith } from '../test/core-wrapper';
-import { breakdownView, events, snapshot, text } from '../test/fixtures';
+import { breakdownView, events, snapshot, text, viewerView } from '../test/fixtures';
 import { useBreakdown } from './use-breakdown';
 
 // A key pressed with the focus nowhere in particular (on the body): it reaches the window's listeners.
@@ -121,6 +121,16 @@ describe('useBreakdown', () => {
       });
 
       expect([trash.defaultPrevented, other.defaultPrevented]).toEqual([true, false]);
+      expect(calls()).toEqual([]);
+    });
+
+    it('takes no key while the viewer is open over it', () => {
+      mockCore({ breakdown: () => null });
+      const store = storeWith({ ...snapshot, breakdown: breakdownView, viewer: viewerView });
+      renderHook(() => useBreakdown('left', false), { wrapper: coreWrapper(store) });
+
+      press('Escape');
+
       expect(calls()).toEqual([]);
     });
 

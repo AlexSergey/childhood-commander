@@ -70,6 +70,10 @@ session_id!(
     /// An item of the open picker; valid while that picker is open.
     PickerItemId
 );
+session_id!(
+    /// A file shown in the viewer: a new number for each; never reused within a session.
+    ViewerId
+);
 
 /// Why an id was refused.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]

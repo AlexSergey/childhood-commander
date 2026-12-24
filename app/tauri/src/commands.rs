@@ -6,8 +6,8 @@ use commander_core::{
     ActionId, AnswerKey, AppInfo, BreakdownRequest, BuildMode, CommandError, CursorMove, Dictionary, EntryId, Event,
     FavouriteEdit, FavouriteId, FieldAnswer, FilterRequest, KeyEditorView, KeymapEdit, MaskMode, MenuItem, OperationId,
     PaletteEntry, PanelId, PickTarget, PickerRequest, Place, QuestionId, Refusal, SelectRequest, SettingUpdate,
-    SettingsView, SizeScope, Snapshot, SortKey, UserCommandId, UserCommandsEdit, UserCommandsView, ViewId, ZoneAct,
-    ZoneId,
+    SettingsView, SizeScope, Snapshot, SortKey, UserCommandId, UserCommandsEdit, UserCommandsView, ViewId, ViewerId,
+    ViewerRequest, ZoneAct, ZoneId,
 };
 use std::sync::Arc;
 
@@ -384,6 +384,19 @@ pub(crate) fn breakdown(engine: State<'_, Engine>, request: BreakdownRequest) ->
     engine.breakdown(request).map_err(|error| error.refusal())
 }
 
+/// Opens, changes or closes the viewer.
+#[tauri::command(async)]
+pub(crate) fn viewer(engine: State<'_, Engine>, request: ViewerRequest) -> Result<(), Refusal> {
+    engine.viewer(request).map_err(|error| error.refusal())
+}
+
+/// The whole text of the file the viewer shows, for the colours of its language: from memory, no disk is read. The text
+/// is logged nowhere.
+#[tauri::command(async)]
+pub(crate) fn read_viewer_text(engine: State<'_, Engine>, viewer: ViewerId) -> Result<String, Refusal> {
+    engine.viewer_text(viewer).map_err(|error| error.refusal())
+}
+
 /// Turns "Let an agent control this window" on or off for this launch.
 #[tauri::command(async)]
 pub(crate) fn set_agent_control(
@@ -544,6 +557,36 @@ mod tests {
                 .unwrap_err();
 
             assert_eq!(refusal.code, "unknown-line");
+        }
+
+        #[test]
+        fn viewer_open_on_the_parent_row_is_refused_nothing_to_view() {
+            use commander_core::{EntryKind, EntryView, ViewerRequest};
+
+            let setup = setup();
+            let snapshot = ready_snapshot(&setup);
+            let is_parent = |entry: &&EntryView| entry.kind == EntryKind::Parent;
+            let parent = snapshot.left.rows.entries.iter().find(is_parent).unwrap().id;
+            move_cursor(setup.app.state::<Engine>(), PanelId::Left, CursorMove::To { entry: parent }).unwrap();
+
+            let request = ViewerRequest::Open { panel: PanelId::Left };
+            let refusal = crate::commands::viewer(setup.app.state::<Engine>(), request).unwrap_err();
+
+            assert_eq!(refusal.code, "nothing-to-view");
+        }
+
+        #[test]
+        fn viewer_requests_without_one_are_refused_unknown_viewer() {
+            use commander_core::{ViewerId, ViewerMode, ViewerRequest};
+
+            let setup = setup();
+            let viewer = ViewerId::new(1);
+            for request in [ViewerRequest::Reload { viewer }, ViewerRequest::SetMode { viewer, mode: ViewerMode::Info }]
+            {
+                let refusal = crate::commands::viewer(setup.app.state::<Engine>(), request).unwrap_err();
+
+                assert_eq!(refusal.code, "unknown-viewer");
+            }
         }
 
         #[test]
@@ -862,6 +905,15 @@ mod tests {
             let setup = setup();
 
             crate::commands::breakdown(setup.app.state::<Engine>(), BreakdownRequest::Close).unwrap();
+        }
+
+        #[test]
+        fn viewer_close_without_one_is_ok() {
+            use commander_core::ViewerRequest;
+
+            let setup = setup();
+
+            assert_eq!(crate::commands::viewer(setup.app.state::<Engine>(), ViewerRequest::Close), Ok(()));
         }
 
         #[test]
@@ -1243,7 +1295,9 @@ mod tests {
 
             let setup = setup();
             ready_snapshot(&setup);
-            let forwarder = EventForwarder::start(setup.app.state::<Engine>().subscribe(), Box::new(|| {})).unwrap();
+            let forwarder =
+                EventForwarder::start(setup.app.state::<Engine>().subscribe(), Box::new(|| {}), Box::new(|_| {}))
+                    .unwrap();
             let (received, seen) = channel();
             forwarder.replace(Channel::new(move |body| {
                 if let InvokeResponseBody::Json(json) = body {
@@ -1277,7 +1331,9 @@ mod tests {
 
             let setup = setup();
             ready_snapshot(&setup);
-            let forwarder = EventForwarder::start(setup.app.state::<Engine>().subscribe(), Box::new(|| {})).unwrap();
+            let forwarder =
+                EventForwarder::start(setup.app.state::<Engine>().subscribe(), Box::new(|| {}), Box::new(|_| {}))
+                    .unwrap();
             let (received, seen) = channel();
             forwarder.replace(Channel::new(move |body| {
                 if let InvokeResponseBody::Json(json) = body {

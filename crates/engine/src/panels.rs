@@ -1023,6 +1023,17 @@ impl Panel {
         self.cursor.and_then(|id| self.row(id).ok()).map(|(view, _)| view)
     }
 
+    /// The entry under the cursor and its path; none on no row and on the parent row.
+    pub(crate) fn cursor_row(&self) -> Option<(&EntryView, &Path)> {
+        let (view, path) = self.cursor.and_then(|id| self.row(id).ok())?;
+        (view.kind != EntryKind::Parent).then_some((view, path.as_path()))
+    }
+
+    /// The entry under the cursor with its place in the folder shown; none on no row and on the parent row.
+    pub(crate) fn cursor_ref(&self) -> Option<EntryRef> {
+        self.cursor.and_then(|id| self.entry_ref(id))
+    }
+
     /// Where a right-click on `entry` lands: `Background` for `None` and for the parent row, `Selection` whenever
     /// something is selected (the actions act on the whole selection), else `Entry`; `UnknownEntry` for an id the
     /// panel does not list.
@@ -1114,7 +1125,7 @@ impl Panel {
             panel,
             folder: self.location.clone(),
             other_folder: other_folder.clone(),
-            cursor: self.cursor.and_then(|id| self.entry_ref(id)),
+            cursor: self.cursor_ref(),
             selected: self
                 .entries
                 .iter()

@@ -1,12 +1,14 @@
 /* eslint-disable testing-library/no-container, testing-library/no-node-access -- the aria-hidden segment has no role */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { AlwaysControl, ChoiceControl, ToggleControl } from '../../logic/models';
+import type { AlwaysControl, ChoiceControl, NumberControl, ToggleControl } from '../../logic/models';
 
+import { I18nProvider } from '../../i18n';
 import { cssFilesUnder } from '../../test/css';
+import { dictionary } from '../../test/fixtures';
 import { SettingControl } from './setting-control';
 
 const OPTIONS = ['a', 'b', 'c'].map((value) => ({ label: `Option ${value}`, value }));
@@ -28,8 +30,22 @@ const toggle = (over: Partial<ToggleControl> = {}): ToggleControl => ({
   ...over,
 });
 
-const draw = (control: AlwaysControl | ChoiceControl | ToggleControl): ReturnType<typeof render> =>
-  render(<SettingControl control={control} describedBy={undefined} labelId="label" />);
+const number = (over: Partial<NumberControl> = {}): NumberControl => ({
+  disabled: false,
+  kind: 'number',
+  max: 60,
+  min: 1,
+  set: vi.fn(() => Promise.resolve()),
+  value: 5,
+  ...over,
+});
+
+const draw = (control: AlwaysControl | ChoiceControl | NumberControl | ToggleControl): ReturnType<typeof render> =>
+  render(
+    <I18nProvider core={dictionary} locale="en">
+      <SettingControl control={control} describedBy={undefined} labelId="label" />
+    </I18nProvider>,
+  );
 
 const controlsCss =
   cssFilesUnder(dirname(fileURLToPath(import.meta.url)))
@@ -82,6 +98,33 @@ describe('SettingControl', () => {
       expect(control.set).not.toHaveBeenCalled();
     });
 
+    it('a number goes past neither of its bounds', () => {
+      const low = number({ value: 1 });
+      const { unmount } = draw(low);
+      expect(screen.getByRole('button', { name: 'Less' })).toBeDisabled();
+      fireEvent.keyDown(screen.getByRole('spinbutton'), { key: 'ArrowDown' });
+      expect(low.set).not.toHaveBeenCalled();
+      unmount();
+
+      const high = number({ value: 60 });
+      draw(high);
+      expect(screen.getByRole('button', { name: 'More' })).toBeDisabled();
+      fireEvent.keyDown(screen.getByRole('spinbutton'), { key: 'ArrowUp' });
+
+      expect(high.set).not.toHaveBeenCalled();
+    });
+
+    it('a disabled number sets nothing', () => {
+      const control = number({ disabled: true });
+      draw(control);
+
+      fireEvent.click(screen.getByRole('button', { name: 'More' }));
+      fireEvent.keyDown(screen.getByRole('spinbutton'), { key: 'ArrowUp' });
+
+      expect(screen.getByRole('spinbutton')).toHaveAttribute('aria-disabled', 'true');
+      expect(control.set).not.toHaveBeenCalled();
+    });
+
     it("the switch's glow is the only value of its shadow", () => {
       const shadows = [...controlsCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
         .filter((m) => (m[1] ?? '').includes('.mk-switch::after') && (m[2] ?? '').includes('box-shadow'))
@@ -128,6 +171,49 @@ describe('SettingControl', () => {
       fireEvent.click(screen.getByRole('switch'));
 
       expect(control.set).toHaveBeenCalledWith(true);
+    });
+
+    it('quick clicks count from the number asked for last, and later ones from the one drawn', async () => {
+      const control = number();
+      draw(control);
+      const more = screen.getByRole('button', { name: 'More' });
+
+      fireEvent.click(more);
+      fireEvent.click(more);
+      expect(vi.mocked(control.set).mock.calls).toEqual([[6], [7]]);
+      await act(() => Promise.resolve());
+      // The core refused both: the number drawn is still 5.
+      fireEvent.click(more);
+
+      expect(vi.mocked(control.set)).toHaveBeenLastCalledWith(6);
+    });
+
+    it('its buttons are named after the setting', () => {
+      render(
+        <I18nProvider core={dictionary} locale="en">
+          <p id="label">Seconds</p>
+          <SettingControl control={number()} describedBy={undefined} labelId="label" />
+        </I18nProvider>,
+      );
+
+      expect(screen.getByRole('button', { name: 'Less Seconds' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'More Seconds' })).toBeInTheDocument();
+    });
+
+    it('a number is changed by its buttons and by the keys', () => {
+      const control = number();
+      draw(control);
+      const field = screen.getByRole('spinbutton');
+      expect(field).toHaveAttribute('aria-valuenow', '5');
+      expect(field).toHaveTextContent('5');
+
+      fireEvent.click(screen.getByRole('button', { name: 'More' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Less' }));
+      for (const key of ['ArrowUp', 'ArrowDown', 'Home', 'End']) {
+        fireEvent.keyDown(field, { key });
+      }
+
+      expect(vi.mocked(control.set).mock.calls).toEqual([[6], [5], [6], [5], [1], [60]]);
     });
 
     it('a choice of four is a select with its chevron', () => {

@@ -4,7 +4,7 @@ use commander_core::{
     COMMAND_USER_DESCRIPTION, COMMAND_USER_NAME, ChordView, CommandError, Event, FunctionKeys, KEYS_FUNCTION_KEYS_TEXT,
     KEYS_FUNCTION_KEYS_TITLE, KEYS_RESERVED, KeyBinding, KeyChange, KeyChord, KeyCommand, KeyContext, KeyEditorView,
     KeyRow, KeymapEdit, Keymaps, MergedKeymap, ModuleView, Preset, SettingValue, Text, TextArg, UserCommand, ViewBody,
-    ViewId, chord_taken, core_text, default_keymap, merge_keymap,
+    ViewId, chord_taken, core_text, default_keymap, default_viewer_keymap, merge_keymap,
 };
 
 use crate::menus::menu_bar_of;
@@ -13,10 +13,25 @@ use crate::registry::Registry;
 use crate::settings::SettingsState;
 use crate::state::State;
 
-/// The keymap in use. The editor's page is computed on demand, so only the merge is kept.
+/// The keymaps in use, one per context. The editor's page is computed on demand, so only the merges are kept.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Keys {
-    pub(crate) merged: MergedKeymap,
+    pub(crate) panels: MergedKeymap,
+    pub(crate) viewer: MergedKeymap,
+}
+
+impl Keys {
+    pub(crate) fn of(&self, context: KeyContext) -> &MergedKeymap {
+        match context {
+            KeyContext::Panels => &self.panels,
+            KeyContext::Viewer => &self.viewer,
+        }
+    }
+
+    /// What was left out of the changes, of both contexts.
+    fn dropped(&self) -> impl Iterator<Item = &commander_core::Dropped> {
+        self.panels.dropped.iter().chain(&self.viewer.dropped)
+    }
 }
 
 /// The preset the preset setting names; a value that is no preset id falls back to the first preset.
@@ -28,38 +43,54 @@ fn chosen_preset<'a>(keymaps: &'a Keymaps, settings: &SettingsState) -> Option<&
     keymaps.presets.iter().find(|preset| Some(preset.id) == chosen).or(keymaps.presets.first())
 }
 
-/// The changes setting's `KeyChange`s of `Panels` (a value that does not parse is no change: the schema has already
-/// replaced it by its default).
+/// The changes setting's `KeyChange`s of every context (a value that does not parse is no change: the schema has
+/// already replaced it by its default).
 fn stored_changes(keymaps: &Keymaps, settings: &SettingsState) -> Vec<KeyChange> {
     let stored = match settings.value(keymaps.changes_setting.as_str()) {
         Some(SettingValue::Structured(list)) => list.key_changes(),
         _ => None,
     };
-    stored.unwrap_or_default().into_iter().filter(|change| change.context == KeyContext::Panels).collect()
+    stored.unwrap_or_default()
 }
 
-/// The panels' base bindings: the chosen preset's, or `default_keymap()` without a provider.
-fn base_bindings(registry: &Registry, settings: &SettingsState) -> Vec<KeyBinding> {
+/// The base bindings of `context`: the chosen preset's, or the core's default ones without a provider.
+fn base_bindings(registry: &Registry, settings: &SettingsState, context: KeyContext) -> Vec<KeyBinding> {
     match registry.keymaps() {
-        Some((_, keymaps)) => chosen_preset(keymaps, settings)
-            .map(|preset| preset.bindings(KeyContext::Panels).to_vec())
-            .unwrap_or_default(),
-        None => default_keymap(),
+        Some((_, keymaps)) => {
+            chosen_preset(keymaps, settings).map(|preset| preset.bindings(context).to_vec()).unwrap_or_default()
+        }
+        None => match context {
+            KeyContext::Panels => default_keymap(),
+            KeyContext::Viewer => default_viewer_keymap(),
+        },
     }
 }
 
-fn merged_with(registry: &Registry, settings: &SettingsState, changes: &[KeyChange]) -> MergedKeymap {
+/// `changes` may hold those of both contexts: only `context`'s are applied. The actions' default keys are the panels'.
+fn merged_with(
+    registry: &Registry,
+    settings: &SettingsState,
+    context: KeyContext,
+    changes: &[KeyChange],
+) -> MergedKeymap {
     let users = commands_in(registry, settings);
-    merge_keymap(&base_bindings(registry, settings), changes, &registry.default_keys(), &|command| {
-        known(registry, &users, command)
+    let changes: Vec<KeyChange> = changes.iter().filter(|change| change.context == context).cloned().collect();
+    let defaults = match context {
+        KeyContext::Panels => registry.default_keys(),
+        KeyContext::Viewer => Vec::new(),
+    };
+    merge_keymap(&base_bindings(registry, settings, context), &changes, &defaults, &|command| {
+        known(registry, &users, command, context)
     })
 }
 
-/// Whether `command` exists: what the registry knows, and a user command of `users`.
-fn known(registry: &Registry, users: &[UserCommand], command: &KeyCommand) -> bool {
+/// Whether `command` exists in `context`: what the registry knows, and in the panels a user command of `users`.
+fn known(registry: &Registry, users: &[UserCommand], command: &KeyCommand, context: KeyContext) -> bool {
     match command {
-        KeyCommand::RunUserCommand { command } => users.iter().any(|user| user.id == *command),
-        other => registry.knows(other),
+        KeyCommand::RunUserCommand { command } => {
+            context == KeyContext::Panels && users.iter().any(|user| user.id == *command)
+        }
+        other => registry.knows(other, context),
     }
 }
 
@@ -70,11 +101,19 @@ fn user_row_texts(user: &UserCommand) -> (Text, Text) {
     (title, core_text(COMMAND_USER_DESCRIPTION).with("program", program))
 }
 
-/// The merge of the panels' keymap: the base is the provider's preset named by its preset setting, or
-/// `default_keymap()` without a provider; the changes are the stored ones; the defaults are the actions' default keys.
-pub(crate) fn merged_keymap(registry: &Registry, settings: &SettingsState) -> MergedKeymap {
+/// The merge of `context`'s keymap: the base is the provider's preset named by its preset setting, or the core's
+/// default one without a provider; the changes are the stored ones.
+pub(crate) fn merged_keymap(registry: &Registry, settings: &SettingsState, context: KeyContext) -> MergedKeymap {
     let changes = registry.keymaps().map(|(_, keymaps)| stored_changes(keymaps, settings)).unwrap_or_default();
-    merged_with(registry, settings, &changes)
+    merged_with(registry, settings, context, &changes)
+}
+
+/// Both contexts' merges.
+pub(crate) fn merged_keys(registry: &Registry, settings: &SettingsState) -> Keys {
+    Keys {
+        panels: merged_keymap(registry, settings, KeyContext::Panels),
+        viewer: merged_keymap(registry, settings, KeyContext::Viewer),
+    }
 }
 
 /// At `hello`: when `function_keys` is `Media`, a provider owns the keymap, the merged keymap binds a function key
@@ -88,7 +127,7 @@ pub(crate) fn function_keys_notice(registry: &Registry, state: &mut State) -> Op
     let (module, keymaps) = registry.keymaps()?;
     let notice = keymaps.notice_setting.as_str();
     if matches!(state.settings.value(notice), Some(SettingValue::Toggle(true)))
-        || !state.keys.merged.bindings.iter().any(|binding| binding.chord.is_function_key())
+        || !state.keys.panels.bindings.iter().any(|binding| binding.chord.is_function_key())
     {
         return None;
     }
@@ -100,16 +139,16 @@ pub(crate) fn function_keys_notice(registry: &Registry, state: &mut State) -> Op
     Some(notice.to_owned())
 }
 
-/// The key editor's page: a row per described command, then a row per user command in the list's order, each with
-/// the chords the merged keymap binds to it.
+/// The key editor's page: the panels' rows (a row per described command of theirs, then a row per user command in the
+/// list's order), then the viewer's; each with the chords its context's merged keymap binds to it.
 pub(crate) fn key_editor_view(registry: &Registry, state: &State) -> Result<KeyEditorView, CommandError> {
     let (_, keymaps) = registry.keymaps().ok_or(CommandError::NotAProvider)?;
     let preset = chosen_preset(keymaps, &state.settings);
     let stored = stored_changes(keymaps, &state.settings);
-    let row = |command: KeyCommand, title: Text, description: Text| {
+    let row = |context: KeyContext, command: KeyCommand, title: Text, description: Text| {
         let chords = state
             .keys
-            .merged
+            .of(context)
             .bindings
             .iter()
             .filter(|binding| binding.command == command)
@@ -125,27 +164,32 @@ pub(crate) fn key_editor_view(registry: &Registry, state: &State) -> Result<KeyE
             change.command.is_none()
                 && preset.is_some_and(|preset| {
                     preset
-                        .bindings(KeyContext::Panels)
+                        .bindings(context)
                         .iter()
                         .any(|binding| binding.chord == change.chord && binding.command == command)
                 })
         };
-        let changed =
-            stored.iter().any(|change| change.command.as_ref() == Some(&command) || frees_preset_chord(change));
-        KeyRow { command, context: KeyContext::Panels, title, description, chords, changed }
+        let changed = stored
+            .iter()
+            .filter(|change| change.context == context)
+            .any(|change| change.command.as_ref() == Some(&command) || frees_preset_chord(change));
+        KeyRow { command, context, title, description, chords, changed }
     };
-    let described = registry
-        .described()
-        .into_iter()
-        .map(|described| row(described.command, described.title, described.description));
+    let described = registry.described();
+    let rows_of = |context: KeyContext| {
+        described
+            .iter()
+            .filter(move |described| described.at == context)
+            .map(move |found| row(context, found.command.clone(), found.title.clone(), found.description.clone()))
+    };
     let users = user_commands_of(registry, state).into_iter().map(|user| {
         let (title, description) = user_row_texts(&user);
-        row(KeyCommand::RunUserCommand { command: user.id }, title, description)
+        row(KeyContext::Panels, KeyCommand::RunUserCommand { command: user.id }, title, description)
     });
     Ok(KeyEditorView {
         preset: preset.map(|preset| preset.id.to_owned()).unwrap_or_default(),
-        rows: described.chain(users).collect(),
-        dropped: state.keys.merged.dropped.iter().map(commander_core::Dropped::text).collect(),
+        rows: rows_of(KeyContext::Panels).chain(users).chain(rows_of(KeyContext::Viewer)).collect(),
+        dropped: state.keys.dropped().map(commander_core::Dropped::text).collect(),
         notice: (state.function_keys == FunctionKeys::Media).then(|| core_text(KEYS_FUNCTION_KEYS_TEXT)),
     })
 }
@@ -175,10 +219,11 @@ pub(crate) fn edit(
         KeymapEdit::Reset => Ok(Some(Vec::new())),
         KeymapEdit::Bind { context, chord, command } => {
             let users = user_commands_of(registry, state);
-            if !known(registry, &users, command) {
+            if !known(registry, &users, command, *context) {
                 return Err(unknown(command));
             }
-            if let Some(taken) = chord_taken(&state.keys.merged.bindings, chord, command) {
+            let bindings = &state.keys.of(*context).bindings;
+            if let Some(taken) = chord_taken(bindings, chord, command) {
                 let described = registry.described().into_iter().find(|described| described.command == taken);
                 let title = described.map(|described| described.title).or_else(|| match taken {
                     KeyCommand::RunUserCommand { command } => {
@@ -191,8 +236,7 @@ pub(crate) fn edit(
                     command: title,
                 }));
             }
-            let runs_it =
-                state.keys.merged.bindings.iter().any(|binding| binding.chord == *chord && binding.command == *command);
+            let runs_it = bindings.iter().any(|binding| binding.chord == *chord && binding.command == *command);
             if runs_it {
                 return Ok(None);
             }
@@ -201,12 +245,12 @@ pub(crate) fn edit(
             Ok(Some(changes))
         }
         KeymapEdit::Unbind { context, chord } => {
-            if state.keys.merged.bindings.iter().all(|binding| binding.chord != *chord) {
+            if state.keys.of(*context).bindings.iter().all(|binding| binding.chord != *chord) {
                 return Ok(None);
             }
             let mut changes = without(*context, chord);
-            let still_bound =
-                merged_with(registry, &state.settings, &changes).bindings.iter().any(|binding| binding.chord == *chord);
+            let merged = merged_with(registry, &state.settings, *context, &changes);
+            let still_bound = merged.bindings.iter().any(|binding| binding.chord == *chord);
             if still_bound {
                 changes.push(KeyChange { context: *context, chord: chord.clone(), command: None });
             }
@@ -216,8 +260,8 @@ pub(crate) fn edit(
 }
 
 /// After a setting changed: when `key` is the keymap provider's preset or changes setting, or the user-commands
-/// provider's list, merges again and, when the bindings differ or the list changed (the user menu follows it), stores
-/// them and queues `KeymapChanged` with `registry.actions` of the new keymap.
+/// provider's list, merges both contexts again and, when the bindings of either differ or the list changed (the user
+/// menu follows it), stores them and queues `KeymapChanged` with `registry.actions` of the new keymap.
 pub(crate) fn refresh_keys(registry: &Registry, state: &mut State, key: &str) {
     let is_keymap = registry
         .keymaps()
@@ -226,14 +270,17 @@ pub(crate) fn refresh_keys(registry: &Registry, state: &mut State, key: &str) {
     if !is_keymap && !is_list {
         return;
     }
-    let merged = merged_keymap(registry, &state.settings);
-    let changed = is_list || merged.bindings != state.keys.merged.bindings;
-    state.keys = Keys { merged };
+    let keys = merged_keys(registry, &state.settings);
+    let changed = is_list
+        || keys.panels.bindings != state.keys.panels.bindings
+        || keys.viewer.bindings != state.keys.viewer.bindings;
+    state.keys = keys;
     if changed {
-        let keymap: Vec<KeyBinding> = state.keys.merged.bindings.clone();
+        let keymap: Vec<KeyBinding> = state.keys.panels.bindings.clone();
+        let viewer_keymap = state.keys.viewer.bindings.clone();
         let actions = registry.actions(&keymap);
         let menu = menu_bar_of(registry, state);
-        state.queue(Event::KeymapChanged { keymap, actions, menu });
+        state.queue(Event::KeymapChanged { keymap, viewer_keymap, actions, menu });
     }
 }
 
@@ -287,7 +334,7 @@ mod tests {
 
     fn state_of(registry: &Registry, stored: &[(&str, SettingValue)]) -> State {
         let settings = settings_of(registry, stored);
-        let keys = Keys { merged: merged_keymap(registry, &settings) };
+        let keys = merged_keys(registry, &settings);
         let loading = || {
             crate::panels::Panel::loading(
                 commander_core::Location { zone: commander_core::ZoneId::new(1), path: "/".into() },
@@ -316,14 +363,14 @@ mod tests {
         fn a_preset_value_that_is_no_preset_falls_back_to_the_first() {
             let registry = registry(vec![keymap_provider("keys", two_presets())]);
             let settings = settings_of(&registry, &[("keys.preset", SettingValue::Text("nope".to_owned()))]);
-            assert_eq!(keys_of(&merged_keymap(&registry, &settings).bindings), ["F3"]);
+            assert_eq!(keys_of(&merged_keymap(&registry, &settings, KeyContext::Panels).bindings), ["F3"]);
         }
 
         #[test]
         fn a_default_key_taken_by_the_core_is_not_used() {
             let registry = registry(vec![descriptor("demo", &[("demo.peek", Some("Enter"))])]);
             let settings = settings_of(&registry, &[]);
-            let merged = merged_keymap(&registry, &settings);
+            let merged = merged_keymap(&registry, &settings, KeyContext::Panels);
             let enter: Vec<_> = merged.bindings.iter().filter(|binding| binding.chord.key() == "Enter").collect();
             assert_eq!(enter.len(), 1);
             assert_eq!(enter[0].command, KeyCommand::Open);
@@ -344,7 +391,7 @@ mod tests {
         #[test]
         fn without_a_provider_the_keymap_is_the_default_and_the_keys() {
             let registry = registry(vec![descriptor("demo", &[("demo.peek", Some("F3")), ("demo.look", None)])]);
-            let merged = merged_keymap(&registry, &settings_of(&registry, &[]));
+            let merged = merged_keymap(&registry, &settings_of(&registry, &[]), KeyContext::Panels);
             let mut expected = default_keymap();
             expected.push(bind(
                 "F3",
@@ -357,7 +404,7 @@ mod tests {
         fn the_chosen_preset_is_the_base() {
             let registry = registry(vec![keymap_provider("keys", two_presets())]);
             let settings = settings_of(&registry, &[("keys.preset", SettingValue::Text("two".to_owned()))]);
-            assert_eq!(keys_of(&merged_keymap(&registry, &settings).bindings), ["F4"]);
+            assert_eq!(keys_of(&merged_keymap(&registry, &settings, KeyContext::Panels).bindings), ["F4"]);
         }
 
         #[test]
@@ -368,7 +415,7 @@ mod tests {
                 {"context": "panels", "chord": {"key": "F7", "modifiers": []}, "command": {"kind": "switch-panel"}},
             ]);
             let stored = [("keys.changes", SettingValue::Structured(Structured::new(changes)))];
-            let merged = merged_keymap(&registry, &settings_of(&registry, &stored));
+            let merged = merged_keymap(&registry, &settings_of(&registry, &stored), KeyContext::Panels);
             assert_eq!(merged.bindings, [bind("F3", KeyCommand::Open), bind("F7", KeyCommand::SwitchPanel)]);
         }
     }

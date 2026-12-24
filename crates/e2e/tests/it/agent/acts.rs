@@ -9,14 +9,15 @@ use std::time::Duration;
 
 use commander_control::Session;
 use commander_core::{
-    AGENT_TEXT_CHARS, AgentPlace, AnswerKey, Confirmation, Event, FavouriteEdit, FieldAnswer, FieldValue, ListingState,
-    PanelId, PlaceState, QuestionId, SettingUpdate, SettingValue, name_field,
+    AGENT_TEXT_CHARS, AgentPlace, AnswerKey, Confirmation, CursorMove, Event, FavouriteEdit, FieldAnswer, FieldValue,
+    ListingState, PanelId, PlaceState, QuestionId, SettingUpdate, SettingValue, ViewerBody, ViewerRequest, name_field,
 };
+use commander_engine::Engine;
 use commander_testing::{FakeFolderSource, FixtureTree, Node, RecordingOperations};
 use serde_json::{Value, json};
 
 use super::support::{Composed, call, initialized};
-use crate::support::{GUARD, SOURCE_ROOT, engine_operating, engine_operating_over_source, settle, wait_for};
+use crate::support::{GUARD, SOURCE_ROOT, engine, engine_operating, engine_operating_over_source, settle, wait_for};
 
 const FILE_OPERATIONS: &str = "file-operations";
 const COPY_SKIP: &str = "a copy onto an existing file answered Skip keeps it";
@@ -139,6 +140,28 @@ fn assert_refused(called: &(Value, bool), code: &str) {
     assert!(called.1, "refused: {}", called.0);
     assert_eq!(called.0["code"], code, "{}", called.0);
     assert!(called.0["message"].as_str().is_some_and(|message| !message.is_empty()), "{}", called.0);
+}
+
+/// The home of a document that leads to the web, and the address as it is written there.
+const LINKING: &[Node<'_>] = &[Node::File("readme.md", 0)];
+const WRITTEN: &str = "https://пример.example/secret?token=1";
+
+/// The user opened the document of `LINKING` in `home` and pressed its link: the question before the browser is shown.
+fn web_link_pressed(home: &FixtureTree, engine: &Engine) {
+    std::fs::write(home.root().join("readme.md"), format!("[a link]({WRITTEN})\n")).unwrap();
+    let events = engine.subscribe();
+    let entry = settle(engine, &events).left.rows.entries.first().map(|entry| entry.id).unwrap();
+    engine.move_cursor(PanelId::Left, CursorMove::To { entry }).unwrap();
+    engine.viewer(ViewerRequest::Open { panel: PanelId::Left }).unwrap();
+    let is_read = |event: &Event| {
+        let Event::ViewerChanged { viewer: Some(view) } = event else { return false };
+        matches!(view.body, ViewerBody::Markdown { .. })
+    };
+    let Event::ViewerChanged { viewer: Some(view) } = wait_for(&events, is_read) else {
+        unreachable!("only a view is waited for")
+    };
+    engine.viewer(ViewerRequest::Follow { viewer: view.viewer, link: 0 }).unwrap();
+    wait_for(&events, |event| matches!(event, Event::QuestionAsked { .. }));
 }
 
 /// The agent's Cancel of the shown question; it ends the operation.
@@ -369,6 +392,47 @@ mod negative {
         assert_refused(&refused, "needs-the-user");
         assert_eq!(shown(&mut session)["id"], question["id"], "the dialog is left for the user");
         assert_eq!(engine.snapshot().unwrap().favourites.tabs, []);
+    }
+
+    #[test]
+    fn the_question_of_an_address_names_none() {
+        let home = FixtureTree::build(LINKING).unwrap();
+        let data = FixtureTree::build(&[]).unwrap();
+        let engine = engine(home.root(), &data.root().join("data"));
+        web_link_pressed(&home, &engine);
+        let mut session = initialized(&engine, AgentPlace::RealDisk);
+
+        let (read, is_error) = call(&mut session, "read_window", json!({}));
+
+        assert!(!is_error, "{read}");
+        let question = &read["question"];
+        assert_eq!((&question["message"], &question["danger"]), (&Value::Null, &Value::Null));
+        assert_eq!(question["body"]["kind"], "address", "{question}");
+        for part in ["пример", "xn--", "secret", "token"] {
+            assert!(!read.to_string().contains(part), "{part}: {read}");
+        }
+        // The user is told both.
+        let asked = format!("{:?}", engine.snapshot().unwrap().question.map(|asked| (asked.message, asked.danger)));
+        assert!(asked.contains(WRITTEN) && asked.contains("xn--e1afmkfd.example"), "{asked}");
+    }
+
+    #[test]
+    fn answer_with_open_needs_the_user() {
+        let home = FixtureTree::build(LINKING).unwrap();
+        let data = FixtureTree::build(&[]).unwrap();
+        let engine = engine(home.root(), &data.root().join("data"));
+        web_link_pressed(&home, &engine);
+        for place in [AgentPlace::Sandbox, AgentPlace::RealDisk] {
+            let mut session = initialized(&engine, place);
+            let question = shown(&mut session);
+            assert_eq!(agent_may(&question, "confirm"), false, "{question}");
+            assert_eq!(agent_may(&question, "cancel"), true, "{question}");
+
+            let refused = answer(&mut session, &question, "confirm");
+
+            assert_refused(&refused, "needs-the-user");
+            assert_eq!(shown(&mut session)["id"], question["id"], "the question is left for the user");
+        }
     }
 
     #[test]

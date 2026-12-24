@@ -7,8 +7,8 @@ use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 use commander_core::{
-    ByteSize, Event, FunctionKeys, ListingState, NoZoneOperations, NullTrace, PanelId, PanelView, Snapshot, Space,
-    ZoneView,
+    ByteSize, Event, FunctionKeys, ListingState, NoZoneOperations, NullTrace, PanelId, PanelView, PreviewError,
+    Snapshot, Space, ZoneView,
 };
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_module_demo::DemoModule;
@@ -16,8 +16,8 @@ use commander_module_file_operations::FileOperationsModule;
 use commander_store::{DataFolder, FileSettingsStore};
 use commander_system::{LocalContent, LocalFolderSource, SlowLimits};
 use commander_testing::{
-    FakeClock, FakeFolderSource, FakePrograms, FakeSpace, FakeZones, FixedKeyboard, MemoryNavigation, MemoryRecent,
-    MemorySelectionList, MemorySettingsStore, RecordingOperations, startup_disk,
+    FakeClock, FakeDesktop, FakeFolderSource, FakePreviews, FakePrograms, FakeSpace, FakeZones, FixedKeyboard,
+    MemoryNavigation, MemoryRecent, MemorySelectionList, MemorySettingsStore, RecordingOperations, startup_disk,
 };
 
 /// How long a wait for an event may take before the test fails: a guard, never a timing assumption.
@@ -80,6 +80,8 @@ fn engine_of(
         recent: Arc::new(MemoryRecent::new()),
         navigation: Arc::new(MemoryNavigation::new()),
         content: Arc::new(LocalContent),
+        previews: Arc::new(FakePreviews::refusing(PreviewError::Unreadable)),
+        desktop: Arc::new(FakeDesktop::new()),
         journal: Arc::new(NullTrace),
     };
     Engine::new(registry, ports, EngineConfig { home: home.to_path_buf(), applications: home.join("Applications") })
@@ -121,6 +123,8 @@ fn engine_of_source(source: FakeFolderSource, registry: Registry, operations: Ar
         recent: Arc::new(MemoryRecent::new()),
         navigation: Arc::new(MemoryNavigation::new()),
         content: Arc::new(LocalContent),
+        previews: Arc::new(FakePreviews::refusing(PreviewError::Unreadable)),
+        desktop: Arc::new(FakeDesktop::new()),
         journal: Arc::new(NullTrace),
     };
     Engine::new(registry, ports, EngineConfig { home: root.to_path_buf(), applications: root.join("Applications") })

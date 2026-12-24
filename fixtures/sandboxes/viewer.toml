@@ -1,0 +1,663 @@
+# The viewer (plan 013). A viewer writes nothing: every case leaves the tree unchanged but the two that copy what
+# was chosen in the viewer and the one that copies under the quick view. The events of the viewers are no line of
+# the golden; what a case expects of them is waited for after its last step.
+
+feature = "viewer"
+
+[[case]]
+name = "the parent row shows nothing"
+kind = "negative"
+[[case.file]]
+path = "home/n1/a.txt"
+text = "first line\nsecond line\n"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n1"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = ".."
+[[case.step]]
+do = "command"
+panel = "left"
+command = "view"
+[case.expect]
+viewer = { closed = true }
+
+[[case]]
+name = "a file without permission says so"
+kind = "negative"
+[[case.file]]
+path = "home/n2/locked.txt"
+text = "kept\n"
+mode = 0
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n2"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "locked.txt"
+[case.expect]
+viewer = { name = "locked.txt", failed = "core.viewer.failed.permission" }
+
+[[case]]
+name = "a mode the file does not have changes nothing"
+kind = "negative"
+[[case.file]]
+path = "home/n3/a.bin"
+hex = "00 01 02 03 00 ff fe 00"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n3"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "a.bin"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "viewer-rendered"
+[case.expect]
+viewer = { name = "a.bin", mode = "hex" }
+
+[[case]]
+name = "an act of the viewer with none open is refused"
+kind = "negative"
+[[case.file]]
+path = "home/n4/a.txt"
+text = "first line\nsecond line\n"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n4"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "viewer-text"
+[case.expect]
+viewer = { closed = true }
+
+[[case]]
+name = "a CSV with an open quote is shown as text"
+kind = "negative"
+[[case.file]]
+path = "home/n5/bad.csv"
+text = "a,b\n\"1,2\n3,4\n"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n5"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "bad.csv"
+[case.expect]
+viewer = { name = "bad.csv", mode = "text", notes = ["not-csv"] }
+
+[[case]]
+name = "a JSON that does not read is shown as text"
+kind = "negative"
+[[case.file]]
+path = "home/n6/bad.json"
+text = "{\"a\": "
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n6"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "bad.json"
+[case.expect]
+viewer = { name = "bad.json", mode = "text", notes = ["not-json"] }
+
+[[case]]
+name = "a page's scripts are never run"
+kind = "negative"
+[[case.file]]
+path = "home/n7/page.html"
+text = "<h1>A page</h1><script>alert(1)</script>"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n7"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "page.html"
+[case.expect]
+viewer = { name = "page.html", mode = "html", notes = ["scripts"] }
+
+[[case]]
+name = "a document's pictures on the web are not loaded"
+kind = "negative"
+[[case.file]]
+path = "home/n8/web.md"
+text = "![a picture](https://example.com/p.png)\n"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n8"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "web.md"
+[case.expect]
+viewer = { name = "web.md", mode = "markdown", notes = ["remote-images"] }
+
+[[case]]
+name = "the quick view does not follow a link"
+kind = "negative"
+[[case.file]]
+path = "home/n9/a.txt"
+text = "first line\nsecond line\n"
+[[case.link]]
+path = "home/n9/link"
+target = "a.txt"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n9"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "link"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "quick-view"
+[case.expect]
+quick-view = { name = "link", mode = "info", notes = ["quick-link"] }
+
+[[case]]
+name = "the quick view of an empty folder has nothing to show"
+kind = "negative"
+[[case.dir]]
+path = "home/n10/empty"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n10"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "empty"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "quick-view"
+[case.expect]
+quick-view = { failed = "core.error.nothing-to-view" }
+
+[[case]]
+name = "the quick view ends with a switch of the panels"
+kind = "negative"
+[[case.file]]
+path = "home/n11/a.txt"
+text = "first line\nsecond line\n"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n11"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "quick-view"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "Tab"
+[case.expect]
+quick-view = { closed = true }
+
+[[case]]
+name = "Escape ends the quick view"
+kind = "negative"
+[[case.file]]
+path = "home/n12/a.txt"
+text = "first line\nsecond line\n"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "n12"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "quick-view"
+[[case.step]]
+do = "key"
+panel = "left"
+key = "Escape"
+[case.expect]
+quick-view = { closed = true }
+
+[[case]]
+name = "a text is shown as text"
+kind = "positive"
+[[case.file]]
+path = "home/p1/a.txt"
+text = "first line\nsecond line\n"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p1"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "a.txt"
+[case.expect]
+viewer = { name = "a.txt", mode = "text", modes = ["text", "hex", "info"], notes = [] }
+
+[[case]]
+name = "a text in an old encoding is shown"
+kind = "positive"
+[[case.file]]
+path = "home/p2/old.txt"
+hex = "63 61 66 e9 20 6e 6f 69 72 0a"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p2"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "old.txt"
+[case.expect]
+viewer = { name = "old.txt", mode = "text" }
+
+[[case]]
+name = "a Markdown file is shown as a document"
+kind = "positive"
+[[case.file]]
+path = "home/p3/a.md"
+text = "# A heading\n\nA paragraph.\n"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p3"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "a.md"
+[case.expect]
+viewer = { name = "a.md", mode = "markdown" }
+
+[[case]]
+name = "an HTML file is shown as a page"
+kind = "positive"
+[[case.file]]
+path = "home/p4/a.html"
+text = "<h1>A page</h1>"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p4"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "a.html"
+[case.expect]
+viewer = { name = "a.html", mode = "html" }
+
+[[case]]
+name = "a CSV file is shown as a table"
+kind = "positive"
+[[case.file]]
+path = "home/p5/a.csv"
+text = "name,note\nfirst,one\n"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p5"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "a.csv"
+[case.expect]
+viewer = { name = "a.csv", mode = "table" }
+
+[[case]]
+name = "a JSON file is shown as a tree"
+kind = "positive"
+[[case.file]]
+path = "home/p6/a.json"
+text = "{\"a\": [1, 2]}"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p6"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "a.json"
+[case.expect]
+viewer = { name = "a.json", mode = "tree" }
+
+[[case]]
+name = "an XML file is shown as a tree"
+kind = "positive"
+[[case.file]]
+path = "home/p7/a.xml"
+text = "<a><b>one</b></a>"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p7"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "a.xml"
+[case.expect]
+viewer = { name = "a.xml", mode = "tree" }
+
+[[case]]
+name = "an SVG file is shown as a picture"
+kind = "positive"
+[[case.file]]
+path = "home/p8/a.svg"
+text = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"><rect width=\"4\" height=\"4\"/></svg>"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p8"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "a.svg"
+[case.expect]
+viewer = { name = "a.svg", mode = "image" }
+
+[[case]]
+name = "text, hex and info of one file"
+kind = "positive"
+[[case.file]]
+path = "home/p9/a.md"
+text = "# A heading\n\nA paragraph.\n"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p9"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "a.md"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "viewer-text"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "viewer-hex"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "viewer-info"
+[case.expect]
+viewer = { name = "a.md", mode = "info", modes = ["markdown", "text", "hex", "info"] }
+
+[[case]]
+name = "unknown bytes are shown as hex"
+kind = "positive"
+[[case.file]]
+path = "home/p10/a.bin"
+hex = "00 01 02 03 00 ff fe 00"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p10"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "a.bin"
+[case.expect]
+viewer = { name = "a.bin", mode = "hex" }
+
+[[case]]
+name = "a folder shows its info"
+kind = "positive"
+[[case.dir]]
+path = "home/p11/photos"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p11"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "photos"
+[case.expect]
+viewer = { name = "photos", mode = "info", modes = ["info"] }
+
+[[case]]
+name = "a link shows what it points to"
+kind = "positive"
+[[case.file]]
+path = "home/p12/a.md"
+text = "# A heading\n\nA paragraph.\n"
+[[case.link]]
+path = "home/p12/link"
+target = "a.md"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p12"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "link"
+[case.expect]
+viewer = { name = "a.md", mode = "markdown", notes = ["link"] }
+
+[[case]]
+name = "through the pictures of a folder"
+kind = "positive"
+[[case.file]]
+path = "home/p13/1.svg"
+text = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"><rect width=\"4\" height=\"4\"/></svg>"
+[[case.file]]
+path = "home/p13/2.svg"
+text = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"><rect width=\"4\" height=\"4\"/></svg>"
+[[case.file]]
+path = "home/p13/3.svg"
+text = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"><rect width=\"4\" height=\"4\"/></svg>"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p13"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "1.svg"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "viewer-next"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "viewer-next"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "viewer-previous"
+[case.expect]
+viewer = { name = "2.svg", at = 2, of = 3 }
+
+[[case]]
+name = "a picture marked is selected"
+kind = "positive"
+[[case.dir]]
+path = "home/p14/dst"
+[[case.file]]
+path = "home/p14/1.svg"
+text = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"><rect width=\"4\" height=\"4\"/></svg>"
+[[case.file]]
+path = "home/p14/2.svg"
+text = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"><rect width=\"4\" height=\"4\"/></svg>"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p14"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p14"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "1.svg"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "viewer-mark"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "viewer-close"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+viewer = { closed = true }
+after = [{ path = "home/p14/dst/1.svg", size = 95 }, { path = "home/p14/dst/2.svg", absent = true }]
+
+[[case]]
+name = "the viewer closes and the cursor is on the last picture"
+kind = "positive"
+[[case.dir]]
+path = "home/p15/dst"
+[[case.file]]
+path = "home/p15/1.svg"
+text = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"><rect width=\"4\" height=\"4\"/></svg>"
+[[case.file]]
+path = "home/p15/2.svg"
+text = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"><rect width=\"4\" height=\"4\"/></svg>"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p15"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p15"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "view"
+panel = "left"
+name = "1.svg"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "viewer-next"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "viewer-close"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+viewer = { closed = true }
+after = [{ path = "home/p15/dst/2.svg", size = 95 }, { path = "home/p15/dst/1.svg", absent = true }]
+
+[[case]]
+name = "the quick view follows the cursor"
+kind = "positive"
+[[case.file]]
+path = "home/p16/a.txt"
+text = "first line\nsecond line\n"
+[[case.file]]
+path = "home/p16/b.txt"
+text = "b\n"
+[[case.file]]
+path = "home/p16/c.md"
+text = "# A heading\n\nA paragraph.\n"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p16"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "quick-view"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "b.txt"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "c.md"
+[case.expect]
+quick-view = { name = "c.md", mode = "markdown" }
+
+[[case]]
+name = "a copy under the quick view goes to the folder below it"
+kind = "positive"
+[[case.dir]]
+path = "home/p17/dst"
+[[case.file]]
+path = "home/p17/a.txt"
+text = "first line\nsecond line\n"
+[[case.step]]
+do = "open"
+panel = "left"
+name = "p17"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "p17"
+[[case.step]]
+do = "open"
+panel = "right"
+name = "dst"
+[[case.step]]
+do = "cursor"
+panel = "left"
+name = "a.txt"
+[[case.step]]
+do = "command"
+panel = "left"
+command = "quick-view"
+[[case.step]]
+do = "run"
+panel = "left"
+action = "file-operations.copy"
+[[case.step]]
+do = "answer"
+answer = "confirm"
+[case.expect]
+quick-view = { name = "a.txt" }
+after = [{ path = "home/p17/dst/a.txt", text = "first line\nsecond line\n" }]

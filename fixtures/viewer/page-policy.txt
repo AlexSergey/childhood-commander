@@ -1,0 +1,1 @@
+default-src 'none'; img-src view: data:; style-src view: 'unsafe-inline'; form-action 'none'; base-uri 'none'; sandbox

@@ -263,6 +263,7 @@ mod positive {
             commands(&items),
             [
                 Some(KeyCommand::Open),
+                Some(KeyCommand::View),
                 None,
                 Some(run("demo.peek")),
                 None,

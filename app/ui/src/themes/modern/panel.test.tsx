@@ -1,4 +1,6 @@
 /* eslint-disable testing-library/no-node-access -- the scroller, placeholders and <bdi> have no role: the tests read the DOM */
+import type { ReactNode } from 'react';
+
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -79,16 +81,16 @@ const panelModel = (over: Partial<PanelModel>): PanelModel => ({
 });
 
 // Draws the panel; the returned function draws it again with another model.
-const show = (panel: PanelModel): ((next: PanelModel) => void) => {
-  const wrap = (model: PanelModel): React.ReactElement => (
+const show = (panel: PanelModel, cover: ReactNode = null): ((next: PanelModel, over?: ReactNode) => void) => {
+  const wrap = (model: PanelModel, over: ReactNode): React.ReactElement => (
     <I18nProvider core={dictionary} locale="en">
-      <Panel filterBar={null} panel={model} quickSearch={null} zoneTabs={null} />
+      <Panel cover={over} filterBar={null} panel={model} quickSearch={null} zoneTabs={null} />
     </I18nProvider>
   );
-  const { rerender } = render(wrap(panel));
+  const { rerender } = render(wrap(panel, cover));
 
-  return (next) => {
-    rerender(wrap(next));
+  return (next, over = null) => {
+    rerender(wrap(next, over));
   };
 };
 
@@ -147,6 +149,38 @@ describe('the modern panel', () => {
       expect(screen.getAllByRole('option')).toHaveLength(5);
       expect(placeholders()).toHaveLength(28 - 5);
       expect(placeholders().every((row) => row.getAttribute('aria-hidden') === 'true')).toBe(true);
+    });
+
+    it('a covered panel stays mounted and inert', () => {
+      const panel = panelModel(listing(100));
+      const redraw = show(panel);
+      const section = screen.getByRole('region', { name: 'Left panel' });
+      expect(section).not.toHaveAttribute('inert');
+
+      redraw(panel, <p>the cover</p>);
+
+      expect(section).toBeInTheDocument();
+      expect(section).toHaveAttribute('inert');
+      expect(section).toHaveAttribute('data-covered');
+      expect(section).not.toContainElement(screen.getByText('the cover'));
+      redraw(panel);
+      expect(screen.getByRole('region', { name: 'Left panel' })).toBe(section);
+      expect(section).not.toHaveAttribute('inert');
+      expect(screen.queryByText('the cover')).not.toBeInTheDocument();
+    });
+
+    it('sends no row request when the cover goes', async () => {
+      const panel = panelModel(listing(1000));
+      const redraw = show(panel, <p>the cover</p>);
+      await waitFor(() => {
+        expect(panel.showRows).toHaveBeenCalledOnce();
+      });
+
+      redraw(panel);
+      redraw(panel, <p>the cover</p>);
+      redraw(panel);
+
+      expect(panel.showRows).toHaveBeenCalledOnce();
     });
 
     it('a zero-height scroller asks for no rows', () => {
@@ -263,6 +297,7 @@ describe('the modern panel', () => {
       render(
         <I18nProvider core={dictionary} locale="en">
           <Panel
+            cover={null}
             filterBar={null}
             panel={panel}
             quickSearch={null}

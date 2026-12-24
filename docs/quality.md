@@ -98,6 +98,10 @@ Every crate opts in with `[lints] workspace = true`. What the Rust lints enforce
   conditional assertion, a wait on a timeout, a forced click, a useless `not`
 - `no-restricted-syntax` — no UI text outside the dictionary: a letter in JSX text, or a literal `alt`, `aria-label`,
   `aria-description`, `placeholder` or `title`, in a component of `app/ui/src/` (tests and `src/test/` excepted)
+- `no-restricted-globals`, `no-restricted-properties`, `no-restricted-syntax` — nothing in `app/ui/src/` navigates the
+  window: no `location`, `navigation` or `open`, no `a`, `area`, `base` or `form` with an address but `#…`, no `href`
+  assigned (tested by `scripts/eslint-boundaries.test.ts`; why:
+  [`restrictions/shown-files.md`](./restrictions/shown-files.md))
 - the CSS guard (`app/ui/src/test/css-guard.test.ts`, run with the UI's unit tests) — every CSS file of `src/` stays on
   the Safari 16 baseline of macOS 13 and moves only `transform`, `opacity` and colours
 - `eslint-plugin-package-json`, `@eslint/json` — `package.json` and JSON files
@@ -150,9 +154,9 @@ per file.
 Claude or Anthropic), then commitlint (`.commitlintrc.cjs`) enforces Conventional Commits: `type(scope): subject`.
 
 - Types: `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, `test`.
-- Scopes (optional): `app`, `ci`, `control`, `core`, `deps`, `docs`, `e2e`, `engine`, `macos`, `modules`, `mtp`,
-  `operations`, `repo`, `sandbox`, `store`, `system`, `testing`, `ui`. Some name crates that do not exist yet; they
-  are reserved for them.
+- Scopes (optional): `app`, `ci`, `content`, `control`, `core`, `deps`, `docs`, `e2e`, `engine`, `html`, `macos`,
+  `markdown`, `modules`, `mtp`, `operations`, `repo`, `sandbox`, `store`, `system`, `testing`, `ui`. Some name crates
+  that do not exist yet; they are reserved for them.
 
 ## Layer 5. Pre-push and CI
 

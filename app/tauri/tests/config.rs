@@ -17,6 +17,21 @@ mod support {
         read(file)
     }
 
+    /// The source of `run`, which builds the app.
+    pub(crate) fn run() -> String {
+        between(&read("src/lib.rs"), "pub fn run()", ".invoke_handler(").to_owned()
+    }
+
+    /// Every file of `capabilities/`: its name and its text.
+    pub(crate) fn capabilities() -> Vec<(String, String)> {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
+        fs::read_dir(folder)
+            .expect("the folder is readable")
+            .map(|entry| entry.expect("the entry is readable").file_name().to_string_lossy().into_owned())
+            .map(|name| (name.clone(), read(&format!("capabilities/{name}"))))
+            .collect()
+    }
+
     /// The value of `"identifier": "…"` in the Tauri config `file`.
     pub(crate) fn identifier(file: &str) -> String {
         between(&config(file), "\"identifier\": \"", "\"").to_owned()
@@ -227,8 +242,8 @@ mod negative {
     use std::collections::{BTreeMap, BTreeSet};
 
     use crate::support::{
-        argument_differences, arguments_of, config, granted, handler, manifest, parameters_of, permissions, plist_text,
-        ui_commands, ui_themes,
+        argument_differences, arguments_of, capabilities, config, granted, handler, manifest, parameters_of,
+        permissions, plist_text, ui_commands, ui_themes,
     };
 
     /// One line per name that some place lacks, naming the name and the place.
@@ -285,6 +300,21 @@ mod negative {
     }
 
     #[test]
+    fn no_capability_names_the_view_scheme() {
+        let capabilities = capabilities();
+
+        assert!(capabilities.iter().any(|(name, _)| name == "default.json"));
+        for (name, text) in capabilities {
+            for banned in ["view:", "\"remote\""] {
+                assert!(!text.contains(banned), "{name} holds {banned}");
+            }
+        }
+        for file in ["tauri.conf.json", "tauri.dev.conf.json", "tauri.bundle.conf.json"] {
+            assert!(!config(file).contains("\"capabilities\""), "{file} holds a capability");
+        }
+    }
+
+    #[test]
     fn a_made_up_difference_is_named() {
         let rust = parameters_of(
             "pub(crate) fn answer_question(engine: State<'_, Engine>, for_all: bool) -> Result<(), Refusal> {",
@@ -324,7 +354,7 @@ mod negative {
         ];
 
         assert_eq!(differences(&places), Vec::<String>::new());
-        assert_eq!(handler().len(), 61);
+        assert_eq!(handler().len(), 63);
     }
 
     #[test]
@@ -348,7 +378,9 @@ mod negative {
 mod positive {
     use std::collections::BTreeSet;
 
-    use crate::support::{argument_differences, between, command_parameters, config, identifier, quoted, ui_arguments};
+    use crate::support::{
+        argument_differences, between, command_parameters, config, identifier, quoted, run, ui_arguments,
+    };
 
     fn names(names: &[&str]) -> BTreeSet<String> {
         names.iter().map(|name| (*name).to_owned()).collect()
@@ -363,6 +395,35 @@ mod positive {
         assert_eq!(rust["subscribe"], names(&["channel"]));
         assert!(rust["app_info"].is_empty());
         assert_eq!(rust["set_menu"], names(&["menu"]));
+    }
+
+    #[test]
+    fn the_app_has_the_view_scheme_and_the_navigation_hook() {
+        let run = run();
+
+        for wanted in ["view_channel::register(tauri::Builder::default())", ".plugin(links::links())"] {
+            assert!(run.contains(wanted), "run() lacks {wanted}");
+        }
+    }
+
+    #[test]
+    fn both_policies_are_pinned() {
+        let config = config("tauri.conf.json");
+
+        assert_eq!(
+            between(&config, "\"csp\": \"", "\""),
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: view:; frame-src view:; \
+             connect-src ipc: http://ipc.localhost; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+        );
+        assert_eq!(
+            between(&config, "\"devCsp\": \"", "\""),
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; \
+             img-src 'self' data: view:; frame-src view:; connect-src ipc: http://ipc.localhost \
+             ws://localhost:1420 http://localhost:1420; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+        );
+        for file in ["tauri.dev.conf.json", "tauri.bundle.conf.json"] {
+            assert!(!self::config(file).contains("csp"), "{file} changes a policy");
+        }
     }
 
     #[test]

@@ -39,6 +39,13 @@ pub(crate) struct OpenPicker {
     look: Option<CancelToken>,
 }
 
+impl OpenPicker {
+    /// The panel it is open on.
+    pub(crate) fn panel(&self) -> PanelId {
+        self.panel
+    }
+}
+
 /// One item and where it leads.
 #[derive(Debug)]
 struct Item {

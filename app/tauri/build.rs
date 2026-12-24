@@ -60,6 +60,8 @@ const COMMANDS: &[&str] = &[
     "run_user_command",
     "find_commands",
     "breakdown",
+    "viewer",
+    "read_viewer_text",
     "set_agent_control",
     "disconnect_agent",
     "set_debug_journal",

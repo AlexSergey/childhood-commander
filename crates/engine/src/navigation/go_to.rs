@@ -312,7 +312,7 @@ mod tests {
     use super::*;
     use crate::Engine;
     use crate::engine::LIMITS;
-    use crate::testing::{engine_on, engine_over_zones, next_event, root, zone_info};
+    use crate::testing::{engine_on, engine_over_zones, events_so_far, next_event, root, zone_info};
 
     const TREE: &[Node<'_>] = &[Node::Folder("home/docs/inner")];
     const STICK: &str = "/Volumes/STICK";
@@ -347,9 +347,9 @@ mod tests {
         Completion { question, text: "~/d".into(), head: "~/".into(), rest: "d".into(), key, folder, token }
     }
 
+    /// Whether completions were answered before now, also when another thread sends them.
     fn has_completions(engine: &Engine, events: &Receiver<Event>) -> bool {
-        engine.inner().send_events();
-        events.try_iter().any(|event| matches!(event, Event::FolderCompletions { .. }))
+        events_so_far(engine, events).iter().any(|event| matches!(event, Event::FolderCompletions { .. }))
     }
 
     mod negative {

@@ -3,7 +3,7 @@ use std::fmt;
 
 use commander_core::{
     ActionDescriptor, ActionId, ActionView, Described, Dictionary, DictionaryError, KeyBinding, KeyChord, KeyCommand,
-    Keymaps, Locale, Module, ModuleId, SettingDescriptor, Text, TextProblem, UserCommands, core_commands,
+    KeyContext, Keymaps, Locale, Module, ModuleId, SettingDescriptor, Text, TextProblem, UserCommands, core_commands,
     core_dictionary, shipped_locales,
 };
 
@@ -144,6 +144,7 @@ impl Registry {
             applies: action.applies,
             menu: action.menu,
             context: action.context.clone(),
+            at: KeyContext::Panels,
         });
         core.chain(actions).collect()
     }
@@ -156,13 +157,13 @@ impl Registry {
             .collect()
     }
 
-    /// Whether a command exists: every core command, an action a module declares; `RunUserCommand` is false
-    /// (plan 04 asks the user commands).
-    pub fn knows(&self, command: &KeyCommand) -> bool {
+    /// Whether a command exists in `context`: a core command in its own one, an action a module declares in the
+    /// panels; `RunUserCommand` is false (plan 04 asks the user commands).
+    pub fn knows(&self, command: &KeyCommand, context: KeyContext) -> bool {
         match command {
-            KeyCommand::RunAction { action } => self.action(action).is_some(),
+            KeyCommand::RunAction { action } => context == KeyContext::Panels && self.action(action).is_some(),
             KeyCommand::RunUserCommand { .. } => false,
-            other => core_commands().iter().any(|core| core.command == *other),
+            other => core_commands().iter().any(|core| core.command == *other && core.at == context),
         }
     }
 
@@ -325,15 +326,15 @@ mod tests {
         fn knows_no_undeclared_action() {
             let mut registry = Registry::new().unwrap();
             register(&mut registry, "demo", &[("demo.peek", None)]).unwrap();
-            assert!(!registry.knows(&run_action("demo.look")));
-            assert!(!registry.knows(&run_action("other.peek")));
+            assert!(!registry.knows(&run_action("demo.look"), KeyContext::Panels));
+            assert!(!registry.knows(&run_action("other.peek"), KeyContext::Panels));
         }
 
         #[test]
         fn knows_no_user_command() {
             let registry = Registry::new().unwrap();
             let command = KeyCommand::RunUserCommand { command: UserCommandId::new(1) };
-            assert!(!registry.knows(&command));
+            assert!(!registry.knows(&command, KeyContext::Panels));
         }
     }
 
@@ -431,8 +432,8 @@ mod tests {
         fn knows_the_core_commands_and_the_declared_actions() {
             let mut registry = Registry::new().unwrap();
             register(&mut registry, "demo", &[("demo.peek", None)]).unwrap();
-            assert!(registry.knows(&KeyCommand::Open));
-            assert!(registry.knows(&run_action("demo.peek")));
+            assert!(registry.knows(&KeyCommand::Open, KeyContext::Panels));
+            assert!(registry.knows(&run_action("demo.peek"), KeyContext::Panels));
         }
 
         #[test]

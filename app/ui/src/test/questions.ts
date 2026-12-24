@@ -605,6 +605,20 @@ export const programQuestion = (id = 1): QuestionView => ({
   title: said('core.question.program.title', { name: { kind: 'text', value: 'Write args' } }),
 });
 
+/** Whether another program is to open `address`; `host` is the ASCII form of one that is not ASCII. */
+export const addressQuestion = (address: string, host: null | string = null, id = 1): QuestionView => ({
+  ...base,
+  answers: [{ key: 'confirm', label: said('core.question.open-address.open'), letter: null, tone: 'normal' }, cancel],
+  body: { by: address.startsWith('mailto:') ? 'mail' : 'browser', kind: 'address' },
+  danger: host === null ? null : said('core.question.open-address.host', { host: { kind: 'text', value: host } }),
+  default: 'cancel',
+  id,
+  message: said('core.question.open-address.text', { address: { kind: 'text', value: address } }),
+  title: said(
+    address.startsWith('mailto:') ? 'core.question.open-address.mail-title' : 'core.question.open-address.title',
+  ),
+});
+
 /** The words of the questions' texts, as the core's dictionary and the demo's file hold them. */
 export const questionDictionary: Dictionary = {
   ...demoWords,
@@ -682,6 +696,11 @@ export const questionDictionary: Dictionary = {
   'core.question.go-to.title': 'Go to folder',
   'core.question.more-names': 'and {count} more',
   'core.question.one-file': '“{name}” and “{other}” may be one file on {zone}: deleting or moving one may take both.',
+  'core.question.open-address.host': 'In ASCII letters it goes to: {host}',
+  'core.question.open-address.mail-title': 'Write a mail?',
+  'core.question.open-address.open': 'Open',
+  'core.question.open-address.text': '{address}',
+  'core.question.open-address.title': 'Open in your browser?',
   'core.question.program.note':
     'The app cannot see what the program changes. It asks again whenever the command changes.',
   'core.question.program.title': 'Run “{name}”?',

@@ -1,10 +1,13 @@
 //! The reads: the window, the last report, the session's own list, the debug journal and the commands, in the window's
 //! words.
 
+#[cfg(test)]
+mod tests;
+
 use commander_core::{
     AgentOutcome, ByteSize, CommandError, Event, FieldView, FieldViewKind, JournalRead, KeyChord, KeyCommand,
-    OperationOutcome, OperationView, PanelId, PanelView, PickerView, QuestionView, Refusal, Snapshot, Timestamp,
-    ZoneView, core_commands,
+    KeyContext, OperationOutcome, OperationView, PanelId, PanelView, PickerView, QuestionBody, QuestionView, Refusal,
+    Snapshot, Text, Timestamp, ViewerBody, ViewerView, ZoneView, core_commands,
 };
 use commander_engine::Engine;
 use serde::Serialize;
@@ -16,7 +19,8 @@ use crate::session::Session;
 use crate::words::{
     AgentRead, AnswerRead, CommandRead, CommandsRead, CountRead, CursorRead, FavouriteRead, FieldRead, FilterRead,
     LineRead, LogLineRead, LogRead, OperationRead, OptionRead, OutcomeRead, PanelRead, PanelsRead, PickerItemRead,
-    PickerRead, ProblemRead, QuestionRead, ReportRead, RowRead, RowsRead, SpaceRead, WindowRead, Words, ZoneRead,
+    PickerRead, ProblemRead, QuestionRead, ReportRead, RowRead, RowsRead, SpaceRead, ViewerRead, WindowRead, Words,
+    ZoneRead,
 };
 
 /// The rows `read_window` reads unless `count` is given.
@@ -56,6 +60,8 @@ pub(super) fn window(session: &Session<'_>, panel: Option<PanelId>, first: u32, 
             .collect(),
         question,
         picker: snapshot.picker.as_ref().map(|picker| picker_of(&words, picker)),
+        viewer: snapshot.viewer.as_ref().map(|viewer| viewer_of(&words, viewer)),
+        quick_view: snapshot.quick_view.as_ref().map(|viewer| viewer_of(&words, viewer)),
         operation: snapshot.operation.as_ref().map(|operation| operation_of(&words, operation)),
         agent: snapshot.agent.as_ref().map(|agent| AgentRead { session: agent.session, place: agent.place }),
         linked: snapshot.linked,
@@ -82,6 +88,32 @@ fn picker_of(words: &Words, picker: &PickerView) -> PickerRead {
                 current: item.current,
             })
             .collect(),
+    }
+}
+
+/// A viewer without what is in its file: of a body nothing is taken but why it failed. Every kind of body is named, so
+/// that a new one is decided here.
+fn viewer_of(words: &Words, view: &ViewerView) -> ViewerRead {
+    let failed = match &view.body {
+        ViewerBody::Failed { reason } => Some(words.text(reason)),
+        ViewerBody::Opening
+        | ViewerBody::Info { .. }
+        | ViewerBody::Image { .. }
+        | ViewerBody::Text(_)
+        | ViewerBody::Hex(_)
+        | ViewerBody::Table(_)
+        | ViewerBody::Tree(_)
+        | ViewerBody::Markdown { .. }
+        | ViewerBody::Html { .. } => None,
+    };
+    ViewerRead {
+        name: view.name.clone(),
+        mode: view.mode,
+        modes: view.modes.clone(),
+        notes: view.notes.iter().map(|note| words.text(note)).collect(),
+        failed,
+        at: view.browse.map(|browse| browse.at),
+        of: view.browse.map(|browse| browse.of),
     }
 }
 
@@ -154,8 +186,9 @@ fn zone_of(words: &Words, zone: &ZoneView) -> ZoneRead {
     }
 }
 
-/// The question shown, each answer with whether the agent may give it (`Engine::agent_may`; a question gone since the
-/// snapshot is one the agent may not answer).
+/// The question shown, without the address of a question about one: it is the content of a file. Each answer with
+/// whether the agent may give it (`Engine::agent_may`; a question gone since the snapshot is one the agent may not
+/// answer).
 fn question_of(session: &Session<'_>, words: &Words, question: &QuestionView) -> Result<QuestionRead, Refusal> {
     let engine = session.engine();
     let answers = question
@@ -167,11 +200,13 @@ fn question_of(session: &Session<'_>, words: &Words, question: &QuestionView) ->
             agent_may: engine.agent_may(question.id, answer.key, session.place()).unwrap_or(false),
         })
         .collect();
+    let has_words = !matches!(question.body, QuestionBody::Address { .. });
+    let told = |text: &Option<Text>| text.as_ref().filter(|_| has_words).map(|text| words.text(text));
     Ok(QuestionRead {
         id: question.id,
         title: words.text(&question.title),
-        message: question.message.as_ref().map(|message| words.text(message)),
-        danger: question.danger.as_ref().map(|danger| words.text(danger)),
+        message: told(&question.message),
+        danger: told(&question.danger),
         body: words.value(serde_json::to_value(&question.body).map_err(|_| refused(CommandError::Internal))?),
         answers,
         for_all: question.for_all.as_ref().map(|for_all| words.text(&for_all.label)),
@@ -270,13 +305,15 @@ pub(super) fn trace(engine: &Engine, read: JournalRead) -> Read {
     to_value(&engine.journal(read).map_err(refused)?)
 }
 
-/// `list_commands`: the palette's lines for `query`, in its order, keeping what `run_command` runs.
+/// `list_commands`: the palette's lines for `query`, in its order, then the viewer's commands, keeping what
+/// `run_command` runs.
 pub(super) fn commands(engine: &Engine, query: &str) -> Read {
     let words = Words::of(engine).map_err(refused)?;
     let core = core_commands();
-    let commands = engine
-        .find_commands(query)
-        .map_err(refused)?
+    let mut found = engine.find_commands(query).map_err(refused)?;
+    // The viewer's commands are in no palette; `run_command` runs them all the same.
+    found.extend(engine.find_commands_in(KeyContext::Viewer, query).map_err(refused)?);
+    let commands = found
         .into_iter()
         .filter_map(|entry| {
             let id = match &entry.command {

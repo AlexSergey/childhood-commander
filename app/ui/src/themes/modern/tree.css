@@ -1,0 +1,119 @@
+/* A tree: the rows of a file's values, each moved in by its depth. The script puts each row at its place, of the height
+   it counts by. */
+
+[data-theme='modern'] .mk-tree {
+  position: relative;
+  height: 100%;
+  overflow: auto;
+  overflow-anchor: none;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--type-body-size);
+  line-height: var(--size-row);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+[data-theme='modern'] .mk-tree:focus-visible {
+  box-shadow: none;
+}
+
+[data-theme='modern'] .mk-text-area:has(.mk-tree:focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-shadow: inset 0 0 0 var(--size-accent-edge) var(--accent-text);
+  pointer-events: none;
+}
+
+[data-theme='modern'] .mk-tree-sheet {
+  position: relative;
+}
+
+[data-theme='modern'] .mk-tree-row {
+  position: absolute;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--size-row);
+  padding-inline-end: var(--space-3);
+  white-space: pre;
+}
+
+/* As wide as the sign of a branch: the names of one level are under each other. */
+[data-theme='modern'] .mk-tree-sign,
+[data-theme='modern'] .mk-tree-leaf {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--size-row);
+  height: 100%;
+  color: var(--text-tertiary);
+}
+
+[data-theme='modern'] .mk-tree-sign:hover {
+  color: var(--text-primary);
+}
+
+/* A long name leaves room for the value. */
+[data-theme='modern'] .mk-tree-name {
+  flex: none;
+  overflow: hidden;
+  max-width: 60%;
+  color: var(--code-name);
+  text-overflow: ellipsis;
+  unicode-bidi: isolate;
+}
+
+[data-theme='modern'] .mk-tree-joint {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+[data-theme='modern'] .mk-tree-value {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--text-tertiary);
+  text-overflow: ellipsis;
+  unicode-bidi: isolate;
+}
+
+[data-theme='modern'] .mk-tree-name[data-kind='element'] {
+  color: var(--code-type);
+}
+
+/* Weaker than a value, and slanted: a comment is no data. */
+[data-theme='modern'] .mk-tree-value[data-kind='comment'] {
+  color: var(--code-comment);
+  font-style: italic;
+}
+
+[data-theme='modern'] .mk-tree-value[data-kind='text'],
+[data-theme='modern'] .mk-tree-value[data-kind='attribute'] {
+  color: var(--code-string);
+}
+
+[data-theme='modern'] .mk-tree-value[data-kind='number'] {
+  color: var(--code-number);
+}
+
+[data-theme='modern'] .mk-tree-value[data-kind='flag'],
+[data-theme='modern'] .mk-tree-value[data-kind='null'] {
+  color: var(--code-keyword);
+}
+
+[data-theme='modern'] .mk-tree-row[data-marked] {
+  background-color: var(--find-mark);
+}
+
+/* Also a row with a match. */
+[data-theme='modern'] .mk-tree-row[aria-selected='true'] {
+  background-color: var(--text-selection);
+}
+
+[data-theme='modern'] .mk-tree-row[data-cursor] {
+  box-shadow: inset 0 0 0 1px var(--accent-text);
+}

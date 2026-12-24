@@ -4,7 +4,14 @@ import type { Event } from '../src/ipc/bindings.generated';
 
 import { answering, inSequence, refusing } from './core-mock';
 import { browseSnapshot, text } from './fixtures/browse';
-import { keyEditor, keyEditorWithBoundKey, keysSettings, keyTaken, NEW_FOLDER } from './fixtures/keys';
+import {
+  keyEditor,
+  keyEditorOfBothContexts,
+  keyEditorWithBoundKey,
+  keysSettings,
+  keyTaken,
+  NEW_FOLDER,
+} from './fixtures/keys';
 import { argsOf, commandNames, openBrowse, settled } from './open-browse';
 
 const region = (page: Page): Locator => page.getByRole('region', { name: 'Settings' });
@@ -23,6 +30,7 @@ const keymapChanged = (): Event => ({
   keymap: browseSnapshot().keymap,
   menu: { menus: [], user: [] },
   type: 'keymap-changed',
+  viewerKeymap: browseSnapshot().viewerKeymap,
 });
 
 // The settings opened by the keyboard, the keys' section reached by the arrows of the sections' list.
@@ -123,6 +131,16 @@ test.describe('positive cases', () => {
     await page.keyboard.press('Enter');
 
     await expect.poll(() => edits(page)).toEqual([{ edit: { kind: 'reset' } }]);
+  });
+
+  test("the viewer's keys are a group of their own", async ({ page }) => {
+    await openKeys(page, { getKeyEditor: keyEditorOfBothContexts() });
+
+    await expect(region(page).getByRole('heading', { level: 2, name: /^(Panels|Viewer)$/u })).toHaveText([
+      'Panels',
+      'Viewer',
+    ]);
+    await expect(page).toHaveScreenshot(['modern', 'keys-of-both-contexts.png']);
   });
 
   test('the search narrows the rows', async ({ page }) => {

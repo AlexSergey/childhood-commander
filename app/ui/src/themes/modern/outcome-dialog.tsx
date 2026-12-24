@@ -17,7 +17,9 @@ export function OutcomeDialog({ outcome }: OutcomeProps): ReactElement {
       onKeyDown={(event) => {
         if (event.key === 'Enter') {
           event.preventDefault();
-          outcome.close();
+          if (!event.repeat) {
+            outcome.close();
+          }
         }
       }}
       role="alertdialog"

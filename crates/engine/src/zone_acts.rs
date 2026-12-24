@@ -13,9 +13,11 @@ use crate::engine::{Inner, PANELS};
 use crate::listing::{Keep, Prepared, Refresh, end_as_leaving, prepare_refresh, spawn_prepared};
 use crate::lists::let_go_reads;
 use crate::operations;
+use crate::registry::Registry;
 use crate::sizes::end_sizings;
 use crate::sorting::{SortJob, spawn_sorts};
 use crate::state::State;
+use crate::viewer;
 use crate::zones::ZoneTable;
 
 /// The name of the thread that asks the system.
@@ -50,7 +52,7 @@ struct Job {
 /// `Engine::act_on_zone`.
 pub(crate) fn act_on_zone(inner: &Arc<Inner>, zone: ZoneId, act: ZoneAct) -> Result<(), CommandError> {
     let mut state = inner.state.lock()?;
-    let accepted = accept(&mut state, zone, act)?;
+    let accepted = accept(&inner.registry, &mut state, zone, act)?;
     drop(state);
     inner.send_events();
     if let Some(accepted) = accepted {
@@ -68,7 +70,12 @@ pub(crate) fn act_on_zone(inner: &Arc<Inner>, zone: ZoneId, act: ZoneAct) -> Res
 /// an eject and an unmount the zones it takes are leaving from now on (`ZonesChanged` queued), an operation that only
 /// asks is cancelled and its question closed without a word, and the tokens of all that reads them are set, before
 /// anything waits for the readers.
-pub(crate) fn accept(state: &mut State, zone: ZoneId, act: ZoneAct) -> Result<Option<Accepted>, CommandError> {
+pub(crate) fn accept(
+    registry: &Registry,
+    state: &mut State,
+    zone: ZoneId,
+    act: ZoneAct,
+) -> Result<Option<Accepted>, CommandError> {
     if state.shut_down {
         return Ok(None);
     }
@@ -96,15 +103,16 @@ pub(crate) fn accept(state: &mut State, zone: ZoneId, act: ZoneAct) -> Result<Op
     let cancel = CancelToken::new();
     state.zone_acts.push(cancel.clone());
     let job = Job { zone, act, key, epoch, name, taken, keys, cancel };
-    let (listings, sorts) = if act == ZoneAct::Mount { (Vec::new(), Vec::new()) } else { close(state, &job.taken) };
+    let (listings, sorts) =
+        if act == ZoneAct::Mount { (Vec::new(), Vec::new()) } else { close(registry, state, &job.taken) };
     Ok(Some(Accepted { job, listings, sorts }))
 }
 
 /// Under the lock: the zones are leaving. An operation there that only asks is let go of. A listing of a panel there is
 /// cancelled and a fresh token takes its place, for its end once the lock is released; the sizings and counts of a
-/// panel that shows one of them end, the breakdown of one ends, and a list read there is dropped. A module's action and
-/// a user's program go on: whatever they hold open, the system refuses for.
-fn close(state: &mut State, taken: &[ZoneId]) -> (Vec<(PanelId, CancelToken)>, Vec<SortJob>) {
+/// panel that shows one of them end, the breakdown of one ends, the viewer of a file there closes, and a list read
+/// there is dropped. A module's action and a user's program go on: whatever they hold open, the system refuses for.
+fn close(registry: &Registry, state: &mut State, taken: &[ZoneId]) -> (Vec<(PanelId, CancelToken)>, Vec<SortJob>) {
     state.queue(Event::ZonesChanged { zones: state.zones.views() });
     if let Some(operation) = operations::let_go_of(state, taken) {
         operations::close_question(state, operation);
@@ -125,18 +133,20 @@ fn close(state: &mut State, taken: &[ZoneId]) -> (Vec<(PanelId, CancelToken)>, V
         }
     }
     breakdown::zones_changed(state);
+    viewer::zones_changed(registry, state);
     let_go_reads(state, taken);
     (listings, sorts)
 }
 
 /// Once the lock is released: the listings let go of end, each as one its zone refused, and the sorts run; the act, for
-/// its worker.
+/// its worker. The Quick Look panel of a file there is closed before the readers are waited for.
 fn let_go(inner: &Arc<Inner>, accepted: Accepted) -> Job {
     let Accepted { job, listings, sorts } = accepted;
     for (panel, cancel) in listings {
         end_as_leaving(inner, panel, &cancel);
     }
     spawn_sorts(inner, sorts);
+    viewer::settle_quick_look(inner);
     job
 }
 
@@ -333,7 +343,8 @@ mod tests {
             let setup = engine_on(&[Node::Folder("home")], Vec::new());
             let zone = plug(&setup, Arc::new(files()));
             let inner = engine_of(&setup.engine);
-            let accepted = accept(&mut inner.state.lock_lenient(), zone, ZoneAct::Eject).unwrap().unwrap();
+            let accepted =
+                accept(&inner.registry, &mut inner.state.lock_lenient(), zone, ZoneAct::Eject).unwrap().unwrap();
             let job = let_go(inner, accepted);
 
             // Between the accept and the system's call, the stick is pulled and another volume mounts at its path.
@@ -355,7 +366,8 @@ mod tests {
             let setup = engine_on(&[Node::Folder("home")], Vec::new());
             let zone = plug(&setup, Arc::new(files()));
             let inner = engine_of(&setup.engine);
-            let accepted = accept(&mut inner.state.lock_lenient(), zone, ZoneAct::Eject).unwrap().unwrap();
+            let accepted =
+                accept(&inner.registry, &mut inner.state.lock_lenient(), zone, ZoneAct::Eject).unwrap().unwrap();
             let job = let_go(inner, accepted);
 
             job.cancel.cancel();
@@ -397,7 +409,8 @@ mod tests {
             let inner = engine_of(&setup.engine);
             setup.engine.open_zone(PanelId::Left, zone).unwrap();
             assert!(gate.wait_until_reached());
-            let accepted = accept(&mut inner.state.lock_lenient(), zone, ZoneAct::Eject).unwrap().unwrap();
+            let accepted =
+                accept(&inner.registry, &mut inner.state.lock_lenient(), zone, ZoneAct::Eject).unwrap().unwrap();
 
             // Between the act's lock and the end of the listing it let go of, the user opens a folder of the disk.
             let docs = Location {

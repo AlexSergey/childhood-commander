@@ -1,0 +1,678 @@
+{
+  "document": {
+    "blocks": [
+      {
+        "anchor": "every-construct-of-markdown",
+        "inlines": [
+          {
+            "kind": "text",
+            "text": "Every "
+          },
+          {
+            "inlines": [
+              {
+                "kind": "text",
+                "text": "construct"
+              }
+            ],
+            "kind": "styled",
+            "style": "emphasis"
+          },
+          {
+            "kind": "text",
+            "text": " of "
+          },
+          {
+            "kind": "code",
+            "text": "Markdown"
+          }
+        ],
+        "kind": "heading",
+        "level": 1
+      },
+      {
+        "inlines": [
+          {
+            "kind": "text",
+            "text": "A paragraph with "
+          },
+          {
+            "inlines": [
+              {
+                "kind": "text",
+                "text": "strong"
+              }
+            ],
+            "kind": "styled",
+            "style": "strong"
+          },
+          {
+            "kind": "text",
+            "text": ", "
+          },
+          {
+            "inlines": [
+              {
+                "kind": "text",
+                "text": "emphasised"
+              }
+            ],
+            "kind": "styled",
+            "style": "emphasis"
+          },
+          {
+            "kind": "text",
+            "text": ", "
+          },
+          {
+            "inlines": [
+              {
+                "kind": "text",
+                "text": "struck"
+              }
+            ],
+            "kind": "styled",
+            "style": "strikethrough"
+          },
+          {
+            "kind": "text",
+            "text": " and "
+          },
+          {
+            "kind": "code",
+            "text": "code"
+          },
+          {
+            "kind": "text",
+            "text": " text, a "
+          },
+          {
+            "here": null,
+            "inlines": [
+              {
+                "kind": "text",
+                "text": "link to a file"
+              }
+            ],
+            "kind": "link",
+            "link": 0
+          },
+          {
+            "kind": "text",
+            "text": ", a "
+          },
+          {
+            "here": null,
+            "inlines": [
+              {
+                "kind": "text",
+                "text": "link to the web"
+              }
+            ],
+            "kind": "link",
+            "link": 1
+          },
+          {
+            "kind": "text",
+            "text": ", a "
+          },
+          {
+            "here": null,
+            "inlines": [
+              {
+                "kind": "text",
+                "text": "link here"
+              }
+            ],
+            "kind": "link",
+            "link": 2
+          },
+          {
+            "kind": "text",
+            "text": ", an address "
+          },
+          {
+            "here": null,
+            "inlines": [
+              {
+                "kind": "text",
+                "text": "https://ok.example"
+              }
+            ],
+            "kind": "link",
+            "link": 3
+          },
+          {
+            "kind": "text",
+            "text": ", a mail "
+          },
+          {
+            "here": null,
+            "inlines": [
+              {
+                "kind": "text",
+                "text": "me@ok.example"
+              }
+            ],
+            "kind": "link",
+            "link": 4
+          },
+          {
+            "kind": "text",
+            "text": ", a "
+          },
+          {
+            "here": null,
+            "inlines": [
+              {
+                "kind": "text",
+                "text": "reference"
+              }
+            ],
+            "kind": "link",
+            "link": 5
+          },
+          {
+            "kind": "text",
+            "text": " and a picture "
+          },
+          {
+            "address": "0",
+            "alt": "a small picture",
+            "kind": "image"
+          },
+          {
+            "kind": "text",
+            "text": ". A hard break"
+          },
+          {
+            "kind": "break"
+          },
+          {
+            "kind": "text",
+            "text": "and another"
+          },
+          {
+            "kind": "break"
+          },
+          {
+            "kind": "text",
+            "text": "by a tag. H"
+          },
+          {
+            "inlines": [
+              {
+                "kind": "text",
+                "text": "2"
+              }
+            ],
+            "kind": "styled",
+            "style": "sub"
+          },
+          {
+            "kind": "text",
+            "text": "O, x"
+          },
+          {
+            "inlines": [
+              {
+                "kind": "text",
+                "text": "2"
+              }
+            ],
+            "kind": "styled",
+            "style": "sup"
+          },
+          {
+            "kind": "text",
+            "text": ", "
+          },
+          {
+            "inlines": [
+              {
+                "kind": "text",
+                "text": "⌘"
+              }
+            ],
+            "kind": "styled",
+            "style": "key"
+          },
+          {
+            "kind": "text",
+            "text": ". A footnote"
+          },
+          {
+            "kind": "footnote-ref",
+            "label": "1"
+          },
+          {
+            "kind": "text",
+            "text": ". & <b> "
+          }
+        ],
+        "kind": "paragraph"
+      },
+      {
+        "blocks": [
+          {
+            "inlines": [
+              {
+                "kind": "text",
+                "text": "A quote"
+              }
+            ],
+            "kind": "paragraph"
+          },
+          {
+            "anchor": "a-heading-in-a-quote",
+            "inlines": [
+              {
+                "kind": "text",
+                "text": "A heading in a quote"
+              }
+            ],
+            "kind": "heading",
+            "level": 2
+          },
+          {
+            "blocks": [
+              {
+                "inlines": [
+                  {
+                    "kind": "text",
+                    "text": "in a quote."
+                  }
+                ],
+                "kind": "paragraph"
+              }
+            ],
+            "kind": "quote"
+          }
+        ],
+        "kind": "quote"
+      },
+      {
+        "items": [
+          {
+            "blocks": [
+              {
+                "inlines": [
+                  {
+                    "kind": "text",
+                    "text": "a tight item"
+                  }
+                ],
+                "kind": "paragraph"
+              }
+            ],
+            "task": null
+          },
+          {
+            "blocks": [
+              {
+                "inlines": [
+                  {
+                    "kind": "text",
+                    "text": "a done task"
+                  }
+                ],
+                "kind": "paragraph"
+              }
+            ],
+            "task": true
+          },
+          {
+            "blocks": [
+              {
+                "inlines": [
+                  {
+                    "kind": "text",
+                    "text": "a task to do"
+                  }
+                ],
+                "kind": "paragraph"
+              },
+              {
+                "items": [
+                  {
+                    "blocks": [
+                      {
+                        "inlines": [
+                          {
+                            "kind": "text",
+                            "text": "a numbered item"
+                          }
+                        ],
+                        "kind": "paragraph"
+                      }
+                    ],
+                    "task": null
+                  },
+                  {
+                    "blocks": [
+                      {
+                        "inlines": [
+                          {
+                            "kind": "text",
+                            "text": "another"
+                          }
+                        ],
+                        "kind": "paragraph"
+                      }
+                    ],
+                    "task": null
+                  }
+                ],
+                "kind": "list",
+                "start": 1
+              }
+            ],
+            "task": false
+          }
+        ],
+        "kind": "list",
+        "start": null
+      },
+      {
+        "items": [
+          {
+            "blocks": [
+              {
+                "inlines": [
+                  {
+                    "kind": "text",
+                    "text": "a loose item"
+                  }
+                ],
+                "kind": "paragraph"
+              },
+              {
+                "inlines": [
+                  {
+                    "kind": "text",
+                    "text": "with a second paragraph"
+                  }
+                ],
+                "kind": "paragraph"
+              }
+            ],
+            "task": null
+          },
+          {
+            "blocks": [
+              {
+                "inlines": [
+                  {
+                    "kind": "text",
+                    "text": "another loose item"
+                  }
+                ],
+                "kind": "paragraph"
+              }
+            ],
+            "task": null
+          }
+        ],
+        "kind": "list",
+        "start": 7
+      },
+      {
+        "kind": "code",
+        "language": "rust",
+        "text": "fn main() {\n    // <b>&amp;</b>\n}"
+      },
+      {
+        "kind": "code",
+        "language": null,
+        "text": "indented code"
+      },
+      {
+        "align": [
+          "none",
+          "left",
+          "centre",
+          "right"
+        ],
+        "head": [
+          [
+            {
+              "kind": "text",
+              "text": "None"
+            }
+          ],
+          [
+            {
+              "kind": "text",
+              "text": "Left"
+            }
+          ],
+          [
+            {
+              "kind": "text",
+              "text": "Centre"
+            }
+          ],
+          [
+            {
+              "kind": "text",
+              "text": "Right"
+            }
+          ]
+        ],
+        "kind": "table",
+        "rows": [
+          [
+            [
+              {
+                "kind": "text",
+                "text": "a"
+              }
+            ],
+            [
+              {
+                "inlines": [
+                  {
+                    "kind": "text",
+                    "text": "b"
+                  }
+                ],
+                "kind": "styled",
+                "style": "emphasis"
+              }
+            ],
+            [
+              {
+                "kind": "code",
+                "text": "c |"
+              }
+            ],
+            [
+              {
+                "here": null,
+                "inlines": [
+                  {
+                    "kind": "text",
+                    "text": "d"
+                  }
+                ],
+                "kind": "link",
+                "link": 6
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "kind": "text",
+                "text": "f"
+              }
+            ],
+            [],
+            [],
+            []
+          ]
+        ]
+      },
+      {
+        "blocks": [
+          {
+            "inlines": [
+              {
+                "kind": "text",
+                "text": "The text of the footnote."
+              }
+            ],
+            "kind": "paragraph"
+          },
+          {
+            "inlines": [
+              {
+                "kind": "text",
+                "text": "Its second paragraph."
+              }
+            ],
+            "kind": "paragraph"
+          }
+        ],
+        "kind": "footnote",
+        "label": "1"
+      },
+      {
+        "blocks": [
+          {
+            "inlines": [
+              {
+                "kind": "text",
+                "text": "Hidden "
+              },
+              {
+                "inlines": [
+                  {
+                    "kind": "text",
+                    "text": "text"
+                  }
+                ],
+                "kind": "styled",
+                "style": "strong"
+              },
+              {
+                "kind": "text",
+                "text": "."
+              }
+            ],
+            "kind": "paragraph"
+          },
+          {
+            "items": [
+              {
+                "blocks": [
+                  {
+                    "inlines": [
+                      {
+                        "kind": "text",
+                        "text": "and a list"
+                      }
+                    ],
+                    "kind": "paragraph"
+                  }
+                ],
+                "task": null
+              }
+            ],
+            "kind": "list",
+            "start": null
+          }
+        ],
+        "kind": "details",
+        "summary": [
+          {
+            "kind": "text",
+            "text": "A summary with "
+          },
+          {
+            "inlines": [
+              {
+                "kind": "text",
+                "text": "a key"
+              }
+            ],
+            "kind": "styled",
+            "style": "key"
+          }
+        ]
+      },
+      {
+        "inlines": [
+          {
+            "kind": "text",
+            "text": "<p align=\"center\"><img src=\"logo.png\" onerror=\"alert(1)\"><script>alert(2)</script></p>"
+          }
+        ],
+        "kind": "paragraph"
+      },
+      {
+        "kind": "rule"
+      },
+      {
+        "anchor": "every-construct-of-markdown-1",
+        "inlines": [
+          {
+            "kind": "text",
+            "text": "Every construct of Markdown"
+          }
+        ],
+        "kind": "heading",
+        "level": 2
+      },
+      {
+        "inlines": [
+          {
+            "kind": "text",
+            "text": "The end."
+          }
+        ],
+        "kind": "paragraph"
+      }
+    ],
+    "cut": false,
+    "frontMatter": [
+      [
+        "title",
+        "Every construct"
+      ],
+      [
+        "tags",
+        "- viewer - markdown"
+      ]
+    ],
+    "outline": [
+      {
+        "block": 0,
+        "level": 1,
+        "text": "Every construct of Markdown"
+      },
+      {
+        "block": 2,
+        "level": 2,
+        "text": "A heading in a quote"
+      },
+      {
+        "block": 12,
+        "level": 2,
+        "text": "Every construct of Markdown"
+      }
+    ]
+  },
+  "images": [
+    "picture.png"
+  ],
+  "links": [
+    "./other%20file.md#part",
+    "https://ok.example/path",
+    "#every-construct-of-markdown",
+    "https://ok.example",
+    "mailto:me@ok.example",
+    "../up.md",
+    "e"
+  ]
+}

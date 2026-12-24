@@ -1,6 +1,6 @@
 import { Fragment, type ReactElement, useEffect, useId, useRef } from 'react';
 
-import type { ThemeKit } from '../../kit';
+import type { ThemeKit, ViewerProps } from '../../kit';
 import type {
   BreakdownModel,
   FieldModel,
@@ -10,12 +10,17 @@ import type {
   QuestionBodyModel,
   QuestionModel,
   SettingRowModel,
+  TableModel,
+  TextFootModel,
   TextPart,
+  TreeModel,
   ZoneTabModel,
 } from '../../logic/models';
 
 import { useI18n } from '../../i18n';
-import { noteIds } from '../../kit';
+import { noteIds, stopMenu, useAnswerPress } from '../../kit';
+import { PlainHtmlPage } from './html-page';
+import { PlainMarkdownPage } from './markdown-page';
 
 // A test-only kit of plain unstyled elements and a different layout: the action bar first, the panels stacked.
 // It borrows a shipped name for the type and is never a theme choice. It keeps the roles and the labels of the
@@ -296,6 +301,60 @@ export const plainKit = {
       <button aria-label={model.clearLabel} onClick={model.clear} type="button" />
     </div>
   ),
+  FindBar: ({ model }): ReactElement => {
+    const { t } = useI18n();
+    const fieldRef = useRef<HTMLInputElement>(null);
+    const { onFocus } = model;
+
+    useEffect(
+      () =>
+        onFocus(() => {
+          fieldRef.current?.select();
+          fieldRef.current?.focus();
+        }),
+      [onFocus],
+    );
+
+    return (
+      <div aria-label={model.label} role="search">
+        <input
+          aria-label={model.label}
+          data-find-field=""
+          maxLength={1_024}
+          onChange={(event) => {
+            model.setText(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            model.onKeyDown(event.nativeEvent);
+          }}
+          ref={fieldRef}
+          type="search"
+          value={model.text}
+        />
+        {model.search === null ? null : (
+          <>
+            {model.search.switches.map(({ id, label, on, toggle }) => (
+              <button aria-pressed={on} key={id} onClick={toggle} type="button">
+                {label}
+              </button>
+            ))}
+            <button onClick={model.search.previous} type="button">
+              {t('ui.viewer.find.previous')}
+            </button>
+            <button onClick={model.search.next} type="button">
+              {t('ui.viewer.find.next')}
+            </button>
+          </>
+        )}
+        <p aria-live={model.state?.isPassing === true ? 'off' : 'polite'} role="status">
+          {model.state?.text}
+        </p>
+        <button onClick={model.close} type="button">
+          {t('ui.viewer.find.close')}
+        </button>
+      </div>
+    );
+  },
   Frame: ({
     actionBar,
     agent,
@@ -309,9 +368,10 @@ export const plainKit = {
     settings,
     settingsButton,
     title,
+    viewer,
     views,
   }): ReactElement => {
-    const covered = settings !== null;
+    const covered = settings !== null || viewer !== null;
 
     return (
       <div data-testid="kit-plain">
@@ -325,6 +385,7 @@ export const plainKit = {
         {notice === null ? null : <p role="status">{notice}</p>}
         {operation}
         {settings}
+        {settings === null ? viewer : null}
         <div hidden={covered}>{left}</div>
         <div hidden={covered}>{right}</div>
         {agent === null ? null : agent.mark}
@@ -334,6 +395,20 @@ export const plainKit = {
       </div>
     );
   },
+  HexRows: ({ model: { label, rows, said } }): ReactElement => (
+    <>
+      <div aria-label={label} role="document">
+        {rows.map((row) => (
+          <p key={row.offset}>
+            <span aria-hidden="true">{row.offset.toString(16)}</span>
+            {row.bytes.map((byte) => byte.toString(16).padStart(2, '0')).join(' ')} {row.text}
+          </p>
+        ))}
+      </div>
+      <p aria-live="polite">{said}</p>
+    </>
+  ),
+  HtmlPage: PlainHtmlPage,
   KeyEditor: ({ model }): ReactElement => {
     const { t } = useI18n();
 
@@ -349,8 +424,9 @@ export const plainKit = {
           value={model.query}
         />
         <ul>
-          {model.rows.map((row) => (
+          {model.rows.map((row, index) => (
             <li key={row.id}>
+              {row.context === model.rows[index - 1]?.context ? null : <h2>{t(`ui.keys.context.${row.context}`)}</h2>}
               <PlainMarked parts={row.title} />
               <PlainMarked parts={row.description} />
               {row.changed ? <span>{t('ui.keys.changed')}</span> : null}
@@ -382,6 +458,7 @@ export const plainKit = {
       </div>
     );
   },
+  MarkdownPage: PlainMarkdownPage,
   ModuleView: ({ view }): ReactElement => {
     const { t } = useI18n();
     const { body } = view;
@@ -470,92 +547,119 @@ export const plainKit = {
     );
   },
   Palette: ({ model }): ReactElement => <PlainPalette model={model} />,
-  Panel: ({ filterBar, panel, quickSearch, zoneTabs }): ReactElement => {
+  Panel: ({ cover, filterBar, panel, quickSearch, zoneTabs }): ReactElement => {
     const { t } = useI18n();
 
     return (
-      // eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-noninteractive-element-interactions -- a click activates the panel; keys are the keymap's job
-      <section
-        aria-label={t(panel.id === 'left' ? 'ui.kit.panel-left' : 'ui.kit.panel-right')}
-        data-panel={panel.id}
-        onClick={panel.activate}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          panel.contextMenu(null, { x: event.clientX, y: event.clientY });
-        }}
-      >
-        {zoneTabs}
-        <p aria-label={t('ui.kit.path')}>
-          {panel.path.map((segment, index) => (
-            <button
-              // eslint-disable-next-line @eslint-react/no-array-index-key -- a path may repeat a name
-              key={`${index}-${segment.name}`}
-              onClick={segment.open}
-              title={panel.stale && index === panel.path.length - 1 ? t('ui.panel.list-again') : undefined}
-              type="button"
-            >
-              {segment.name}
-            </button>
-          ))}
-        </p>
-        {filterBar}
-        {panel.breakdown === null && panel.picker === null ? (
-          <div aria-label={t('ui.kit.columns')} role="table">
-            <div role="row">
-              {panel.columns.map((column) => (
-                <span aria-sort={column.sorted ?? undefined} key={column.id} role="columnheader">
-                  <button
-                    onClick={column.sort}
-                    onMouseDown={(event) => {
-                      event.preventDefault();
-                    }}
-                    type="button"
-                  >
-                    {column.label}
-                  </button>
-                </span>
-              ))}
+      <>
+        {/* eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-noninteractive-element-interactions -- a click activates the panel; keys are the keymap's job */}
+        <section
+          aria-label={t(panel.id === 'left' ? 'ui.kit.panel-left' : 'ui.kit.panel-right')}
+          data-covered={cover === null ? undefined : ''}
+          data-panel={panel.id}
+          inert={cover !== null}
+          onClick={panel.activate}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            panel.contextMenu(null, { x: event.clientX, y: event.clientY });
+          }}
+          style={cover === null ? undefined : { visibility: 'hidden' }}
+        >
+          {zoneTabs}
+          <p aria-label={t('ui.kit.path')}>
+            {panel.path.map((segment, index) => (
+              <button
+                // eslint-disable-next-line @eslint-react/no-array-index-key -- a path may repeat a name
+                key={`${index}-${segment.name}`}
+                onClick={segment.open}
+                title={panel.stale && index === panel.path.length - 1 ? t('ui.panel.list-again') : undefined}
+                type="button"
+              >
+                {segment.name}
+              </button>
+            ))}
+          </p>
+          {filterBar}
+          {panel.breakdown === null && panel.picker === null ? (
+            <div aria-label={t('ui.kit.columns')} role="table">
+              <div role="row">
+                {panel.columns.map((column) => (
+                  <span aria-sort={column.sorted ?? undefined} key={column.id} role="columnheader">
+                    <button
+                      onClick={column.sort}
+                      onMouseDown={(event) => {
+                        event.preventDefault();
+                      }}
+                      type="button"
+                    >
+                      {column.label}
+                    </button>
+                  </span>
+                ))}
+              </div>
             </div>
-          </div>
-        ) : null}
-        {panel.breakdown === null && panel.picker === null ? (
-          <ul aria-label={t('ui.kit.entries')} role="listbox">
-            {Array.from({ length: panel.total }, (_, index) => {
-              const entry = panel.rowAt(index);
+          ) : null}
+          {panel.breakdown === null && panel.picker === null ? (
+            <ul aria-label={t('ui.kit.entries')} role="listbox">
+              {Array.from({ length: panel.total }, (_, index) => {
+                const entry = panel.rowAt(index);
 
-              return entry === null ? null : (
-                <plainKit.EntryRow
-                  entry={entry}
-                  key={entry.id}
-                  onMenu={(point) => {
-                    panel.contextMenu(entry.id, point);
-                  }}
-                  onOpen={() => {
-                    panel.open(entry.id);
-                  }}
-                  onPoint={() => {
-                    panel.moveCursorTo(entry.id);
-                  }}
-                  panelActive={panel.active}
-                  position={index + 1}
-                  setSize={panel.total}
-                />
-              );
-            })}
-          </ul>
-        ) : panel.breakdown === null ? (
-          panel.picker === null ? null : (
-            <plainKit.Picker model={panel.picker} />
-          )
-        ) : (
-          <plainKit.Breakdown model={panel.breakdown} />
-        )}
-        <plainKit.StatusBar stale={panel.stale} text={panel.status} />
-        {quickSearch}
-      </section>
+                return entry === null ? null : (
+                  <plainKit.EntryRow
+                    entry={entry}
+                    key={entry.id}
+                    onMenu={(point) => {
+                      panel.contextMenu(entry.id, point);
+                    }}
+                    onOpen={() => {
+                      panel.open(entry.id);
+                    }}
+                    onPoint={() => {
+                      panel.moveCursorTo(entry.id);
+                    }}
+                    panelActive={panel.active}
+                    position={index + 1}
+                    setSize={panel.total}
+                  />
+                );
+              })}
+            </ul>
+          ) : panel.breakdown === null ? (
+            panel.picker === null ? null : (
+              <plainKit.Picker model={panel.picker} />
+            )
+          ) : (
+            <plainKit.Breakdown model={panel.breakdown} />
+          )}
+          <plainKit.StatusBar stale={panel.stale} text={panel.status} />
+          {quickSearch}
+        </section>
+        {cover}
+      </>
     );
   },
   Picker: ({ model }): ReactElement => <PlainPicker model={model} />,
+  Picture: ({ model }): ReactElement => {
+    const { t } = useI18n();
+
+    return model.failed ? (
+      <p role="alert">{t('ui.viewer.picture-failed')}</p>
+    ) : (
+      <div onContextMenu={stopMenu} ref={model.onArea}>
+        <img
+          alt={model.label}
+          key={model.address}
+          onError={model.onFailed}
+          onLoad={(event) => {
+            model.onLoaded(event.currentTarget);
+          }}
+          ref={model.onImage}
+          src={model.address}
+        />
+        <p role="status">{model.reading ? t('ui.viewer.opening') : null}</p>
+      </div>
+    );
+  },
   Progress: ({ current, detail, done, label, onCancel, total }): ReactElement => {
     const { t } = useI18n();
 
@@ -649,6 +753,39 @@ export const plainKit = {
       </p>
     );
   },
+  Table: ({ model }): ReactElement => <PlainTable model={model} />,
+  TextRows: ({ model: { foot, label, rows } }): ReactElement => (
+    <>
+      <div aria-label={label} role="document">
+        {rows.map((row) => (
+          <p key={row.offset}>
+            <span aria-hidden="true">{row.line}</span>
+            {row.text}
+          </p>
+        ))}
+      </div>
+      <PlainEncoding encoding={foot.encoding} />
+      <p>{foot.endings}</p>
+      <p aria-live="polite">{foot.said}</p>
+    </>
+  ),
+  Tree: ({ model }): ReactElement => <PlainTree model={model} />,
+  Viewer: ({ model }): ReactElement =>
+    model.quick ? <PlainQuickViewer model={model} /> : <PlainViewer model={model} />,
+  ViewerInfo: ({ facts, preview, quickLook }): ReactElement => (
+    <>
+      <dl>
+        {facts.map((fact) => (
+          <div key={fact.label}>
+            <dt>{fact.label}</dt>
+            <dd>{fact.value}</dd>
+          </div>
+        ))}
+      </dl>
+      {quickLook === null ? null : <PlainQuickLook open={quickLook} />}
+      {preview === null ? null : <img alt="" src={preview} />}
+    </>
+  ),
   ZoneTabs: ({ addLabel, favourites, favouritesReadOnly, freeSpace, onAdd, tabs }): ReactElement => {
     const { t } = useI18n();
 
@@ -697,6 +834,10 @@ function PlainBody({
   const { t } = useI18n();
 
   switch (body.kind) {
+    case 'address':
+    case 'form': {
+      return null;
+    }
     case 'conflict': {
       return (
         <ul>
@@ -720,9 +861,6 @@ function PlainBody({
           <p>{body.reason}</p>
         </>
       );
-    }
-    case 'form': {
-      return null;
     }
     case 'notes': {
       return <PlainNotes ids={noteIds(body, notesId)} notes={body.notes} />;
@@ -1053,6 +1191,7 @@ function PlainQuestion({ question }: { readonly question: QuestionModel }): Reac
   const messageId = useId();
   const dangerId = useId();
   const notesId = useId();
+  const pressOf = useAnswerPress(question);
   const described = [
     ...(message === null ? [] : [messageId]),
     ...noteIds(question.body, notesId),
@@ -1069,7 +1208,11 @@ function PlainQuestion({ question }: { readonly question: QuestionModel }): Reac
       role={danger === null ? 'dialog' : 'alertdialog'}
       title={question.title}
     >
-      {message === null ? null : <p id={messageId}>{message}</p>}
+      {message === null ? null : (
+        <p dir={question.body.kind === 'address' ? 'ltr' : undefined} id={messageId}>
+          {message}
+        </p>
+      )}
       <PlainBody body={question.body} notesId={notesId} />
       {question.fields.map((field) => (
         <PlainField disabled={pending} field={field} key={field.id} />
@@ -1080,8 +1223,8 @@ function PlainQuestion({ question }: { readonly question: QuestionModel }): Reac
           aria-keyshortcuts={answer.letter ?? undefined}
           disabled={pending}
           key={answer.key}
-          onClick={answer.choose}
           type="button"
+          {...pressOf(answer)}
         >
           {answer.label}
         </button>
@@ -1119,6 +1262,18 @@ function PlainRow({ row }: { readonly row: SettingRowModel }): ReactElement {
             control.set(event.target.checked);
           }}
           type="checkbox"
+        />
+      ) : control.kind === 'number' ? (
+        <input
+          aria-label={label}
+          disabled={control.disabled}
+          max={control.max}
+          min={control.min}
+          onChange={(event) => {
+            void control.set(event.target.valueAsNumber);
+          }}
+          type="number"
+          value={control.value}
         />
       ) : (
         control.options.map((option) => (
@@ -1180,6 +1335,251 @@ function PlainTab({ tab }: { readonly tab: ZoneTabModel }): ReactElement {
         </button>
       )}
       {said === '' ? null : <span id={noticeId}>{said}</span>}
+    </>
+  );
+}
+
+// It draws the first rows, and says that they are seen.
+const PLAIN_ROWS = 10;
+
+function PlainEncoding({ encoding }: { readonly encoding: TextFootModel['encoding'] }): ReactElement {
+  const { choose, label, options, value } = encoding;
+
+  if (choose === null) {
+    return (
+      <p>
+        {label} {options.find((option) => option.value === value)?.label}
+      </p>
+    );
+  }
+
+  return (
+    <select
+      aria-label={label}
+      onChange={(event) => {
+        choose(event.target.value);
+      }}
+      value={value}
+    >
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function PlainQuickLook({ open }: { readonly open: () => void }): ReactElement {
+  const { t } = useI18n();
+
+  return (
+    <button
+      onClick={open}
+      onKeyDown={(event) => {
+        if (event.repeat) {
+          event.preventDefault();
+        }
+      }}
+      type="button"
+    >
+      {t('ui.viewer.quick-look')}
+    </button>
+  );
+}
+
+function PlainQuickViewer({ model }: ViewerProps): ReactElement {
+  const { t } = useI18n();
+  const { name, tabs } = model;
+
+  return (
+    // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- the press only keeps the focus where it is
+    <section
+      aria-label={
+        name === '' ? t('ui.viewer.quick-empty') : t('ui.viewer.quick', { name: { kind: 'text', value: name } })
+      }
+      data-quick-view=""
+      onMouseDown={(event) => {
+        event.preventDefault();
+      }}
+    >
+      <PlainTabs tabs={tabs} />
+      <PlainViewerBody model={model} />
+    </section>
+  );
+}
+
+function PlainTable({ model }: { readonly model: TableModel }): ReactElement {
+  const { t } = useI18n();
+  const { all, columns, cursor, label, point, rowAt, said, showRows, total } = model;
+  const count = Math.min(total, PLAIN_ROWS);
+  const places = [...columns.keys()];
+
+  useEffect(() => {
+    showRows(0, count);
+  }, [count, showRows]);
+
+  return (
+    <>
+      <table aria-label={label} aria-rowcount={total + 1} role="grid">
+        <thead>
+          <tr>
+            <th>{t('ui.viewer.table.row')}</th>
+            {places.map((column) => (
+              <th aria-sort={columns[column]?.sort ?? undefined} key={column}>
+                <button onClick={columns[column]?.sortBy} type="button">
+                  {columns[column]?.name}
+                </button>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {Array.from({ length: count }, (_, at) => (
+            <tr aria-selected={all || (cursor?.at === at && cursor.column === null)} key={at}>
+              <th
+                onClick={() => {
+                  point(at, null);
+                }}
+                scope="row"
+              >
+                {rowAt(at)?.number}
+              </th>
+              {places.map((column) => (
+                <td
+                  aria-selected={all || (cursor?.at === at && cursor.column === column)}
+                  key={column}
+                  onClick={() => {
+                    point(at, column);
+                  }}
+                  role="gridcell"
+                >
+                  {rowAt(at)?.cells[column]}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p aria-live="polite">{said}</p>
+    </>
+  );
+}
+
+function PlainTabs({ tabs }: { readonly tabs: ViewerProps['model']['tabs'] }): ReactElement {
+  return (
+    <>
+      {tabs.map((tab) => (
+        <button aria-selected={tab.selected} key={tab.mode} onClick={tab.select} role="tab" type="button">
+          {tab.label}
+        </button>
+      ))}
+    </>
+  );
+}
+
+function PlainTree({ model }: { readonly model: TreeModel }): ReactElement {
+  const { t } = useI18n();
+  const { all, cursor, label, point, rowAt, said, showRows, total } = model;
+  const count = Math.min(total, PLAIN_ROWS);
+
+  useEffect(() => {
+    showRows(0, count);
+  }, [count, showRows]);
+
+  return (
+    <>
+      <div aria-label={label} role="tree" tabIndex={0}>
+        {Array.from({ length: count }, (_, at) => {
+          const row = rowAt(at);
+          const toggle = row?.toggle ?? null;
+
+          return (
+            <div
+              aria-expanded={toggle === null ? undefined : row?.open}
+              aria-level={(row?.depth ?? 0) + 1}
+              aria-selected={all || cursor === at}
+              key={at}
+              onMouseDown={() => {
+                point(at);
+              }}
+              role="treeitem"
+              tabIndex={-1}
+            >
+              {toggle === null ? null : (
+                <span
+                  aria-hidden="true"
+                  onMouseDown={(event) => {
+                    event.stopPropagation();
+                    toggle();
+                  }}
+                  title={t(row?.open === true ? 'ui.viewer.collapse' : 'ui.viewer.expand')}
+                />
+              )}
+              {typeof row?.name === 'string' ? `${row.name}${row.value === '' ? '' : row.joint}` : null}
+              {row?.value}
+            </div>
+          );
+        })}
+      </div>
+      <p aria-live="polite">{said}</p>
+    </>
+  );
+}
+
+function PlainViewer({ model }: ViewerProps): ReactElement {
+  const { t } = useI18n();
+
+  return (
+    <section aria-label={t('ui.viewer.label')}>
+      {model.back === null ? null : (
+        <button onClick={model.back} type="button">
+          {t('ui.viewer.back')}
+        </button>
+      )}
+      <h2>{model.name}</h2>
+      {model.place === null ? null : (
+        <p role="status">
+          {model.place.at} {model.place.marked}
+        </p>
+      )}
+      {model.slideshow === null ? null : (
+        <button onClick={model.slideshow.stop} type="button">
+          {t('ui.viewer.slideshow-stop')}
+        </button>
+      )}
+      <PlainTabs tabs={model.tabs} />
+      <button aria-label={t('ui.viewer.close')} onClick={model.close} type="button" />
+      <PlainViewerBody model={model} />
+      <p aria-live="polite">{model.said}</p>
+    </section>
+  );
+}
+
+function PlainViewerBody({ model }: ViewerProps): ReactElement {
+  const { t } = useI18n();
+
+  return (
+    <>
+      {model.notes.map((note) => (
+        <p key={note}>{note}</p>
+      ))}
+      {model.body.kind === 'failed' ? <p role="alert">{model.body.reason}</p> : null}
+      {model.body.kind === 'image' ? <plainKit.Picture model={model.body.picture} /> : null}
+      {model.find === null ? null : <plainKit.FindBar model={model.find} />}
+      {model.body.kind === 'hex' ? <plainKit.HexRows model={model.body.rows} /> : null}
+      {model.body.kind === 'html' ? <plainKit.HtmlPage model={model.body.page} /> : null}
+      {model.body.kind === 'markdown' ? <plainKit.MarkdownPage model={model.body.document} /> : null}
+      {model.body.kind === 'table' ? <plainKit.Table model={model.body.table} /> : null}
+      {model.body.kind === 'tree' ? <plainKit.Tree model={model.body.tree} /> : null}
+      {model.body.kind === 'text' ? <plainKit.TextRows model={model.body.rows} /> : null}
+      {model.body.kind === 'opening' ? <p>{t('ui.viewer.opening')}</p> : null}
+      {model.body.kind === 'failed' ? (
+        <plainKit.ViewerInfo facts={model.facts} preview={null} quickLook={null} />
+      ) : null}
+      {model.body.kind === 'info' ? (
+        <plainKit.ViewerInfo facts={model.facts} preview={model.body.preview} quickLook={model.body.quickLook} />
+      ) : null}
     </>
   );
 }

@@ -22,11 +22,12 @@ const row = (
   command: KeyCommand,
   names: { readonly description: string; readonly title: string },
   chords: readonly ChordView[],
+  context: KeyRow['context'] = 'panels',
 ): KeyRow => ({
   changed: false,
   chords: [...chords],
   command,
-  context: 'panels',
+  context,
   description: text(names.description),
   title: text(names.title),
 });
@@ -143,6 +144,23 @@ export const keyEditor = (over: Partial<KeyEditorView> = {}): KeyEditorView => (
   rows: [OPEN_ROW, COPY_ROW, NEW_FOLDER_ROW, KEYS_ROW],
   ...over,
 });
+
+const CLOSE_ROW = row(
+  { act: 'close', kind: 'viewer' },
+  { description: 'core.command.viewer-close.description', title: 'core.command.viewer-close.name' },
+  [view(chord('Escape')), view(chord('F3')), view(chord('y', ['command']))],
+  'viewer',
+);
+const HEX_ROW = row(
+  { act: 'hex', kind: 'viewer' },
+  { description: 'core.command.viewer-hex.description', title: 'core.command.viewer-hex.name' },
+  [view(chord('3'))],
+  'viewer',
+);
+
+/** The page with rows of both contexts: the panels' and the viewer's. */
+export const keyEditorOfBothContexts = (): KeyEditorView =>
+  keyEditor({ rows: [OPEN_ROW, COPY_ROW, CLOSE_ROW, HEX_ROW] });
 
 /** The page with the reserved `⌘Space` on the Open row, so its warning shows. */
 export const keyEditorWithWarning = (): KeyEditorView =>

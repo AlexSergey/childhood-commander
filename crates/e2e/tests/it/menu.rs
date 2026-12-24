@@ -8,8 +8,8 @@ use std::sync::mpsc::Receiver;
 use crate::support::{assert_golden, settle};
 use commander_core::{
     ActionId, ButtonDraft, EntryKind, Event, FunctionKeys, KeyChord, KeyCommand, KeyContext, KeymapEdit, MaskMode,
-    MenuBar, MenuItem, Modifier, NoZoneOperations, NullTrace, PaletteEntry, PanelId, SelectHow, SelectRequest,
-    SettingValue, Snapshot, StoredSettings, UserCommandsEdit,
+    MenuBar, MenuItem, Modifier, NoZoneOperations, NullTrace, PaletteEntry, PanelId, PreviewError, SelectHow,
+    SelectRequest, SettingValue, Snapshot, StoredSettings, UserCommandsEdit,
 };
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_module_commands::CommandsModule;
@@ -17,8 +17,8 @@ use commander_module_file_operations::FileOperationsModule;
 use commander_module_hotkeys::HotkeysModule;
 use commander_system::{LocalContent, LocalFolderSource};
 use commander_testing::{
-    FakeClock, FakePrograms, FakeZones, FixedKeyboard, FixtureTree, MemoryNavigation, MemoryRecent,
-    MemorySelectionList, MemorySettingsStore, Node, RecordingOperations, startup_disk,
+    FakeClock, FakeDesktop, FakePreviews, FakePrograms, FakeZones, FixedKeyboard, FixtureTree, MemoryNavigation,
+    MemoryRecent, MemorySelectionList, MemorySettingsStore, Node, RecordingOperations, startup_disk,
 };
 use serde_json::Value;
 
@@ -41,6 +41,8 @@ fn started(tree: &[Node<'_>], preset: &str) -> (Engine, Receiver<Event>, Fixture
         recent: Arc::new(MemoryRecent::new()),
         navigation: Arc::new(MemoryNavigation::new()),
         content: Arc::new(LocalContent),
+        previews: Arc::new(FakePreviews::refusing(PreviewError::Unreadable)),
+        desktop: Arc::new(FakeDesktop::new()),
         journal: Arc::new(NullTrace),
     };
     let mut registry = Registry::new().unwrap();
@@ -97,6 +99,7 @@ fn shape(items: &[MenuItem]) -> Vec<Option<(String, Option<KeyChord>)>> {
 fn name_of(command: &KeyCommand) -> String {
     match command {
         KeyCommand::Open => "open".to_owned(),
+        KeyCommand::View => "view".to_owned(),
         KeyCommand::RunAction { action } => action.name().to_owned(),
         KeyCommand::SelectByMask { mode: MaskMode::Add } => "select-by-mask add".to_owned(),
         KeyCommand::SelectByMask { mode: MaskMode::Remove } => "select-by-mask remove".to_owned(),
@@ -283,6 +286,7 @@ mod positive {
         let shift = [Modifier::Shift];
         let expected = [
             Some(("open", Some(chord("Enter", &[])))),
+            Some(("view", Some(chord("F3", &[])))),
             None,
             Some(("copy", Some(chord("F5", &[])))),
             Some(("move", Some(chord("F6", &[])))),

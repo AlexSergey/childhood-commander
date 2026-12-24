@@ -12,6 +12,7 @@ use commander_core::{
 use crate::engine::Inner;
 use crate::sorting::{SortJob, prepare_sort, run_sorts, spawn_sorts};
 use crate::state::State;
+use crate::viewer;
 use crate::walk::{Stopped, walk};
 
 /// The name of every sizing thread.
@@ -195,10 +196,16 @@ pub(crate) fn size_folders(inner: &Arc<Inner>, panel: PanelId, which: SizeScope)
     Ok(())
 }
 
-/// `Engine::cancel_sizing`: the folders already sized then take their places in a panel sorted by size.
+/// `Engine::cancel_sizing`: the folders already sized then take their places in a panel sorted by size. With nothing to
+/// cancel it turns off the quick view that follows the panel.
 pub(crate) fn cancel_sizing(inner: &Arc<Inner>, panel: PanelId) -> Result<(), CommandError> {
     let mut state = inner.state.lock()?;
-    let sort = end_sizings(&mut state, panel);
+    let sort = if cancel_sizings(&mut state, panel) {
+        after_cancel(&mut state, panel)
+    } else {
+        viewer::end_quick_view_of(&inner.registry, &mut state, panel);
+        None
+    };
     drop(state);
     inner.send_events();
     spawn_sorts(inner, sort.into_iter().collect());
@@ -208,9 +215,11 @@ pub(crate) fn cancel_sizing(inner: &Arc<Inner>, panel: PanelId) -> Result<(), Co
 /// Under the lock: ends every sizing and counting of `panel` as `cancel_sizing` does, the panel queued when one was
 /// cancelled; the sort that puts its folders already sized in their places, to run once the lock is released.
 pub(crate) fn end_sizings(state: &mut State, panel: PanelId) -> Option<SortJob> {
-    if !cancel_sizings(state, panel) {
-        return None;
-    }
+    if cancel_sizings(state, panel) { after_cancel(state, panel) } else { None }
+}
+
+/// Under the lock, once the sizings of `panel` were cancelled: the rest of `end_sizings`.
+fn after_cancel(state: &mut State, panel: PanelId) -> Option<SortJob> {
     state.queue_panel(panel);
     if state.shut_down { None } else { sort_by_size(state, panel) }
 }

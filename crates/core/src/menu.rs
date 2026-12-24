@@ -462,6 +462,7 @@ mod tests {
             applies,
             menu,
             context: context.to_vec(),
+            at: crate::KeyContext::Panels,
         }
     }
 

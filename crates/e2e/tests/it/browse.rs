@@ -16,14 +16,14 @@ use crate::lines::{Names, event_line, remember};
 use crate::support::{GUARD, NO_LIMIT, assert_golden, settle, settle_with_space, space, spaces, wait_for};
 use commander_core::{
     ByteSize, CursorMove, EntryId, Event, FunctionKeys, ListingState, NoZoneOperations, NullTrace, PanelId, PanelView,
-    Space, VolumeKind,
+    PreviewError, Space, VolumeKind,
 };
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_store::{DataFolder, FileSettingsStore};
 use commander_system::{LocalContent, LocalZones};
 use commander_testing::{
-    FakeClock, FakeDisks, FakePrograms, FakeSpace, FixedKeyboard, FixtureTree, MemoryNavigation, MemoryRecent,
-    MemorySelectionList, Node, RecordingOperations, disk, startup_volume,
+    FakeClock, FakeDesktop, FakeDisks, FakePreviews, FakePrograms, FakeSpace, FixedKeyboard, FixtureTree,
+    MemoryNavigation, MemoryRecent, MemorySelectionList, Node, RecordingOperations, disk, startup_volume,
 };
 
 /// The engine on the startup disk "Disk" at `root` and the volume "USB" at `usb`, both panels in `home`, the real
@@ -42,6 +42,8 @@ fn browse_engine(root: &Path, home: &Path, usb: &Path, data: &Path, spaces: Arc<
         recent: Arc::new(MemoryRecent::new()),
         navigation: Arc::new(MemoryNavigation::new()),
         content: Arc::new(LocalContent),
+        previews: Arc::new(FakePreviews::refusing(PreviewError::Unreadable)),
+        desktop: Arc::new(FakeDesktop::new()),
         journal: Arc::new(NullTrace),
     };
     let registry = Registry::new().expect("a registry");

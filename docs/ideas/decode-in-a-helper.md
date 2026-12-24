@@ -7,7 +7,8 @@
 The viewer (plan [013](../plans/013-viewer/00-design.md)) and the thumbnails (plan
 [025](../plans/025-appearance/00-design.md)) read files the user did not make: downloads, archives, files from a
 phone. A damaged or crafted image, PDF or font can crash a decoder or worse; inside the app's own process it takes
-the whole window down, with any operation running.
+the whole window down, with any operation running. An exception of Objective-C inside `ImageIO` does it too: nothing in
+the app catches one.
 
 ## Direction
 

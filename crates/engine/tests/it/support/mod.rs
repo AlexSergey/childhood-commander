@@ -7,18 +7,18 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use commander_core::{
-    ActionDescriptor, ActionId, Applies, CancelToken, Capabilities, ContextPlace, DeleteMode, Event, FolderSource,
-    FunctionKeys, KeyBinding, KeyChord, KeyCommand, KeyContext, Keymap, Keymaps, ListingSink, ListingState, Locales,
-    MenuId, MenuPlace, Modifier, Module, ModuleContext, ModuleDescriptor, ModuleError, ModuleId, ModuleView,
-    NoZoneOperations, NullTrace, Operation, Outcomes, PanelId, Preset, Question, Reply, SettingDescriptor, SettingKey,
-    SettingKind, SettingValue, Shape, SourceError, StoredSettings, Structured, Target, Text, TextArg, TextKey,
-    UserCommand, UserCommands, ViewBody, ZoneId, ZoneInfo, ZoneKey, ZoneKind, ZoneOperations, ZoneState, ZoneView,
-    Zones, encode_commands, encode_trusted,
+    ActionDescriptor, ActionId, Applies, CancelToken, Capabilities, ContextPlace, DeleteMode, Desktop, Event,
+    FolderSource, FunctionKeys, KeyBinding, KeyChord, KeyCommand, KeyContext, Keymap, Keymaps, ListingSink,
+    ListingState, Locales, MenuId, MenuPlace, Modifier, Module, ModuleContext, ModuleDescriptor, ModuleError, ModuleId,
+    ModuleView, NoZoneOperations, NullTrace, Operation, Outcomes, PanelId, Preset, PreviewError, Previews, Question,
+    Reply, SettingDescriptor, SettingKey, SettingKind, SettingValue, Shape, SourceError, StoredSettings, Structured,
+    Target, Text, TextArg, TextKey, UserCommand, UserCommands, ViewBody, ZoneId, ZoneInfo, ZoneKey, ZoneKind,
+    ZoneOperations, ZoneState, ZoneView, Zones, default_viewer_keymap, encode_commands, encode_trusted,
 };
 use commander_engine::{Engine, EngineConfig, Ports, Registry};
 use commander_testing::{
-    FakeClock, FakeContent, FakeFolderSource, FakePrograms, FakeZones, FixedKeyboard, Gate, MemoryNavigation,
-    MemoryRecent, MemorySelectionList, MemorySettingsStore, Node, RecordingOperations, startup_disk,
+    FakeClock, FakeContent, FakeDesktop, FakeFolderSource, FakePreviews, FakePrograms, FakeZones, FixedKeyboard, Gate,
+    MemoryNavigation, MemoryRecent, MemorySelectionList, MemorySettingsStore, Node, RecordingOperations, startup_disk,
 };
 
 /// How long `next_event` waits before the test fails: a guard, never a timing assumption.
@@ -85,6 +85,8 @@ fn ports_over(zones: &Arc<FakeZones>, store: Arc<MemorySettingsStore>, operation
         recent: Arc::new(MemoryRecent::new()),
         navigation: Arc::new(MemoryNavigation::new()),
         content: Arc::new(FakeContent::new()),
+        previews: refusing(),
+        desktop: Arc::new(FakeDesktop::new()),
         journal: Arc::new(NullTrace),
     }
 }
@@ -143,6 +145,52 @@ pub(crate) fn engine_with_content(tree: &[Node<'_>], content: FakeContent) -> Se
     let runs = default_runs();
     let operations = Arc::new(RecordingOperations::new());
     engine_with_programs(source, Vec::new(), MemorySettingsStore::new(), (operations, keyboard), (runs, content))
+}
+
+/// `engine_with_content` whose pictures `previews` decodes; every other engine here has none decoded.
+pub(crate) fn engine_with_previews(tree: &[Node<'_>], content: FakeContent, previews: Arc<dyn Previews>) -> Setup {
+    let source = FakeFolderSource::new(&root(), tree).expect("a fake tree");
+    let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
+    let runs = Runs { previews, ..default_runs() };
+    let operations = Arc::new(RecordingOperations::new());
+    engine_with_programs(source, Vec::new(), MemorySettingsStore::new(), (operations, keyboard), (runs, content))
+}
+
+/// `engine_with_content` whose viewer copies to `desktop`.
+pub(crate) fn engine_with_desktop(tree: &[Node<'_>], content: FakeContent, desktop: Arc<dyn Desktop>) -> Setup {
+    let source = FakeFolderSource::new(&root(), tree).expect("a fake tree");
+    let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
+    let runs = Runs { desktop, ..default_runs() };
+    let operations = Arc::new(RecordingOperations::new());
+    engine_with_programs(source, Vec::new(), MemorySettingsStore::new(), (operations, keyboard), (runs, content))
+}
+
+/// `engine_with_content` whose viewer has what macOS makes and says of a file by `previews` and `desktop`.
+pub(crate) fn engine_with_mac(
+    tree: &[Node<'_>],
+    content: FakeContent,
+    previews: Arc<dyn Previews>,
+    desktop: Arc<dyn Desktop>,
+) -> Setup {
+    let source = FakeFolderSource::new(&root(), tree).expect("a fake tree");
+    let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
+    let runs = Runs { previews, desktop, ..default_runs() };
+    let operations = Arc::new(RecordingOperations::new());
+    engine_with_programs(source, Vec::new(), MemorySettingsStore::new(), (operations, keyboard), (runs, content))
+}
+
+/// `engine_with_content` on `clock`.
+pub(crate) fn engine_with_clock(tree: &[Node<'_>], content: FakeContent, clock: Arc<FakeClock>) -> Setup {
+    let source = FakeFolderSource::new(&root(), tree).expect("a fake tree");
+    let keyboard = Arc::new(FixedKeyboard::new(FunctionKeys::Standard));
+    let runs = Runs { clock, ..default_runs() };
+    let operations = Arc::new(RecordingOperations::new());
+    engine_with_programs(source, Vec::new(), MemorySettingsStore::new(), (operations, keyboard), (runs, content))
+}
+
+/// A decoder that can read no picture.
+fn refusing() -> Arc<dyn Previews> {
+    Arc::new(FakePreviews::refusing(PreviewError::Unreadable))
 }
 
 /// `engine_on` without a module, an empty settings store and `recent` as the remembered lists.
@@ -229,21 +277,28 @@ pub(crate) fn engine_with_both(
     engine_with_both_ports(source, modules, store, ((on_disk, on_zones as _), keyboard), (runs, FakeContent::new()))
 }
 
-/// The programs, the list file, the remembered lists and the kept session an engine runs on.
+/// The programs, the list file, the remembered lists, the kept session, the decoder and the desktop an engine
+/// runs on.
 struct Runs {
     programs: Arc<FakePrograms>,
     list: Arc<MemorySelectionList>,
     recent: Arc<MemoryRecent>,
     navigation: Arc<MemoryNavigation>,
+    previews: Arc<dyn Previews>,
+    desktop: Arc<dyn Desktop>,
+    clock: Arc<FakeClock>,
 }
 
-/// No program, an empty list file, no remembered list and the default session.
+/// No program, an empty list file, no remembered list, the default session and no picture decoded.
 fn default_runs() -> Runs {
     Runs {
         programs: Arc::new(FakePrograms::new()),
         list: Arc::new(MemorySelectionList::new()),
         recent: Arc::new(MemoryRecent::new()),
         navigation: Arc::new(MemoryNavigation::new()),
+        previews: refusing(),
+        desktop: Arc::new(FakeDesktop::new()),
+        clock: Arc::new(FakeClock::at(0)),
     }
 }
 
@@ -266,7 +321,7 @@ fn engine_with_both_ports(
     modules: Vec<Box<dyn Module>>,
     store: MemorySettingsStore,
     ((operations, zone_operations), keyboard): (OperationPorts, Arc<FixedKeyboard>),
-    (Runs { programs, list, recent, navigation }, content): (Runs, FakeContent),
+    (Runs { programs, list, recent, navigation, previews, desktop, clock }, content): (Runs, FakeContent),
 ) -> Setup {
     let store = Arc::new(store);
     let (source, gate) = source.held();
@@ -279,6 +334,9 @@ fn engine_with_both_ports(
     let content = Arc::new(content);
     let ports = Ports {
         content: Arc::clone(&content) as _,
+        previews,
+        desktop,
+        clock,
         keyboard,
         programs: Arc::clone(&programs) as _,
         selection_list: Arc::clone(&list) as _,
@@ -408,7 +466,12 @@ pub(crate) fn engine_with_phone_and_settings(
 
 /// Connects a phone holding `tree` under the disk's own root; returns its zone and its source.
 pub(crate) fn connect_phone(setup: &Setup, tree: &[Node<'_>]) -> (ZoneId, Arc<FakeFolderSource>) {
-    let source = Arc::new(FakeFolderSource::new(&root(), tree).expect("a fake tree"));
+    connect_phone_over(setup, FakeFolderSource::new(&root(), tree).expect("a fake tree"))
+}
+
+/// `connect_phone` over `source`, built at `root()`.
+pub(crate) fn connect_phone_over(setup: &Setup, source: FakeFolderSource) -> (ZoneId, Arc<FakeFolderSource>) {
+    let source = Arc::new(source);
     let info = ZoneInfo {
         key: phone_key(),
         kind: ZoneKind::Phone,
@@ -441,6 +504,15 @@ pub(crate) fn next_event(events: &Receiver<Event>, wanted: impl Fn(&Event) -> bo
         if wanted(&event) {
             return event;
         }
+    }
+}
+
+/// Asks until `is_so`, for what no event tells; fails the test after `GUARD`, a guard and never a timing assumption.
+pub(crate) fn until(what: &str, is_so: impl Fn() -> bool) {
+    let deadline = Instant::now() + GUARD;
+    while !is_so() {
+        assert!(Instant::now() < deadline, "not within {GUARD:?}: {what}");
+        std::thread::yield_now();
     }
 }
 
@@ -682,13 +754,16 @@ impl KeyOwner {
         ];
         let preset = |id: &'static str, chord: &str| Preset {
             id,
-            keymaps: vec![Keymap {
-                context: KeyContext::Panels,
-                bindings: vec![KeyBinding {
-                    chord: KeyChord::new(chord, &[]).expect("a chord"),
-                    command: KeyCommand::OpenSettings,
-                }],
-            }],
+            keymaps: vec![
+                Keymap {
+                    context: KeyContext::Panels,
+                    bindings: vec![KeyBinding {
+                        chord: KeyChord::new(chord, &[]).expect("a chord"),
+                        command: KeyCommand::OpenSettings,
+                    }],
+                },
+                Keymap { context: KeyContext::Viewer, bindings: default_viewer_keymap() },
+            ],
         };
         let keymaps = Keymaps {
             presets: vec![preset("one", presets[0]), preset("two", presets[1])],

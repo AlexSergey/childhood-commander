@@ -38,6 +38,14 @@ pub const KEEP_HISTORY_SETTING: &str = "core.panels.keep-history";
 pub const LEFT_SORT_SETTING: &str = "core.panels.left-sort";
 /// The right panel's sort, as `Sort::stored` gives it; not listed on the settings screen.
 pub const RIGHT_SORT_SETTING: &str = "core.panels.right-sort";
+/// A line of a text wider than the viewer goes on below (a toggle, on by default).
+pub const VIEWER_WRAP_SETTING: &str = "core.viewer.wrap";
+/// The next picture is shown at the zoom and the place of the one before (a toggle, off by default).
+pub const VIEWER_KEEP_ZOOM_SETTING: &str = "core.viewer.keep-zoom";
+/// After the last picture of a folder comes the first, and before the first the last (a toggle, off by default).
+pub const VIEWER_AROUND_SETTING: &str = "core.viewer.around";
+/// How long a slideshow shows each picture, in seconds.
+pub const VIEWER_SLIDESHOW_SECONDS_SETTING: &str = "core.viewer.slideshow-seconds";
 /// The theme used until the user picks another.
 pub const DEFAULT_THEME: &str = "modern";
 /// The locale value meaning "follow the system".
@@ -205,6 +213,8 @@ pub enum CoreSection {
     Panels,
     /// The questions the app asks before it acts.
     Confirmations,
+    /// How the viewer shows a file.
+    Viewer,
 }
 
 /// The section of a listed setting.
@@ -233,6 +243,7 @@ impl SettingSection {
             SettingSection::Core(CoreSection::General) => "general".to_owned(),
             SettingSection::Core(CoreSection::Panels) => "panels".to_owned(),
             SettingSection::Core(CoreSection::Confirmations) => "confirmations".to_owned(),
+            SettingSection::Core(CoreSection::Viewer) => "viewer".to_owned(),
             SettingSection::Module(module) => format!("module.{}", module.as_str()),
         }
     }
@@ -245,6 +256,7 @@ impl SettingSection {
             SettingSection::Core(CoreSection::Confirmations) => {
                 TextKey::core(texts::SETTING_SECTION_CONFIRMATIONS_TITLE.as_str())
             }
+            SettingSection::Core(CoreSection::Viewer) => TextKey::core(texts::SETTING_SECTION_VIEWER_TITLE.as_str()),
             SettingSection::Module(module) => TextKey::derived(format!("{}.module.name", module.as_str())),
         }
     }
@@ -260,6 +272,9 @@ impl SettingSection {
             }
             SettingSection::Core(CoreSection::Confirmations) => {
                 TextKey::core(texts::SETTING_SECTION_CONFIRMATIONS_DESCRIPTION.as_str())
+            }
+            SettingSection::Core(CoreSection::Viewer) => {
+                TextKey::core(texts::SETTING_SECTION_VIEWER_DESCRIPTION.as_str())
             }
             SettingSection::Module(module) => TextKey::derived(format!("{}.module.description", module.as_str())),
         }
@@ -967,6 +982,7 @@ mod tests {
             assert_eq!(SettingSection::Core(CoreSection::General).id(), "general");
             assert_eq!(SettingSection::Core(CoreSection::Panels).id(), "panels");
             assert_eq!(SettingSection::Core(CoreSection::Confirmations).id(), "confirmations");
+            assert_eq!(SettingSection::Core(CoreSection::Viewer).id(), "viewer");
             assert_eq!(demo.id(), "module.demo");
         }
 
@@ -984,6 +1000,9 @@ mod tests {
             let confirmations = SettingSection::Core(CoreSection::Confirmations);
             assert_eq!(confirmations.title_key().as_str(), "core.setting.section.confirmations.title");
             assert_eq!(confirmations.description_key().as_str(), "core.setting.section.confirmations.description");
+            let viewer = SettingSection::Core(CoreSection::Viewer);
+            assert_eq!(viewer.title_key().as_str(), "core.setting.section.viewer.title");
+            assert_eq!(viewer.description_key().as_str(), "core.setting.section.viewer.description");
             assert_eq!(demo.title_key().as_str(), "demo.module.name");
             assert_eq!(demo.description_key().as_str(), "demo.module.description");
         }

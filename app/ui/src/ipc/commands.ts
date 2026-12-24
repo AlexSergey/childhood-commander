@@ -43,6 +43,7 @@ export const COMMANDS = {
   picker: 'picker',
   popupMenu: 'popup_menu',
   quickSearch: 'quick_search',
+  readViewerText: 'read_viewer_text',
   runAction: 'run_action',
   runUserCommand: 'run_user_command',
   saveSelection: 'save_selection',
@@ -60,6 +61,7 @@ export const COMMANDS = {
   toggleHidden: 'toggle_hidden',
   toggleLinked: 'toggle_linked',
   updateSetting: 'update_setting',
+  viewer: 'viewer',
   zoneMenu: 'zone_menu',
 } as const;
 

@@ -2,11 +2,11 @@
 
 use std::collections::{HashMap, HashSet};
 
-use commander_core::{AnswerKey, Output, core_commands, is_feature_name};
+use commander_core::{AnswerKey, Output, ViewerMode, core_commands, is_feature_name};
 use serde::Deserialize;
 use serde::de::value::StrDeserializer;
 
-use crate::case_file::{Case, CaseFile, CaseFileError, CaseKind, Expected, Step, hex_bytes};
+use crate::case_file::{Case, CaseFile, CaseFileError, CaseKind, Expected, Step, ViewerExpected, hex_bytes};
 use crate::case_path::{age_seconds, in_trash, link_stays_inside, plain_path};
 use crate::disk_checks::{check_disk_steps, check_disks};
 use crate::phone_checks::{check_phone_expectations, check_phone_steps, check_phones};
@@ -36,6 +36,7 @@ pub(crate) fn check(feature: &str, file: &CaseFile) -> Result<(), CaseFileError>
     check_outputs(file)?;
     check_commands(file)?;
     check_expectations(file)?;
+    check_viewers(file)?;
     check_phone_expectations(file)
 }
 
@@ -289,6 +290,41 @@ fn check_expectations(file: &CaseFile) -> Result<(), CaseFileError> {
                 Some(1) => {}
                 Some(0) => return Err(CaseFileError::NothingToCheck { case: case.name.clone(), path }),
                 _ => return Err(CaseFileError::ExpectationShape { case: case.name.clone(), path }),
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What is wrong with an expectation of a viewer: `closed` stands alone, something is said, and each mode is one.
+fn wrong_with(expected: &ViewerExpected) -> Option<String> {
+    let ViewerExpected { closed, name, mode, modes, notes, failed, at, of } = expected;
+    let says_more = name.is_some()
+        || mode.is_some()
+        || modes.is_some()
+        || notes.is_some()
+        || failed.is_some()
+        || at.is_some()
+        || of.is_some();
+    match closed {
+        Some(true) if says_more => return Some("`closed` is said alone".to_owned()),
+        Some(false) => return Some("only `closed = true` says something".to_owned()),
+        None if !says_more => return Some("the expectation says nothing".to_owned()),
+        _ => {}
+    }
+    let words = mode.iter().chain(modes.iter().flatten());
+    let is_mode =
+        |word: &&String| ViewerMode::deserialize(StrDeserializer::<serde::de::value::Error>::new(word)).is_ok();
+    words.filter(|word| !is_mode(word)).map(|word| format!("`{word}` is no mode")).next()
+}
+
+fn check_viewers(file: &CaseFile) -> Result<(), CaseFileError> {
+    for case in &file.cases {
+        let expected = [("viewer", &case.expect.viewer), ("quick-view", &case.expect.quick_view)];
+        for (viewer, expected) in expected {
+            if let Some(reason) = expected.as_ref().and_then(wrong_with) {
+                let reason = format!("{viewer}: {reason}");
+                return Err(CaseFileError::ViewerExpectation { case: case.name.clone(), reason });
             }
         }
     }

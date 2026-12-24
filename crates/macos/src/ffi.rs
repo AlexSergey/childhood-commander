@@ -2,7 +2,11 @@
 //! that makes it sound.
 
 pub(crate) mod acts;
+pub(crate) mod desktop;
 pub(crate) mod disks;
+pub(crate) mod owners;
+pub(crate) mod previews;
+pub(crate) mod quick_look;
 
 use std::ffi::{CStr, CString, OsStr, c_char, c_int, c_void};
 use std::io;

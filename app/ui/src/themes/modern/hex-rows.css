@@ -1,0 +1,27 @@
+/* The rows of bytes: those of a text that is not wrapped, with two panes. Each is as wide in every row, a short last one
+   too, and the place of the pointer is counted by that width. */
+
+[data-theme='modern'] .mk-hex-offset {
+  box-sizing: content-box;
+}
+
+[data-theme='modern'] .mk-hex-bytes {
+  box-sizing: content-box;
+  width: 48ch;
+}
+
+[data-theme='modern'] .mk-hex-text {
+  width: 16ch;
+  margin-inline-start: var(--space-5);
+}
+
+/* The pane that the selection was not made in: a copy is not of what it shows. */
+[data-theme='modern'] .mk-text-rows[data-pane='bytes'] .mk-hex-text .mk-text-selected,
+[data-theme='modern'] .mk-text-rows[data-pane='text'] .mk-hex-bytes .mk-text-selected {
+  background-color: var(--text-selection-weak);
+}
+
+/* As high as the line under a text, whose list makes it so: the rows keep their height from mode to mode. */
+[data-theme='modern'] .mk-hex-foot {
+  min-height: var(--size-control-small);
+}

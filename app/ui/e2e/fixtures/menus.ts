@@ -1,6 +1,6 @@
 import type { Event, KeyChord, MenuBar } from '../../src/ipc/bindings.generated';
 
-import { browseSnapshot, text } from './browse';
+import { browseSnapshot, text, VIEWER_KEYMAP } from './browse';
 import { NEW_FOLDER } from './keys';
 
 // The bar the core sends with the classic preset and with the Mac preset (File with New folder and its chord), the
@@ -42,6 +42,7 @@ export const macKeymapChanged = (): Event => ({
   keymap: browseSnapshot().keymap.filter((binding) => !/^F\d+$/u.test(binding.chord.key)),
   menu: macBar(),
   type: 'keymap-changed',
+  viewerKeymap: VIEWER_KEYMAP.filter((binding) => !/^F\d+$/u.test(binding.chord.key)),
 });
 
 const shown = (title: ReturnType<typeof text>, output: string): Event => ({

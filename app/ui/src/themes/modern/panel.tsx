@@ -53,37 +53,44 @@ const rowsOf = (panel: PanelModel, first: number, count: number): readonly React
 
 /**
  * A panel: zone tabs, path, the filter bar, then the rows or the breakdown or the picker open over them, and status,
- * the quick search over its foot; the active panel carries `data-active`.
+ * the quick search over its foot; the active panel carries `data-active`. A cover lies over all of it.
  */
-export function Panel({ filterBar, panel, quickSearch, zoneTabs }: PanelProps): ReactElement {
+export function Panel({ cover, filterBar, panel, quickSearch, zoneTabs }: PanelProps): ReactElement {
   const { t } = useI18n();
+  const isCovered = cover !== null;
 
   return (
-    // eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-noninteractive-element-interactions -- a click activates the panel; keys are the keymap's job
-    <section
-      aria-busy={panel.loading}
-      aria-label={t(panel.id === 'left' ? 'ui.kit.panel-left' : 'ui.kit.panel-right')}
-      className="mk-panel"
-      data-active={panel.active ? '' : undefined}
-      data-linked={panel.linked ? '' : undefined}
-      data-panel={panel.id}
-      data-stale={panel.stale ? '' : undefined}
-      onClick={(event) => {
-        leaveZoneTabs(event.target);
-        panel.activate();
-      }}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        panel.contextMenu(null, { x: event.clientX, y: event.clientY });
-      }}
-    >
-      {zoneTabs}
-      <PathBar linked={panel.linked} path={panel.path} stale={panel.stale} />
-      {filterBar}
-      <Over panel={panel} />
-      <StatusBar stale={panel.stale} text={panel.status} />
-      {quickSearch}
-    </section>
+    // The place is there covered or not, so that the panel under a cover stays the one it was.
+    <div className="mk-panel-place">
+      {/* eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-noninteractive-element-interactions -- a click activates the panel; keys are the keymap's job */}
+      <section
+        aria-busy={panel.loading}
+        aria-label={t(panel.id === 'left' ? 'ui.kit.panel-left' : 'ui.kit.panel-right')}
+        className="mk-panel"
+        data-active={panel.active ? '' : undefined}
+        data-covered={isCovered ? '' : undefined}
+        data-linked={panel.linked ? '' : undefined}
+        data-panel={panel.id}
+        data-stale={panel.stale ? '' : undefined}
+        inert={isCovered}
+        onClick={(event) => {
+          leaveZoneTabs(event.target);
+          panel.activate();
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          panel.contextMenu(null, { x: event.clientX, y: event.clientY });
+        }}
+      >
+        {zoneTabs}
+        <PathBar linked={panel.linked} path={panel.path} stale={panel.stale} />
+        {filterBar}
+        <Over panel={panel} />
+        <StatusBar stale={panel.stale} text={panel.status} />
+        {quickSearch}
+      </section>
+      {cover === null ? null : <div className="mk-panel-cover">{cover}</div>}
+    </div>
   );
 }
 

@@ -1,0 +1,258 @@
+/* The viewer over the panels: the header, the notes, and the body, which alone scrolls. */
+
+[data-theme='modern'] .mk-viewer {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--elevation-2-border);
+  border-radius: var(--radius-5);
+  background: var(--surface-raised-sheen), var(--elevation-2-surface);
+  box-shadow: var(--elevation-2-shadow);
+  overflow: hidden;
+  animation: mk-viewer-enter var(--duration-3) var(--ease-enter) both;
+}
+
+@keyframes mk-viewer-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--distance-2));
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+[data-theme='modern'] .mk-viewer-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+}
+
+[data-theme='modern'] .mk-viewer-header::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--separator-line);
+}
+
+/* The name gives way first, in its middle: the head is cut, the tail stays. */
+[data-theme='modern'] .mk-viewer-name {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--type-body-strong-size);
+  line-height: var(--type-body-strong-line);
+  font-weight: var(--type-body-strong-weight);
+  letter-spacing: var(--type-body-strong-tracking);
+  white-space: pre;
+}
+
+[data-theme='modern'] .mk-viewer-name-head {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+[data-theme='modern'] .mk-viewer-name-tail {
+  flex: none;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+[data-theme='modern'] .mk-viewer-place {
+  flex: none;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+[data-theme='modern'] .mk-viewer-marked {
+  color: var(--accent-text);
+}
+
+[data-theme='modern'] .mk-viewer-slideshow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  white-space: nowrap;
+}
+
+[data-theme='modern'] .mk-viewer-tabs {
+  display: flex;
+  flex: none;
+  gap: var(--space-0-5);
+  padding: var(--space-0-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-4);
+  background-color: var(--surface-window);
+}
+
+[data-theme='modern'] .mk-viewer-tab {
+  height: var(--size-control-small);
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-3);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  transition:
+    background-color var(--duration-2) var(--ease-standard),
+    color var(--duration-2) var(--ease-standard);
+}
+
+[data-theme='modern'] .mk-viewer-tab:hover {
+  color: var(--text-primary);
+}
+
+[data-theme='modern'] .mk-viewer-tab[aria-selected='true'] {
+  border-color: var(--border-default);
+  background-color: var(--surface-pressed);
+  color: var(--text-primary);
+}
+
+/* At most a quarter of the viewer: what does not fit scrolls here, and the body keeps its room. */
+[data-theme='modern'] .mk-viewer-notes {
+  flex: none;
+  max-height: 25%;
+  overflow-y: auto;
+  color: var(--text-secondary);
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
+  overflow-wrap: anywhere;
+}
+
+[data-theme='modern'] .mk-viewer-notes:focus-visible {
+  box-shadow: inset 0 0 0 var(--size-accent-edge) var(--accent-text);
+}
+
+[data-theme='modern'] .mk-viewer-notes p {
+  margin: 0;
+  padding: var(--space-2) var(--space-4) 0;
+}
+
+[data-theme='modern'] .mk-viewer-notes p:last-child {
+  padding-bottom: var(--space-2);
+}
+
+[data-theme='modern'] .mk-viewer-panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+[data-theme='modern'] .mk-viewer-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--space-4);
+  overflow: auto;
+}
+
+/* Inset: the viewer cuts what is drawn outside the body. The bottom corners follow the card's. */
+[data-theme='modern'] .mk-viewer-body:focus-visible {
+  border-end-start-radius: var(--radius-5);
+  border-end-end-radius: var(--radius-5);
+  box-shadow: inset 0 0 0 var(--size-accent-edge) var(--accent-text);
+}
+
+[data-theme='modern'] .mk-viewer-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+}
+
+[data-theme='modern'] .mk-viewer-fact {
+  display: contents;
+}
+
+[data-theme='modern'] .mk-viewer-fact dt {
+  color: var(--text-tertiary);
+}
+
+[data-theme='modern'] .mk-viewer-fact dd {
+  margin: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+[data-theme='modern'] .mk-viewer-quick-look {
+  margin-top: var(--space-4);
+}
+
+/* Without words it takes no room. */
+[data-theme='modern'] .mk-viewer-said {
+  flex: none;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
+}
+
+[data-theme='modern'] .mk-viewer-said:not(:empty) {
+  padding: var(--space-1-5) var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* The system's thumbnail, never larger than it is, on the white ground a page expects whatever the appearance. */
+[data-theme='modern'] .mk-viewer-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  margin-top: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-3);
+  background: var(--page-ground);
+}
+
+[data-theme='modern'] .mk-viewer-failed {
+  margin: 0 0 var(--space-4);
+  color: var(--text-danger);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+}
+
+/* Said only when the file is not at hand after a moment, so a quick one does not flash. */
+[data-theme='modern'] .mk-viewer-opening {
+  margin: 0;
+  color: var(--text-secondary);
+  animation: mk-viewer-reveal 0s linear var(--delay-reveal) both;
+}
+
+@keyframes mk-viewer-reveal {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* The quick view has no name in its header: the tabs stand at its end. */
+[data-theme='modern'] .mk-quick .mk-viewer-header {
+  justify-content: flex-end;
+  /* The height of the tabs, also while there are none. */
+  min-height: calc(var(--size-control-small) + 2 * var(--space-0-5) + 1px + 1px);
+}

@@ -7,7 +7,7 @@ use std::path::Path;
 use commander_core::{
     AnswerKey, CancelShown, EntryId, EntryView, Event, FavouritesView, FieldViewKind, FilterView, ModuleView,
     OperationOutcome, OperationProgress, OutcomeDisplay, PanelView, PickerItemKind, PickerView, PlaceState,
-    QuestionBody, QuestionView, Sort, Text, TextArg, ViewBody, ZoneId, ZoneView,
+    QuestionBody, QuestionView, Sort, Text, TextArg, ViewBody, ViewerBody, ViewerView, ZoneId, ZoneView,
 };
 use serde::Serialize;
 
@@ -107,6 +107,10 @@ pub(crate) fn event_line_in(event: &Event, names: &Names, zones: &ZoneNames, roo
         Event::FavouritesChanged { favourites, removed } => favourites_line(favourites, removed.as_ref(), root),
         Event::PickerChanged { picker: None } => "picker-changed closed".to_owned(),
         Event::PickerChanged { picker: Some(picker) } => picker_line(picker, root),
+        Event::ViewerChanged { viewer: None } => "viewer-changed closed".to_owned(),
+        Event::ViewerChanged { viewer: Some(viewer) } => viewer_line("viewer-changed", viewer),
+        Event::QuickViewChanged { quick_view: None } => "quick-view-changed off".to_owned(),
+        Event::QuickViewChanged { quick_view: Some(viewer) } => viewer_line("quick-view-changed", viewer),
         Event::KeymapChanged { keymap, actions, .. } => {
             format!("keymap-changed bindings={} actions={}", keymap.len(), actions.len())
         }
@@ -162,6 +166,25 @@ fn picker_line(picker: &PickerView, root: &Path) -> String {
     )
 }
 
+/// `<event> name=<name> mode=<mode> body=<kind> notes=[<key>, ..]`: never the body or a fact, so no golden holds
+/// what is in a file.
+fn viewer_line(event: &str, viewer: &ViewerView) -> String {
+    let body = match viewer.body {
+        ViewerBody::Opening => "opening",
+        ViewerBody::Failed { .. } => "failed",
+        ViewerBody::Info { .. } => "info",
+        ViewerBody::Image { .. } => "image",
+        ViewerBody::Text(_) => "text",
+        ViewerBody::Hex(_) => "hex",
+        ViewerBody::Table(_) => "table",
+        ViewerBody::Tree(_) => "tree",
+        ViewerBody::Markdown { .. } => "markdown",
+        ViewerBody::Html { .. } => "html",
+    };
+    let notes: Vec<&str> = viewer.notes.iter().map(|note| note.key().as_str()).collect();
+    format!("{event} name={} mode={} body={body} notes=[{}]", viewer.name, kebab(&viewer.mode), notes.join(", "))
+}
+
 /// `zones-changed [<name>[:<notice's key>], ..]`; a sandbox's startup disk has its path for a name, written
 /// `SANDBOX_PATH`.
 fn zones_line(zones: &[ZoneView], root: &Path) -> String {
@@ -187,6 +210,7 @@ fn question_line(question: &QuestionView, root: &Path) -> String {
         QuestionBody::Program { .. } => "program",
         QuestionBody::Form => "form",
         QuestionBody::Notes { .. } => "notes",
+        QuestionBody::Address { .. } => "address",
     };
     let body = program_line(&question.body, root);
     let fields: Vec<String> = question
@@ -236,7 +260,7 @@ fn answer_word(key: AnswerKey) -> String {
 }
 
 /// A unit enum's kebab name, as the wire writes it.
-fn kebab(value: &impl Serialize) -> String {
+pub(crate) fn kebab(value: &impl Serialize) -> String {
     serde_json::to_value(value).ok().and_then(|word| word.as_str().map(str::to_owned)).unwrap_or_default()
 }
 

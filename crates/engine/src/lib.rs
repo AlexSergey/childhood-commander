@@ -36,6 +36,7 @@ mod sorting;
 mod state;
 #[cfg(test)]
 mod testing;
+mod viewer;
 mod walk;
 mod workers;
 mod zone_acts;
@@ -43,6 +44,7 @@ mod zone_worker;
 mod zones;
 
 pub use bus::EventBus;
-pub use engine::{Engine, EngineConfig, MAX_WINDOW, Ports};
+pub use engine::{Engine, EngineConfig, MAX_WINDOW, Ports, Served};
 pub use error::EngineError;
 pub use registry::{Registry, RegistryError};
+pub use viewer::HUNG_VIEWERS;

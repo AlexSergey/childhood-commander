@@ -7,7 +7,7 @@
 use std::borrow::Cow;
 use std::sync::mpsc::Receiver;
 
-use commander_control::{NOT_EXPOSED, Session, Silent, plays};
+use commander_control::{NOT_EXPOSED, Player, Session, Silent, plays};
 use commander_core::{
     AgentPlace, Event, KeyCommand, MenuBar, MenuItem, OperationId, OperationOutcome, QuestionView,
     REPORT_ANSWERED_BY_AGENT, ReportLine, Snapshot, Text, TextArg, core_text,
@@ -89,12 +89,12 @@ impl<'e> AgentRun<'e> {
             self.left_to_user.push(number);
             return play_on_player(self.session.player(), recorder, step, question);
         }
-        let activate = activation(step, &shown, self.next_id());
+        let first = first_call(step, &shown, self.next_id());
         let Some(line) = tool_of(step, &shown, question, self.next_id())? else {
             return play_on_player(self.session.player(), recorder, step, question);
         };
-        if let Some(activate) = activate {
-            self.call(&activate, recorder)?;
+        if let Some(first) = first {
+            self.call(&first, recorder)?;
         }
         let counted = counted_answer(step, &shown, question)?;
         if let Some((operation, line)) = &counted {
@@ -120,6 +120,11 @@ impl<'e> AgentRun<'e> {
             }
             _ => Ok(()),
         }
+    }
+
+    /// The session's own player, for what is waited for after the steps.
+    pub(super) fn player(&mut self) -> &mut Player<'e> {
+        self.session.player()
     }
 
     /// What `read_log` answers once the steps were played, with the answers left to the user: no line, no event told.
@@ -198,6 +203,7 @@ pub(super) fn tool_of(
     let (tool, arguments) = match step {
         Step::Open { panel, name } => ("open", on(panel, json!({ "name": name }))),
         Step::Cursor { panel, name } => ("put_cursor", on(panel, json!({ "name": name }))),
+        Step::View { panel, .. } => ("run_command", on(panel, json!({ "command": "view" }))),
         Step::Parent { panel } => ("open_parent", on(panel, Value::Null)),
         Step::Activate { panel } => ("activate_panel", on(panel, Value::Null)),
         Step::Select { panel, names } => ("select", on(panel, json!({ "names": names }))),
@@ -259,13 +265,21 @@ pub(super) fn tool_of(
     Ok(Some(call_line(tool, &arguments, id)))
 }
 
-/// The `activate_panel` line a `command` step sends first when its panel is not the active one, as the step does.
-fn activation(step: &Step, snapshot: &Snapshot, id: u64) -> Option<Vec<u8>> {
-    let Step::Command { panel, .. } = step else { return None };
-    (snapshot.active != panel_of(*panel)).then(|| {
-        let arguments = Map::from_iter([("panel".to_owned(), json!(side_word(*panel)))]);
-        call_line("activate_panel", &arguments, id)
-    })
+/// The line a step sends before its own, as the step does: the `activate_panel` of a `command` step whose panel is not
+/// the active one, and the `put_cursor` of a `view` step.
+fn first_call(step: &Step, snapshot: &Snapshot, id: u64) -> Option<Vec<u8>> {
+    let on = |panel: &Side| Map::from_iter([("panel".to_owned(), json!(side_word(*panel)))]);
+    match step {
+        Step::Command { panel, .. } => {
+            (snapshot.active != panel_of(*panel)).then(|| call_line("activate_panel", &on(panel), id))
+        }
+        Step::View { panel, name } => {
+            let mut arguments = on(panel);
+            arguments.insert("name".to_owned(), json!(name));
+            Some(call_line("put_cursor", &arguments, id))
+        }
+        _ => None,
+    }
 }
 
 fn call_line(tool: &str, arguments: &Map<String, Value>, id: u64) -> Vec<u8> {
@@ -382,7 +396,8 @@ impl Recorder<'_> {
                     Some(Cow::Borrowed(event))
                 }
             },
-            Event::KeymapChanged { keymap, actions, menu } => Some(Cow::Owned(Event::KeymapChanged {
+            Event::KeymapChanged { keymap, viewer_keymap, actions, menu } => Some(Cow::Owned(Event::KeymapChanged {
+                viewer_keymap: viewer_keymap.clone(),
                 keymap: keymap.clone(),
                 actions: actions.clone(),
                 menu: control_off(menu),

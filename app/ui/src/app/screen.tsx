@@ -26,8 +26,11 @@ import {
   usePanel,
   useQuestion,
   useQuickSearch,
+  useQuickView,
   useSettingsModel,
   useUserCommands,
+  useViewer,
+  useViewerKeys,
   useZoneTabs,
 } from '../logic';
 import { useCore } from '../state/store';
@@ -75,6 +78,7 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
   const paletteShown = paletteOpen && !covered;
   // A sheet of the UI's own is open: no key reaches the keymap nor the breakdown.
   const keysPaused = settings.open || covered || paletteShown;
+  const viewer = useViewerSlot(keysPaused);
   const chosenRef = useRef<KeyCommand | null>(null);
   const choose = useCallback((command: KeyCommand): void => {
     chosenRef.current = command;
@@ -106,6 +110,7 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
     onShowKeys: showKeys,
     paused: keysPaused,
   });
+  useViewerKeys({ paused: keysPaused });
   const palette = usePalette({ choose, close: closePalette, open: paletteShown });
 
   // A chosen command runs once the palette is closed and the keymap no longer paused: as its key would.
@@ -203,6 +208,7 @@ export function Screen({ themeNotice }: { readonly themeNotice: null | string })
               version: { kind: 'text', value: info.version },
             })
       }
+      viewer={viewer}
       views={views.map((view) => (
         <kit.ModuleView key={view.id} view={view} />
       ))}
@@ -258,6 +264,7 @@ function PanelSlot({
   const tabs = useZoneTabs(id, popup);
   const favourites = useFavouriteTabs(id, popup);
   const filter = useFilter(id, filterAsked, onFilterClosed);
+  const quick = useQuickView(id);
 
   if (panel === null) {
     return null;
@@ -265,6 +272,7 @@ function PanelSlot({
 
   return (
     <kit.Panel
+      cover={quick === null ? null : <kit.Viewer model={quick} />}
       filterBar={filter === null ? null : <kit.FilterBar model={filter} />}
       panel={panel}
       quickSearch={quickSearch === null ? null : <kit.QuickSearch model={quickSearch} />}
@@ -295,4 +303,12 @@ function SettingsSlot({
   const model = useSettingsModel({ close, initialSection: section });
 
   return model === null ? null : <kit.SettingsScreen editor={editorFor(model.page?.editor ?? null)} model={model} />;
+}
+
+// The viewer while it is open, else `null`, so that the frame knows the panels are covered.
+function useViewerSlot(paused: boolean): null | ReactElement {
+  const kit = useKit();
+  const model = useViewer({ paused });
+
+  return model === null ? null : <kit.Viewer model={model} />;
 }

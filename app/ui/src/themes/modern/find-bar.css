@@ -1,0 +1,46 @@
+/* The bar that searches in a text, between the notes and the rows. In a narrow window its switches go to a second
+   line. */
+
+[data-theme='modern'] .mk-find-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+[data-theme='modern'] .mk-find-field {
+  flex: 1 1 calc(var(--space-10) * 5);
+  min-width: 0;
+}
+
+[data-theme='modern'] .mk-find-switch[aria-pressed='true'] {
+  border-color: var(--accent-text);
+  background: var(--accent-chip);
+  color: var(--text-primary);
+}
+
+/* Its room is kept, so that nothing moves as it says something; what is too long is cut, and whole in its title. */
+[data-theme='modern'] .mk-find-state {
+  flex: 0 1 calc(var(--space-10) * 4);
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A whole sentence, under the field; the room of its line is kept. */
+[data-theme='modern'] .mk-find-bar[data-kind='go-to'] .mk-find-state {
+  flex-basis: 100%;
+  order: 1;
+  min-height: var(--type-footnote-line);
+  text-align: start;
+  white-space: normal;
+}

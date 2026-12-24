@@ -3,12 +3,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use commander_core::{
-    AgentPlace, AnswerKey, CancelToken, CopyOptions, DeleteMode, Destination, Event, FieldAnswer, FieldValue,
-    ListingState, Location, Operation, OperationError, OperationProgress, OperationReport, Question, Questions, Reply,
-    SANDBOX_MARKER, SandboxMarker, Snapshot, Timestamp, Unanswered, ZoneId, ZoneKey, name_field,
+    AgentPlace, AnswerKey, CancelToken, CopyOptions, CursorMove, DeleteMode, Destination, Event, FieldAnswer,
+    FieldValue, ListingState, Location, Operation, OperationError, OperationProgress, OperationReport, PanelId,
+    Question, Questions, Reply, SANDBOX_MARKER, SandboxMarker, Snapshot, Timestamp, Unanswered, VIEWER_LINK_FAILED,
+    ViewerBody, ViewerRequest, ViewerView, ZoneId, ZoneKey, name_field,
 };
 use commander_operations::{DiskRule, SandboxRoot, ZoneRule};
-use commander_testing::{FakeDisks, FakeUsbBus, FixtureTree, Node, ScriptedQuestions, ScriptedReply, tree_report};
+use commander_testing::{
+    FakeDesktop, FakeDisks, FakeUsbBus, FixtureTree, Node, ScriptedQuestions, ScriptedReply, tree_report,
+};
 
 use super::{
     Composition, Host, HostDisks, Mode, Places, Usb, compose_choice, disk_rule, disk_rule_of, test_host, zone_rule,
@@ -167,6 +170,51 @@ mod negative {
         let dry_run = fixture.compose(Choice::DryRun, None);
 
         assert_eq!(dry_run.agent_place, AgentPlace::RealDisk);
+    }
+
+    /// The question of `link` answered with Open in the window of `composition`; what the window then says.
+    fn opened_by_the_user(composition: &Composition) -> Option<String> {
+        let engine = &composition.engine;
+        let events = engine.subscribe();
+        let snapshot = ready_snapshot(composition);
+        let entry = snapshot.left.rows.entries.iter().find(|entry| entry.name == "link.md").unwrap().id;
+        engine.move_cursor(PanelId::Left, CursorMove::To { entry }).unwrap();
+        engine.viewer(ViewerRequest::Open { panel: PanelId::Left }).unwrap();
+        let shown = |is_awaited: fn(&ViewerView) -> bool| loop {
+            if let Event::ViewerChanged { viewer: Some(view) } = events.recv_timeout(GUARD).unwrap()
+                && is_awaited(&view)
+            {
+                return view;
+            }
+        };
+        let viewer = shown(|view| matches!(view.body, ViewerBody::Markdown { .. })).viewer;
+        engine.viewer(ViewerRequest::Follow { viewer, link: 0 }).unwrap();
+        let question = engine.snapshot().unwrap().question.unwrap();
+        engine.answer_question(question.id, AnswerKey::Confirm, false, Vec::new()).unwrap();
+        shown(|view| view.said.is_some()).said.map(|said| said.key().as_str().to_owned())
+    }
+
+    /// Opens a web link in the app composed by `choice` on `home`: nothing reaches the desktop.
+    fn opens_no_address(fixture: &Fixture, choice: Choice, home: &str) {
+        fs::write(fixture.path(home).join("link.md"), "[a](https://ok.example)").unwrap();
+        let desktop = Arc::new(FakeDesktop::new());
+        let host = Host { desktop: Arc::clone(&desktop) as _, ..fixture.host() };
+        let composition = compose_choice(choice, fixture.places(None), host).unwrap();
+
+        assert_eq!(opened_by_the_user(&composition), Some(VIEWER_LINK_FAILED.as_str().to_owned()));
+        assert_eq!(desktop.opened(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_sandbox_opens_no_address() {
+        let fixture = fixture();
+        opens_no_address(&fixture, Choice::Sandbox(fixture.path("sandbox")), "sandbox/home");
+    }
+
+    #[test]
+    fn a_dry_run_opens_no_address() {
+        let fixture = fixture();
+        opens_no_address(&fixture, Choice::DryRun, "disk");
     }
 
     #[test]
@@ -375,7 +423,9 @@ mod negative {
 
         for preset in &keymaps.presets {
             let base = preset.bindings(KeyContext::Panels);
-            let merged = merge_keymap(base, &[], &registry.default_keys(), &|command| registry.knows(command));
+            let merged = merge_keymap(base, &[], &registry.default_keys(), &|command| {
+                registry.knows(command, KeyContext::Panels)
+            });
 
             assert_eq!(merged.dropped, [], "{}", preset.id);
             assert_eq!(merged.bindings, base, "{} loses or gains a binding", preset.id);

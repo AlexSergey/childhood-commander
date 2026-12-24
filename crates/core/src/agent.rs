@@ -46,6 +46,8 @@ pub enum AskedBy {
     Quit,
     /// The favourites' name dialog: the user's own list. An agent may only cancel it.
     Favourites,
+    /// The viewer: an address taken from the file shown. An agent may only cancel it.
+    Viewer,
 }
 
 /// The number of an agent's session in this launch, from 1.
@@ -133,7 +135,7 @@ pub fn agent_may_answer(question: &Question, asked_by: AskedBy, answer: AnswerKe
     if answer == AnswerKey::Cancel {
         return true;
     }
-    if matches!(asked_by, AskedBy::Program | AskedBy::Quit | AskedBy::Favourites) {
+    if matches!(asked_by, AskedBy::Program | AskedBy::Quit | AskedBy::Favourites | AskedBy::Viewer) {
         return false;
     }
     let sandbox = place == AgentPlace::Sandbox;
@@ -151,6 +153,7 @@ pub fn agent_may_answer(question: &Question, asked_by: AskedBy, answer: AnswerKe
         QuestionBody::Error { .. } => matches!(answer, AnswerKey::Retry | AnswerKey::Skip | AnswerKey::SkipAll),
         QuestionBody::Transfer { .. } | QuestionBody::Form | QuestionBody::Notes { .. } => answer == AnswerKey::Confirm,
         QuestionBody::Program { .. } => false,
+        QuestionBody::Address { .. } => false,
     }
 }
 

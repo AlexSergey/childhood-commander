@@ -1,0 +1,415 @@
+/* A Markdown file as a finished document: a column of text, and its outline beside it while it is shown. */
+
+[data-theme='modern'] .mk-md-area {
+  display: flex;
+}
+
+[data-theme='modern'] .mk-md {
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 100%;
+  padding: var(--space-6) var(--space-8) var(--space-10);
+  overflow: auto;
+  color: var(--text-primary);
+  font-size: var(--type-callout-size);
+  line-height: 1.6;
+  overflow-wrap: break-word;
+  cursor: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+[data-theme='modern'] .mk-md:focus-visible {
+  box-shadow: none;
+}
+
+[data-theme='modern'] .mk-md-area:has(.mk-md:focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-shadow: inset 0 0 0 var(--size-accent-edge) var(--accent-text);
+  pointer-events: none;
+}
+
+[data-theme='modern'] .mk-md-sheet,
+[data-theme='modern'] .mk-md-front {
+  max-width: var(--size-document);
+  margin-inline: auto;
+}
+
+[data-theme='modern'] .mk-md ::selection {
+  background-color: var(--text-selection);
+}
+
+[data-theme='modern'] .mk-md[data-all] .mk-md-sheet,
+[data-theme='modern'] .mk-md[data-all] .mk-md-front {
+  background-color: var(--text-selection);
+}
+
+[data-theme='modern'] .mk-md p,
+[data-theme='modern'] .mk-md ul,
+[data-theme='modern'] .mk-md ol,
+[data-theme='modern'] .mk-md blockquote,
+[data-theme='modern'] .mk-md details,
+[data-theme='modern'] .mk-md-code,
+[data-theme='modern'] .mk-md-table,
+[data-theme='modern'] .mk-md-footnote {
+  margin: 0 0 var(--space-4);
+}
+
+[data-theme='modern'] .mk-md-heading {
+  margin: var(--space-6) 0 var(--space-3);
+  font-weight: var(--type-body-strong-weight);
+  line-height: 1.3;
+}
+
+[data-theme='modern'] .mk-md-sheet > :first-child {
+  margin-top: 0;
+}
+
+/* By the level in the file, whatever level it is below the viewer's own heading. */
+[data-theme='modern'] .mk-md-heading[data-level='1'] {
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border-default);
+  font-size: 1.8em;
+}
+
+[data-theme='modern'] .mk-md-heading[data-level='2'] {
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 1.45em;
+}
+
+[data-theme='modern'] .mk-md-heading[data-level='3'] {
+  font-size: 1.2em;
+}
+
+[data-theme='modern'] .mk-md-heading[data-level='4'],
+[data-theme='modern'] .mk-md-heading[data-level='5'] {
+  font-size: 1em;
+}
+
+[data-theme='modern'] .mk-md-heading[data-level='6'] {
+  color: var(--text-secondary);
+  font-size: 1em;
+}
+
+[data-theme='modern'] .mk-md ul,
+[data-theme='modern'] .mk-md ol {
+  padding-inline-start: var(--space-6);
+}
+
+[data-theme='modern'] .mk-md ul {
+  list-style: disc;
+}
+
+[data-theme='modern'] .mk-md ul ul {
+  list-style: circle;
+}
+
+[data-theme='modern'] .mk-md ol {
+  list-style: decimal;
+}
+
+[data-theme='modern'] .mk-md li {
+  margin-bottom: var(--space-1);
+}
+
+/* The last block of what holds it has no room below: what holds it has. */
+[data-theme='modern'] .mk-md li > :last-child,
+[data-theme='modern'] .mk-md-task > div > :last-child,
+[data-theme='modern'] .mk-md blockquote > :last-child,
+[data-theme='modern'] .mk-md details > :last-child,
+[data-theme='modern'] .mk-md-footnote > div > :last-child {
+  margin-bottom: 0;
+}
+
+/* A list right below the words of its item goes on at the items' own distance. */
+[data-theme='modern'] .mk-md li > p:first-child:has(+ ul, + ol),
+[data-theme='modern'] .mk-md-task > div > p:first-child:has(+ ul, + ol) {
+  margin-bottom: var(--space-1);
+}
+
+[data-theme='modern'] .mk-md-task {
+  display: flex;
+  gap: var(--space-2);
+  margin-inline-start: calc(-1 * var(--space-6));
+  list-style: none;
+}
+
+[data-theme='modern'] .mk-md-task > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* It only tells: nothing can be ticked here. */
+[data-theme='modern'] .mk-md-task > input {
+  appearance: none;
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--size-check);
+  height: var(--size-check);
+  /* In the middle of the first line of its text, whose size it has. */
+  margin: calc((1.6em - var(--size-check)) / 2) 0 0;
+  font-size: inherit;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-4);
+  background-color: var(--surface-window);
+}
+
+[data-theme='modern'] .mk-md-task > input:checked {
+  border-color: var(--accent-text);
+  background: var(--accent-fill);
+}
+
+[data-theme='modern'] .mk-md-task > input:checked::after {
+  content: '';
+  position: absolute;
+  top: 15%;
+  left: 33%;
+  width: 22%;
+  height: 48%;
+  border: solid var(--text-on-accent);
+  border-width: 0 var(--size-accent-edge) var(--size-accent-edge) 0;
+  transform: rotate(45deg);
+}
+
+[data-theme='modern'] .mk-md blockquote {
+  padding-inline-start: var(--space-4);
+  border-inline-start: var(--size-accent-edge) solid var(--border-strong);
+  color: var(--text-secondary);
+}
+
+[data-theme='modern'] .mk-md-link {
+  border-radius: var(--radius-3);
+  color: var(--accent-text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+[data-theme='modern'] .mk-md-link:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
+[data-theme='modern'] .mk-md hr {
+  height: 1px;
+  margin: var(--space-6) 0;
+  border: 0;
+  background-color: var(--border-strong);
+}
+
+[data-theme='modern'] .mk-md code,
+[data-theme='modern'] .mk-md kbd {
+  padding: 0.1em 0.35em;
+  border-radius: var(--radius-3);
+  background-color: var(--surface-hover);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+[data-theme='modern'] .mk-md kbd {
+  border: 1px solid var(--border-strong);
+}
+
+[data-theme='modern'] .mk-md-code {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-4);
+  background-color: var(--surface-window);
+  overflow-x: auto;
+  line-height: 1.5;
+}
+
+[data-theme='modern'] .mk-md .mk-md-code code {
+  padding: 0;
+  background-color: transparent;
+  white-space: pre;
+}
+
+[data-theme='modern'] .mk-md-code:focus-visible,
+[data-theme='modern'] .mk-md-table:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
+/* A wide table scrolls in a place of its own. */
+[data-theme='modern'] .mk-md-table {
+  overflow-x: auto;
+}
+
+[data-theme='modern'] .mk-md table {
+  border-collapse: collapse;
+}
+
+[data-theme='modern'] .mk-md th,
+[data-theme='modern'] .mk-md td {
+  padding: var(--space-1-5) var(--space-3);
+  border: 1px solid var(--border-default);
+  text-align: start;
+  vertical-align: top;
+}
+
+[data-theme='modern'] .mk-md thead th {
+  background-color: var(--surface-hover);
+  font-weight: var(--type-body-strong-weight);
+}
+
+[data-theme='modern'] .mk-md [data-align='left'] {
+  text-align: left;
+}
+
+[data-theme='modern'] .mk-md [data-align='centre'] {
+  text-align: center;
+}
+
+[data-theme='modern'] .mk-md [data-align='right'] {
+  text-align: right;
+}
+
+[data-theme='modern'] .mk-md .mk-md-front {
+  width: 100%;
+  margin-bottom: var(--space-6);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+}
+
+[data-theme='modern'] .mk-md-front th {
+  width: 1%;
+  color: var(--text-secondary);
+  font-weight: inherit;
+  white-space: nowrap;
+}
+
+[data-theme='modern'] .mk-md img {
+  max-width: 100%;
+  height: auto;
+  vertical-align: middle;
+}
+
+[data-theme='modern'] .mk-md-no-picture {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-1) var(--space-3);
+  border: 1px dashed var(--border-control);
+  border-radius: var(--radius-4);
+}
+
+[data-theme='modern'] .mk-md-no-picture-why {
+  color: var(--text-tertiary);
+  font-size: var(--type-body-size);
+}
+
+[data-theme='modern'] .mk-md summary {
+  cursor: default;
+}
+
+[data-theme='modern'] .mk-md summary:focus-visible {
+  border-radius: var(--radius-3);
+  box-shadow: var(--focus-ring);
+}
+
+[data-theme='modern'] .mk-md details[open] > summary {
+  margin-bottom: var(--space-2);
+}
+
+[data-theme='modern'] .mk-md-footnote {
+  display: flex;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+}
+
+[data-theme='modern'] .mk-md-footnote > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+[data-theme='modern'] .mk-md-mark {
+  padding: 0 var(--space-0-5);
+  border: 0;
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: var(--accent-text);
+  font: inherit;
+}
+
+[data-theme='modern'] .mk-md-ref {
+  position: relative;
+  color: var(--accent-text);
+}
+
+[data-theme='modern'] .mk-md-ref > .mk-md-mark {
+  position: absolute;
+  /* Wider than the label, which has no gap beside it: a full stop after it stands close. */
+  inset: 0 calc(-1 * var(--space-0-5));
+  padding: 0;
+}
+
+[data-theme='modern'] .mk-md-footnote > .mk-md-mark {
+  align-self: flex-start;
+  flex: none;
+}
+
+/* The label of a footnote that no mark leads back to: read, and not pressed. */
+[data-theme='modern'] .mk-md-label {
+  flex: none;
+  padding: 0 var(--space-0-5);
+}
+
+[data-theme='modern'] .mk-md-mark:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+[data-theme='modern'] .mk-md-outline {
+  flex: none;
+  box-sizing: border-box;
+  width: var(--size-document-outline);
+  max-width: 40%;
+  height: 100%;
+  border-inline-start: 1px solid var(--border-default);
+  /* Room between the focus ring and the first and the last heading, outside of what scrolls. */
+  border-block: var(--space-1) solid transparent;
+  background-color: var(--surface-window);
+  overflow: hidden auto;
+}
+
+[data-theme='modern'] .mk-md-outline:focus-visible {
+  box-shadow: none;
+  outline: var(--size-accent-edge) solid var(--accent-text);
+  outline-offset: calc(-1 * var(--size-accent-edge));
+}
+
+[data-theme='modern'] .mk-md-outline-sheet {
+  position: relative;
+}
+
+/* The script puts each at its place, of the height it counts by. */
+[data-theme='modern'] .mk-md-outline-item {
+  position: absolute;
+  inset-inline: 0;
+  box-sizing: border-box;
+  height: var(--size-row);
+  padding-inline-end: var(--space-3);
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--type-body-size);
+  line-height: var(--size-row);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+
+[data-theme='modern'] .mk-md-outline-item:hover {
+  background-color: var(--surface-row-hover);
+}
+
+[data-theme='modern'] .mk-md-outline-item[aria-selected='true'] {
+  background-color: var(--list-cursor-fill);
+  color: var(--text-primary);
+}

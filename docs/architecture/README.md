@@ -22,7 +22,8 @@ app/ui (React): ipc → state → logic → kit ← themes/<name>; app/ composes
       │  ▲
       │  └──────── events (one channel, one `Event` union) ─────────┐
       ▼  typed commands (generated types), `Result<_, Refusal>`     │
-app/tauri (commander-app): sixty-one one-line commands, the composition root, the event forwarder, the native bar,
+app/tauri (commander-app): sixty-three one-line commands, the composition root, the event forwarder, the native bar,
+      │    the scheme `view` (the bytes of the file shown) and the navigation hook,
       │    the listener an agent connects to (agent ─ stdio ─ commander-control-bridge ─ socket ─ the app)
       │                                       └─ commander-control: a session's tools, played by its `Player`
       ▼
@@ -47,12 +48,24 @@ commander-engine: the module registry, the event bus, the zones and the panels' 
                                                                         ├── ZoneReach: the same reach and a ZoneRule
                                                                         ├── DiskPorts, for a side on the disk
                                                                         └── Zones::files, for a side off it
+
+commander-engine ──► commander-content ──► commander-core, its one edge
+                     (what a file is by its bytes; pure, no IO)
+
+commander-engine ──► commander-markdown ──► commander-core, its one edge
+                     (a Markdown text as a typed document; pure, no IO)
+
+commander-engine ──► commander-html ──► commander-core, its one edge
+                     (an HTML text without what runs, sends or loads; pure, no IO)
 ```
 
-- **The engine depends on the core alone**: everything it needs from outside is a port (a trait) in `commander-core`,
-  implemented in another crate and injected by the app: `Engine::new(registry, Ports { zones, clock, operations,
-  zone_operations, settings, programs, selection_list, keyboard, recent, navigation, content, journal }, EngineConfig {
-  home, applications })`; `clock` gives whole seconds and, for throttling, milliseconds (`Clock::millis`);
+- **The engine depends on the core and, for the viewer, on `commander-content`** (what a file is, by its bytes)**,
+  `commander-markdown`** (a document of its text) **and `commander-html`** (a page made safe), which are pure:
+  everything it needs from outside is a port (a trait)
+  in `commander-core`, implemented in another crate and injected by the app: `Engine::new(registry, Ports { zones,
+  clock, operations, zone_operations, settings, programs, selection_list, keyboard, recent, navigation, content, journal
+  }, EngineConfig { home, applications })`;
+  `clock` gives whole seconds and, for throttling, milliseconds (`Clock::millis`);
   `zone_operations` is `ZoneOperations`, the operations that touch a zone off the disk ("Zones"; `ZoneExecutor` in
   `commander-operations`, `NoZoneOperations`, which refuses every run, in tests without such a zone); `programs` is
   `Programs`, the user's programs (`SystemPrograms` in `commander-system` behind `GuardedPrograms`, the reach in front
@@ -61,21 +74,36 @@ commander-engine: the module registry, the event bus, the zones and the panels' 
   preference (`MacKeyboard` in `commander-macos`); `recent` is `RecentStore`, the remembered lists (`FileRecentStore` in
   `commander-store`, `MemoryRecent` in the tests); `navigation` is `NavigationStore`, the session kept between launches
   and the user's favourites (`FileNavigationStore` in `commander-store`, `MemoryNavigation` in the tests); `content` is
-  `ContentSource`, the start of a file (`read_head`, never through a link (`O_NOFOLLOW`): `LocalContent` in
-  `commander-system`, one adapter for the zones on the disk, `FakeContent` in the tests; plan 013's viewer reuses it);
-  `journal` is `Journal` (`crates/core/src/trace.rs`), the debug journal's switch and reader: the app's `FileJournal`
-  (`commander-store`), off at every start, `NullTrace` (never on) or `RecordingTrace` in the tests. Tests inject the
-  fakes of `commander-testing`.
+  `ContentSource`, the reads of a file on the disk (`crates/core/src/content.rs`; `LocalContent` in `commander-system`,
+  one adapter for the zones on the disk, `FakeContent` in the tests), each opened to read alone, never through a link
+  (`O_NOFOLLOW`), never waiting on a pipe, and closed before it answers: `read_head`, the start of a file; `facts`, what
+  the system says of a file, a folder or a link without reading it (anything else is `NotAFile`), with the `FileStamp`
+  that tells it from another; `resolve`, the path behind every link (`NotFound` for a link to nothing and for a loop);
+  `read_at`, a part of the file a stamp was taken of (`Changed` for another file, a shorter one or one written over; one
+  that grew is read and says so); `read_below`, a whole file below a resolved folder, each part opened from the one
+  above it (`Outside` for an absolute path, `..`, an empty part or a link anywhere, also above the folder,
+  `TooLarge` above its limit, `Failed` once its token is cancelled; with `InTheCloud::Refused` each part is looked at
+  before it is opened, and one that is not on this Mac is `NotFound`); `previews` is `Previews`
+  (`crates/core/src/previews.rs`), the pictures the system makes: `picture`, the bytes in, a PNG out, upright and no
+  longer than the side asked for, with the sides of the original; `thumbnail`, the system's picture of a file by its
+  path, waited for at most `PREVIEW_WAIT` (5 s) and given up at a cancel, then `Silent` (`MacPreviews` in
+  `commander-macos`, `FakePreviews` in the tests); `desktop` is `Desktop` (`crates/core/src/desktop.rs`), what the user
+  asks of the Mac, today the clipboard, the browser and the Quick Look panel (`show_quick_look`, `close_quick_look`),
+  and `default_app`, the name of the app that opens a file, `None` when macOS knows none: `AppDesktop` of the app over
+  `MacDesktop` in `commander-macos` (in a development build behind `desktop_for`, which opens no address), `FakeDesktop`
+  in the tests; `journal` is `Journal` (`crates/core/src/trace.rs`), the debug journal's switch and reader: the app's
+  `FileJournal` (`commander-store`), off at every start, `NullTrace` (never on) or `RecordingTrace` in the tests. Tests
+  inject the fakes of `commander-testing`.
 - **Events, not polling**: the engine streams typed events to the UI through one channel; a command returns at once.
 - **The UI's way to a phone is the disk's**: the same commands, the same events, the same questions. It draws a zone's
   notice and shortens the halves of its name; it has no other rule for a phone.
 - **No async runtime in the core**: `std::thread` and `std::sync::mpsc`; Tauri's runtime stays in the shell.
 - **The app composes from injected paths**: `compose(Paths { data_folder, home, applications }, Host { disks, space,
-  slow, clock, volumes, keyboard, programs, usb, phone_rules }, Mode)`. The binary builds the real places once in its
-  setup (`Places`); the shell's tests pass fixture folders, a fake clock, a fixed keyboard, fake programs, disks in
-  memory (`HostDisks::Simulated`) and a USB bus in memory only (`Usb::Simulated`), so no test reaches the real home, the
-  real data folder, the Mac's disks or a phone, and none starts a program. `HostDisks::Real` and `Usb::Real` are made by
-  `Host::system` alone, which only the setup calls; disks that cannot be read stop the start.
+  slow, clock, volumes, keyboard, programs, previews, desktop, usb, phone_rules }, Mode)`. The binary builds the real
+  places once in its setup (`Places`); the shell's tests pass fixture folders, a fake clock, a fixed keyboard, fake
+  programs, disks in memory (`HostDisks::Simulated`) and a USB bus in memory only (`Usb::Simulated`), so no test reaches
+  the real home, the real data folder, the Mac's disks or a phone, and none starts a program. `HostDisks::Real` and
+  `Usb::Real` are made by `Host::system` alone, which only the setup calls; disks that cannot be read stop the start.
 - **The disks behind the zones**: `LocalZones` (`commander-system`) lists what the port `Disks` (`commander-core`,
   `crates/core/src/disks.rs`) knows, and reads each volume's space through the port `SpaceProbe` (`Host.space`,
   `SystemSpace` in the app). `Host.disks` is `HostDisks::Real` (`MacDisks`, `commander-macos`) or
@@ -101,19 +129,22 @@ How to add a module (a feature crate): [`modules.md`](./modules.md).
 
 | Crate                   | Folder              | Status        | Responsibility and API                                                                                                                                                                                                                                                                                                                                                                                                    | May depend on |
 | ----------------------- | ------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `commander-core`        | `crates/core`       | built         | types, ports and contracts, no IO: ids, `Text` and the core's text catalog, `Locale`, `Dictionary`, zones (`JoinedZones`), `FolderSource`, `Trash` (with `TrashError`), `Copier` (with `CopyError`, `Metadata`, `MetadataFacts` and the pure `Kept::of` comparison of what a copy kept), `Volumes` (a folder's device now, never through a link, whether its volume has `._` files, whether it is read only, whether another volume is mounted at a folder, with `VolumeFacts`, what a volume keeps of a file, `VolumeKeeps`, and the pure `DestinationLimits` check), `PanelView`, the navigation (`PanelFilter`, `History`, `Place`, the path of Go to folder and its completion, `PickerView`, `Favourites`, `KeptSession` and the port `NavigationStore`), `Module`, `Operation`, settings, `Event`, `Refusal`, the files of a zone off the disk and what they say (`ZoneFiles`, `ZoneFacts`, `ZoneItem`, `ZoneError`), the port of the operations on them (`ZoneOperations`, `ZonePlaces`), the sandbox marker, the USB ports (`UsbBus`, `UsbLink`, `UsbEvents`; `UsbPhone`, whose `Debug` hides the serial number), the ports of the disks (`crates/core/src/disks.rs`: `Disks`, `DiskInfo`, `VolumeKind`, `ZoneAct`, `DiskError`, the pure rule of a volume's kind, `DiskDescription::kind`, and `SpaceProbe`, the space of a volume), who answers a question (`agent.rs`: `Answerer`, `AgentPlace`, the pure `agent_may_answer`, the session's view `AgentView`)                                                                                                                                                                        | —             |
-| `commander-macos`       | `crates/macos`      | built         | the only crate with `unsafe` (in its private `ffi`, one operation per block): the macOS calls `rustix` lacks, behind safe functions: `available`, the capacity macOS calls available, what Finder and `df` show (`None` when it fails or says 0), `path_limits` (`PathLimits`: a volume's name length, case sensitivity, file size bits, and whether it keeps permissions and extended attributes, from its capabilities by `fgetattrlist`, `None` when it does not say), `keeps_extended_attributes` (that one capability alone, of an open folder) and `keeps_extended_attributes_at` (by the path, `getattrlist`, for a folder that can be entered but not read), `copy_acl`, `acl_text`, `acl_text_of`, `set_created`, `set_flags`, `is_locked`, `UF_IMMUTABLE`, `effective_uid`, `MacTrash`, the system's Trash with Put Back (`NSFileManager`, through `objc2-foundation`, on the path's exact bytes), composed by the app in a release build only, `MacKeyboard`, the function-key preference (`NSUserDefaults`), `local_time_to_utc`, a local time as a moment by this Mac's time zone (`None` for an hour the clocks skip), `composed`, a name in its composed form (NFC), and `MacDisks`, the core's `Disks`: the mount table, each volume with its UUID once its description is in, kept true by the notices of DiskArbitration on the thread `commander-disks`, a list in memory that never waits for a disk; its `act` ejects and unmounts through `NSFileManager` and mounts through DiskArbitration (`ffi/acts.rs`, the only file that may), never by force and never one of the Mac's own disks, an unmount only while the mount at the root is still the one listed, waited for at most 60 s with the token looked at every 250 ms, and makes the list anew before it returns; its `ffi` reads the mount table (`getfsstat`, never waiting for a volume), hears DiskArbitration (`DASession`, `DADisk`), unmounts through `NSFileManager`, mounts through `DADisk`, and names a process's program (`proc_name`) | core          |
+| `commander-core`        | `crates/core`       | built         | types, ports and contracts, no IO: ids, `Text` and the core's text catalog, `Locale`, `Dictionary`, zones (`JoinedZones`), `FolderSource`, `Trash` (with `TrashError`), `Copier` (with `CopyError`, `Metadata`, `MetadataFacts` and the pure `Kept::of` comparison of what a copy kept), `Volumes` (a folder's device now, never through a link, whether its volume has `._` files, whether it is read only, whether another volume is mounted at a folder, with `VolumeFacts`, what a volume keeps of a file, `VolumeKeeps`, and the pure `DestinationLimits` check), `PanelView`, the navigation (`PanelFilter`, `History`, `Place`, the path of Go to folder and its completion, `PickerView`, `Favourites`, `KeptSession` and the port `NavigationStore`), `Module`, `Operation`, settings, `Event`, `Refusal`, the files of a zone off the disk and what they say (`ZoneFiles`, `ZoneFacts`, `ZoneItem`, `ZoneError`), the port of the operations on them (`ZoneOperations`, `ZonePlaces`), the sandbox marker, the USB ports (`UsbBus`, `UsbLink`, `UsbEvents`; `UsbPhone`, whose `Debug` hides the serial number), the ports of the disks (`crates/core/src/disks.rs`: `Disks`, `DiskInfo`, `VolumeKind`, `ZoneAct`, `DiskError`, the pure rule of a volume's kind, `DiskDescription::kind`, and `SpaceProbe`, the space of a volume), who answers a question (`agent.rs`: `Answerer`, `AgentPlace`, the pure `agent_may_answer`, the session's view `AgentView`), the port of the pictures the system decodes (`Previews`), the port of what the user asks of the Mac, the clipboard, the browser, the Quick Look panel and the app of a file (`Desktop`), the port of the reads of a file (`ContentSource`), the types of a shown document (`Document`), `read_address`, the one reader of what an address written in a shown file means                                                                                                                                                                        | —             |
+| `commander-content` | `crates/content` | built | what a file is by its bytes; pure, no IO: the trait `Bytes` (a file's bytes by place, a `Vec<u8>` among them) and `detect` (`FileKind`, `PictureKind`, `HEAD_BYTES`): the magic bytes first, then text or not, then, among the kinds of text alone, the name; `picture_size`, the sides a picture's header says, without decoding it, and `picture_quarter_turned`, whether its EXIF orientation swaps them; for a text `guess_encoding` and `TextEncoding` (the encodings of `ENCODINGS`), `rows_from`, `rows_before` and `row_start`, its rows from any place of a file of any size, a long line cut by the bytes near the cut alone, `text_of_xml`, an XML text as a browser decodes it, `Blocks`, which makes their small reads few large ones, and `LineIndex`, the line ends before each MiB, which numbers the lines; `language_of`, the language a source text is written in (`LANGUAGES`), by its name or its `#!` line | core |
+| `commander-html` | `crates/html` | built | an HTML text written again without anything that runs, embeds, sends or loads from the web; pure, no IO: `make_safe` gives a `SafePage`, the page, the addresses of its links to the web, each written in the page as a number, and the counts of what was left out; the page is written anew from the tokens of `html5ever` and no piece of the text is copied, so what is written is read in one way, whatever a browser makes of the text; what CSS asks for stays, as the policy of the answer is the barrier there; a call of the tokenizer cannot be stopped, so the attributes of a tag are counted before it reads them (`PAGE_ATTRIBUTES`), and a page deeper than `PAGE_DEPTH` is refused; `check_svg` says whether a browser may be given an SVG file, by what its `use` elements copy, its markers and the files inside it, read by the events of `quick-xml`, and `check_style` the same of a style sheet with an SVG in an address | core |
+| `commander-macos`       | `crates/macos`      | built         | the only crate with `unsafe` (in its private `ffi`, one operation per block): the macOS calls `rustix` lacks, behind safe functions: `available`, the capacity macOS calls available, what Finder and `df` show (`None` when it fails or says 0), `path_limits` (`PathLimits`: a volume's name length, case sensitivity, file size bits, and whether it keeps permissions and extended attributes, from its capabilities by `fgetattrlist`, `None` when it does not say), `keeps_extended_attributes` (that one capability alone, of an open folder) and `keeps_extended_attributes_at` (by the path, `getattrlist`, for a folder that can be entered but not read), `copy_acl`, `acl_text`, `acl_text_of`, `set_created`, `set_flags`, `is_locked`, `UF_IMMUTABLE`, `effective_uid`, `MacTrash`, the system's Trash with Put Back (`NSFileManager`, through `objc2-foundation`, on the path's exact bytes), composed by the app in a release build only, `MacKeyboard`, the function-key preference (`NSUserDefaults`), `local_time_to_utc`, a local time as a moment by this Mac's time zone (`None` for an hour the clocks skip), `composed`, a name in its composed form (NFC), `owner_names`, the names of a user and a group by their numbers (the number itself for one the system does not know), `is_dataless`, whether a file's flags say that its content is not on this Mac, and `MacDisks`, the core's `Disks`: the mount table, each volume with its UUID once its description is in, kept true by the notices of DiskArbitration on the thread `commander-disks`, a list in memory that never waits for a disk; its `act` ejects and unmounts through `NSFileManager` and mounts through DiskArbitration (`ffi/acts.rs`, the only file that may), never by force and never one of the Mac's own disks, an unmount only while the mount at the root is still the one listed, waited for at most 60 s with the token looked at every 250 ms, and makes the list anew before it returns; its `ffi` reads the mount table (`getfsstat`, never waiting for a volume), hears DiskArbitration (`DASession`, `DADisk`), unmounts through `NSFileManager`, mounts through `DADisk`, and names a process's program (`proc_name`); and `MacPreviews`, the core's `Previews`: the pictures `ImageIO` decodes, each call in its own autorelease pool, and the thumbnails of `QLThumbnailGenerator`, whose answer comes on a thread of the system's into a channel with room for one, so a late or a second one is dropped; and `MacDesktop`, the core's `Desktop`: the clipboard, written and never read (`NSPasteboard`), and the browser (`NSWorkspace`, the one place that hands an address to another program) and the Quick Look panel (`ffi/quick_look.rs`), on the main thread, and the app that opens a file (`NSWorkspace`, `NSFileManager`), asked on the caller's | core          |
+| `commander-markdown` | `crates/markdown` | built | a Markdown text read into the core's typed `Document`; pure, no IO: `read_markdown` gives a `Read`, the document and the addresses of its links and images, which stay as they are written, by their number (`read_address` of the core tells what each means); `pulldown-cmark`'s events go through one loop with a stack of our own, so nothing is deeper than `MARKDOWN_DEPTH`; of raw HTML seven tags become nodes, any other is text; the front matter is read by our own code; a call of the parser cannot be stopped, so what would make it slow is cut off before it runs (`MARKDOWN_NESTING`), and a document with more than `MARKDOWN_BLOCKS` or `MARKDOWN_INLINES` is cut | core |
 | `commander-mtp`         | `crates/mtp`        | built | the client of the phones' file protocol (MTP) and the only crate that reaches USB: `NusbBus`, the core's `UsbBus` through `nusb` (it lists the phones without opening them, claims one interface and never takes it from its holder, every wait limited) and `PhoneZones`, the core's `Zones` of the phones plugged in, composed by the app, each storage's folders found by the phone's handles, which every listing asks anew, and its files read, written, removed, renamed, moved and copied within the phone for the operations (`PhoneFiles`, its requests in `acts.rs`); inside, the protocol's codes, values, containers, datasets and property lists, where no length or count of a phone is trusted, and the rules of a phone's names and dates; what it needs of the Mac is injected (`HostRules`) | core          |
 | `commander-operations`  | `crates/operations` | built         | how far the operations may reach: `SandboxRoot`, `Reach` (strictly inside a sandbox's `home`), `Admitted`, the dry run (`DryRun`, its JSON-lines log), `SandboxTrash` and `RefusingTrash`, two adapters of the core's `Trash` port (the sandbox's admits the item and its place through `Reach` and renames through the single deletion point, exclusively, numbering with the core's `free_name`; a FIFO, socket or device is refused), the single deletion point (`deletion.rs`, the only code that removes, replaces or renames onto a name, on `Admitted` paths: the exclusive rename, the atomic swap of a Replace, the plain rename onto an empty file of ours where the exclusive one is missing (FAT, exFAT) and a Replace by three renames where the swap is (FAT, exFAT, HFS+), the removal of a file, a link or an empty folder, the one call of the Trash; and four functions on the files of a zone off the disk, on `ZoneAdmitted` tokens), `ZoneReach` (the disk's `Reach` joined with a `ZoneRule` for the zones off the disk; hands out `ZoneAdmitted`, the token of one zone and one item or new path), the `ZoneExecutor` (`zones.rs`, `zones/`: the operations with a side off the disk, each side through its `ZoneFiles`, with the questions and the lines of the disk's: every operation but a delete to the Trash, which is refused, and the dry run of each), `DiskFiles` (`zones/`, the Mac's disk as one more `ZoneFiles`, for a run whose other side is a zone off the disk: each path admitted by `Reach` right before its act, built on the executor's own `walk::look`, `protection_of`, `clear_lock` and `restore_flags` and on the deletion point; an item's id holds its last status change, and a written file is on the disk for good before it is called written), `GuardedOperations` (the operations port that puts every path through the reach before the executor), `GuardedPrograms` (the programs port: the reach in front of every program, its folder and its path arguments; a dry run logs a `program` line and starts nothing), `GuardedDisks` (the disks' acts behind the build's `DiskRule`: none in a dry run, disk images alone in a sandbox on the Mac's disks, every one of a test's disks or of a release build), `DiskCopier` (the core's `Copier` through `rustix` and `commander-macos`: the APFS clone, the data in cancellable 1 MiB blocks created exclusively, each kind of metadata on its own, the flags, the read-back and a reader past the cache, never following a link), the executor's frame (`Executor` on `DiskPorts`: the Trash, the copier and the volumes; the phases told in the progress; each act's path admitted again right before it): a new folder and a new file (the name asked with the start name proposed, checked against the volume's limits, created exclusively and never replacing, asked again when taken meanwhile) and the delete (to the Trash without a walk, each item checked again before its act; a Trash that cannot take an item asks the no-Trash question, default Cancel, for it and every item left before any permanent delete; permanently, the walk (`walk.rs`, never following a link, a FIFO never opened, a folder at which another volume is mounted listed as `Mounted` and never entered nor removed) removed post-order, a folder only when nothing is left in it, not even a `._` file, a locked item never unlocked, a permission error asked) and the copy (planned and confirmed, then each item written under a hidden temporary name, checked by size or by its BLAKE3 hash read back, renamed into place exclusively, its metadata read back; a link as a link; a folder made `0700` while filled; the conflicts asked, a protected item first, and Replace, Keep both, Rename the existing and Resume applied), the move (within a volume by an exclusive rename, across volumes as a copy whose source is removed only after its copy is checked), the rename and the copy under a new name; the `._` files of FAT and exFAT (`sidecar.rs`: the marks of `x` in `._x` go with `x` and are left out of a walk, a `._x` that lies alone is looked for before `x` is made and never lost, one without marks is an item of its own); the app composes the executor behind the guard in every mode | core, macos   |
-| `commander-system`      | `crates/system`     | built         | the safe adapters of the system: `LocalZones` (the zones of the core's `Disks`, each volume's space read on a thread `commander-space` (`spaces.rs`); no folder is watched), `LimitedSource` (a network volume's listings, each on a thread `commander-slow-listing`, refused after a limit), `SystemSpace` (a volume's space: the capacity macOS calls available, else `statfs`; one rule, `free_on`, for the tab and the copy's question), `LocalFolderSource` (on a volume with `._` files, a `._x` that holds the marks of its `x` beside it is never listed, also with hidden files shown; a lone one is; the names' rule is the core's `sidecar_names`, which the operations use too), `LocalContent` (the start of a file, opened without following a link), `LocalFolderSource::is_folder` (by `symlink_metadata`: a link is no folder; nothing there, or a file in the path, `NotFound`, but `Failed` right below a link; only `NotFound` marks a picker's folder missing or removes a favourite) and `real_path` (by `realpath`: the names as the disk has them, the links resolved; a link to a file stays that link), `LocalVolumes` (a folder's device by `lstat`; whether a volume is read only by one `fstatfs`; a volume's file system, free space, limits, what it keeps and whether it has `._` files; whether another volume is mounted at a folder, by `statfs` of the folder and the item it names, asked only when the folder's device is not that of the folder it is in), `SystemClock`, `SystemPrograms` (a user command's program run with `std::process` by its absolute path, the argument vector as given, never through a shell; the shown output cut at 64 KiB a stream)                                                                                                                                                                                                                                                                               | core, macos   |
+| `commander-system`      | `crates/system`     | built         | the safe adapters of the system: `LocalZones` (the zones of the core's `Disks`, each volume's space read on a thread `commander-space` (`spaces.rs`); no folder is watched), `LimitedSource` (a network volume's listings, each on a thread `commander-slow-listing`, refused after a limit), `SystemSpace` (a volume's space: the capacity macOS calls available, else `statfs`; one rule, `free_on`, for the tab and the copy's question), `LocalFolderSource` (on a volume with `._` files, a `._x` that holds the marks of its `x` beside it is never listed, also with hidden files shown; a lone one is; the names' rule is the core's `sidecar_names`, which the operations use too), `LocalContent` (the reads of a file: its start, a part of it, one below a folder, and its facts; never through a link, and nothing stays open between two), `LocalFolderSource::is_folder` (by `symlink_metadata`: a link is no folder; nothing there, or a file in the path, `NotFound`, but `Failed` right below a link; only `NotFound` marks a picker's folder missing or removes a favourite) and `real_path` (by `realpath`: the names as the disk has them, the links resolved; a link to a file stays that link), `LocalVolumes` (a folder's device by `lstat`; whether a volume is read only by one `fstatfs`; a volume's file system, free space, limits, what it keeps and whether it has `._` files; whether another volume is mounted at a folder, by `statfs` of the folder and the item it names, asked only when the folder's device is not that of the folder it is in), `SystemClock`, `SystemPrograms` (a user command's program run with `std::process` by its absolute path, the argument vector as given, never through a shell; the shown output cut at 64 KiB a stream)                                                                                                                                                                                                                                                                               | core, macos   |
 | `commander-store`       | `crates/store`      | built         | the only crate that touches the app's data folder: `DataFolder`, `FileSettingsStore`, `FileSelectionList` (`selection.txt`, the list file of a user command's selection), `FileRecentStore` (`recent.json`, the remembered masks), `FileNavigationStore` (`session.json`, the navigation kept between launches, and `favourites.json`, the user's favourites), `FileJournal` (`journal/`, the debug journal)                                                                                                                                                                                                                                                                                       | core          |
-| `commander-engine`      | `crates/engine`     | built         | `Engine` (one method per command, `subscribe`, `shutdown`), `Registry`, `EventBus`, `Ports`; its workers: the zones' reader `commander-zones` (`zone_worker.rs`), the acts on a zone `commander-zone-act` (`zone_acts.rs`, with `Readers`, `readers.rs`), the listings, sizings, counts and list reads, the completions of a typed path `commander-completion` (`navigation/go_to.rs`), the look of an open history or recent picker `commander-picker` (`navigation/pickers.rs`: never under the lock, never on a phone or a network volume), the writer of the session kept between launches `commander-session` (`navigation/saver.rs`: the latest session alone, after every landing and once more at the shutdown, which waits for it at most 5 s; never under the engine's lock, whose holder only replaces the session waiting), the look at the favourites' folders `commander-favourites` (`navigation/favourites.rs`: at the start and when a zone comes, `is_folder` of each folder of a ready disk zone surely its volume, never under the lock, never on a phone); an agent's session (`agent.rs`: the switch, the session's lines, the agent's answers checked and kept for the report, `Engine::agent_may`, the rule asked of the shown question; `Engine::answer_as`, the one path of every answer, the user's (`answer_question`) and the agent's) and the reads of every reader but the UI (`Engine::peek`, the snapshot without recording the menus sent, `Engine::agent_session`, `Engine::rows`, rows read without moving the panel's window), and `Engine::activate_panel_again`, the player's barrier | core          |
+| `commander-engine`      | `crates/engine`     | built         | `Engine` (one method per command, `subscribe`, `shutdown`), `Registry`, `EventBus`, `Ports`; its workers: the zones' reader `commander-zones` (`zone_worker.rs`), the acts on a zone `commander-zone-act` (`zone_acts.rs`, with `Readers`, `readers.rs`), the listings, sizings, counts and list reads, the completions of a typed path `commander-completion` (`navigation/go_to.rs`), the look of an open history or recent picker `commander-picker` (`navigation/pickers.rs`: never under the lock, never on a phone or a network volume), the writer of the session kept between launches `commander-session` (`navigation/saver.rs`: the latest session alone, after every landing and once more at the shutdown, which waits for it at most 5 s; never under the engine's lock, whose holder only replaces the session waiting), the look at the favourites' folders `commander-favourites` (`navigation/favourites.rs`: at the start and when a zone comes, `is_folder` of each folder of a ready disk zone surely its volume, never under the lock, never on a phone); the viewer of a file `commander-viewer` (`viewer.rs`, `viewer/`), the count of a text's lines `commander-viewer-index` (`viewer/lines.rs`) and the search in a text `commander-viewer-find` (`viewer/find.rs`), and what follows the cursor for the quick view `commander-quick-view` (`viewer/quick.rs`); an agent's session (`agent.rs`: the switch, the session's lines, the agent's answers checked and kept for the report, `Engine::agent_may`, the rule asked of the shown question; `Engine::answer_as`, the one path of every answer, the user's (`answer_question`) and the agent's) and the reads of every reader but the UI (`Engine::peek`, the snapshot without recording the menus sent, `Engine::agent_session`, `Engine::rows`, rows read without moving the panel's window), and `Engine::activate_panel_again`, the player's barrier | core, content |
 | `commander-control`     | `crates/control`    | built         | the control of the running app by an agent: `Player`, which plays the engine's commands as a person would and waits for their end (the sandbox runner of the e2e tests plays its cases through it, writing its lines as its `Witness`); the Model Context Protocol (MCP)'s messages, JSON-RPC 2.0 one per line (`protocol.rs`), the tools and their schemas (`tools.rs`), each call a line of the session in the window (`agent_note`); the reads in the window's words (`words.rs`, `tools/reads.rs`); the acts (`tools/acts.rs`, `answer.rs`, `wait.rs`) played through `Player`, each closed by its end and the barrier and answered with the acted result (`done`, or `running` when its end did not come within the session's guard, nothing undone; the question shown after it, the report of an operation that ended during it), a name refused before the engine when no row shows it (`tools/refused.rs`); a call on a session the engine already ended refused `disconnected` before anything is read or played; every text an agent gives (a detail of its line, the name or command in a refusal) kept to its first 200 characters and `…` (`AGENT_TEXT_CHARS`, `agent_text` in the core); its reads through `Engine::peek`, which leaves the menus last sent to the UI as they are; `Session` and `serve` on a stream it is given; the bridge (`src/bin/bridge.rs`); only the app and the e2e tests depend on it | core, engine  |
 | `commander-module-<id>` | `modules/<id>`      | built         | one feature behind `Module`; never knows another module (`demo`: development only, registered in a debug build; `file-operations`: registered in every build; `hotkeys`: owns the keymap, no action, registered first in every build; `commands`: owns the user commands, no action, registered in every build after `file-operations`)                                                                                                                                                                                                                                                                                                                                        | core          |
 | `commander-testing`     | `crates/testing`    | built         | fixture trees, `TreeSnapshot`, the fakes of every port (the disks, `FakeDisks`, and their space, `FakeSpace`, phones that answer on the wire, `FakePhone` and `FakeUsbBus`, a zone's files in memory, `MemoryZoneFiles`, and the navigation kept in memory, `MemoryNavigation`, among them), `ModuleHarness` and `check_module` (dev only)                                                                                                                                                                                                                                                                                                                     | core          |
 | `commander-sandbox`     | `crates/sandbox`    | built         | development only: the case files, their checks and the generator (the locked flag of a case's file comes from `commander-macos`); a dev-dependency of `commander-e2e` alone                                                                                                                                                                                                                                                                                                               | core, macos |
 | `commander-e2e`         | `crates/e2e`        | built         | end-to-end and golden tests of the core (tests only)                                                                                                                                                                                                                                                                                                                                                                      | anything      |
-| `commander-app`         | `app/tauri`         | built         | the composition root: `compose` (`Paths`, `Host`, `HostDisks`, `Usb`, `Mode`, `Composition`), the phones among the zones, the modes, the Trash of each mode, the modules, the commands, the event forwarder, the listener an agent connects to and the Help menu's switch (`control.rs`, `control/`: `SocketPlace`, `AgentControl`, `AgentSwitch`, `serve_on`)                                                                                                                                                                                                                                                                         | anything      |
+| `commander-app`         | `app/tauri`         | built         | the composition root: `compose` (`Paths`, `Host`, `HostDisks`, `Usb`, `Mode`, `Composition`), the phones among the zones, the modes, the Trash of each mode, the modules, the commands, the event forwarder, the listener an agent connects to and the Help menu's switch (`control.rs`, `control/`: `SocketPlace`, `AgentControl`, `AgentSwitch`, `serve_on`), the scheme `view` (`view_channel.rs`: `ViewChannel`), the navigation hook (`links.rs`)                                                                                                                                                                                                                                                                         | anything      |
 
 The "May depend on" column lists normal dependencies; `commander-testing` is allowed as a dev-dependency of any crate,
 and a module never depends on another module. The column is the constant `TABLE` (and `MODULE_ALLOWED`) of
@@ -223,21 +254,22 @@ not mounted. Servers are a plan of their own.
   for itself, an action, a user command, a breakdown, a sizing, a count, a list read, an operation). All of ours there
   is let go of: the listings' tokens are set and replaced, so a panel that was opening a folder there shows its old one
   and says why; the sizings and counts of a panel that shows one end as a cancel ends them; the breakdown ends; a list
-  read is dropped and says that the list was not read. A module's action and a user's program go on: what they hold
-  open, macOS refuses for. The worker `commander-zone-act` then waits at most 2 s (`Limits.readers`) until none of the
-  engine's **readers** is left in those zones (`Readers`, `crates/engine/src/readers.rs`: a count a zone, which each
-  listing, walk and list read enters before it looks at its token and leaves before it takes the engine's lock), and
-  asks `Zones::act` (`JoinedZones` the part that lists the key, `LocalZones` the disk of the zone) under `catch_unwind`,
-  whatever the readers did. Just before, under the lock, the act's token and the zone are looked at again: after
-  shutdown nothing is asked, and a zone that is not the one accepted any more (gone, or another mount at its key:
-  another id and epoch) ends as `Gone`. The engine's table may lag the disks' own, so `Zones::act` gets the epoch the
-  act was accepted on, and `LocalZones` judges it on the very list `MacDisks` acts by (`act_if`): another epoch at the
-  key, a remount the engine has not seen yet, is `Gone` too, and no other volume is acted on but in
-  one window: a disk put at the same path before macOS's notice of the first reached the disks' table keeps its epoch
-  for those few milliseconds. A success needs no event: the zones tell it, and the tab keeps its notice until they are
-  read again. A failure, or a panic, opens the zones again, sends `ZoneActFailed` and lists again each panel that shows
-  one of them, its cursor and selection kept. A mount closes nothing. Shutdown sets the token of an act that waits,
-  which ends without a word. The engine's lock is never held while the readers are waited for or the system answers.
+  read is dropped and says that the list was not read; the viewer of a file there closes. A module's action and a user's
+  program go on: what they hold open, macOS refuses for. The worker `commander-zone-act` then waits at most 2 s
+  (`Limits.readers`) until none of the engine's **readers** is left in those zones (`Readers`,
+  `crates/engine/src/readers.rs`: a count a zone, which each listing, walk, list read and read of the viewer enters
+  before it looks at its token and leaves before it takes the engine's lock), and asks `Zones::act` (`JoinedZones` the
+  part that lists the key, `LocalZones` the disk of the zone) under `catch_unwind`, whatever the readers did. Just
+  before, under the lock, the act's token and the zone are looked at again: after shutdown nothing is asked, and a zone
+  that is not the one accepted any more (gone, or another mount at its key: another id and epoch) ends as `Gone`. The
+  engine's table may lag the disks' own, so `Zones::act` gets the epoch the act was accepted on, and `LocalZones` judges
+  it on the very list `MacDisks` acts by (`act_if`): another epoch at the key, a remount the engine has not seen yet, is
+  `Gone` too, and no other volume is acted on but in one window: a disk put at the same path before macOS's notice of
+  the first reached the disks' table keeps its epoch for those few milliseconds. A success needs no event: the zones
+  tell it, and the tab keeps its notice until they are read again. A failure, or a panic, opens the zones again, sends
+  `ZoneActFailed` and lists again each panel that shows one of them, its cursor and selection kept. A mount closes
+  nothing. Shutdown sets the token of an act that waits, which ends without a word. The engine's lock is never held
+  while the readers are waited for or the system answers.
 - **The last listing of a network volume** (`State.last_listings`, `crates/engine/src/last_listing.rs`). The engine
   keeps in memory what each network volume held when it last answered: one folder a zone, the newest listing whatever
   its panel. The listing's thread copies the entries with no lock held, and the copy is kept in the moment the panel
@@ -815,6 +847,724 @@ volume) it is `ZoneRoot` and the bar starts with the zone's name (the user, 2026
 crumb opens `open_ancestor` with its depth below the zone's root, so `..` and `open_parent` from home still go up to
 `/Users` and the root.
 
+### The viewer
+
+The viewer shows one file over both panels (`crates/engine/src/viewer.rs`, `crates/core/src/viewer/`). It only reads.
+`viewer` (`ViewerRequest`) opens what the cursor of a panel is on, shows it in another of its modes or at another place,
+reads it again or closes it; the view is `Snapshot.viewer` and `ViewerChanged`. No row and the parent row are refused
+`nothing-to-view`, a zone that is leaving as every command there, a viewer that is not the open one and a mode its file
+does not have `unknown-viewer`.
+The row and its zone are those of the folder shown, also while another one is being opened.
+
+- **A session** (`viewer/session.rs`) is one file shown: its last view, where it is, the `FileStamp` it was looked at
+  with, a cancel token and the mailbox of its worker. Each has a new `ViewerId`. `begin` makes it under the lock and
+  `spawn` starts its worker once the lock is released, the one way to a session. The first word is said under the lock:
+  when `Engine::viewer` returns, the snapshot holds the file's name in `Opening`, or the new mode, with `Opening` where
+  its body is not at hand.
+- **The worker** is the thread `commander-viewer`, one a session. It takes its work from the mailbox, which keeps one
+  waiting request of each kind, numbered and given in the order they came: a newer one takes the place of the older of
+  its own kind alone. It waits there while the file is shown, so an open viewer is one idle thread, or two once a text
+  was shown ("The lines", below). A panic of the disk's adapter is `Failed` and the next work is done; a thread that
+  cannot start is `Failed` too.
+- **The modes**: every file has `text`, `hex` and `info`, and a picture `image`, a CSV or TSV file `table`, a JSON or
+  XML file `tree`, a Markdown file `markdown` and an HTML file `html` before them, in which it opens. A text, by its
+  first bytes, opens in `text`, a document that macOS draws on the info, and a file of unknown bytes in `hex`, so F3
+  shows something of every file. A folder has the info alone. A look keeps the mode the user chose while the file still
+  has it.
+- **The info** comes in two events: the facts (`ContentSource::facts`: name, size, created,
+  modified, permissions, owner, group), then the kind, by `detect` of `commander-content` on at most the first 64 KiB.
+  A file whose bytes cannot be read keeps its facts, and `Failed` says why (`core.viewer.failed.*`). A look replaces the
+  facts, so each stands once.
+- **A text** (`viewer/text.rs`) is shown without being read whole: `ViewerBody::Text` is a window of its rows, at most
+  `VIEWER_ROWS` (256) and `WINDOW_BYTES` (1 MiB, counted decoded), about one place. `Show` asks for a place
+  (`ViewerPlace`: the start, the end, a byte, or a part of the file, of 10 000) and how many rows before it are wished
+  for; the body names the row it found there (`anchor`) and the file's size.
+  - **The window**: the row at the place first, whatever its size; then the wished rows above it in at most half of the
+    bytes, then rows below, and at the file's end more above. The rows are read 32 at a time through `Blocks`, made for
+    each window, so a read is a block of 64 KiB and the end of a file of any size costs at most 2 MiB. A page that does
+    not get past the place asked for is the end: a file cut under its reader is not asked for more. The end of a line
+    alone after a cut of a long line is counted in the row before it, so no empty line is shown that the file lacks.
+  - **The place** is the session's (`Shown.place`): it goes from mode to mode and through `Reload`; after a file that
+    shrank it is the end. The encoding is guessed from the first bytes (`TextShown`); what is no text is read as UTF-8,
+    `guessed`, unless it has a byte order mark.
+  - **Another encoding** (`SetEncoding`) is one of `TextBody.encodings`; any other name changes nothing. It is the
+    file's (`Shown.encoding`): it outlives the mode, a `Reload` and a change of the file, not the file, and is stored
+    nowhere. The rows about the same place are read anew and those shown stay until then; `None` goes back to the guess.
+  - **The lines** are counted by a thread of their own, `commander-viewer-index` (`viewer/lines.rs`), at most one a
+    session, begun once the first rows were told. It reads the file once, 1 MiB at a time with no lock held and as a
+    reader of the zone, and gives each block to the `LineIndex` under that one's lock; it begins no block while rows are
+    read, looks at its token before and after each read, and goes on in another mode. Another encoding, a reload and a
+    file that changed cancel the count, and the same thread takes the next one once it is back from its read, so a disk
+    that hangs holds one thread. It holds a clone of the session's `Held`: a closed session is `away` until both are
+    back.
+  - **What it tells**: the worker, by the mailbox, once the end of the rows shown is counted, once a line that is waited
+    for is, and at the end. The worker then numbers the same rows (`TextRow.line`, `None` on a row that goes on), says
+    `endings` and the facts (Encoding, Line endings, Lines) and publishes the same window, its anchor unchanged.
+  - **Rows never wait for their number.** Rows read later have it at once when nothing is read for it: at the start of
+    the file, about a line that was asked for, and where the window overlaps the one shown (`Numbers`,
+    `viewer/text.rs`). Else they are told first, then the worker reads one block of the index and tells the same rows
+    with their numbers. A window inside one long line is asked about once: it has a number, and no row to show it on.
+  - **`ViewerPlace::Line`** waits until its line is counted, the rows shown staying, and a line past the last one is
+    the end. The wait is one wish (`Session::end_wish`): a newer place, a search, another mode or encoding, a reload and
+    a step through the folder end it. A refused go to and a `Show` that only fills the view (`fills`) do not.
+  - **A count that fails** ends without a word: what is not counted has no number. A block shorter than the file said,
+    or `Changed`, is another file: it is looked at again and counted anew, once until the user asks for something.
+  - **Highlighting** is the UI's, and the core's part is to name the language and give the text. A text of a language
+    of at most `WHOLE_TEXT` (2 MB) is read once by the worker, after its first rows were told, and kept decoded
+    (`viewer/whole.rs`; `whole_text` of `viewer/reader.rs`) with its bytes: the body then says `whole`, each row the
+    UTF-16 units before it in that text (`start`), and `read_viewer_text` gives it from memory. Another encoding, a
+    reload, a change of the file and the close let it go; a text of no language is not kept. A request that comes while
+    it is read goes first (`Mailbox::spare`), and the read begins anew after it.
+  - **The parsers run in a Web Worker** (`logic/highlight-worker.ts`, which alone loads `logic/highlighter.ts` and the
+    chunk of the one language), since no step of a parser can be stopped and a worker can be ended. The UI
+    (`logic/use-highlight.ts`, `logic/highlighting.ts`) asks the core for the text, sends it to the worker once and
+    keeps none of it; then it asks for the runs of the rows drawn, one question at a time and after it only for the last
+    window. The worker is ended after 5 s without an answer, and at once by another text, mode or the close; what it had
+    sent is dropped. A row is drawn plain and coloured when its runs come: they are classes (`tok-…`,
+    `themes/modern/code.css`) that change no height, and nothing writes a style. A row that is not the text at its
+    `start` stays plain, and the text is asked for once more. One answer has at most 20 000 runs, the rows from the top
+    one on first; none ends inside a character. Once the scroll is at rest and a row in view had no answer, the rows are
+    asked for anew from the one at the top. A parser that keeps too much memory is given up between two steps
+    (`logic/bounded-parse.ts`), and an older one (`StreamLanguage`) gets no text with a line over 20 000 characters, as
+    an ended worker goes on until its regular expression is done: both texts are plain. A worker that does not start or
+    fails leaves the text plain, without a word. `script-src 'self'` of the app's policy covers the worker and its
+    chunks.
+  - **A search** (`viewer/find.rs`, `Find` and `EndFind`) runs on a thread of its own, `commander-viewer-find`, one a
+    session, which waits for the next one while the file is shown and holds a clone of `Held` as the count does. The
+    `Finder` of `commander-content` goes through the rows of about 1 MiB at a time, forward or back; it begins no block
+    while rows are read. A line that was cut into rows is searched with 1 024 characters of the rows beside it, so a
+    match over a cut is found once and marked in both rows; only a match of an expression that is longer may be missed,
+    be cut short or come in parts. A new search, `EndFind`, another mode, encoding or file, a reload and the close
+    cancel the one under way, so a disk that hangs holds one thread however much is asked for.
+  - **No expression holds the viewer.** One that may match nothing is started again at each character of a row, which
+    costs the square of its length. So the search and the marking look at their tokens before each run of the expression
+    over a row or the rest of one: a new search or its end takes the marks still looked for away (`Marker.unwanted`) and
+    the rows come without them, another place takes the rows away too. Rows read while a search for something else waits
+    get no marks at all, whatever asked for them. The marks of one window have a budget of work (`MARKS_WORK`): the
+    bytes handed to the expression times its pieces (`find/size.rs`: its characters, classes and groups with the
+    repetitions written out, as the engine follows that many at once at worst; read from the form `regex-syntax` parses
+    it to; a text has one for each place of its first character in it). A run that found a match is charged only up to
+    the next character that no piece matches, or as far as the longest match goes. A run is charged before it begins, so
+    one that alone passes the budget is never begun. Past the budget the rows are shown without the marks not yet found,
+    except the found one. An expression that compiles to more than `REGEX_SIZE`, has more than 2 048 pieces, is longer
+    than 4 KiB or is nested more than 200 deep is refused in words of its own.
+  - **Where it begins**: the same query goes on from the place found, another one from the place of the last `Show`. It
+    goes on from the other end of the file once. `Searching` says how far it is, by a `Throttle`, within a slow block
+    too.
+  - **What it tells**: the thread leaves its answer, and the worker publishes the place (`FindView`), the rows about it
+    and their marks (`TextRow.marks`, in UTF-16 units) in one event. The rows shown stay when the place is among them.
+    One rule finds and marks, so what is found is always marked, past `WINDOW_MARKS` too. A failed read is `NotFound`
+    with a note, which goes with the search; a file that changed is looked at again and searched anew once. The query is
+    in no `Debug` text, log or answer to an agent.
+  - **The latest place wins.** `Show` writes it under the lock, cancels the read of the one before (`Session.turn`, as
+    another mode does) and wakes the worker; that token is looked at between two blocks and again under the lock before
+    the rows are published, so rows or a failure of an older place are never told. `Show` in another mode changes
+    nothing but the number heard. The rows of a file that changed stay until the new ones are there. A text that cannot
+    be read is `Failed` in its own mode, and a picture of the same file is still given out.
+  - **Which request the rows answer.** `Show`, `GoTo` and `Find` carry `asked`, a number of the sender's own that rises.
+    `TextBody.answers` is the last one heard once no rows are waited for (`Session::say_answers`), also with the same
+    rows, after a request that a newer one replaced, a reload or another encoding; the number of a search counts once it
+    ends. A `Show` or `GoTo` below the last number heard was overtaken on its way, as the commands run side by side, and
+    is dropped; it is answered at once when no rows are waited for that would (`answer_dropped`). A `Show` that only
+    fills the view does not make a `GoTo` late. `TextBody.gone` is the number of the last `GoTo` or `Find` that moved
+    the text and is shown. Both begin at 0 with each file.
+  - **Go to** (`GoTo`, `⌘L`) takes the text typed, which is in no `Debug` text or log. `read_place`
+    (`crates/core/src/viewer/place.rs`) reads it without a float: a line, a part of the file to two decimals, or an
+    offset (`0x…`; in hex a number alone). What is none, and a mode without rows, is `go-to-refused`, said under the
+    field. In hex the field and the refusal speak of a part or an offset alone: bytes have no lines. A place is a `Show`
+    with 96 rows before it, so a line that is not counted yet waits as above. Once `TextBody.gone` is its number the UI
+    puts the row at `anchor` at the top, held before or not. The UI's wait (`goings.ts`) ends at the user's scroll, key,
+    search or other go to, at the wrap and at a choice of the encoding: it then tells the core where the text is,
+    waiting for no answer, and does not follow a place that was on its way. The rows it asks for while it waits, as a
+    view grows, are sent with `fills`. One bar is over a text at a time, so `⌘L` ends a search.
+  - **Copy** (`viewer/copy.rs`, `⌘C`) takes two places, or all, and reads the text between them from the file, in the
+    encoding of the rows shown: never the rows on screen, which show signs for control characters. A place is a row's
+    offset and UTF-16 units in it; one inside a pair goes before it, one past the text is its end. The file is read 64
+    KiB at a time, line ends as it has them, nothing added where a long line is cut, no byte order mark. Above
+    `COPY_LIMIT` (16 MiB, of the file before the first read, then of the text as it grows) nothing is copied. It runs in
+    the session's worker; a newer copy takes the place of a waiting one, and another file, mode, encoding, a reload and
+    the close drop it. It carries the `TextBody.read` of the text it was selected in: once the file was read again,
+    nothing is copied, also while the rows of the file before are still shown. What came of it is `ViewerView.said`,
+    which the next request to the viewer empties; a file that changed is not copied but looked at again. Copy ends the
+    wait for a line, as every act of the user does.
+  - **Bytes** (`viewer/hex.rs`; `hex.rs` and `find/bytes.rs` of `commander-content`) are what `hex` shows, by all of the
+    above but the lines: `ViewerBody::Hex` is at most `VIEWER_ROWS` rows of 16 bytes, found by arithmetic in one read of
+    at most 4 KiB, each with a character a byte, the ASCII one or a dot. `answers`, `gone` and `read` are as a text's.
+    - **The place** is the one of the text, so both modes show the same part of the file. A row that only holds it does
+      not move it: from byte 100 hex shows the row at 96, and the text comes back to 100.
+    - **A search** reads `FIND_BLOCK` and a pattern's length less one more, so a match over a block's border is found
+      once; the next match is the first that begins after the one before, so matches may overlap, and their marks are
+      joined. `FindHow::Bytes` takes pairs of hex digits (`4D 5A`), at most 4 KiB of them; a text is looked for in the
+      encoding of the text mode, in either case unless `match_case`, and an expression is taken as a text. A change of
+      the mode ends the search, as it drops a copy that waits.
+    - **A copy** (`CopyWhat::Bytes`) is the bytes as pairs of digits, which the search takes back, or as the text they
+      are in that encoding, where a character cut by an end of the selection is `U+FFFD`. `COPY_LIMIT` is that of what
+      is written, so a third of it in bytes as digits.
+  - **A table** (`viewer/table.rs`; `table.rs` of `commander-content`) is a CSV or TSV file of at most
+    `STRUCTURED_LIMIT` (50 MB), read whole and parsed once, then kept with its sort: `ViewerBody::Table` is a window of
+    its rows, at most `VIEWER_ROWS` and `WINDOW_BYTES`, the row at the place always, each cell cut at 1 024 characters.
+    `answers`, `gone` and `read` are as a text's.
+    - **Its steps**, the read, the sort and the window, are the worker's: neither the lock nor a reader is held while it
+      parses or sorts, and the token is looked at between two blocks of either. Another mode, encoding or sort, a reload
+      and the close end them (`Session.turn`); another place waits for the same table.
+    - **The place** is a row in the order shown (`ViewerPlace::Row`) and the table's own: the one of the text and the
+      bytes stays. `Offset`, `Line` and `GoTo` are none of a table's.
+    - **`SortTable`** sorts by a column up, then down, then not at all, numbers by value and words as a panel sorts
+      names, empty cells last both ways. It ends the search and goes to the first row. A reload, a changed file and
+      another encoding forget the sort.
+    - **A search** (`viewer/rows.rs`, `find_row`) goes through the whole cells row by row in the order shown, round the
+      end once. `Found` has the place of the row; a row with a match is `marked`.
+    - **A copy** is of the whole cell or the cells of a row with a tab between two (`CopyWhat::Cell`, `Row`, by the
+      number of the row in the file), or `All`, the text of the file. An empty cell is copied as the empty text; a cell
+      or a row that is not there copies nothing.
+    - **What is no table**, or above 50 MB, 1 000 000 rows or 1 000 columns, is shown as text with a note that says so
+      (`fall_back`), and loses the mode until the file is read again or in another encoding.
+    - **The UI** (`logic/held-table.ts`) holds the rows about the view, asked for a window at a time, and the cursor,
+      which its keys move and ⌘C copies. The kit's `Table` is a `grid` that draws only the rows and the columns in
+      view.
+  - **A tree** (`viewer/tree.rs`; `tree.rs`, `json.rs` and `xml.rs` of `commander-content`) is a JSON or XML file of at
+    most `STRUCTURED_LIMIT`, read whole and parsed once, then kept with its folds: `ViewerBody::Tree` is a window of the
+    nodes not folded away, cut as a table's. Its steps, its place, its fall back to the text and what ends them are a
+    table's too, by the same code (`viewer/rows.rs`).
+    - **The reader** is a loop with a stack of its own, never a recursion, and allocates nothing a value: a node keeps
+      places in the text. A value inside more than 512 others, or one above 2 000 000, stops it at once, and it looks at
+      the token once a MiB. A number stays as it is written, and so do the order and the duplicates.
+    - **XML** goes by `quick-xml`'s events into the same arena, with the same two limits; an attribute is a node. It
+      looks at the token between two events and at each attribute; one event, of 50 MB at most, takes under 0.2 s. The
+      document type is skipped whole, so no entity of the document is expanded and nothing outside of it is opened. A
+      value is what is written with its references read, built only when asked for.
+    - **`Fold`** opens or folds a node by its number, its place in the file whatever is folded, and leaves the window
+      where it is. It changes the places of all rows below, so each change of them is counted in `folds`, and rows of
+      two counts are never shown together. It ends a search under way; one that found its node stays on it. At first the
+      root alone is open. A reload, a changed file and another encoding forget the folds.
+    - **A search** goes through the names and the values, whole, in the order of the file, folded or not. Every node
+      above the one found is opened.
+    - **A copy** of a node (`CopyWhat::Node`) is its own part of the file, unchanged; `All` is the text of the file.
+    - **The UI** (`logic/held-tree.ts`) shares the rows held and the cursor with the table (`logic/held-rows.ts`). The
+      cursor stays on its node when what is above it folds, and goes to the branch that hides it. The kit's `Tree` is a
+      `tree` that draws only the rows in view.
+  - **A document** (`viewer/pages.rs`; `commander-markdown`) is a Markdown file of at most `MARKDOWN_LIMIT` (8 MiB),
+    read whole and parsed once, then kept: `ViewerBody::Markdown` is all of it, shared by the views, and `read`, which
+    counts the looks. A larger one falls back to the text as a table does; its notes (`note.cut`, `note.remote-images`)
+    go with the mode.
+    - **The parser cannot be stopped.** It runs on the session's worker, off the lock and with no reader held. Another
+      mode, another encoding, a reload and the close go on without it, and what it gives after that is dropped; a panic
+      of it is `failed`, the other modes staying.
+    - **Its addresses**: a link is a number in the view, its address staying in the session; only one into the document
+      itself says where. An image of the folder gets an address of the channel, one on the web is counted and has none,
+      any other has none. So nothing in the UI can load or show an address of the file.
+    - **The page** (`logic/use-document.ts`, `themes/modern/markdown-page.tsx`) makes an element of each node and never
+      sets markup, which `no-raw-markup.test.ts` holds. It is drawn a step at a time as its end comes near
+      (`document-start.ts`: 60 blocks, counted however deep they are, 3 000 parts of lines or 100 000 characters), ten
+      steps a frame on the way to a heading, to a footnote or to the end, and what was drawn stays. Code gets its
+      colours while it is in view, one block after another by the one highlighting worker
+      (`logic/document-colours.ts`), at most 20 000 runs of it, so the rest of a very long block stays plain. The place
+      is kept over the modes and a reload.
+    - **A place gone to is one wish**: a heading of the outline, a footnote, the end, and the place kept while the
+      document is drawn up to it. It is done once it is reached, and a scroll, a key, a press or another mode on the way
+      ends it; `DocumentModel.target` is taken once, so no page drawn anew follows it again.
+    - **Escape** hides the outline, and the next one closes the viewer. The outline and the bar that searches are never
+      shown together, as a search shows the text.
+    - **The web view's own menu** does not open on a picture (`kit/stop-menu.ts`, the rule of the picture mode too).
+      Code or a table wider than its place is a stop of Tab with a name, and `←` and `→` scroll it (`use-sideways.ts`);
+      every other key there is the page's.
+    - **The selection** of a part is the web view's own, and so is its `⌘C`. Select All and `⌘C` without a part copy the
+      text of the file, and a search goes to the mode `text`.
+  - **A page** (`viewer/pages.rs`; `commander-html`) is an HTML file of at most `PAGE_LIMIT` (16 MiB), read and made
+    safe on the same way as a document, with the same ends: `make_safe` runs on the worker, off the lock and with no
+    reader held, and what it gives too late is dropped. A larger file and one nested too deep (`TooDeep`) are shown as
+    text. `ViewerBody::Html` holds the address of the page and nothing of it; a file whose name is not UTF-8 has no
+    address, so it has no such mode.
+    - **The page is in its channel** (`From::Page`, `ShownPage`), with the token its links were written with, and
+      nowhere else: `Paged` knows only that it is there. So the page, its token and its channel come and go as one,
+      under one lock. Another mode keeps them; another encoding, a reload, a changed file, a failed read, of another
+      mode too, and the end drop them.
+    - **What was left out** is said in this order, each with its count but the scripts: `note.scripts`, `.frames`,
+      `.remote-images`, `.media`, `.remote-styles`.
+    - **On the screen** (`HtmlPage` of the kit) it is one frame with an empty `sandbox` (`PAGE_SANDBOX`), a new one for
+      each address, on a white ground. A frame with the focus gives the window no key, so a press in it gives the focus
+      back a frame of the screen later, what it selected staying selected (`usePageFocus`, `kit/page-frame.ts`); at once
+      would be too early, WebKit gives the keys to the frame after that. Tab goes into the page, and out of it back into
+      the viewer.
+    - **`⌘C` and `⌘A`** after a press in the page are done there: on the keydown it gets the focus (`lendPageFocus`,
+      `kit/page-focus.ts`) and the web view or the native menu goes on with the chord; 100 ms later the viewer has the
+      focus back. The window reads nothing of the page. The Edit menu chosen by the mouse is not helped. After Tab into
+      the page the keys are the page's, also after a press in it: `Escape` closes nothing until Tab has left it. A
+      search goes to the mode `text`.
+    - **The navigation hook** lets a frame go to that very address, its fragment aside, and to no other
+      (`Engine::page_navigates`): it looks at the view under the lock and reads nothing.
+    - **A click on a link** comes to that hook as an address of the channel, and the answer is always `false`: the web
+      view goes nowhere. `read_click` (`viewer/links.rs`) takes `f/<rest>` for a file of the root and `l/<n>` for the
+      n-th address of `ShownPage.links`, by the token of the page shown alone and only as the engine writes them; the
+      rest is nothing. The list and the token are looked at under one lock, so a number never meets the list of another
+      page. What `read_address` makes of it waits in the mailbox as `Work::Click`, one at a time, and the worker gives
+      it to `links::go`, the way of a document's link below. Each has a number, and the one that
+      counts is kept in the session (`Session::clicked`): a newer one takes its place, another mode, encoding or file, a
+      reload and the close leave none, and the worker does no other, not even one it already took. One on the web is
+      dropped at the hook while an address is asked about or opened, so a page that asks again and again brings one
+      question, and none after its answer.
+  - **The links of a document** (`viewer/links.rs`), and from `links::go` on those of a page. `Follow` names one by its
+    number, while the document is what is shown; the window holds no address. A link into the document is gone to by the
+    window itself. Of the others (`read_address`):
+    - **A file of the folder** is looked for by the worker (`Work::Follow`): the root joined with the path is resolved,
+      every link on it followed, and the result must be below the root, else `core.viewer.link.outside` is said and
+      nothing of it is read. Then it is shown in the same session under a new `ViewerId`: the document's token is dead
+      before that view is published. The root stays the folder of the first document, so a file below it may lead up
+      again, and never above. Each look at such a file asks again that its path resolves to itself, and its stamp holds
+      every read. The last press counts; another mode, encoding or a reload ends it.
+    - **An address of the web** is asked about (`Asker::OpenAddress`, `AskedBy::Viewer`): the whole address, and by
+      `ascii_hosts` the host in ASCII when it is written in other letters. One question at a time; it ends with its file
+      (`end_old_question`, at every view). After Open, off the lock, the thread `commander-viewer-open` gives that very
+      address to `Desktop::open_address`; while one is under way no other is asked about, so a browser that hangs holds
+      one thread. `core.viewer.link.failed`, or `.mail-failed` for a `mailto`, is said when it did not open and the file
+      is still shown. The window's model of the question is `guarded`: by `useAnswerPress` Open takes no press that was
+      meant for what lay there before it, and none in the first half second. Another question asks for the same by that
+      one property; what holds in every question is said under "UI", "The question".
+    - **Any other** is said not to be opened (`core.viewer.link.refused`), a path written so that it leaves the folder
+      too: `Address::Refused` has no reason.
+  - **The way back** (`WayBack`) holds the last `VIEWER_BACK` (32) files that links led on from, each with its mode, its
+    encoding and no bytes. `Back` shows the last one under a new `ViewerId` and reads it anew; `ViewerView.origin` is
+    the number it had when it was opened first, by which the window finds the place it was scrolled to. `Browse` and
+    another `Open` empty the way, and the files of a zone that is gone leave it.
+- **A folder** has the info alone: its facts without the size, then, once `walk` ends, how many items it holds (files,
+  folders and links) and their size. Nothing is counted on a network volume. A folder counted in part has a note with
+  what was counted (`Tally::text`, "… at least … could not be read"); one that could not be listed at all has no
+  figures and the note `core.breakdown.unreadable`.
+- **An agent** reads of a viewer and of the quick view what `read_window` gives (`viewer`, `quickView`; `viewer_of` of
+  `commander-control`): the file's name, its mode and modes, its notes, why nothing is shown and its place among the
+  pictures; nothing of its body, its facts, what was found or said, or a link's address. The events of the viewers are
+  seen by a player's waits and told to no agent.
+- **A link** is followed for the user's `Open` alone: `ContentSource::resolve`, then what it leads to is shown under its
+  own name, with "Points to" and the note `note.link`. Before anything is read there the session goes to the zone that
+  holds the resolved path (`ZoneTable::zone_at`), whose end or eject then closes it. A link to nothing, into no zone or
+  into one that is leaving is shown itself, as gone. A reload stays with what the link led to, and a file that became a
+  link meanwhile is shown as that link, not followed.
+- **A phone's file** has the name, the size and the time of its row; a phone's folder its name and kind alone. The file
+  is read whole by `zone_whole` (`crates/core/src/zone_files.rs`), 64 KiB at a time with the token looked at between
+  two, up to `PHONE_LIMIT` (64 MiB), and kept in the session: every mode reads those bytes. A larger one is not opened.
+  A phone's path is never read on the disk.
+- **A file that changes**: a read that finds another file, or the same one rewritten (`Changed`), looks at it again and
+  is answered once more, with `note.changed`; a second time in a row is `failed.changing`. One that has only grown gets
+  `note.grown` once. Nothing else is read again unasked: `Reload` looks at the path from the start, the `ViewerId`
+  stays.
+- **What has nothing to read**, a folder or a file whose look failed, shows the same body in every mode
+  (`Shown.unread`): `SetMode` answers with it at once.
+- **Its reads** (`viewer/reader.rs`, `ShownBytes`) go through `ContentSource` with the stamp, never under the engine's
+  lock, each inside `Readers::enter` with the token looked at after entering. No file stays open between two.
+- **Two tokens**: the session's own, set by its end, and `Session.work`, a new one for each work its worker takes. The
+  reads, the walk of a folder and the read of a phone's file look at the second. The end of the session and `Reload`
+  cancel it under the lock, so a reload never waits for a walk or for the rest of a phone's file: a walk stops within
+  the folder it lists, a phone's file between two blocks: a block whose bytes come is waited for, a silent one is not.
+- **An answer is published** only while its session is the one shown and its work is not cancelled, looked at under the
+  lock that queues the event: nothing late follows a close, a newer file or a reload. What was asked for a mode that was
+  left is dropped the same way.
+- **The pictures macOS decodes** (`is_decoded` and `decode`, `viewer/picture.rs`): every picture the window is not given
+  as it is (HEIC, AVIF, TIFF, RAW, ICNS, PSD, JPEG XL, and those of the rule below whose size is unknown or above
+  `PICTURE_PIXELS`), but no SVG and none above `PICTURE_LIMIT`.
+  - **The order**: the facts are told with the body `Opening`; the file is read whole, 1 MiB at a time with the work's
+    token between two (a phone's is held already); the reader is given back; then `Previews::picture` is asked for at
+    most `PICTURE_SIDE` (8 192) pixels a side. No lock and no reader is held meanwhile, so an eject and a close do not
+    wait. Nothing stops a decoder: an answer after the close, the next file or a `Reload` is dropped, and the thread
+    counts among those not back.
+  - **Asked once a file** (`Shown.decoding`): another mode keeps the answer, also one that comes while the info is
+    shown. A PNG above `PICTURE_LIMIT` is asked for once more with half the side. A refusal and a panic are `Failed`
+    (`core.viewer.failed.picture`) in the mode `Image`; the info stays.
+  - **`MacPreviews`** judges the size by the properties before it decodes: more than 400 million pixels are refused.
+    `ImageIO` is then asked for the reduced picture alone, but may hold the full one meanwhile: one decode was measured
+    at 0.4 to 2 GB (the design, "Risks"). The frame is the first, of a HEIF the one it names its primary, of an ICNS
+    the largest.
+  - **A picture that was cut off** is drawn as far as it goes when `ImageIO` calls it complete, as it does a PNG, a
+    JPEG, a BMP, a PSD and an ICNS; nothing says so. Any other is `Failed`.
+  - **An exception of Objective-C** inside `ImageIO` is not caught and ends the app: `catch_unwind` holds a panic of
+    Rust alone. The idea [`decode-in-a-helper.md`](../ideas/decode-in-a-helper.md) would hold it.
+- **What macOS knows of a file the viewer does not draw** (`viewer/info.rs`): the info of a `Drawn` or `Binary` file is
+  told first, and then its worker does `Work::Preview`: it asks `Desktop::default_app` and tells the fact
+  `core.viewer.fact.app`, then asks `Previews::thumbnail` for at most `PREVIEW_SIDE` (1 024) pixels a side and tells
+  `ViewerBody::Info.preview`, an address of the channel as that of a decoded picture. So the app waits for no thumbnail,
+  another file's neither.
+  - **Never asked** for what the viewer shows itself (a picture, a page, a document, any text), for a phone's file, and
+    for one that is in the cloud alone or is no regular file by a look taken before the wait for a turn. The path is the
+    resolved file's, never a link's. A folder, a bundle among them, has its app and no thumbnail.
+  - **The name counts too** (`is_named_as_shown` of `commander-content`): macOS draws a file by its extension, so an
+    `x.html` with the bytes of a PDF would be drawn as a page by rules that are not ours. A file whose name, or that of
+    the link that led to it, is of a page, a document, a table, a tree, a text or a picture has its app alone.
+  - **Asked once a file** (`Shown.is_previewed`), when its info is first shown: unknown bytes open on the hex and are
+    asked about at `Info`. A refusal, a silence and a panic leave the info as it is, without a note.
+  - **The wait** holds no lock and no reader. At most `THUMBNAILS` (1) is waited for in the whole engine
+    (`viewer/decodes.rs`). Another mode, another file, a reload, the close, an eject and a quit end the wait for that
+    turn at once and that for the thumbnail within `CANCEL_LOOK` (50 ms: a `CancelToken` wakes nobody), which tells
+    macOS to stop. What comes later is dropped, and the info asks for it anew when it is back.
+- **The main thread** alone may use AppKit: `AppDesktop` (`app/tauri/src/desktop.rs`) sends it the act and waits
+  `DESKTOP_WAIT` (2 s) for it to begin. One not begun by then is given up and never done later; one that has begun is
+  waited for, so what is said is what happened. The engine's lock is not held meanwhile. The close of the Quick Look
+  panel is never given up: a main thread that is late does it later, in its turn. `default_app` alone is asked on the
+  worker's own thread: macOS looks at the file, whose disk may not answer, and the window must not wait for it.
+- **The Quick Look panel** (`viewer/quick_look.rs`) is macOS's own, opened by `QuickLook`: Space in any mode, or the
+  button of the info (`ViewerBody::Info.quick_look`, true for a file or a folder of a disk in the full viewer). It is
+  the user's own press, so it opens on any file of a disk, also on one the viewer draws. A phone's file is refused in
+  words (`core.viewer.quick-look.phone`), the id of the quick view with an error.
+  - **The worker looks first** whether the file is there, so a disk that does not answer holds the worker and never the
+    main thread. The walk of a folder and the wait for a thumbnail stop for it and begin anew after it.
+  - **One thread at a time** asks the desktop, with no lock held (`settle`). Whoever changes what is shown calls it
+    after; when another thread is at it, that one does what is left. So a panel that opens after its viewer closed is
+    closed at once. Only a panel that this engine opened is closed.
+  - **It closes** with the viewer, with the next file in it, at a quit and before an eject: the thread that asks counts
+    as a reader of the zone until the panel is gone, and `let_go` closes it before it waits for the readers.
+  - **The controller** (`ffi/quick_look.rs` of `commander-macos`): the panel looks for one along the responder chain, so
+    ours stands there once, after the main window and before what stood there. It is never freed, as neither the chain
+    nor the panel keeps it alive. The user may close the panel, and nobody tells the engine; a second close does
+    nothing.
+  - **What came of it** goes into `ViewerView.said`. A body without a line of its own for it (the info, a picture, a
+    page) has it under it (`ViewerModel.said`).
+- **The notes** are of the file or of a body: `Shown.body_notes` keeps the latter by mode, and `ViewerView.notes` is the
+  file's, then those of the mode shown (`core.viewer.note.scaled`: the PNG is smaller than the picture).
+- **The view channel** (`viewer/channel.rs`) gives the bytes of the picture shown, of the pictures below the folder of
+  the document shown, or of the page shown and what it shows of its folder, by an address and nothing else:
+  `Engine::serve(path)`, `path` being `/<token>/f/<name>` with its escapes as they came, or `/<token>/p/0` for the PNG
+  macOS made of the file, answers `Served::Found` (the bytes, their media type) or `NotFound`, which never says why. The
+  shell asks it (below); the window gets the address in the image body.
+  - **Which pictures** (`viewer/picture.rs`, one rule for the look and the channel): JPEG, PNG, GIF, WebP, BMP and
+    SVG, at most `PICTURE_LIMIT` (128 MiB) and, but for an SVG, with a size in the header (looked for in the first
+    1 MiB) of no side 0 and at most `PICTURE_PIXELS` (100 million).
+  - **An SVG is bounded first** (`refusal_of`, by `check_svg` of `commander-html`), at the look and again on the very
+    bytes that are served: one of which a browser would make too much, or nobody knows how much, is no picture. It opens
+    as its text, with the modes Text, Hex and Info and the note `note.too-deep`, or `note.not-xml` with its line; beside
+    a document or a page it is `NotFound`. What is refused:
+    [`../restrictions/shown-files.md`](../restrictions/shown-files.md), "A drawing is counted
+    before a browser draws it".
+  - **A `Channel`** is the token, the file's name and where its bytes are: the folder of a disk's file, resolved, or a
+    phone's file as it is held, so no disk is read for it; or the token and the PNG macOS made, and then nothing of the
+    file itself. The worker makes it for a picture the window draws or macOS decoded; every other file has none, and so
+    has a name that is not UTF-8, which has no address (`address_of`). The folder alone is resolved, never the name, and
+    what lies there must still be the file whose bytes were read (its device and inode), so neither a link put in the
+    file's place nor a swapped folder leads to another one. Another file there, or none, is `Changed`: the viewer looks
+    once more by itself.
+  - **A document's channel** has its folder, resolved before the document was read below it, and gives any file below it
+    whose bytes are a picture by the rule above: no page, no style, no text, nothing through a link that leads out. What
+    a file is called does not count. A document has a new token each time it is read; a phone's document has no channel.
+  - **A page's channel** gives the page from memory at its own path, as `text/html` with the policy of a page. Of the
+    other files below its folder it gives pictures by the rule above and those named `.css`, as `text/css` and at most
+    `STYLE_LIMIT` (4 MiB), unless it holds an SVG that would not be given itself (`check_style`); no other page, and
+    nothing at all under `l/`. A phone's page is given alone.
+  - **Nothing beside a shown file is fetched from the cloud** (`InTheCloud::Refused`), in either view: what a document
+    or a page names is given when it and each folder on the way are on this Mac. So it is for the picture ahead and that
+    of the quick view. What the user opened is fetched.
+  - **The picture ahead** has its name in the same channel, so its bytes are served too, and no third one's. A step to
+    it keeps the channel and its token; a step to any other picture makes both anew.
+  - **The token**, 32 hex digits, is a new one for each session and each `Reload` and stays when the mode changes. It is
+    dead at once when the session ends, by whatever ends it. It protects nothing: the root and the refusals do.
+  - **The address** (`read_path`) has the token, `f` and plain names alone, its escapes decoded once: a dot part, an
+    empty one, an escaped `/`, a NUL, a broken escape and one that is not UTF-8 are refused. Then it must be the shown
+    name byte for byte: another case or Unicode form of it is another file. `p` is followed by one number, in digits
+    without a sign or a leading zero, and nothing after it.
+  - **The read** is `read_below` from the resolved folder, at most `PICTURE_LIMIT` (128 MiB), as a reader of the file's
+    zone and never under the engine's lock, on the caller's thread. The file is opened once and read 1 MiB at a time,
+    the token of the session's end looked at before each block (`whole_in_blocks`, `crates/core/src/content.rs`): a
+    close, another file, an eject and the quit stop it. What was read is judged again by the rule of
+    the look, and the token must still be alive after it.
+- **The scheme `view`** (`app/tauri/src/view_channel.rs`) carries the channel to the window. `register` puts it on the
+  `Builder`, before `setup`; the channel and the engine are looked up in the app's state at each request, and while they
+  are not there the answer is `NotFound`.
+  - **Unread, as 404**: any request but a `GET` of `view://localhost/…` without a port, a user or a query. The rest goes
+    to `Engine::serve` with its path as it came.
+  - **Every answer**, 404 and 503 too, has `nosniff`, `no-store`, `no-referrer` and a policy: a page's own, or one that
+    lets nothing load. A body is always whole: no range is answered.
+  - **`ask` runs on the main thread and only queues.** A request is of a group, the first part of its path (the token as
+    it was asked): 4 of a group are read at a time and 16 in all; 4 096 wait, 2 048 of them of one group, as a page may
+    ask for hundreds of pictures at once; the next is answered 503 at once. So a disk that does not answer holds the 4
+    threads of its own viewer; four tokens whose reads hang hold all 16 (`HUNG_VIEWERS` times 4), and what the next asks
+    for waits. The 16 alone bound these reads: `serve` holds no `Held`, so `Viewers.away` does not count them, and the
+    engine may still open a viewer whose requests wait.
+  - **When a token ends**, what waits for it is answered 404 and leaves the queue, also while its 4 reads hang, and what
+    still comes for it does not wait. The shell hears of it by `ViewerChanged` and `QuickViewChanged`, one of which the
+    engine publishes after every end of a token: `EventForwarder` gives each event it forwarded to
+    `view_channel::hear`, on its thread `commander-events`, and that asks `Engine::is_token_alive` of each
+    token that waits or is read. The quit alone tells nothing.
+
+  | Thread | Started by | Waits for | Its limit | Ended by |
+  | --- | --- | --- | --- | --- |
+  | `commander-view` | `ViewChannel::ask`, one a request that may be read at once | the read of `Engine::serve` | none: 16 at most, 4 of one token | no waiting request that may be read; a panic below `serve` is answered as 404 and the thread goes on; at the quit it is left to the process's end |
+
+- **The navigation hook** (`app/tauri/src/links.rs`, the plugin `links`) is asked by the web view before the window's
+  own page or a frame goes to an address, unless the app's policy (`frame-src`) stopped a frame first or Tauri's `Url`
+  cannot parse the address. So `frame-src view:` and the frame's sandbox hold a frame and the hook comes after them;
+  the main frame is held by the hook alone, and by nothing for an address it is not asked about, so the UI never
+  navigates it (a lint rule). `may_open` lets through the app's own page (`tauri://localhost`), the development
+  server's origin in a development run and `about:blank`. Of `view` the engine lets through the page shown alone
+  (`Engine::page_navigates`), the full viewer's and the quick view's, and takes any other address for a click in the
+  full viewer's, which it hands to its worker; a click in the quick view's page is handed to nobody;
+  before the engine is in the app's state nothing is. The hook runs on the main thread: it holds the lock for a moment.
+- **A disk that does not answer** holds its own thread alone. `Viewers.away` counts the closed sessions whose threads
+  are not all back; `Held`, which each thread of a session keeps, takes one off when the last of them ends, by a return
+  or a panic. `Open` is not refused for them: the file takes the place of what was shown and is `Opening` at once.
+  While `HUNG_VIEWERS` (4) are away its own thread waits, with no lock held and nothing read (`wait_for_a_place`,
+  `viewer/worker.rs`; the one wait of both views, `viewer/wakes.rs`). After `VIEWER_PATIENCE` (1 s) the body is `Failed`
+  with the text of `viewer-busy`, and the file is shown all the same once a thread is back. A close, another file, an
+  eject and the quit end the wait at once.
+- **What ends it**: `close`, at once whatever its disk does; another file opened; its zone gone or leaving
+  (`viewer::zones_changed`, so an eject closes it and then waits for its one read under way); the shutdown. What its
+  panel does meanwhile, a sort or another folder, changes nothing.
+- **Its content stays in the window**: an agent's reads do not hold the viewer, and the goldens' line of
+  `ViewerChanged` has the name, the mode, the kind of the body and the keys of the notes, never the body.
+
+| Thread | Started by | Waits for | Its limit | Ended by |
+| --- | --- | --- | --- | --- |
+| `commander-viewer` | `Open`, `Browse` past a thread at work, the quick view's follower (`session.rs`), one a session | its mailbox; a place, a read, a parser, a decoder, a thumbnail | none for a read; it begins none while `HUNG_VIEWERS` closed sessions are away, which is said after 1 s | the end of its session, once what it is at is done |
+| `commander-viewer-index` | the first rows of a text (`lines.rs`), one a session | a read of the file, 1 MiB at a time | none | the end of the count or of the session |
+| `commander-viewer-find` | the first `Find` (`find.rs`), one a session | the next search; a read, 1 MiB at a time | none | the end of the session |
+| `commander-viewer-open` | Open on the question of an address (`links.rs`), one in the engine | `Desktop::open_address` | 2 s for the main thread to begin | its answer |
+
+**The quick view** (`viewer/quick.rs`) shows what the cursor of the active panel is on, drawn over the other panel,
+which stays as it is. `ToggleQuickView` turns it on and off; the view is `Snapshot.quickView` and `QuickViewChanged`,
+`null` while it is off. The command is `quick-view` (View › Quick View, checked while on, so a turn either way queues
+`MenuChanged`; `⌃⌘V`, in classic also `⇧F3`; an agent's call of it ends once its file is read, `End::QuickViewed`). It
+is a second session of the viewer (`Viewers.quick` beside `Viewers.full`), with its own `ViewerId` and token, so all
+that is said above of a file's reads holds for it too.
+
+- **One place looks at the cursor**: `quick::look`, which `Inner::send_events` calls under its lock before the events
+  of a change are sent. So a cursor moved by a key, a filter, a sort, a listing, a zone that went or an agent is seen
+  without a call in any of them. It does no IO, and allocates nothing while the entry is the same: the same path,
+  kind, size and date, whatever its id. Another entry becomes `wanted` and wakes the follower.
+- **The follower**, the thread `commander-quick-view`, waits until the cursor rested for 80 ms (`QUICK_REST`), each
+  move beginning the rest again, then takes the lock and shows what is `wanted` by then. The first file, at the
+  toggle, has no rest to wait for. A cursor that went away and came back reads nothing. The answer of a file the
+  cursor left is dropped, as that of any session that is not shown.
+- **While an open is pending** the panel keeps its rows and its cursor, and so does the quick view: nothing of the
+  folder being opened is read. Its listing sets the rows and the cursor under one lock, and the rest begins then. An
+  open that fails, and a folder listed again after an operation, leave the same entry, and nothing is read again.
+- **What it does not fetch**: a link is not followed (its info, `core.viewer.note.quick-link`), a file or a folder
+  that is in the cloud alone is not read (`quick-cloud`), nor a phone's file above 8 MiB (`QUICK_PHONE_LIMIT`,
+  `quick-phone`). F3 shows each. By its id it takes `set-mode`, `reload`, `show`, `set-encoding`, `sort-table` and
+  `fold`; any other request is `unknown-viewer`.
+- **A disk that does not answer** leaves the cursor and the toggle free. The threads of the files left count in
+  `Viewers.away` with the full viewer's. While `HUNG_VIEWERS` are held the file waits at `Opening`; the end of one of
+  them has it tried again after the rest. Only after a second (`VIEWER_PATIENCE`, that of the full viewer) is it
+  `Failed` with `viewer-busy`, so a cursor that moves fast over a disk that answers never meets it.
+- **A cursor that walks over PDFs** sees the info of each at once, and its app. A slow thumbnail that was left is given
+  up, so the one of the file shown is asked for right after.
+- **What ends it**: the toggle; another active panel, or a list or a breakdown on the covered one (`look`: the
+  keyboard's place is never under the cover); `cancel_sizing` of its panel when nothing was being sized or counted, so
+  Escape stops a sizing first; the shutdown. A zone that leaves ends its file alone: nothing to view is shown until the
+  cursor is on another.
+
+| Thread | Started by | Waits for | Its limit | Ended by |
+| --- | --- | --- | --- | --- |
+| `commander-quick-view` | `ToggleQuickView` (`quick.rs`), one while the quick view is on; no lock is held while it waits | a move of the cursor, then its rest; with too many held threads, one of them | 80 ms for the rest, 1 s for a held thread | the end of the quick view, whatever it waits for; a panic turns the quick view off |
+
+**The viewer's keys.** A key counts in a context (`KeyContext`): `Panels`, or `Viewer` while a viewer is open. Each has
+its own merged keymap (`Snapshot.keymap` and `viewerKeymap`, both in `KeymapChanged`), so one chord may run one command
+over the panels and another in the viewer. A core command says where it counts (`CoreCommand::at`) and is known only
+there: a stored change in the other context is dropped, an edit refused, the palette lists the commands of `Panels`
+alone, and the key editor draws the two as groups. The presets give:
+
+| Command (id)                        | Classic     | Mac        | Counts in |
+| ----------------------------------- | ----------- | ---------- | --------- |
+| View (`view`)                       | F3, ⌘Y      | ⌘Y         | Panels    |
+| Close the Viewer (`viewer-close`)   | Escape, F3, ⌘Y | Escape, ⌘Y | Viewer    |
+| Show Rendered (`viewer-rendered`) | 1          | 1          | Viewer    |
+| Show as Text (`viewer-text`)        | 2           | 2          | Viewer    |
+| Show as Hex (`viewer-hex`)          | 3           | 3          | Viewer    |
+| Show the Info (`viewer-info`)           | 4           | 4          | Viewer    |
+| Read Again (`viewer-reload`) | ⌘R        | ⌘R         | Viewer    |
+| Zoom In (`viewer-zoom-in`)          | ⌘=, +, ⇧+   | ⌘=, +, ⇧+   | Viewer    |
+| Zoom Out (`viewer-zoom-out`)        | ⌘-, -       | ⌘-, -       | Viewer    |
+| Actual Size (`viewer-actual-size`)  | ⌘0          | ⌘0          | Viewer    |
+| Fit to the Window (`viewer-fit`)    | ⌘9          | ⌘9          | Viewer    |
+| Rotate Right (`viewer-rotate-right`) | R          | R           | Viewer    |
+| Rotate Left (`viewer-rotate-left`)  | ⇧R          | ⇧R          | Viewer    |
+| Next Picture (`viewer-next`)        | N           | N           | Viewer    |
+| Previous Picture (`viewer-previous`) | P          | P           | Viewer    |
+| Mark the Picture (`viewer-mark`)    | M, Insert   | M           | Viewer    |
+| Slideshow (`viewer-slideshow`)      | S           | S           | Viewer    |
+| Find in the File (`viewer-find`)    | ⌘F, F7      | ⌘F          | Viewer    |
+| Find Next (`viewer-find-next`)      | ⌘G          | ⌘G          | Viewer    |
+| Find Previous (`viewer-find-previous`) | ⇧⌘G      | ⇧⌘G         | Viewer    |
+| Go To… (`viewer-go-to`)             | ⌘L          | ⌘L          | Viewer    |
+| Select All (`viewer-select-all`)    | ⌘A          | ⌘A          | Viewer    |
+| Copy (`viewer-copy`)                | ⌘C          | ⌘C          | Viewer    |
+| Wrap Long Lines (`viewer-wrap`)     | W           | W           | Viewer    |
+| Encoding… (`viewer-encoding`)       | E           | E           | Viewer    |
+| Outline (`viewer-outline`)          | O           | O           | Viewer    |
+| Back in the Viewer (`viewer-back`)  | ⌘[          | ⌘[          | Viewer    |
+| Quick Look (`viewer-quick-look`)    | Space       | Space       | Viewer    |
+
+While the viewer is open no key reaches a panel: `useKeymap` and the keys of a breakdown or a picker under it stand
+aside, `useViewerKeys` takes the window's, and what had the focus loses it until the viewer closes. A chord of the
+panels' keymap is always taken, bound in the viewer's or not: left alone, the native bar's key equivalent would run it
+on the entries the viewer covers. In a text field the keys of text editing stay the field's, and Space that of a
+button or of the words of details with the focus. Quit asks, and the bare
+arrows, Page Up, Page Down, Home and End, which are none of the native bar's, scroll what is shown. A key the viewer
+took stays taken until it is released, so held it does nothing on the panels once it has closed the viewer
+(`useTakenKeys`: every repeat of the same physical key, whatever modifiers are held by then; a blur of the window and
+a new press of that key let it go too, as WebKit sends no `keyup` for a letter let go under ⌘).
+
+**A letter in another layout.** Every look into the viewer's keymap goes through `viewerBinding`
+(`logic/viewer-binding.ts`): a key counts by what it types, and when that is bound to nothing and is one letter of a
+script other than the Latin one, by the Latin letter of its place (`KeyA` to `KeyZ`). So the letters and `⌘C` work in a
+Cyrillic layout, while `é` and `ı` go by themselves. A key that is no letter, `⌘[` among them, has no such second look.
+The panels' keymap and the key editor have none either: a letter over a panel is typed into the quick search. In a field
+over the viewer `⌘A`, `⌘C`, `⌘V`, `⌘X` and `⌘Z` are the field's in either layout.
+
+A command chosen in the menu bar, a context menu, the palette or the button bar over the viewer closes it first and then
+runs; a file command only closes it, so the user chooses again with the entries in sight. A file command starts or asks
+for an operation, and the core says which (`KeyCommand::works_on_files`: actions, user commands and Save Selection), by
+their kinds in `Snapshot.fileCommandKinds`; the UI keeps no list of its own. An agent's own command keeps its own rule,
+the confirmations of `agent_may`: it is not the window's choice. An agent's act in the viewer is refused
+`unknown-viewer` with none open, and `view` waits until the file is looked at. On a disk that does not answer it is done
+too: `viewer.failed` of `read_window` says why nothing is shown.
+
+**A picture.** `ViewerBody::Image` has
+its address on the channel and its sides as it is seen (by its header and its EXIF orientation; none for an SVG),
+which the info names too. The web view draws
+it from `view:`: the address is new after a reload, and a body's `Debug` prints neither it nor its token. The kit's
+`Picture` draws an `<img>` in its area over a chequered ground; `logic/use-picture.ts` moves it, by
+`logic/picture-view.ts` (pure): fitted, at 1:1, zoomed around the pointer (the wheel with ⌘ or ⌃, WebKit's pinch, the
+keys), moved (the wheel, a drag, the arrows and the page keys while it is not seen whole), turned. The place and the
+scale are written on the element's `style` from script. The six commands are the window's own: the engine and an agent
+have none of them, and they reach the picture by an event of the window. Another file starts fitted, or with
+`core.viewer.keep-zoom` at the same scale and place, never turned. A picture that is not drawn yet is said to be read
+after a moment, and the web view's own menu does not open on it.
+
+**Through a folder's pictures** (`viewer/browse.rs`). `Browse` shows the next or the previous picture of the rows the
+viewer's panel lists as it lists them now, by its order and its filters: the files and links whose name is a picture's
+(`is_picture_name`), and the shown one whatever its name. The folder is not read again.
+
+- **The place** is `ViewerView.browse` (at, of, marked), `None` for what is no picture and while the panel is in another
+  folder. It follows the panel at once (`viewer::panel_changed`). A shown file that is gone from the rows keeps the
+  place it had, unmarked, and the next step goes on from there.
+- **A step** puts the panel's cursor on the picture and gives the viewer a new number, its name and `Opening` at once.
+  At an end it does nothing, or goes around by `core.viewer.around`. `Mark` turns the selection of the shown row and
+  leaves the cursor. A request with an older number is refused `unknown-viewer`.
+- **A held key**: the session is kept, so a step is never refused `viewer-busy`. A newer step takes the place of the one
+  that waits and stops its read after its block, so only the last picture asked for is read to its end.
+- **A step waits for no read that hangs.** A thread that is at a work when the next step comes is left there, counted in
+  `away`, and another one goes on, while fewer than `HUNG_VIEWERS` are away. Above that the step waits for the thread it
+  has: a read cannot be told from one that hangs, and a refusal would meet a healthy disk too.
+- **The one ahead**: once a picture the window draws is shown, the neighbour in the direction last gone is looked at,
+  and its address goes into `ViewerBody::Image.next`: `use-next-picture.ts` loads and decodes it, one at a time and only
+  once the one shown is drawn or failed, so the two do not share a slow disk. The channel then serves these two alone.
+  Nothing is prepared ahead on a phone, in the cloud, of a link, or of what macOS decodes. While a link's target in
+  another folder is shown they have two roots, each with one exact name. A failure ahead says nothing.
+- **Decodes** (`viewer/decodes.rs`): macOS decodes at most `DECODES` (2) pictures at a time in the whole engine; the
+  thumbnails have a permit of their own, and the three together are fewer than `HUNG_VIEWERS`. A
+  worker reads the file whole and then takes a permit, holding no lock and no reader while it waits, so reads that hang
+  on one disk stop no decode of another. Another mode, a step, a reload and the close end that wait at once, the read
+  after its block, and let its bytes go; coming back to the picture reads it again. A thread in the decoder is always
+  left there by a step: there are at most two.
+- **In the window** a bare `←` or `→` browses while the picture is seen whole and moves it otherwise; `n` and `p` always
+  browse. In the text and the info of a picture the arrows do nothing; a file with a picture's name that is none has
+  no picture to go back to, and they go on from it. A held key sends one step at a time. The slideshow
+  (`use-slideshow.ts`) is the window's own state: it asks for the next picture the set seconds after the last was drawn
+  or failed, waits under a question, the settings and the palette and while the window is hidden, and ends at the last
+  picture, at every act but the mark, and with the viewer.
+
+**A text on screen.** The window of rows slides under the scroll of the web view, and the bar beside it is of the whole
+file.
+
+- **What decides** is `logic/sliding-text.ts`, one object a file, by the pure rules of `logic/sliding-rows.ts`;
+  `useTextRows` joins it to the view. The kit's `TextRows` draws, measures and scrolls (`RowsArea`) and decides nothing.
+- **The sheet** (`logic/rows-sheet.ts`): the rows lie on a sheet much higher than they are, and a row stays where it
+  lies while others come above and below it. **A slide scrolls nothing.** The web view scrolls by the wheel apart from
+  the script, and a `scrollTop` written meanwhile takes away the steps that came in between. So it is written only by
+  a jump, by a key, and at rest (200 ms without a scroll), when the rows are brought back from the edge of the sheet
+  and nothing is seen of it. One exception remains: where the sheet has no room left above, the rows and the view go
+  down it together at once, by one write in the middle of a scroll. It takes a way up of 250 000 px or more without a
+  rest (then once each million), or rows above that came to be higher (a narrower window, the wrap, more digits) and a
+  scroll up to them before the next rest. The text does not jump; one step of the wheel may be lost. The web views' own
+  scroll anchor (WebKit has one since Safari 27) is off.
+- **A new layout is told, not guessed**: `onResized` tells the sheet (`layAnew`) that the size of the view, the wrap or
+  the room of the numbers changed, and only then may the rows be brought back at rest for it. A change of size under a
+  quarter of a pixel, counted from the last one taken, is none: WebKit makes such by itself as it draws.
+- **The ends of the file** stop the scroll. The sheet ends with the last row. After a jump the first row lies somewhere
+  down the sheet: the rows then stick to the top of the view (`position: sticky`), which the web view does without the
+  script, and the sheet follows, so the way back down begins at once.
+- **A slide** asks for the rows about the one at the top when few are left on a side and the file goes on there. The
+  rows of a window that are not seen are shared by both sides, so a high view wishes for fewer rows above; a side is
+  short at half of its share, so the next row does not ask again. Only a window that brings rows on the short side is
+  asked for: the top row must have moved towards it from the row the window is about, or give up rows above for more
+  below. So with no input the requests end, however high the view and however few rows a window holds.
+- **A view that its window cannot fill** (more than 256 rows, or 128, 64 or 42 long ones cut by the bytes of a window)
+  is empty where no rows are held: under them at rest, above them for a moment on the way up. The row at the top stays
+  there and the text never scrolls by itself. The rows of the next window come as it is scrolled, those above half a
+  window at a time, and a page key goes by the rows held less one. A scroll faster than the answers sees the empty
+  sheet too, until they come.
+- **One place is asked for at a time** (`sliding-text.ts`); while it is not answered only the last wish waits. It is
+  answered by a body whose `answers` is not below its number, whatever rows that has, and by nothing else but a refusal.
+  The text then moves only if the rows hold the place: those of a go to that took over from a jump and was left before
+  they came do not, and are handled as rows that answer no jump. A place inside the rows drawn is gone to at once and
+  asks nothing, and the answer to an older one does not move the text any more. A place gone to that is shown takes the
+  place of a jump that still waits.
+- **A new window** is drawn and laid on the sheet before the paint: the row at the top stays where it was, and a jump
+  puts its own row there. Rows that answer no jump and do not hold the row at the top are not drawn: those about it are
+  asked for, unless something is already. The same rows sent again draw nothing; with the numbers of their lines or with
+  marks they are drawn in place.
+- **A place found** (`useFind`, the kit's `FindBar`) comes a third from the top by a jump, and to the side too, but only
+  when it is not seen already. Each is gone to once, when `TextBody.gone` becomes the number of its search: numbers and
+  marks that come later move nothing, and a later jump of the user goes on from there. Nothing is searched for before
+  Enter, `⌘G` or a button; a new query first tells the core which row is at the top. Escape closes the bar, then the
+  viewer. In its field only the chords that the native menu could have are the viewer's, every other key is the text's,
+  and `⌘⌫` deletes back to the start.
+- **The selection** (`useSelection`, `logic/text-selection.ts`) is two places in the file kept by the logic, or all, so
+  it outlives the rows that slide away; it goes with another file, mode or encoding and with a file read anew, which
+  `TextBody.read` counts. It is drawn as high as the line (`selection-height.ts`). The kit tells it where the pointer is
+  (`point-at.ts`, `text-drag.ts`): a drag selects, past an edge it scrolls by the frame until the button is let go, also
+  outside the window; `⇧` with a click moves the end, a double click takes the word, a triple one the row. The web
+  view's own selection is stopped and has no colour. `⌘C` and the Edit menu's `copy` event do the same, and an event
+  that comes with the key is dropped until a key is let go. The menu's Select All reaches the page as a `selectstart` of
+  the body. A press, `⌘A` and `⌘C` end the wait for a place gone to. In a field of the viewer both chords are the
+  field's.
+- **The numbers** stand in a column of their own, hidden from VoiceOver, with room for four digits and more once a line
+  shown needs them, never less again in the same file: the text of most files does not move as they come.
+- **The wrap** is the setting `core.viewer.wrap`, on, which `w` turns over. Without it a line runs to the side, the rows
+  scroll there and the numbers stay at the edge. The row at the top stays when the lines break elsewhere.
+- **To the side** (`side-scroll.ts` of the kit) a second `PlaceBar` lies under the rows while they are wider than the
+  view. The rows end before both bars, whose room is kept while they are not there, so no bar covers a character. The
+  place to the side stays while the window slides, over shorter rows too, and is the start again in another file. Every
+  line begins at the same edge, a right-to-left one too. `dir="auto"` gives each line the direction of its text: WebKit
+  finds a place at the edge of a line by the direction of its element alone.
+- **The line under the rows** (`useTextFoot`) says the encoding, as a list of them all with "Detect" first, and how the
+  lines end and, aloud too, what came of a copy. `e` puts the focus in the list; there the keys that choose are the
+  list's, a chord and a function key stay the viewer's, and Escape gives the focus back to the rows.
+- **The bar** (`PlaceBar`) counts in bytes, down to a part of a row, so it moves within a line of many screens too.
+  While it is dragged the thumb is the pointer's, until the place it was left at is shown.
+- **Bytes** slide by the same code: `hexWindow` (`logic/hex-window.ts`) gives each row its end, and the kit's `HexRows`
+  is, as `TextRows`, a `RowsDocument`, not wrapped. As the mode changes the row at the top stays, or the row that holds
+  its place. Rows that do not hold it are not drawn: those about it are asked for once, and a refusal draws the rows
+  held. The finer place is kept for the way back, also where the other mode cannot put it at the top, near the end of
+  the file (`change`, `moveFiner` and `onDrawn` in `sliding-text.ts`). The offsets have eight digits, or as many as the
+  size needs.
+- **A table** scrolls by the web view: its rows are all as high, so its height is known. `useTable` holds the rows about
+  the view (`logic/held-table.ts`) and the cursor; `useRowsKeys` gives it and the texts their keys, wherever the focus
+  is in the viewer. The kit's `Table` tells which rows are seen, draws those and the columns in view, and brings the
+  cursor into sight each time it moves. The numbers of the requests are one row for all modes (`logic/ask-numbers.ts`).
+- **A tree** scrolls and has its keys as a table (`useHeldRows`; the kit's `useRowsView`). `→` opens a branch, then goes
+  into it, `←` folds it, then goes to the one it is in, and Enter turns it: `useViewerKeys` leaves that key to a tree,
+  and to a link of a document that has the focus, and keeps it from the panels until it is released. A press on the sign
+  before a row turns it too.
+  A tree with more rows than a browser can draw on one sheet is scrolled by its share (`themes/modern/tall-sheet.ts`).
+- **The selection of bytes** (`logic/hex-selection.ts`) is two ends between bytes and the pane it was made in, whose way
+  a copy takes; the other pane shows it weaker. A double click takes the byte, a triple one its row. The place of the
+  pointer is counted by the width of the panes, which every row has the same. The search offers "Bytes" in place of
+  "Regular expression" and "Whole words"; what is typed and each mode's switches stay.
+- **The keys** are the rows' wherever the focus is in the viewer but in the notes: the arrows a line, the page keys a
+  page less a line, Home and End the ends of the file. `⌥→` and `⌥←` go to the end and the start of the widest row in
+  sight; no keymap binds them.
+- **What a text hides is seen** (`logic/shown-text.ts`): a control character, a separator of lines and a character that
+  turns the direction of the text are drawn by a sign, one for one. The rows are text nodes, never markup.
+
+**The viewer on screen.** `useViewer` (`logic/use-viewer.ts`) words the view, and the kit draws it with
+`ThemeKit.Viewer`, the facts with `ThemeKit.ViewerInfo`, a picture with `ThemeKit.Picture`, a text with
+`ThemeKit.TextRows`, bytes with `ThemeKit.HexRows`, a table with `ThemeKit.Table`, a tree with `ThemeKit.Tree`, in the
+frame's slot `FrameProps.viewer`. The slot takes the panels' area as the settings' does: the panels, the button bar and
+the action bar stay mounted, `inert` and hidden, so neither the mouse nor the keyboard reaches them. With the settings
+open too, the settings alone are drawn. The operation's strip, the agent's mark and the question stay as they are. While
+the file has two modes or more the body is a `tabpanel`, named by the tab of its mode. A closed viewer keeps nothing of
+a document. The viewer's body has the focus as it is drawn, also again when the settings close; a view that changes
+under it moves no focus unless its document is replaced and had it, Tab and Shift+Tab stay inside it (a dialog over it
+keeps its own), and the closing viewer gives the focus back to what had it. A name in the header, a fact and a note are
+drawn on one line, their breaks as spaces (`themes/modern/one-line.ts`). The notes take at most a quarter of the viewer
+and scroll in their own place, a stop of Tab while they say something.
+
 ### Phones
 
 `commander-mtp` speaks with a phone through **one `Session`** (`crates/mtp/src/session.rs`), on the caller's own worker
@@ -1178,12 +1928,13 @@ gets it is asked again, never as a conflict (`Acting::typed`). A move into a new
 before it asks the folder's name (`plan/elsewhere.rs`), so that no folder is made for a move that cannot be; then it
 makes the folder and moves the items into it by their route.
 
-In the disk's executor a copy that replaces a file, and a move to another volume, remove nothing themselves: the old file
-and the source wait in `Dues` (`executor/copy/settle.rs`) until `settle` has put the copies on the disk for good, a group
-at a time, and found each in its place still; a top item counts as done only then, so `items_done` grows by groups and
-`bytes_done` by blocks. The syncs are behind `System` (`system.rs`), which both executors share and the tests replace.
-Measured on 2026-12-13 on an internal SSD, 1 000 files of 4 KiB in one folder, release build, before and after: a
-Replace 531 and 569 ms, a move 478 and 474 ms; with a full sync for each file 6.3 and 5.8 s. In 1 000 folders of one file: 562 and 668 ms, 791 and 904 ms.
+In the disk's executor a copy that replaces a file, and a move to another volume, remove nothing themselves: the old
+file and the source wait in `Dues` (`executor/copy/settle.rs`) until `settle` has put the copies on the disk for good, a
+group at a time, and found each in its place still; a top item counts as done only then, so `items_done` grows by groups
+and `bytes_done` by blocks. The syncs are behind `System` (`system.rs`), which both executors share and the tests
+replace. Measured on 2026-12-13 on an internal SSD, 1 000 files of 4 KiB in one folder, release build, before and after:
+a Replace 531 and 569 ms, a move 478 and 474 ms; with a full sync for each file 6.3 and 5.8 s. In 1 000 folders of one
+file: 562 and 668 ms, 791 and 904 ms.
 
 An operation or a module asks the user through the port `Questions` (`crates/core/src/questions.rs`) and waits for a
 `Reply` or an `Unanswered`. Every question is built by the core (`delete_question`, `transfer_question` with
@@ -1239,7 +1990,7 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
 
 ## Events and commands
 
-- **Commands**: sixty-one, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine
+- **Commands**: sixty-three, each a `#[tauri::command]` in `app/tauri/src/commands.rs` that is one line into the engine
   (but `set_menu` and `popup_menu`, into the shell's own menu in `app/tauri/src/menu.rs`): `app_info`, `subscribe`,
   `hello`, `get_dictionary`, `get_settings`, `update_setting`, `open_zone`, `act_on_zone`, `open_entry`, `open_parent`,
   `open_ancestor`, `go_back` and `go_forward` (`panel`: along the panel's history), `open_place` (`panel`, `place`),
@@ -1289,6 +2040,16 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   `command-not-applicable`, `not-on-disk`) and `find_commands` (`query`: the palette's lines, best first, each with its
   title, first chord, menu place, whether it can run now and the marked runs of its title; the recent list that breaks
   ties is in memory only) and `breakdown` (`request`: show, into, back or close; the view comes by `BreakdownChanged`)
+  and `viewer` (`request`: `open` with `panel`, `set-mode` with `viewer` and `mode`, `show` with `viewer`,
+  `at` and `before`, `sort-table` with `viewer` and `column`, `fold` with `viewer`, `node` and `open`,
+  `reload` with `viewer`, `follow` with `viewer` and `link`, `back` with `viewer`, `close`,
+  `browse` with `viewer` and `step`, `mark` with `viewer`, `set-encoding` with `viewer` and `encoding`, `find` with
+  `viewer`, `query` and `back`, `end-find` with `viewer`, `go-to` with `viewer` and `text`, `copy` with `viewer`, `what`
+  and `read`, `quick-look` with `viewer`, or `toggle-quick-view`; the view comes by `ViewerChanged`, the quick view's by
+  `QuickViewChanged`; `nothing-to-view`, `unknown-viewer`, `go-to-refused`; a disk that does not answer refuses no
+  request, its `viewer-busy` is the reason of a `Failed` body),
+  `read_viewer_text` (`viewer`: the whole text of the file shown, for the colours of its language, from memory;
+  `unknown-viewer`)
   and `set_agent_control` (`on`: turns "Let an agent control this window" on or off for this launch through the
   shell's `AgentSwitch` in `app/tauri/src/control.rs`; on: the socket listens, then the engine's
   `set_agent_listening(true)` checks the Help menu's item; off: the socket is removed, then `set_agent_listening(false)`
@@ -1314,12 +2075,13 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
 - **The selection by mask**: the mask dialog (`mask_question`) proposes `*.<ext>` of the file under the cursor, else
   `*.txt` (`mask_proposal`; an extension holding `*`, `?`, `;`, `|` or surrounding whitespace falls back to `*.txt`).
   Its answer adds or removes every entry `NamePattern::selects` takes (`NamePattern`,
-  `crates/core/src/name_pattern.rs`, no IO: a file or a link by its name, a folder only by a folders-only mask ending in `/`, the parent row never) and publishes the panel with the
-  status line `core.panel.mask.matched` (how many entries the mask matched and how many are selected now) or
-  `core.panel.mask.none`; the next command that refreshes the status (a cursor move, a toggle, a listing) brings the
-  summary back. The dialog's "Folders too" box (off) makes a file mask take folders as well
-  (`NamePattern::selects_with`). The last ten masks applied (`RecentLists::remember_mask`, newest first) are the mask
-  field's suggestions; they are saved after each applied mask, and a failed save keeps them in memory, silently.
+  `crates/core/src/name_pattern.rs`, no IO: a file or a link by its name, a folder only by a folders-only mask ending in
+  `/`, the parent row never) and publishes the panel with the status line `core.panel.mask.matched` (how many entries
+  the mask matched and how many are selected now) or `core.panel.mask.none`; the next command that refreshes the status
+  (a cursor move, a toggle, a listing) brings the summary back. The dialog's "Folders too" box (off) makes a file mask
+  take folders as well (`NamePattern::selects_with`). The last ten masks applied (`RecentLists::remember_mask`, newest
+  first) are the mask field's suggestions; they are saved after each applied mask, and a failed save keeps them in
+  memory, silently.
 - **Compare the panels**: the compare form (`compare_question`: what else to select among the files both panels have
   (nothing, another size, another date, the newer one), "Folders too", "Ignore case") is the engine's own question
   (`Engine::compare_panels`). Every row of both listings is compared, those a filter hides too, so a hidden file is not
@@ -1361,10 +2123,13 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   `BreakdownChanged` (the breakdown opened, changed or closed; the snapshot carries it as `breakdown`; a line not shown
   is refused `unknown-line`), `LinkedChanged` (`linked`, and `reason` `core.linked.off` when the link turned itself off;
   the snapshot carries it as `linked`), `PickerChanged` (the picker opened, changed or closed, `null` closed; the
-  snapshot carries it as `picker`), `FavouritesChanged` (`favourites`, the tabs and `readOnly`, and `removed`, a notice
-  the UI shows, `core.favourites.broken` at the start; the snapshot carries it as `favourites`; an item of a tab's menu
-  is `MenuItem::Favourite { act, panel, favourite, title, enabled }` (`"kind": "favourite"`, `act` one of `open`,
-  `open-in-other`, `rename`, `remove`), which the UI names `f:` and `{"act":"open","favourite":2,"panel":"left"}` and
+  snapshot carries it as `picker`), `ViewerChanged` (the viewer opened, changed or closed, `null` closed; the snapshot
+  carries it as `viewer`), `QuickViewChanged` (the quick view was turned on, changed or was turned off, `null` off; the
+  snapshot carries it as `quickView`), `FavouritesChanged` (`favourites`, the tabs and `readOnly`, and `removed`, a
+  notice the UI shows, `core.favourites.broken` at the start; the snapshot carries it as `favourites`; an item of a
+  tab's menu is `MenuItem::Favourite { act, panel, favourite, title, enabled }`
+  (`"kind": "favourite"`, `act` one of `open`, `open-in-other`, `rename`, `remove`), which the UI names `f:` and
+  `{"act":"open","favourite":2,"panel":"left"}` and
   `favouriteActOf` takes back only for the four acts, a panel and a whole number), `FunctionKeysChanged`,
   `ZoneActFailed` (an eject, an unmount or a mount the system refused, did not answer or that panicked, with the zone
   and the reason in the core's words; the UI puts it in the notice line; the command is `act_on_zone { zone, act }`,
@@ -1392,9 +2157,9 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   `OperationOutcome::display`, the one rule, gives `dialog` when nothing was done and there is a reason (a `Refused`
   outcome, a `Failed` one with no item done, a `Done` one with no item done and a refused or failed line) and `strip`
   for anything else (a success, a partial success, a cancel, only skipped lines, a dry run's report; the user,
-  2026-12-09); every producer builds the event with `Event::operation_finished`, which fills both. The UI draws the title, the progress and the summary with
-  the report's lines (see "UI"). The running operation is in the snapshot (`Snapshot.operation`, its last progress
-  `null` right after the start), so a UI that connects mid-run draws it.
+  2026-12-09); every producer builds the event with `Event::operation_finished`, which fills both. The UI draws the
+  title, the progress and the summary with the report's lines (see "UI"). The running operation is in the snapshot
+  (`Snapshot.operation`, its last progress `null` right after the start), so a UI that connects mid-run draws it.
   After the run the engine lists again the panels showing a touched folder or the folder a typed destination wrote
   (the report's `written_to`), and the panel showing the new or renamed item puts its cursor on it (`land_on`).
 - **Questions**: the engine keeps one queue per window (`crates/engine/src/questions.rs`): one question shown, the
@@ -1470,13 +2235,13 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   a listing, another panel made active) the engine queues `MenuChanged` after the events of the change, under the lock
   that takes the outbox, and the snapshot is built with the availability it records. Only `Engine::snapshot`, the UI's,
   records it; every other reader (the agent's session, the player) reads by `Engine::peek`, which records nothing, so a
-  read between a change and its sending loses no `MenuChanged`. Six items are checked: the Help menu's two switches and
-  the Go menu's "Link the panels" from the engine's own state (`set_agent_listening`, `set_debug_journal` and
-  `toggle_linked` queue `MenuChanged`, and so does the link turning itself off), and three, each from its setting: the
-  button bar's toggle, "Folders before files" and "Show hidden files" (`refresh_check` queues `MenuChanged` when one of
-  these settings changes); the sort lines have no check, as each panel is sorted on its own and its column headers show
-  it. The UI words the bar (`useNativeMenu`: every `Text` resolved in the current locale, each command item's id `m:`
-  and its
+  read between a change and its sending loses no `MenuChanged`. Seven items are checked: View › Quick View while the
+  quick view is on, the Help menu's two switches and the Go menu's "Link the panels" from the engine's own state
+  (`set_agent_listening`, `set_debug_journal` and `toggle_linked` queue `MenuChanged`, and so does the link turning
+  itself off), and three, each from its setting: the button bar's toggle, "Folders before files" and "Show hidden files"
+  (`refresh_check` queues `MenuChanged` when one of these settings changes); the sort lines have no check, as each panel
+  is sorted on its own and its column headers show it. The UI words the bar (`useNativeMenu`: every `Text` resolved in
+  the current locale, each command item's id `m:` and its
   command's wire form, so a choice made on an older bar still runs what it showed) and sends it with `set_menu`, one at
   a time and only the newest waiting, once the dictionary is loaded and whenever the bar or the locale changes; the
   shell builds it natively on the main thread (`app/tauri/src/menu.rs`: a system item is macOS's own, Window and Help
@@ -1584,17 +2349,18 @@ only a catalog key can be emitted, and the catalog and `crates/core/locales/en.j
   in the file until the panel is sorted again. An older app keeps the keys it does not know.
 - **Sections and descriptions**: a core setting declares its section, a `CoreSection` (`General`: the theme and the
   language; `Panels`: the Space key's two toggles, "Folders before files", "Show hidden files", "Keep the history
-  between launches", the hidden divider and sorts; `Confirmations`: the four switches), and the schema refuses one
-  without; a module's settings are listed in the module's own section (`SettingSection::Module`) and may not be placed
-  in a core one. `SettingsSchema::sections` lists the sections that hold a shown setting, the core's in their order and
-  then the modules', so a section with nothing shown is not listed. Every setting has a description,
+  between launches", the hidden divider and sorts; `Confirmations`: the four switches; `Viewer`: the wrap of long lines,
+  and the three of the pictures: the zoom kept, around the ends, the seconds of the slideshow), and the schema refuses
+  one without; a module's settings are listed in the module's own section (`SettingSection::Module`) and may not be
+  placed in a core one. `SettingsSchema::sections` lists the sections that hold a shown setting, the core's in their
+  order and then the modules', so a section with nothing shown is not listed. Every setting has a description,
   `<key>.description`; a module with a shown setting ships `<id>.module.name` and `<id>.module.description` for its
   section.
 - **A setting's view carries its resolved texts**: `get_settings` returns a `SettingView` per setting with its value,
   its label, its description and its options' labels as the core's `Text`, its problem, the id of its section, and
   whether it is shown. The `SettingsView` carries the ordered sections that list a shown setting (General, Panels,
-  Confirmations, then the modules) with their titles and descriptions, `readOnly`, and the file's `notice` in the
-  core's words, so the UI lists and words nothing of its own. A file that may not be written (`newer-version`,
+  Confirmations, Viewer, then the modules) with their titles and descriptions, `readOnly`, and the file's `notice` in
+  the core's words, so the UI lists and words nothing of its own. A file that may not be written (`newer-version`,
   `unreadable`) is `readOnly`, and the settings screen disables every control; a broken one stays editable, its notice
   saying the defaults are in use. The UI reads them once after `hello`; `SettingChanged` keeps its copy fresh.
 - **A setting is a toggle, a choice, a number or a structured value**: a list of a closed shape (`Shape`), always
@@ -1786,6 +2552,12 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
   never opens the parent folder. Each change sends `quick_search` with the whole text and keeps the answer; a text no
   name holds is said in words (`ui.quick-search.not-found`). The text is cleared `QUICK_SEARCH_PAUSE_MS` (1 s) after the
   last key, when the active panel changes and when the panel's folder changes; the cursor stays where the core put it.
+- **The quick view**: `PanelProps.cover` is what is drawn over a whole panel. The kit keeps the panel mounted and laid
+  out below, `inert` and hidden, so its scroll stays to the pixel and no `show_rows` is sent. `PanelSlot` gives
+  `ThemeKit.Viewer` there, with `ViewerModel.quick` from `useQuickView` (`logic/use-quick-view.ts`), for the panel the
+  view does not follow. It draws the tabs, the notes and the body: no find bar, field, link or Back, its encoding in
+  words, and no key of the viewer acts on it. The keyboard stays the panel's: a press in the body is stopped, and
+  `useKeptOut` (`logic/use-kept-out.ts`) gives the focus back when a page's frame takes it.
 - **The command palette**: `ThemeKit.Palette` is drawn in the frame's `question` slot (after a question and an
   outcome's dialog, which close it when they come) while it is open: ⇧⌘P (`open-palette`) or Commands › Find a
   command… opens it, and the keymap is paused while it is open. `usePalette` (`logic/use-palette.ts`) sends
@@ -1838,15 +2610,20 @@ the mode (`app/tauri/src/compose/trash.rs`): the sandbox's `SandboxTrash` in a s
   its `value` attribute; it stays only across a refusal of the same question, after which the focus goes to the first
   refused field, else back. On open the first field takes the focus with the core's selection, else the default answer,
   which is never the destructive one; on close it goes back. While a question is shown the keymap is paused, so no panel
-  key reaches the core. A dialog is never taller than the window: its title, the danger and the answers stay in
-  view and the question's content scrolls. A text field's `suggestions` (the mask dialog's last masks) are drawn under
-  it as a list of buttons named by `ui.question.suggestions`: ↓ in the field moves to the first (↑ from the first goes
-  back), and Enter, Space or a click on one puts it in the field and gives the field the focus back; the answer is
-  still the field's text. A field that `completes` (Go to folder's) has the folders of `FolderCompletions` in a second
-  such list, `ui.question.completions`, which ↓ enters first: `useCompletions` (`logic/use-completions.ts`) sends
-  `complete_folder` on each change of the text and gives an answer only while it is for the field's current text; Tab
-  puts the folders' common start in the field, and does nothing while the folders for the text are still asked for. A key
-  of an input method that is composing is its own in every such field (`isComposing`, `kit/composing.ts`).
+  key reaches the core. **One press answers one question**: a key held down (`event.repeat`) answers nothing, turns no
+  "for all" and presses no focused control, in every question, while it still types and scrolls. The key that answered,
+  turned the box or pressed a control is taken (`useTakenKeys`): its repeats reach nothing, neither the next question
+  nor the panel, until it is let go, the window loses the focus or it is pressed anew. The second click of a double one
+  presses no answer of the tone `danger` (`useAnswerPress`, `kit/answer-press.ts`), and a held Escape closes no dialog.
+  A dialog is never taller than the window: its title, the danger and the answers stay in view and the question's
+  content scrolls. A text field's `suggestions` (the mask dialog's last masks) are drawn under it as a list of buttons
+  named by `ui.question.suggestions`: ↓ in the field moves to the first (↑ from the first goes back), and Enter, Space
+  or a click on one puts it in the field and gives the field the focus back; the answer is still the field's text. A
+  field that `completes` (Go to folder's) has the folders of `FolderCompletions` in a second such list,
+  `ui.question.completions`, which ↓ enters first: `useCompletions` (`logic/use-completions.ts`) sends `complete_folder`
+  on each change of the text and gives an answer only while it is for the field's current text; Tab puts the folders'
+  common start in the field, and does nothing while the folders for the text are still asked for. A key of an input
+  method that is composing is its own in every such field (`isComposing`, `kit/composing.ts`).
 - **The operation and its outcome**: the frame's slot `FrameProps.operation` holds the kit's `Progress` while an
   operation runs, else its `Outcome` while the last outcome is shown in the strip, else nothing, so the two never
   show together. An outcome the core marks `display: 'dialog'` is drawn instead by the kit's `OutcomeDialog` in the

@@ -19,6 +19,7 @@ as `CP-01`), the steps, what must happen. A case an agent runs is written in the
 | ------------------------ | ------------------------------------------------------------------------------------------------------------ |
 | [`volumes.md`](./volumes.md) | Disks, memory cards and disk images: the acts an agent runs through the tools, with the user at the Mac |
 | [`navigation.md`](./navigation.md) | Filters, history, places, go to folder, both panels, favourites: the acts an agent runs, with the user at the Mac |
+| [`viewer.md`](./viewer.md) | The viewer, the quick view and Quick Look: mostly the user's own acts, with an agent that reads the window |
 
 ## Results
 
@@ -53,3 +54,18 @@ known issue · — not run.
 | NV-08 | [`navigation.md`](./navigation.md): the panels and the history kept between launches, and not |
 | NV-09 | [`navigation.md`](./navigation.md): favourites added, grouped, carried and removed with their folder |
 | NV-10 | [`navigation.md`](./navigation.md): a favourite on a disk taken away, and a disk of the same name |
+| VW-01 | [`viewer.md`](./viewer.md): the keys on the real keyboard, a Cyrillic layout, the focus back in the panel |
+| VW-02 | [`viewer.md`](./viewer.md): a file of 2 GB: its end, the scroll bar, find and its cancel, the memory |
+| VW-03 | [`viewer.md`](./viewer.md): encodings, wrap, selection, copy by the key and by the Edit menu, colours |
+| VW-04 | [`viewer.md`](./viewer.md): each format of picture, zoom by the wheel and by a pinch, a camera's own files, FAT and exFAT |
+| VW-05 | [`viewer.md`](./viewer.md): through a folder of photos, marks, the slideshow |
+| VW-06 | [`viewer.md`](./viewer.md): a large table and the trees |
+| VW-07 | [`viewer.md`](./viewer.md): a document, its links and the question before the browser |
+| VW-08 | [`viewer.md`](./viewer.md): a page: its copy, its links, the web view's menu, no connection to the web |
+| VW-09 | [`viewer.md`](./viewer.md): the quick view: a held arrow, the panel given back, the keyboard |
+| VW-10 | [`viewer.md`](./viewer.md): the system's thumbnail, the app that opens a file, the Quick Look panel |
+| VW-11 | [`viewer.md`](./viewer.md): a disk image and a share taken away while a file is shown |
+| VW-12 | [`viewer.md`](./viewer.md): a phone's files, a file in the cloud |
+| VW-13 | [`viewer.md`](./viewer.md): light and dark, a narrow window, contrast, motion, VoiceOver |
+| VW-14 | [`viewer.md`](./viewer.md): the agent's commands and what it reads, held keys over questions, an older build on the same data |
+| VW-15 | [`viewer.md`](./viewer.md): macOS 13 |

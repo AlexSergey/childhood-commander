@@ -70,7 +70,7 @@ export const useKeyEditor = (): KeyEditorModel | null => {
       if (chord.key === 'Escape' && chord.modifiers.length === 0) {
         return;
       }
-      edit(idOf(row), { chord, command: row.command, context: 'panels', kind: 'bind' });
+      edit(idOf(row), { chord, command: row.command, context: row.context, kind: 'bind' });
     };
 
     // A press anywhere ends the recording (a press on the record button starts it again by its click): a click in
@@ -122,6 +122,7 @@ export const useKeyEditor = (): KeyEditorModel | null => {
         chords: row.chords.map((chord) =>
           chordOfRow(row, chord.chord, chord.warning === null ? null : tText(chord.warning)),
         ),
+        context: row.context,
         description: markParts(description, needle === null ? [] : findRanges(description, needle)),
         id,
         problem: problem?.row === id ? problem.text : null,

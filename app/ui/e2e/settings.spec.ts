@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
+import { text as coreText, viewerSettings } from '../src/test/fixtures';
 import { pushEvent, refusing, windowed } from './core-mock';
 import {
   brokenSettings,
@@ -10,6 +11,7 @@ import {
   panelView,
   PHOTOS,
   readOnlySettings,
+  settingsWithDivider,
 } from './fixtures/browse';
 import { HUGE } from './fixtures/huge-folder';
 import { hugeFolder, hugeView } from './fixtures/screens';
@@ -478,5 +480,53 @@ test.describe('positive cases', () => {
     await expect(region(page).getByRole('switch')).toHaveCount(4);
 
     await expect(page).toHaveScreenshot(['modern', 'settings-confirmations.png']);
+  });
+
+  test('the Viewer section holds its four settings', async ({ page }) => {
+    const settings = settingsWithDivider(500);
+    const section = {
+      description: coreText('core.setting.section.viewer.description'),
+      editor: null,
+      id: 'viewer',
+      kind: 'core',
+      title: coreText('core.setting.section.viewer.title'),
+    } as const;
+    await openBrowse(page, ANSWERS, {
+      settings: {
+        ...settings,
+        sections: [...settings.sections.slice(0, 2), section, ...settings.sections.slice(2)],
+        settings: [...settings.settings, ...viewerSettings({})],
+      },
+    });
+    await openSettings(page);
+
+    await sections(page).filter({ hasText: 'Viewer' }).click();
+
+    await expect(rows(page)).toHaveCount(4);
+    for (const row of await rows(page).all()) {
+      const offset = await row.evaluate((element) => {
+        const middle = (of: Element | null): number => {
+          const box = of?.getBoundingClientRect() ?? new DOMRect();
+
+          return box.y + box.height / 2;
+        };
+
+        return Math.abs(middle(element.querySelector('.mk-switch, .mk-stepper')) - middle(element));
+      });
+
+      expect(offset, 'a control stands in the middle of its row').toBeLessThan(1);
+    }
+    await page.getByRole('switch', { name: 'Go from the last picture to the first' }).click();
+    expect(await argsOf(page, 'update_setting')).toEqual([{ update: { key: 'core.viewer.around', value: true } }]);
+    const seconds = page.getByRole('spinbutton', { name: 'Seconds per picture in a slideshow' });
+    await expect(seconds).toHaveText('5');
+    await seconds.press('ArrowUp');
+    await page.getByRole('button', { name: 'Less' }).click();
+    expect((await argsOf(page, 'update_setting')).slice(1)).toEqual(
+      [6, 4].map((value) => ({ update: { key: 'core.viewer.slideshow-seconds', value } })),
+    );
+
+    await page.mouse.move(600, 600);
+    await expect(page).toHaveScreenshot(['modern', 'settings-viewer.png']);
   });
 });

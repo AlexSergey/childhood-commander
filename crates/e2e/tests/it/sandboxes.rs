@@ -28,7 +28,7 @@ use run::{
 };
 
 /// The features whose case files this test runs.
-pub(crate) const TESTED: [&str; 11] = [
+const TESTED: [&str; 12] = [
     "android",
     "commands",
     "demo",
@@ -39,12 +39,13 @@ pub(crate) const TESTED: [&str; 11] = [
     "select-by-mask",
     "selection",
     "sorting",
+    "viewer",
     "volumes",
 ];
 
 /// The core's features with a case file of their own; a later plan adds to it.
 const CORE_FEATURES: &[&str] =
-    &["android", "navigation", "panels", "select-by-mask", "selection", "sorting", "volumes"];
+    &["android", "navigation", "panels", "select-by-mask", "selection", "sorting", "viewer", "volumes"];
 
 /// The registered modules without a case file, by id, in the modules' order.
 fn missing_case_files(modules: &[ModuleId], features: &[String]) -> Vec<String> {
@@ -729,6 +730,15 @@ mod positive {
     #[test]
     fn the_demo_cases_hold() {
         assert_feature("demo");
+    }
+
+    #[test]
+    fn the_viewer_cases_hold() {
+        if root_reads_a_locked_folder() {
+            println!("skipped: root reads a file of mode 000");
+            return;
+        }
+        assert_feature("viewer");
     }
 
     #[test]

@@ -5,11 +5,14 @@
 mod commands;
 mod compose;
 mod control;
+mod desktop;
 mod events;
+mod links;
 mod menu;
 mod mode;
 #[cfg(test)]
 mod test_support;
+mod view_channel;
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -39,11 +42,17 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     #[expect(clippy::disallowed_methods, reason = "the one lookup of the home folder (deletion-safety.md)")]
     let home = app.path().home_dir()?;
     let places = Places { data_folder: app.path().app_data_dir()?, home, dev_runs: dev_runs_folder() };
-    let composition = compose_choice(choice, places, Host::system().map_err(ComposeError::Disks)?)?;
+    let composition = compose_choice(choice, places, Host::system(app.handle()).map_err(ComposeError::Disks)?)?;
+    app.manage(view_channel::channel_of(app.handle()));
     // The run loop tells the end, which shuts the engine down, as for any quit (`tells_the_end`).
     let handle = app.handle().clone();
-    let forwarder = EventForwarder::start(composition.engine.subscribe(), Box::new(move || handle.exit(0)))
-        .map_err(ComposeError::from)?;
+    let hearing = app.handle().clone();
+    let forwarder = EventForwarder::start(
+        composition.engine.subscribe(),
+        Box::new(move || handle.exit(0)),
+        Box::new(move |event| view_channel::hear(&hearing, event)),
+    )
+    .map_err(ComposeError::from)?;
     app.manage(composition.build);
     app.manage(composition.engine);
     app.manage(composition.phones);
@@ -100,7 +109,8 @@ fn dev_runs_folder() -> Option<PathBuf> {
 
 /// Builds and runs the app until its window is closed.
 pub fn run() -> Result<(), tauri::Error> {
-    let app = tauri::Builder::default()
+    let app = view_channel::register(tauri::Builder::default())
+        .plugin(links::links())
         .setup(setup)
         .on_window_event(|window, event| {
             if let WindowEvent::Focused(true) = event
@@ -168,6 +178,8 @@ pub fn run() -> Result<(), tauri::Error> {
             commands::run_user_command,
             commands::find_commands,
             commands::breakdown,
+            commands::viewer,
+            commands::read_viewer_text,
             commands::set_agent_control,
             commands::disconnect_agent,
             commands::set_debug_journal

@@ -99,6 +99,7 @@ describe('modern kit', () => {
           settings={null}
           settingsButton={settingsButton}
           title="App"
+          viewer={null}
           views={null}
         />,
       );
@@ -125,6 +126,7 @@ describe('modern kit', () => {
           settings={null}
           settingsButton={settingsButton}
           title="App"
+          viewer={null}
           views={null}
         />,
       );
@@ -148,6 +150,7 @@ describe('modern kit', () => {
           settings={null}
           settingsButton={settingsButton}
           title="App"
+          viewer={null}
           views={null}
         />,
       );
@@ -171,6 +174,7 @@ describe('modern kit', () => {
           settings={null}
           settingsButton={settingsButton}
           title="App"
+          viewer={null}
           views={null}
         />,
       );
@@ -194,6 +198,7 @@ describe('modern kit', () => {
           settings={null}
           settingsButton={settingsButton}
           title="App"
+          viewer={null}
           views={null}
         />,
       );
@@ -218,6 +223,7 @@ describe('modern kit', () => {
           settings={settings}
           settingsButton={settingsButton}
           title="App"
+          viewer={null}
           views={null}
         />
       );
@@ -270,6 +276,7 @@ describe('modern kit', () => {
           settings={<p>Settings</p>}
           settingsButton={settingsButton}
           title="App"
+          viewer={null}
           views={null}
         />,
       );
@@ -301,6 +308,7 @@ describe('modern kit', () => {
           settings={<p>screen</p>}
           settingsButton={{ label: 'Settings', press, pressed: true }}
           title="App"
+          viewer={null}
           views={null}
         />,
       );
@@ -339,6 +347,7 @@ describe('modern kit', () => {
               pressed,
             }}
             title="App"
+            viewer={null}
             views={null}
           />
         </I18nProvider>
@@ -431,6 +440,7 @@ describe('modern kit', () => {
           settings={null}
           settingsButton={settingsButton}
           title="App"
+          viewer={null}
           views={null}
         />,
       );
@@ -569,6 +579,7 @@ describe('modern kit', () => {
           settings={null}
           settingsButton={settingsButton}
           title="App"
+          viewer={null}
           views={null}
         />,
       );
@@ -595,6 +606,7 @@ describe('modern kit', () => {
           settings={null}
           settingsButton={settingsButton}
           title="App"
+          viewer={null}
           views={null}
         />,
       );
@@ -627,6 +639,7 @@ describe('modern kit', () => {
           settings={null}
           settingsButton={settingsButton}
           title="App"
+          viewer={null}
           views={null}
         />,
       );
@@ -661,6 +674,7 @@ describe('modern kit', () => {
           settings={null}
           settingsButton={settingsButton}
           title="App"
+          viewer={null}
           views={null}
         />,
       );
@@ -686,6 +700,7 @@ describe('modern kit', () => {
           settings={null}
           settingsButton={settingsButton}
           title="App"
+          viewer={null}
           views={null}
         />,
       );
@@ -713,6 +728,7 @@ describe('modern kit', () => {
           settings={null}
           settingsButton={settingsButton}
           title="App"
+          viewer={null}
           views={null}
         />,
       );

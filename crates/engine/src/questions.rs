@@ -16,6 +16,7 @@ use crate::masks::MaskAsk;
 use crate::navigation::FilterMaskAsk;
 use crate::navigation::favourites::FavouriteAsk;
 use crate::navigation::go_to::GoToAsk;
+use crate::viewer::AddressAsk;
 
 /// Who waits on a question.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,11 +41,13 @@ pub(crate) enum Asker {
     GoTo(GoToAsk),
     /// The engine itself: the favourite's name dialog, answered under the lock.
     Favourite(FavouriteAsk),
+    /// The viewer, before the browser opens an address of the file shown: answered under the lock.
+    OpenAddress(AddressAsk),
 }
 
 impl Asker {
     /// What the rule knows of it. `Mask`, `FilterMask`, `Compare`, `SaveList`, `GoTo` → `Dialog`; `Favourite` →
-    /// `Favourites`.
+    /// `Favourites`; `OpenAddress` → `Viewer`.
     pub(crate) fn asked_by(&self) -> AskedBy {
         match self {
             Asker::Operation(_) => AskedBy::Operation,
@@ -55,6 +58,7 @@ impl Asker {
             Asker::Program(_) => AskedBy::Program,
             Asker::Quit => AskedBy::Quit,
             Asker::Favourite(_) => AskedBy::Favourites,
+            Asker::OpenAddress(_) => AskedBy::Viewer,
         }
     }
 }
@@ -213,6 +217,14 @@ impl QuestionQueue {
         self.shown.iter().chain(&self.waiting).any(|pending| pending.asker == *asker)
     }
 
+    /// The address asked about, whether its question is shown or waits: there is one at most.
+    pub(crate) fn address_asked(&self) -> Option<&AddressAsk> {
+        self.shown.iter().chain(&self.waiting).find_map(|pending| match &pending.asker {
+            Asker::OpenAddress(ask) => Some(ask),
+            _ => None,
+        })
+    }
+
     /// How many questions wait behind the shown one.
     #[cfg(test)]
     pub(crate) fn waiting(&self) -> usize {
@@ -255,7 +267,8 @@ impl EngineQuestions {
             | Asker::Quit
             | Asker::SaveList(_)
             | Asker::GoTo(_)
-            | Asker::Favourite(_) => false,
+            | Asker::Favourite(_)
+            | Asker::OpenAddress(_) => false,
         }
     }
 }

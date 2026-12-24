@@ -8,3 +8,4 @@ mod reads;
 mod session;
 mod support;
 mod trace;
+mod viewer;

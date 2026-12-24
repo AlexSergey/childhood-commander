@@ -14,11 +14,12 @@ use crate::run_policies::{Why, error_question, protected_question};
 use crate::size::Timestamp;
 use crate::texts::{
     ANSWER_CANCEL_LABEL, ANSWER_COPY_LABEL, ANSWER_CREATE_LABEL, ANSWER_DELETE_FIRST_KEY, ANSWER_DELETE_FIRST_LABEL,
-    ANSWER_DELETE_KEY, ANSWER_QUIT_KEY, ANSWER_QUIT_LABEL, ANSWER_RENAME_LABEL, ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL,
-    FIELD_PROBLEM_DOT_NAME, FIELD_PROBLEM_SLASH, FIELD_PROBLEM_TAKEN, OPERATION_REFUSED_NO_ROOM,
-    QUESTION_DELETE_DANGER, QUESTION_MORE_NAMES, QUESTION_NO_TRASH_MESSAGE, QUESTION_QUIT_TITLE, QUESTION_SIZE,
-    QUESTION_TRANSFER_CONFLICTS, QUESTION_TRANSFER_MORE_REFUSED, QUESTION_TRANSFER_SPACE, QUESTION_TRASH_TITLE,
-    core_dictionary, core_text,
+    ANSWER_DELETE_KEY, ANSWER_OPEN_ADDRESS_LABEL, ANSWER_QUIT_KEY, ANSWER_QUIT_LABEL, ANSWER_RENAME_LABEL,
+    ANSWER_TRASH_KEY, ANSWER_TRASH_LABEL, FIELD_PROBLEM_DOT_NAME, FIELD_PROBLEM_SLASH, FIELD_PROBLEM_TAKEN,
+    OPERATION_REFUSED_NO_ROOM, QUESTION_DELETE_DANGER, QUESTION_MORE_NAMES, QUESTION_NO_TRASH_MESSAGE,
+    QUESTION_OPEN_ADDRESS_HOST, QUESTION_OPEN_ADDRESS_MAIL_TITLE, QUESTION_OPEN_ADDRESS_TEXT,
+    QUESTION_OPEN_ADDRESS_TITLE, QUESTION_QUIT_TITLE, QUESTION_SIZE, QUESTION_TRANSFER_CONFLICTS,
+    QUESTION_TRANSFER_MORE_REFUSED, QUESTION_TRANSFER_SPACE, QUESTION_TRASH_TITLE, core_dictionary, core_text,
 };
 
 const PURPOSES: [NamePurpose; 4] =
@@ -192,6 +193,27 @@ fn conflict_pair(existing: ItemFacts, incoming: ItemFacts) -> ConflictPair {
 
 mod negative {
     use super::*;
+
+    #[test]
+    fn open_address_has_cancel_as_its_default() {
+        let question = open_address_question("https://ok.example");
+
+        assert_eq!(question.default(), AnswerKey::Cancel);
+    }
+
+    #[test]
+    fn no_setting_skips_open_address() {
+        assert_eq!(open_address_question("https://ok.example").confirmation(), None);
+    }
+
+    #[test]
+    fn an_address_that_is_asked_about_is_never_printed() {
+        let question = open_address_question("https://secret.пример.рф");
+
+        for printed in [format!("{question:?}"), format!("{:?}", question.view(QuestionId::new(1)))] {
+            assert!(!printed.contains("secret") && !printed.contains("xn--"), "{printed}");
+        }
+    }
 
     #[test]
     fn a_transfer_that_fits_or_whose_room_nobody_knows_is_never_refused() {
@@ -490,6 +512,41 @@ mod negative {
 
 mod positive {
     use super::*;
+
+    #[test]
+    fn open_address_names_the_whole_address() {
+        for (address, title, by) in [
+            (format!("https://ok.example/{}", "a".repeat(2_000)), QUESTION_OPEN_ADDRESS_TITLE, OpenedBy::Browser),
+            ("mailto:a@ok.example?bcc=b@c.example".to_owned(), QUESTION_OPEN_ADDRESS_MAIL_TITLE, OpenedBy::Mail),
+        ] {
+            let view = open_address_question(&address).view(QuestionId::new(1));
+
+            assert_eq!(view.body, QuestionBody::Address { by });
+            assert_eq!(view.title, core_text(title));
+            assert_eq!(
+                view.message,
+                Some(core_text(QUESTION_OPEN_ADDRESS_TEXT).with("address", TextArg::Text(address)))
+            );
+            assert_eq!(view.danger, None);
+            assert_eq!(view.cancel, CancelShown::Button);
+            assert_eq!((view.for_all, view.fields), (None, Vec::new()));
+            let answers: Vec<_> = view.answers.iter().map(|answer| (answer.key, answer.letter.clone())).collect();
+            assert_eq!(answers, [(AnswerKey::Confirm, None), (AnswerKey::Cancel, None)]);
+            assert_eq!(view.answers[0].label, core_text(ANSWER_OPEN_ADDRESS_LABEL));
+        }
+    }
+
+    #[test]
+    fn open_address_says_the_ascii_form_of_a_host_that_is_not_ascii() {
+        let host = |address: &str| open_address_question(address).view(QuestionId::new(1)).danger;
+        let said =
+            |host: &str| Some(core_text(QUESTION_OPEN_ADDRESS_HOST).with("host", TextArg::Text(host.to_owned())));
+
+        // The first letter is a Cyrillic one.
+        assert_eq!(host("https://\u{430}pple.example/"), said("xn--pple-43d.example"));
+        assert_eq!(host("mailto:a@пример.рф,b@bücher.example"), said("xn--e1afmkfd.xn--p1ai, xn--bcher-kva.example"));
+        assert_eq!(host("mailto:a@пример.рф,b@пример.рф"), said("xn--e1afmkfd.xn--p1ai"));
+    }
 
     #[test]
     fn an_item_that_would_be_the_marks_of_another_is_said_skipped() {

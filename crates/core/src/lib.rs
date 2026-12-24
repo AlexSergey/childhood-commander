@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod address;
 mod agent;
 mod answer;
 mod app_info;
@@ -18,6 +19,7 @@ mod compare;
 mod confirmations;
 mod conflict;
 mod content;
+mod desktop;
 mod destination;
 mod dictionary;
 mod disk;
@@ -54,6 +56,7 @@ mod palette;
 mod panel;
 mod picker;
 mod place;
+mod previews;
 mod program_question;
 mod programs;
 mod question;
@@ -76,11 +79,13 @@ mod trace;
 mod usb;
 mod user_command;
 mod view;
+mod viewer;
 mod volume;
 mod zone;
 mod zone_files;
 mod zone_operations;
 
+pub use address::{ADDRESS_LENGTH, Address, ascii_hosts, is_mail_address, is_web_address, read_address};
 pub use agent::{
     AGENT_LINES, AGENT_TEXT_CHARS, AgentLine, AgentOutcome, AgentPlace, AgentSessionId, AgentView, Answerer, AskedBy,
     agent_may_answer, agent_text,
@@ -98,7 +103,7 @@ pub use command::{
     SettingOption, SettingProblemView, SettingSectionKind, SettingSectionView, SettingUpdate, SettingView,
     SettingsFile, SettingsNotice, SettingsView, Snapshot,
 };
-pub use commands::{CoreCommand, Described, core_commands};
+pub use commands::{CoreCommand, Described, core_commands, file_command_kinds};
 pub use compare::{
     COMPARE_CASE_FIELD, COMPARE_DIFFER_FIELD, COMPARE_FOLDERS_FIELD, CompareCase, CompareOptions, Differ,
     compare_listings, compare_options, compare_question,
@@ -108,7 +113,10 @@ pub use conflict::{
     ConflictAnswer, ConflictDecision, ConflictPair, ConflictPolicy, ItemFacts, Newer, Prefix, SkipReason,
     conflict_question, conflict_question_without, delete_first_question,
 };
-pub use content::{ContentError, ContentSource, Head};
+pub use content::{
+    Chunk, ContentError, ContentSource, FileFacts, FileStamp, Head, InTheCloud, parts_below, whole_in_blocks,
+};
+pub use desktop::{Desktop, DesktopError};
 pub use destination::{Destination, DestinationAnswer, DestinationProblem, destination_answer};
 pub use dictionary::{Dictionary, DictionaryError, PLURAL_FORMS};
 pub use disk::{Acl, Copier, CopyError, DataTarget, Kept, Metadata, MetadataFacts, Trash, TrashError};
@@ -131,11 +139,15 @@ pub use go_to::{
     COMPLETIONS, GO_TO_FIELD, GoToProblem, completion_of, expand_path, field_folder, go_to_question, split_completion,
 };
 pub use history::{HISTORY_DEPTH, History, RECENT_FOLDERS, remember_folder};
-pub use ids::{ActionId, EntryId, IdError, ModuleId, OperationId, PanelId, PickerItemId, QuestionId, ViewId, ZoneId};
+pub use ids::{
+    ActionId, EntryId, IdError, ModuleId, OperationId, PanelId, PickerItemId, QuestionId, ViewId, ViewerId, ZoneId,
+};
 pub use joined_zones::JoinedZones;
 pub use kept::{KeptFolder, KeptPanel, KeptSession, NavigationStore};
 pub use keyboard::KeyboardSettings;
-pub use keymap::{KeyBinding, KeyChord, KeyChordError, KeyCommand, Modifier, default_keymap};
+pub use keymap::{
+    KeyBinding, KeyChord, KeyChordError, KeyCommand, Modifier, ViewerAct, default_keymap, default_viewer_keymap,
+};
 pub use keymaps::{
     Dropped, FunctionKeys, KeyChange, KeyContext, Keymap, Keymaps, MergedKeymap, Preset, chord_taken, merge_keymap,
 };
@@ -157,12 +169,12 @@ pub use module::{
 pub use module_texts::{TextProblem, foreign_texts, is_inside, is_own_text, module_may_ask};
 pub use name_pattern::{NamePattern, PatternProblem};
 pub use name_question::{NamePurpose, into_new_folder_question, name_field, name_question, start_name};
-pub use names::{FreeNames, NameProblem, NameSet, check_new_name, fold_name, free_name, search_key};
+pub use names::{FreeNames, NameProblem, NameSet, check_new_name, composed, fold_name, free_name, is_mark, search_key};
 pub use operation::{
     CopyOptions, DeleteMode, LineKind, Operation, OperationError, OperationKind, OperationOutcome, OperationProgress,
     OperationReport, Operations, OutcomeDisplay, Phase, ProgressSink, ReportLine,
 };
-pub use order::{Order, RowKeys, arranged};
+pub use order::{Order, RowKeys, arranged, text_order_key};
 pub use palette::{PaletteEntry, Ranked, rank};
 pub use panel::{CursorAt, CursorMove, EntryView, ListingState, PanelView, RowWindow, Sort, SortDirection, SortKey};
 pub use picker::{
@@ -170,13 +182,14 @@ pub use picker::{
     ZONE_LETTERS, picker_keeps,
 };
 pub use place::Place;
+pub use previews::{PREVIEW_WAIT, Picture, PreviewError, Previews};
 pub use program_question::{asked_field, asked_question, program_question};
 pub use programs::{OUTPUT_LIMIT, ProgramEnd, ProgramError, Programs, SelectionList, listable};
 pub use question::{
-    CancelShown, FIRST_NAMES, LeftOut, Question, QuestionBody, QuestionError, QuestionParts, QuestionView, RefusedView,
-    Transfer, TransferFacts, conflicts_note, delete_question, first_notes, first_one_file_note,
+    CancelShown, FIRST_NAMES, LeftOut, OpenedBy, Question, QuestionBody, QuestionError, QuestionParts, QuestionView,
+    RefusedView, Transfer, TransferFacts, conflicts_note, delete_question, first_notes, first_one_file_note,
     keep_both_no_dates_note, no_dates_note, no_room, no_trash_question, one_file_note, only_content_note,
-    quit_question, space_note, transfer_fields, transfer_question, zone_note,
+    open_address_question, quit_question, space_note, transfer_fields, transfer_question, zone_note,
 };
 pub use questions::{Questions, Unanswered};
 pub use recent::{RECENT_MASKS, RecentLists, RecentStore};
@@ -195,7 +208,8 @@ pub use settings::{
     LOCALE_SETTING, ModuleSettings, RIGHT_SORT_SETTING, ResolvedSettings, SHOW_HIDDEN_SETTING, SPACE_ADVANCES_SETTING,
     SPACE_SIZES_FOLDER_SETTING, SYSTEM_LOCALE, SchemaError, SettingDescriptor, SettingError, SettingKey, SettingKind,
     SettingProblem, SettingSection, SettingValue, SettingsSchema, SettingsStore, Shape, StoreError, StoredSettings,
-    Structured, THEME_SETTING, THEMES, core_settings, sort_setting,
+    Structured, THEME_SETTING, THEMES, VIEWER_AROUND_SETTING, VIEWER_KEEP_ZOOM_SETTING,
+    VIEWER_SLIDESHOW_SECONDS_SETTING, VIEWER_WRAP_SETTING, core_settings, sort_setting,
 };
 pub use sidecar_names::{
     SIDECAR_MARKS, file_holds_marks, is_beside_its_file, is_sidecar_name, sidecar_name_of, sidecar_owner,
@@ -219,6 +233,12 @@ pub use user_command::{
     user_menu,
 };
 pub use view::{ListItem, ModuleView, Outcome, Outcomes, ProgressView, Tone, ViewBody};
+pub use viewer::{
+    Align, Block, BrowseStep, BrowseView, CopyWhat, Document, DocumentItem, FactView, FindHow, FindQuery, FindState,
+    FindView, HexBody, HexRow, Inline, InlineStyle, LineEndings, OutlineItem, TableBody, TableColumn, TableRow,
+    TableSort, TextBody, TextPoint, TextRow, TreeBody, TreeKind, TreeRow, VIEWER_ROWS, ViewerBody, ViewerMode,
+    ViewerPlace, ViewerRequest, ViewerView, WHOLE_TEXT, WINDOW_BYTES, read_place,
+};
 pub use volume::{
     CaseRule, CharacterRule, DestinationLimits, LimitProblem, NameUnits, VolumeError, VolumeFacts, VolumeKeeps, Volumes,
 };
@@ -227,6 +247,6 @@ pub use zone::{
 };
 pub use zone_files::{
     FIRST_BYTES, ItemId, Leftover, NOT_AS_SENT, NewFile, PUT_ELSEWHERE, Placing, WriteFailure, ZoneError, ZoneFacts,
-    ZoneFiles, ZoneItem, zone_head,
+    ZoneFiles, ZoneItem, zone_head, zone_item, zone_whole,
 };
 pub use zone_operations::{NoZoneOperations, ZoneOperations, ZonePlace, ZonePlaces};

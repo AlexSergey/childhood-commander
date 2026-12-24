@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::{self, Metadata};
+use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -12,19 +13,44 @@ use crate::ReportError;
 const BYTES_LIMIT: u64 = 64 * 1024;
 
 /// A tree as it is on disk: each entry's kind, size, mode, modification time, link target and, for a file of at most
-/// 64 KiB, its bytes; never follows a link; a folder it cannot read is recorded as such; a FIFO, a socket or a device is
-/// recorded by its mode and date only and never opened (reading a FIFO would block).
+/// 64 KiB that may be read, its bytes; never follows a link; a folder it cannot read is recorded as such; a FIFO, a
+/// socket or a device is recorded by its mode and date only and never opened (reading a FIFO would block).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TreeSnapshot(BTreeMap<PathBuf, EntryState>);
 
 /// One entry, every value read with `symlink_metadata`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum EntryState {
-    Folder { mode: u32, modified: SystemTime },
-    Unreadable { mode: u32, modified: SystemTime },
-    File { size: u64, mode: u32, modified: SystemTime, bytes: Option<Vec<u8>> },
-    Link { target: PathBuf, mode: u32, modified: SystemTime },
-    Special { mode: u32, modified: SystemTime },
+    Folder {
+        mode: u32,
+        modified: SystemTime,
+    },
+    Unreadable {
+        mode: u32,
+        modified: SystemTime,
+    },
+    /// `bytes` is `None` for one too large to record.
+    File {
+        size: u64,
+        mode: u32,
+        modified: SystemTime,
+        bytes: Option<Vec<u8>>,
+    },
+    /// A file that may not be read.
+    Locked {
+        size: u64,
+        mode: u32,
+        modified: SystemTime,
+    },
+    Link {
+        target: PathBuf,
+        mode: u32,
+        modified: SystemTime,
+    },
+    Special {
+        mode: u32,
+        modified: SystemTime,
+    },
 }
 
 impl TreeSnapshot {
@@ -94,18 +120,34 @@ fn record(
     } else if !metadata.is_file() {
         EntryState::Special { mode, modified }
     } else {
-        EntryState::File { size: metadata.len(), mode, modified, bytes: bytes(&path, &metadata)? }
+        let size = metadata.len();
+        match bytes(&path, &metadata)? {
+            Recorded::Bytes(bytes) => EntryState::File { size, mode, modified, bytes: Some(bytes) },
+            Recorded::TooLarge => EntryState::File { size, mode, modified, bytes: None },
+            Recorded::Locked => EntryState::Locked { size, mode, modified },
+        }
     };
     entries.insert(relative, state);
     Ok(())
 }
 
-/// The bytes of a file of at most `BYTES_LIMIT`, else `None`.
-fn bytes(path: &Path, metadata: &Metadata) -> Result<Option<Vec<u8>>, ReportError> {
+/// What is recorded of a file's content.
+enum Recorded {
+    Bytes(Vec<u8>),
+    TooLarge,
+    Locked,
+}
+
+/// The bytes of a file of at most `BYTES_LIMIT` that may be read.
+fn bytes(path: &Path, metadata: &Metadata) -> Result<Recorded, ReportError> {
     if metadata.len() > BYTES_LIMIT {
-        return Ok(None);
+        return Ok(Recorded::TooLarge);
     }
-    fs::read(path).map(Some).map_err(|source| ReportError::Read { path: path.to_path_buf(), source })
+    match fs::read(path) {
+        Ok(bytes) => Ok(Recorded::Bytes(bytes)),
+        Err(source) if source.kind() == ErrorKind::PermissionDenied => Ok(Recorded::Locked),
+        Err(source) => Err(ReportError::Read { path: path.to_path_buf(), source }),
+    }
 }
 
 #[cfg(test)]
@@ -245,6 +287,24 @@ mod tests {
 
             assert_eq!(before.diff(&after), "");
             assert!(format!("{after:?}").contains(&format!("target: {target:?}")), "{after:?}");
+        }
+
+        #[test]
+        fn an_unreadable_file_is_recorded_without_its_bytes() {
+            let tree = tree();
+            let locked = tree.root().join("a.txt");
+            let readable = take(tree.root());
+            fs::set_permissions(&locked, Permissions::from_mode(0o000)).unwrap();
+            if fs::read(&locked).is_ok() {
+                println!("skipped: root reads a file of mode 000");
+                return;
+            }
+
+            let snapshot = take(tree.root());
+
+            assert!(format!("{snapshot:?}").contains("Locked { size: 3, mode: 0"), "{snapshot:?}");
+            assert_eq!(snapshot.diff(&take(tree.root())), "");
+            assert_eq!(readable.diff(&snapshot), "~ a.txt");
         }
 
         #[test]
